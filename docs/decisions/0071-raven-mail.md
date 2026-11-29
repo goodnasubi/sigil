@@ -82,7 +82,7 @@ SMTP 通信および中継における失敗を以下の 2 種類に厳格に分
 
 1. **一時的な失敗（Transient Failure）**:
    - 対象: SMTP 4xx 応答（一時的なレート制限、接続過密等）、ネットワーク接続タイムアウト、一時的な TLS ハンドシェイク失敗。
-   - 扱い: herald-queue にバックオフ遅延時間を指定した `NACK` を返す。再送間隔は指数バックオフ（初回 30 秒、60 秒、120 秒、300 秒、上限 1 時間）を適用する。herald-queue の最大再試行回数（`max_retries`、既定 5 回）まで再送する。
+   - 扱い: herald-queue にバックオフ遅延時間を指定した `NACK` を返す。再送間隔は指数バックオフ（初回 30 秒、60 秒、120 秒、上限 1 時間）を適用する。herald-queue の最大再試行回数（`max_retries`、既定 3 回、ADR 0066 決定 2.4 に準拠）まで再送する。ジョブ投入時に 5 回を明示指定する契約は追加せず、herald-queue の既定値（3 回）をそのまま用いる。
 2. **恒久的な失敗（Permanent Failure）**:
    - 対象: SMTP 5xx 応答（550 User unknown、554 Transaction failed 等）、宛先構文不正、メッセージサイズ超過、認証拒否。
    - 扱い: 再試行しても回復しないため、再送を行わず即座に `ACK` してジョブを完了させ、送信記録に恒久失敗として記録する。herald-queue の再送回数を浪費させない。
@@ -174,29 +174,44 @@ ADR のマージ後、独立リポジトリ [goodnasubi/sigil-raven-mail](https:
 
 ## 人間の判断が要る点
 
-- 本 ADR の判断点 1〜7 は、先行 ADR（0020・0044・0053・0066・0067・0069）の原則および Issue #1 の要求仕様に完全に沿っており、判断がつかず所有者への提示が必要な問いはない。
+- 正式判定は実施済み（下記。決定 1〜7 のすべてで起草案の採用案が支持され選定された）。判断がつかず所有者への提示が必要な問いはない。
 - 本 ADR は `src/limits.rs`・CODEOWNERS・CI の変更を含まず、権限も与えない。
 
 ## 正式判定（typesafe-ai）の記録
 
-### 判定の準備と経緯
+2026-11-29（JST）に typesafe-ai の `jev-1.13.0` モデルを用いて決定 1〜7 の正式判定を実施した。
+すべての決定において起草案の採用案が支持された。
 
-AGENTS.md の「判断の手順」（理念 → typesafe-ai 正式判定）に従い、起草にあたって判定項目を整理した。
-起草セッション環境には判定 API の認証キー `TYPESAFE_API_KEY` が設定されておらず、起草時点での API 呼び出しは実施できなかった（先例 ADR 0044、ADR 0060、ADR 0066、ADR 0069 と同一の状況）。そのため、評価軸および判断点の問い・選択肢・起草者採用案を以下に記録し、見張り・所有者による確認・追認が可能な状態とする。
-
-### 固定する評価軸（state）
+### 固定した評価軸（state）
 
 ```text
-ADR 0001・0005・0027 の理念に基づき、人間が仕様をレビューできる明示的な型付き契約、メモリ安全性、既存の検証済み部品（herald-queue、argus-observe、rune-auth、sigil-db）の再利用、小さく単独で検証できる実装段階を最優先とする。ADR 0020 の最小権限と資源上限、ADR 0044 決定 4 の仕様と実装のリポジトリ分離を守る。
-前提: Sigil 製のバックエンド部品群（Summon 等）からの通知・メール送信を安全かつ確実に中継する部品であること。初版は送信専用に特化し、受信機能や複雑な MX 自前配送を排除して外部 SMTP リレーへの確実な配送・再試行・冪等性を担保すること。
+ADR 0001・0005・0027 の理念に基づき、人間が仕様をレビューできる明示的な型付き契約、メモリ安全性、既存の検証済み部品（herald-queue、argus-observe、rune-auth、sigil-db）の再利用、小さく単独で検証できる実装段階を最優先とする。ADR 0020 の最小権限と資源上限、ADR 0044 決定 4 の仕様と実装のリポジトリ分離を守る。所有者の明示方針: AI がコードを書き人間は仕様だけをレビューする。仕様判断は理念→typesafe-ai 正式判定→判断がつかない場合だけ人間へ提示する。セキュリティ方針は「Sigil では守れない層を、無くしたい」（ADR 0027）。
 ```
 
-### 問いと採用案の一覧
+### 判定結果一覧
 
-| 問い | 選択（起草者の採用案） | 理由・根拠 |
-|---|---|---|
-| **Q1: 持ち方の選択 (Architecture)** | `sender_relay_only`: 送信専用・外部 SMTP リレー中継 | 受信機能は攻撃面が広く初版には過大。自前 MX 配信も運用リスクが高いため、外部リレー中継に絞る。 |
-| **Q2: キュー連携 (Queue integration)** | `herald_queue_worker`: herald-queue を全面利用 | 自前キューを持たず、ADR 0066 のリース・再送バックオフ・DLQ を活用して責務を分離する。 |
-| **Q3: 秘密の扱い (Secrets)** | `file_reference`: ファイル参照で渡す | 宣言・環境変数・ログへの秘密露出を防ぎ、ADR 0053・0069 と統一する。 |
-| **Q4: 宛先記録 (Privacy)** | `hash_only`: SHA-256 ハッシュ値のみ記録 | ログおよび送信記録に生のメールアドレスを出さず、個人情報漏洩を防ぐ。 |
-| **Q5: 冪等性管理 (Idempotency)** | `idempotency_key_db`: DB 一意制約による排他 | 送信依頼ごとの一意キーで重複送信を確実に抑止する。 |
+| 決定 | 問い・テーマ | 採用案（確率） | 比較案（確率） | confidence |
+|---|---|---|---|---|
+| **決定 1** | 持ち方の選択 | `sender_relay_only`（1.00） | `sender_receiver`（0.00）<br>`sender_direct_mx`（0.00）<br>`own_queue`（0.00） | 1.00 |
+| **決定 2** | 送信の契約・境界 | `http_and_queue_strict_limits`（0.99） | `queue_only`（0.01）<br>`http_only`（0.00）<br>`loose_limits`（0.00） | 0.99 |
+| **決定 3** | 再試行と遅延配送 | `herald_delegate_max3_default`（0.84） | `herald_delegate_max5_explicit`（0.16）<br>`own_retry`（0.00） | 0.76 |
+| **決定 4** | 認証と秘密の扱い | `rune_auth_file_secret`（1.00） | `env_secret`（0.00）<br>`own_auth`（0.00） | 1.00 |
+| **決定 5** | 記録の送り先（観測） | `argus_hash_only`（1.00） | `argus_raw_address`（0.00）<br>`own_logging`（0.00） | 1.00 |
+| **決定 6** | 状態と冪等の扱い | `db_idempotency`（0.84） | `no_idempotency`（0.15）<br>`memory_only`（0.01） | 0.76 |
+| **決定 7** | 実装段の分割 | `five_stages`（1.00） | `three_stages`（0.00）<br>`single_stage`（0.00） | 1.00 |
+
+### 各決定の要点
+
+1. **決定 1（持ち方の選択）**: 送信専用部品として外部 SMTP リレーへの中継配信に特化し、受信機能や自前 MX 配信、自前キューは持たない（`sender_relay_only`、確率 1.00、confidence 1.00）。
+2. **決定 2（送信の契約）**: HTTP 入口とキュー入口（`raven.send`）を設け、宛先 50 件、封筒全体 768 KiB 等の厳格な上限を課す（`http_and_queue_strict_limits`、確率 0.99、confidence 0.99）。
+3. **決定 3（再試行と遅延配送）**: herald-queue に再試行・遅延配送を委任し、`max_retries` は ADR 0066 決定 2.4 の既定値 3 回をそのまま使用する（`herald_delegate_max3_default`、確率 0.84、confidence 0.76）。ジョブ投入時に 5 回を明示指定する契約は追加しない。
+4. **決定 4（認証と秘密）**: HTTP 入口は rune-auth でトークン検証し、外部 SMTP 資格情報は環境変数でなく安全なファイル参照で渡す（`rune_auth_file_secret`、確率 1.00、confidence 1.00）。
+5. **決定 5（記録の送り先）**: argus-observe に適合した構造化ログ・メトリクスを送り、個人情報保護のため本文や生の宛先アドレスは出さず SHA-256 ハッシュのみを記録する（`argus_hash_only`、確率 1.00、confidence 1.00）。
+6. **決定 6（状態の扱い）**: 送信記録は sigil-db（または sigil-stash-kv）に永続化し、冪等キー（`idempotency_key`）と DB 一意制約により重複送信を抑止する（`db_idempotency`、確率 0.84、confidence 0.76）。
+7. **決定 7（実装段の分割）**: 独立リポジトリにおいて、単独で検証可能な 5 段階で進める（`five_stages`、確率 1.00、confidence 1.00）。
+
+### 判定入出力ファイルの保存場所
+
+判定の入出力 JSON は以下のパスに保存されている（リポジトリ外のファイルとして管理され、リポジトリには含めない）。
+- 入力ファイル: `~/workspace/goals/sigil-development/hidden_files/typesafe-raven-adr0071-decision<N>-20261129-input.json`（N=1〜7）
+- 出力ファイル: `~/workspace/goals/sigil-development/hidden_files/typesafe-raven-adr0071-decision<N>-20261129-output.json`（N=1〜7）

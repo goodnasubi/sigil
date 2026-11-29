@@ -21,7 +21,7 @@ fn write_all(fd: Int, buf: Addr, len: Int)
   requires none
   ensures none
   effects console
-  unchecked "buf は len バイト読める有効な領域を指す。呼び出し側（log と、生成コードの console.log）が保証する。SYS_write（1）だけを発行する"
+  unchecked "buf は len バイト読める有効な領域を指す。呼び出し側が保証する。SYS_write（1）だけを発行する"
 {
   let mut p = raw.addr_to_int(buf);
   let mut n = len;
@@ -51,4 +51,24 @@ pub fn log(buf: Addr, len: Int)
   raw.set(nl, 10, 1);
   write_all(1, nl, 1);
   raw.free(nl, 1, 1);
+}
+
+pub fn err(message: &String)
+  intent "診断メッセージの UTF-8 バイト列と末尾の改行を標準エラー（fd 2）に書く。失敗は返さない"
+  requires none
+  ensures none
+  effects console
+  unchecked "確保した n + 1 バイトに本文と改行を書き、fd 2 にだけ渡す。書き出し後に同じ大きさで解放する"
+{
+  let bytes = message.as_bytes();
+  let n = bytes.byte_len();
+  let buf = raw.alloc(n + 1, 1);
+  let mut i = 0;
+  while i < n {
+    raw.store_u8(raw.offset(buf, i), bytes.get(i).unwrap_or(0));
+    i = i + 1;
+  }
+  raw.store_u8(raw.offset(buf, n), 10);
+  write_all(2, buf, n + 1);
+  raw.free(buf, n + 1, 1);
 }

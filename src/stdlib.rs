@@ -627,6 +627,7 @@ pub const NAMESPACED_FNS: &[(Layer, &str, &str, &str)] = &[
         "log<T: Displayable>(x: &T)",
         "console",
     ),
+    (Layer::Os, "console", "err(message: &String)", "console"),
     (
         Layer::Os,
         "env",
@@ -1685,6 +1686,7 @@ mod tests {
     fn os_layer_is_exactly_the_adr_list() {
         // ADR 0014 決定 2 の OS 層。行を層の間で移すには ADR を改める。
         let want: BTreeSet<String> = [
+            "console.err",
             "console.log",
             "env.get",
             "env.args",

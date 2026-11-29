@@ -90,3 +90,4 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0068](0068-aegis-waf.md) | Web アプリケーション・ファイアウォール（sigil-aegis-waf） | 提案（予約: Issue #775、正式判定を ADR 内に記録） |
 | [0069](0069-summon-functions.md) | サーバーレス関数実行環境（sigil-summon-functions） | 提案（予約: Issue #785、正式判定を ADR 内に記録） |
 | [0070](0070-anima-llm-stage-plan.md) | 自前 LLM 接続層の実装段（sigil-anima-llm） | 提案 |
+| [0071](0071-raven-mail.md) | メール配信部品（sigil-raven-mail） | 提案（予約: goodnasubi/sigil-raven-mail#1） |

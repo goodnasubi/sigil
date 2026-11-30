@@ -65,7 +65,7 @@ IaC 部品 `sigil-edict-infra` の順序上の位置は、orchestra の実装が
 
 **実行の開始・停止・再試行の契約。**
 - **開始**:
-  - HTTP API: sigix 経由の `POST /workflows/{id}/runs` で起動。引数ペイロード（最大 256 KiB）を受け取り、一意の実行 ID（`run_id`）と状態 `202 Accepted` を返す。
+  - HTTP API: 決定 6 の入口を通る `POST /api/v1/runs` で起動する。JSON の `workflow_id` と呼び出し元が指定する `run_id` を受け取り、Run の作成後に `201 Created` を返す。既存の `run_id` は `409 Conflict` とする。ステップ入力は登録済みの定義から解決する。
   - 定時トリガー: Cron/Timer 設定による自動起動。
   - キューイベント: herald-queue からのトリガーメッセージ受信による起動。
 - **停止・キャンセル**:
@@ -77,6 +77,7 @@ IaC 部品 `sigil-edict-infra` の順序上の位置は、orchestra の実装が
 **ステップ間のデータ受け渡しの契約。**
 - 前段ステップの出力結果は、JSON 構造体として Run コンテキストに格納される。
 - 各ステップの出力サイズは**最大 256 KiB**とし、Run 全体の一時状態バッファは**最大 1 MiB**に制限する。
+- 単一 Baton インスタンスの同時収容上限は **16 Run** とする。永続化から復元したものを含め、`Pending`・`Running`・`Paused` を数える。終端状態への遷移で枠を解放する。受付時の上限判定と Run 登録を同じ排他区間で行う。上限に達した場合は `503 Service Unavailable` と `{"error":"run_capacity_exceeded"}` を返し、新しい Run やステップ状態を書き込まない。
 - 後続ステップは、型安全な入力式（例: `$.steps.<step_id>.output.<field>`）により前段出力を参照して自身の入力としてバインドする。巨大なバイナリデータは直接コンテキストに含めず、外部ストレージ（sigil-stash-kv 等）のキー参照（URI）として受け渡す。
 
 ## 決定 3 — 実行単位との分担
@@ -136,6 +137,8 @@ IaC 部品 `sigil-edict-infra` の順序上の位置は、orchestra の実装が
 - ポータル画面から監視対象部品の起動・停止・再起動指示や、ワークフローの手動実行・キャンセル操作を発行可能とする。
 
 ## 決定 6 — 認証と入口
+
+Run の起動は `POST /api/v1/runs`、キャンセルは `POST /api/v1/runs/{run_id}/cancel` を使用する（第4段の API、起動時の応答は決定 2）。
 
 **HTTP 入口。**
 - 外部および運用者からのアクセスは、`sigix`（ADR 0056）のリバースプロキシを経由して受ける。
@@ -228,3 +231,8 @@ ADR 0001・0005・0027 の理念に基づき、人間が仕様をレビューで
 判定の入出力 JSON は以下のパスに保存されている（リポジトリ外のファイルとして管理され、リポジトリには含めない）。
 - 入力ファイル: `~/workspace/goals/sigil-development/hidden_files/typesafe-orchestra-adr0072-decision<N>-20261130-input.json`（N=1〜7）
 - 出力ファイル: `~/workspace/goals/sigil-development/hidden_files/typesafe-orchestra-adr0072-decision<N>-20261130-output.json`（N=1〜7）
+
+
+### 第5段の補足判定（2026-11-30 JST）
+
+[orchestra #11](https://github.com/goodnasubi/sigil-orchestra/issues/11) の作業開始時点で同時収容上限は未実装。`jev-1.13.0` の正式判定で、16 Run（確率 0.89、confidence 0.83）、HTTP 503（確率 0.67、confidence 0.34）、第4段の起動契約を維持（確率 0.99、confidence 0.98）を選択した。16 Run では一時状態バッファの上限の合計を 16 MiB に抑える。HTTP 503 は利用者ごとの頻度制限ではなく、インスタンス全体の一時的な枠不足を表す。判定の入力と応答は補足 PR に記録する。

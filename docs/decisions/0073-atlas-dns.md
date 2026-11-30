@@ -133,7 +133,7 @@ ADR のマージ後、独立リポジトリ [goodnasubi/sigil-atlas-dns](https:/
 
 ## 人間の判断が要る点
 
-- 正式判定は実施できていない（下記）。判定後、採用案と異なる結果が出た場合は、結果に合わせて ADR を修正する。判定前に所有者へ提示が必要と起草者が判断した問いはない。
+- 正式判定は 2026-12-01 03:45 JST に実施済み（下記）。7 問すべて起草者の採用案と一致したため、ADR の実質修正は不要。判定前に所有者へ提示が必要と起草者が判断した問いはない。
 - 本 ADR は `src/limits.rs`・CODEOWNERS・CI の変更を含まず、権限も与えない。
 
 ## 正式判定（typesafe-ai）の記録
@@ -149,16 +149,23 @@ ADR 0001・0005・0027 の理念に基づき、人間が仕様をレビューで
 前提: DNS 部品（atlas-dns）は一族の入り口の最前段であり、増幅攻撃の踏み台にならず、攻撃面を最小に保ちながら、公開名と内部名に答える。
 ```
 
+### 判定の実施（2026-12-01 03:45 JST）
+
+正式判定は見張りが typesafe-ai（`jev-1.13.0`）で実施した。7 問すべて起草者の採用案と一致し、confidence は 0.88〜0.98 で接戦はなかった。入出力 JSON は次の記録として残す。
+
+- 入力: `~/workspace/goals/sigil-development/hidden_files/typesafe-atlas-dns-adr0073-judgment-20261201-input.json`
+- 出力: `~/workspace/goals/sigil-development/hidden_files/typesafe-atlas-dns-adr0073-judgment-20261201-output.json`
+
+判定が実施できた時点で、入出力 JSON を記録として残し、本表の確率と confidence を追記する（追記済み）。
+
 ### 問いと採用案の一覧
 
-| 問い | 採用案（起草者） | 比較案 | 理由 |
-|---|---|---|---|
-| **Q1 持ち方** | `authoritative_only`: 権威のみ | 再帰のみ、両方 | オープンリゾルバとキャッシュ汚染の攻撃面を避ける |
-| **Q2 転送** | `udp_tcp_53_only`: UDP/TCP 53 のみ | DoT・DoH を含む | shield-tls がストリーム終端を未決定。TLS を自前で持たない |
-| **Q3 ゾーン管理** | `db_truth_zonefile_io`: sigil-db が真実、ゾーンファイルは入出力、動的更新・転送なし | ファイルが真実、動的更新あり | ACID と既存部品の再利用。TSIG と UDP 更新の攻撃面を避ける |
-| **Q4 内部名** | `internal_zone_static`: 内部ゾーン + 静的レコード、ヘルス連動なし | 内部名なし、ヘルス連動ディスカバリ | 指揮は orchestra の責務。範囲を小さく保つ |
-| **Q5 記録** | `argus_contract_privacy`: ADR 0067 契約、クエリログ既定無効・/24 丸め | 常時完全ログ | 個人情報の最小化 |
-| **Q6 認証** | `rune_auth_roles_rrl`: 管理は rune-auth + 2 ロール、問い合わせは RRL | 管理も無認証、独自の利用者 DB | orchestra と同形で再利用 |
-| **Q7 実装段** | `five_stages` | 3 段、単一段 | 各段を単独で検証できる |
-
-判定が実施できた時点で、入出力 JSON を記録として残し、本表の確率と confidence を追記する。
+| 問い | 採用案（起草者） | 比較案 | 理由 | 確率 / confidence |
+|---|---|---|---|---|
+| **Q1 持ち方** | `authoritative_only`: 権威のみ | 再帰のみ、両方 | オープンリゾルバとキャッシュ汚染の攻撃面を避ける | 0.94 / 0.91 |
+| **Q2 転送** | `udp_tcp_53_only`: UDP/TCP 53 のみ | DoT・DoH を含む | shield-tls がストリーム終端を未決定。TLS を自前で持たない | 0.99 / 0.98 |
+| **Q3 ゾーン管理** | `db_truth_zonefile_io`: sigil-db が真実、ゾーンファイルは入出力、動的更新・転送なし | ファイルが真実、動的更新あり | ACID と既存部品の再利用。TSIG と UDP 更新の攻撃面を避ける | 0.99 / 0.98 |
+| **Q4 内部名** | `internal_zone_static`: 内部ゾーン + 静的レコード、ヘルス連動なし | 内部名なし、ヘルス連動ディスカバリ | 指揮は orchestra の責務。範囲を小さく保つ | 0.97 / 0.96 |
+| **Q5 記録** | `argus_contract_privacy`: ADR 0067 契約、クエリログ既定無効・/24 丸め | 常時完全ログ | 個人情報の最小化 | 0.98 / 0.96 |
+| **Q6 認証** | `rune_auth_roles_rrl`: 管理は rune-auth + 2 ロール、問い合わせは RRL | 管理も無認証、独自の利用者 DB | orchestra と同形で再利用 | 0.97 / 0.96 |
+| **Q7 実装段** | `five_stages` | 3 段、単一段 | 各段を単独で検証できる | 0.92 / 0.88 |

@@ -249,11 +249,25 @@ PR #809 のレビュー（承認・推奨 9 件）への反映である。推奨
 | 8 判定の読み方・運用値の根拠 | 下の「判定の読み方と運用値の根拠」 |
 | 9 決定 1 の箇条書き・メトリクス名 | 決定 1 を箇条書きにし、`hourglass_time_clock_trusted` などの接頭辞つきの名前へ |
 
-この補足で新しく置いた値・方針（決定 2 の上限の表、ポートの扱い、クライアントの挙動の値、供給の形、ホスト壁時計の扱い）は、**typesafe-ai の正式判定が未実施**である（起草セッション環境に判定 API の認証キー `TYPESAFE_API_KEY` がない。[ADR 0073](0073-atlas-dns.md)・[ADR 0060](0060-rune-auth.md) の起草と同じ状況）。AGENTS.md の「判断の手順」に従い、起草者が理念（[ADR 0001](0001-vision-and-scope.md)・[ADR 0005](0005-long-term-goals.md)・[ADR 0027](0027-ai-era-security-design-principles.md)）と先例から採用案を置き、次の問いを見張りが typesafe-ai で判定できる形で記録する。**この ADR の状態は「提案」のままで、これらの値・方針は判定の結果で確定する**。結果が採用案と異なる場合は、結果に合わせて ADR を修正する。実装段（段 1）の開始は、判定の結果の記録を待つ。
+この補足で新しく置いた値・方針（決定 2 の上限の表、ポートの扱い、クライアントの挙動の値、供給の形、ホスト壁時計の扱い）は、起草者が理念（[ADR 0001](0001-vision-and-scope.md)・[ADR 0005](0005-long-term-goals.md)・[ADR 0027](0027-ai-era-security-design-principles.md)）と先例（[ADR 0073](0073-atlas-dns.md) 決定 2・6）から採用案を置いた。起草セッション環境には判定 API の認証キー `TYPESAFE_API_KEY` がなく、起草者は判定を実施できなかったため、問いと採用案を記録して見張りに判定を依頼した（[PR #811 のレビュー指摘](https://github.com/goodnasubi/sigil/pull/811)への対応）。
 
-### 判定にかける問いと採用案（未実施）
+### 判定の実施（2026-12-01）
 
-| 問い | 採用案（起草者） | 比較案 | 理由 |
+typesafe-ai（Jev System One、`jev-1.13.0`）による正式判定を見張りが実施した。下の入力（state・questions）をそのまま使い、5 問すべてで起草者の採用案が選ばれた。採用案と異なる結果はなかったため、この補足の値・方針の修正は不要である。この ADR の状態は「提案」のままで、これらの値・方針は上の判定の結果で確定した。
+
+| 問い | 採用案 | 確率 | confidence |
+|---|---|---:|---:|
+| `port` ポート 123 の扱い | `unprivileged_forward` | 1.00 | 1.00 |
+| `limits` 初版の上限の値 | `initial_values` | 0.86 | 0.72 |
+| `client` クライアントの挙動を決める段 | `stage2_stage3` | 0.94 | 0.88 |
+| `supply` 供給の形 | `daemon_library` | 0.85 | 0.70 |
+| `host_clock` ホスト壁時計の補正 | `no_adjust_by_default` | 0.83 | 0.66 |
+
+入出力は `goals/sigil-development/hidden_files/typesafe-pr811-supplement-5q-input.json`・`typesafe-pr811-supplement-5q-output.json` に保存されている。`supply`（0.70）と `host_clock`（0.66）は confidence が比較的低いため、段 4 で実機の挙動と運用を確認する。
+
+### 判定にかけた問いと採用案
+
+| 問い | 採用案（起草者・判定で選択） | 比較案 | 理由 |
 |---|---|---|---|
 | `port` ポート 123 の扱い | `unprivileged_forward`: 非特権の高位ポートで待ち受け、起動側が 123 へ転送。補正主体は別プロセス | `privileged_bind`: 123 を直接待ち受ける | ADR 0073 決定 2 と同じ。ネットワークの入力を扱うプロセスに特権を持たせない（ADR 0020 の最小権限） |
 | `limits` 初版の上限の値 | `initial_values`: 決定 2 の表の値を初版の運用値として置き、段 2 の完了時に境界を試験 | `defer_to_stage2`: 値は段 2 の完了時の補足で初めて決める | 段 1・2 の試験の境界を先に固定でき、変更は補足 ADR で追える |
@@ -262,7 +276,7 @@ PR #809 のレビュー（承認・推奨 9 件）への反映である。推奨
 | `host_clock` ホスト壁時計の補正 | `no_adjust_by_default`: 初版は補正しない（誤差の見積もりだけ）。補正する場合は段 4 の独立した手続き | `adjust`: 初版から補正主体を持つ | 時計を変える権限と実装を、検証の済んだ段の後まで持ち込まない |
 
 <details>
-<summary>判定の入力（state と questions の案）</summary>
+<summary>判定の入力（state と questions）</summary>
 
 ```json
 {

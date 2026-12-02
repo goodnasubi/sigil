@@ -1,6 +1,6 @@
 # 0076: 署名・検証部品（sigil-forge-attest）
 
-- **状態**: 提案（実装の着手・完了、外部公開の承認を意味しない。typesafe-ai 正式判定は起草環境に API キーがないため未実施。問いと理由を末尾に記録）
+- **状態**: 提案（実装の着手・完了、外部公開の承認を意味しない。typesafe-ai 正式判定は 2026-12-02 に実施済み、全 6 問とも採用案と一致。結果を末尾に記録）
 - **日付**: 2026-12-02（JST）
 - **対象**: [Issue #820](https://github.com/goodnasubi/sigil/issues/820)、レーン E
 - **仕様基準**: sigil の `main`、`7427ef2`
@@ -196,11 +196,25 @@ hourglass-time（[ADR 0074](0074-hourglass-time.md)）の実装 5 段完了後�
 | サプライチェーン | 依存関係・移行期ポリシー | 幻覚パッケージ・slopsquatting の混入、ハッシュ差し替え、`warn` モードの無期限放置による検証形骸化 | ビルド前の許可表＋SHA-256＋依存署名チェック、`warn` でも改ざん疑い・失効鍵は即時遮断、`warn` への最大 90 日期限付与と期限切れ時の自動 `enforce` 化（決定 3・4.1） |
 | 資源 | 成果物ハッシュ計算・検証サービス | 巨大成果物によるメモリ枯渇、大量検証要求による CPU 枯渇 | 成果物ハッシュのチャンク読み取り、入力・依存件数の有限上限、検証サービスのループバック限定と同時処理上限（決定 1・2.1・4.1・段 4） |
 
-## 正式判定の記録（未実施・問いと理由）
+## 正式判定の記録（実施済み）
 
-本 ADR の起草セッション環境（Remote Agents / agy）には typesafe-ai 判定 API の認証キー `TYPESAFE_API_KEY` が設定されていないため、起草時点では typesafe-ai（`jev-1.13.0`）による正式判定を実施できなかった。
+起草セッション環境（Remote Agents / agy）には `TYPESAFE_API_KEY` が設定されていなかったため起草時点では未実施だったが、PR #821 マージ後に見張りの VM から typesafe-ai による正式判定を実施した。
 
-そのため、起草者が Sigil の理念（[ADR 0001](0001-vision-and-scope.md)・[ADR 0005](0005-long-term-goals.md)・[ADR 0020](0020-p1-security-addendum.md)・[ADR 0027](0027-ai-era-security-design-principles.md)）および先行 ADR（0024・0049・0060・0063・0064・0067・0072・0074）から採用案を置き、主要な 6 つの判断点について問い・採用案・比較案・理由と判定用入力 JSON を以下に記録する。AGENTS.md の「判断の手順」に従い、本 ADR のマージ前（決定 7 の後続実装の根拠とする前）に、判定可能な環境（見張り・Codex Cloud 等）から typesafe-ai（`jev-1.13.0`）による正式判定を実施して結果を本 ADR に記録することをマージの必須条件とする。正式判定で採用案と異なる結果が出た場合は、マージ前に本 ADR を改訂する。
+- **判定日時**: 2026-12-02（JST）
+- **モデル**: `jev-1.13.0`
+- **実施環境**: 見張りの VM
+- **結論**: 6 問すべて ADR 0076 の採用案と一致したため、仕様の改訂は不要とする。
+
+### 判定結果
+
+| 問い | 選択（採用案と一致） | 確率 | confidence |
+|---|---|---|---|
+| `scope` | `unified_detached` | `unified_detached` 0.71 / `split_components` 0.28 / `embedded_sig` 0.01 | 0.56 |
+| `signing_scheme` | `ecdsa_p256_trust_bundle` | `ecdsa_p256_trust_bundle` 1.0 / `add_ed25519` 0.0 / `hmac_shared` 0.0 | 1.0 |
+| `failure_policy` | `enforce_default_expiring_warn` | `enforce_default_expiring_warn` 0.71 / `always_enforce` 0.28 / `warn_default` 0.01 | 0.56 |
+| `dep_check_and_observe` | `allowlist_and_argus` | `allowlist_and_argus` 0.96 / `hash_only_local` 0.02 / `direct_issue_bot` 0.02 | 0.94 |
+| `ci_integration` | `three_gates_isolated_sign` | `three_gates_isolated_sign` 0.83 / `single_post_build` 0.17 / `sign_on_pr` 0.0 | 0.74 |
+| `stages` | `five_stages` | `five_stages` 0.71 / `three_stages` 0.29 | 0.42 |
 
 ### 判定にかける問いと採用案
 
@@ -214,7 +228,7 @@ hourglass-time（[ADR 0074](0074-hourglass-time.md)）の実装 5 段完了後�
 | `stages` 実装段の分割 | `five_stages`: 純粋な核→鍵保管・CLI→依存チェック・CI 連携→観測・時刻・検証サービス→公開前検証（G2・G3 準備）の 5 段 | `three_stages`: 核＋CLI、CI＋観測、公開前の 3 段にまとめる | 先行部品（ADR 0060・0074）と同じく副作用のない核と鍵・ファイル境界を独立に検証でき、各段の PR とレビューを小さく保てる |
 
 <details>
-<summary>typesafe-ai 判定用の入力 JSON（未実施・そのまま送信可能）</summary>
+<summary>typesafe-ai 判定用の入力 JSON（実施済み・送信内容）</summary>
 
 ```json
 {

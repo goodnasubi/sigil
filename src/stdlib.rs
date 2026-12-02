@@ -119,6 +119,9 @@ pub const OPAQUE_TYPES: &[(&str, usize, Layer)] = &[
     // ADR 0034 決定 4: 接続側専用の所有型。
     ("TcpClient", 0, Layer::Os),
     ("NetError", 0, Layer::Os),
+    // 壁時計補正の公開型（ADR 0075 決定 2）。
+    ("ClockAdjustError", 0, Layer::Os),
+    ("ClockSlewStatus", 0, Layer::Os),
     // UDP（ADR 0057 決定 1）。`UdpSocket`・`UdpClient` は 1 つの値が 1 つの fd を所有し、破棄で閉じる（`TcpClient` と同じ性質）。
     // `UdpReceiveError` は腕を `match` できる列挙（`UDP_RECEIVE_ERROR_ARMS`）。
     ("UdpSocket", 0, Layer::Os),
@@ -720,6 +723,12 @@ pub const NAMESPACED_FNS: &[(Layer, &str, &str, &str)] = &[
     // ADR 0037 段階 6-6a: 最小壁時計入口。
     (Layer::Os, "clock", "unix_seconds() -> Option<Int>", "clock"),
     (Layer::Os, "clock", "monotonic_nanos() -> Option<Int>", "clock"),
+    // ADR 0075 決定 1・2: サブ秒壁時計と独立した補正効果。
+    (Layer::Os, "clock", "unix_nanos() -> Option<Int>", "clock"),
+    (Layer::Os, "clock", "realtime_resolution_nanos() -> Option<Int>", "clock"),
+    (Layer::Os, "clock", "monotonic_resolution_nanos() -> Option<Int>", "clock"),
+    (Layer::Os, "clock", "step_realtime(unix_sec: Int, nsec: Int) -> Result<Unit, ClockAdjustError>", "clock_adjust"),
+    (Layer::Os, "clock", "slew_realtime(rate_ppb: Int) -> Result<ClockSlewStatus, ClockAdjustError>", "clock_adjust"),
     (Layer::Os, "pg", "config(host: String, port: Int, user: String, database: String, password: Secret) -> Result<PgConfig, PgError>", "none"),
     (Layer::Os, "pg", "default_connect_limits() -> PgConnectLimits", "none"),
     (Layer::Os, "pg", "default_query_limits() -> PgQueryLimits", "none"),
@@ -1791,6 +1800,14 @@ mod tests {
             // ADR 0037 段階 6-6a。
             "clock.unix_seconds",
             "clock.monotonic_nanos",
+            // ADR 0075 決定 1・2。
+            "clock.unix_nanos",
+            "clock.realtime_resolution_nanos",
+            "clock.monotonic_resolution_nanos",
+            "clock.step_realtime",
+            "clock.slew_realtime",
+            "ClockAdjustError",
+            "ClockSlewStatus",
             // ADR 0033 E・I・J（Issue #460）。
             "web.verify_bearer",
             "web.load_config",
@@ -2134,6 +2151,8 @@ mod tests {
                         | "UdpClient"
                         | "UdpReceiveError"
                         | "NetError"
+                        | "ClockAdjustError"
+                        | "ClockSlewStatus"
                         | "PgConfig"
                         | "PgConnectLimits"
                         | "PgConn"

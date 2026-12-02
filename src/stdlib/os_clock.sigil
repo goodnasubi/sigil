@@ -63,6 +63,15 @@ pub fn monotonic_nanos() -> Option<Int>
   let sec = raw.load_i64(ts);
   let nanos = raw.load_i64(raw.int_to_addr(addr + 8));
   raw.free(ts, 16, 8);
+  return timespec_nanos(sec, nanos);
+}
+
+fn timespec_nanos(sec: Int, nanos: Int) -> Option<Int>
+  intent "timespec を Int の範囲内でナノ秒に変換する"
+  requires none
+  ensures none
+  effects none
+{
   if sec < 0 || sec > 9223372036 || nanos < 0 || nanos >= 1000000000 {
     return None;
   }
@@ -71,4 +80,142 @@ pub fn monotonic_nanos() -> Option<Int>
     return None;
   }
   return Some(whole + nanos);
+}
+
+// Linux x86-64 の壁時計と時計分解能（ADR 0075 決定 1）。
+fn read_clock_nanos(op: Int, clock_id: Int) -> Option<Int>
+  intent "壁時計または時計の分解能をナノ秒で取得する。取得失敗や不正な timespec は None"
+  requires none
+  ensures none
+  effects clock
+  unchecked "呼び出し元は時計 ID 0 または 1 と clock_gettime (228) または clock_getres (229) を指定する。8 バイト整列の 16 バイト領域をゼロ初期化し、成功時だけ読み、戻る前に領域を解放する"
+{
+  let ts = raw.alloc(16, 8);
+  raw.set(ts, 0, 16);
+  let r = raw.syscall(op, clock_id, raw.addr_to_int(ts), 0, 0, 0, 0);
+  if r != 0 {
+    raw.free(ts, 16, 8);
+    return None;
+  }
+  let sec = raw.load_i64(ts);
+  let nanos = raw.load_i64(raw.offset(ts, 8));
+  raw.free(ts, 16, 8);
+  if op == 229 && sec == 0 && nanos == 0 {
+    return None;
+  }
+  return timespec_nanos(sec, nanos);
+}
+
+pub fn unix_nanos() -> Option<Int>
+  intent "Unix エポックからの壁時計を整数ナノ秒で取得する"
+  requires none
+  ensures none
+  effects clock
+{
+  return read_clock_nanos(228, 0);
+}
+
+pub fn realtime_resolution_nanos() -> Option<Int>
+  intent "壁時計の分解能を正の整数ナノ秒で取得する"
+  requires none
+  ensures none
+  effects clock
+{
+  return read_clock_nanos(229, 0);
+}
+
+pub fn monotonic_resolution_nanos() -> Option<Int>
+  intent "単調時計の分解能を正の整数ナノ秒で取得する"
+  requires none
+  ensures none
+  effects clock
+{
+  return read_clock_nanos(229, 1);
+}
+
+pub enum ClockAdjustError {
+  PermissionDenied,
+  InvalidArg,
+  OutOfRange,
+  Unsupported,
+  Other(Int),
+}
+
+pub struct ClockSlewStatus {
+  clock_state: Int,
+  applied_rate_ppb: Int,
+}
+
+fn unit()
+  intent "補正成功時に返す Unit の値を作る"
+  requires none
+  ensures none
+  effects none
+{
+}
+
+fn adjustment_error(errno: Int) -> ClockAdjustError
+  intent "Linux の負の errno を時計補正エラーへ変換する"
+  requires none
+  ensures none
+  effects none
+{
+  if errno == -1 {
+    return ClockAdjustError.PermissionDenied;
+  }
+  if errno == -22 {
+    return ClockAdjustError.InvalidArg;
+  }
+  if errno == -38 {
+    return ClockAdjustError.Unsupported;
+  }
+  return ClockAdjustError.Other(errno);
+}
+
+// 時計補正は既定で無効。起動側は有効時に限り、待ち受けプロセスと別の補正主体へ CAP_SYS_TIME を付与する。
+// step は稼働前に限る。補正の可否と稼働段階は補正主体が判断する（ADR 0075 決定 2）。
+pub fn step_realtime(unix_sec: Int, nsec: Int) -> Result<Unit, ClockAdjustError>
+  intent "CAP_SYS_TIME を持つ補正主体が稼働前に壁時計を設定する"
+  requires none
+  ensures none
+  effects clock_adjust
+  unchecked "秒とナノ秒の範囲を確認した後、8 バイト整列の 16 バイト領域の両フィールドを初期化し、clock_settime(0, ts) に渡す。戻る前に領域を解放する"
+{
+  if unix_sec < 0 || unix_sec > 253402300799 || nsec < 0 || nsec >= 1000000000 {
+    return Err(ClockAdjustError.InvalidArg);
+  }
+  let ts = raw.alloc(16, 8);
+  raw.store_i64(ts, unix_sec);
+  raw.store_i64(raw.offset(ts, 8), nsec);
+  let r = raw.syscall(227, 0, raw.addr_to_int(ts), 0, 0, 0, 0);
+  raw.free(ts, 16, 8);
+  if r < 0 {
+    return Err(adjustment_error(r));
+  }
+  return Ok(unit());
+}
+
+pub fn slew_realtime(rate_ppb: Int) -> Result<ClockSlewStatus, ClockAdjustError>
+  intent "CAP_SYS_TIME を持つ補正主体が壁時計の周波数補正を ±500 ppm 以内で設定する。0 で解除する"
+  requires none
+  ensures none
+  effects clock_adjust
+  unchecked "速度の範囲を確認した後、8 バイト整列の 208 バイトの timex をゼロ初期化する。little-endian の modes (オフセット 0、32 ビット) の下位バイトに ADJ_FREQUENCY だけを立て、freq (オフセット 16、64 ビット) を設定して adjtimex に渡す。成功時だけ freq を読み、戻る前に領域を解放する"
+{
+  if rate_ppb < -500000 || rate_ppb > 500000 {
+    return Err(ClockAdjustError.OutOfRange);
+  }
+  let tx = raw.alloc(208, 8);
+  raw.set(tx, 0, 208);
+  raw.store_u8(tx, 2);
+  let freq = raw.offset(tx, 16);
+  raw.store_i64(freq, rate_ppb * 65536 / 1000);
+  let r = raw.syscall(159, raw.addr_to_int(tx), 0, 0, 0, 0, 0);
+  if r < 0 {
+    raw.free(tx, 208, 8);
+    return Err(adjustment_error(r));
+  }
+  let applied_rate_ppb = raw.load_i64(freq) * 1000 / 65536;
+  raw.free(tx, 208, 8);
+  return Ok(ClockSlewStatus { clock_state: r, applied_rate_ppb: applied_rate_ppb });
 }

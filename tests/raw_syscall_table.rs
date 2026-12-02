@@ -380,6 +380,49 @@ fn clock_gettime_restrictions_and_realtime_execution() {
 }
 
 #[test]
+fn clock_getres_only_accepts_supported_clocks_and_live_timespec() {
+    for clock in [0, 1] {
+        let result = run(&format!(
+            "  let ts = raw.alloc(16, 8);\n  raw.set(ts, 0, 16);\n  let r = raw.syscall(229, {clock}, raw.addr_to_int(ts), 0, 0, 0, 0);\n  raw.free(ts, 16, 8);\n  return r;"
+        ));
+        assert_eq!(result.unwrap(), "0");
+    }
+    for args in [
+        "2, addr, 0, 0, 0, 0",
+        "0, addr, 1, 0, 0, 0",
+        "0, addr, 0, 1, 0, 0",
+        "1, addr, 0, 0, 1, 0",
+        "1, addr, 0, 0, 0, 1",
+    ] {
+        stops(
+            &format!(
+                "  let ts = raw.alloc(16, 8);\n  let addr = raw.addr_to_int(ts);\n  return raw.syscall(229, {args});"
+            ),
+            "clock_getres",
+        );
+    }
+    stops(
+        "  let ts = raw.alloc(15, 8);\n  return raw.syscall(229, 0, raw.addr_to_int(ts), 0, 0, 0, 0);",
+        "範囲外",
+    );
+    stops(
+        "  let ts = raw.alloc(16, 8);\n  let addr = raw.addr_to_int(ts);\n  raw.free(ts, 16, 8);\n  return raw.syscall(229, 1, addr, 0, 0, 0, 0);",
+        "範囲外",
+    );
+}
+
+#[test]
+fn raw_clock_adjustment_numbers_are_disallowed() {
+    // 不正なアドレスを指定するので、誤って許可してもホスト時計は変更されない。
+    for syscall in [227, 159] {
+        stops(
+            &format!("  return raw.syscall({syscall}, 0, 0, 0, 0, 0, 0);"),
+            &format!("許可表にないシステムコール番号 {syscall}"),
+        );
+    }
+}
+
+#[test]
 fn flock_operation_and_unused_args_checked() {
     // 未使用引数非ゼロは拒否
     stops("  return raw.syscall(73, 0, 2, 1, 0, 0, 0);", "flock");

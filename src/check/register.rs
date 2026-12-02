@@ -130,6 +130,31 @@ impl Ck {
                     .collect(),
             },
         );
+        // 補正のエラーと適用結果は利用者が検査できる公開型（ADR 0075 決定 2）。
+        // 並びは std.os.clock の型宣言と同じ。
+        self.types.insert(
+            "ClockAdjustError".into(),
+            TypeDef::Enum {
+                params: vec![],
+                variants: vec![
+                    ("PermissionDenied".into(), vec![]),
+                    ("InvalidArg".into(), vec![]),
+                    ("OutOfRange".into(), vec![]),
+                    ("Unsupported".into(), vec![]),
+                    ("Other".into(), vec![Ty::Int]),
+                ],
+            },
+        );
+        self.types.insert(
+            "ClockSlewStatus".into(),
+            TypeDef::Struct {
+                params: vec![],
+                fields: vec![
+                    ("clock_state".into(), Ty::Int),
+                    ("applied_rate_ppb".into(), Ty::Int),
+                ],
+            },
+        );
         // `AeadError` も腕を `match` できる列挙（ADR 0058 決定 2）。`NetError` と同じ作法で、表の行は残して
         // 型の定義だけを列挙に置き換える。実体は `std.crypto` の同じ並びの宣言（lower が名前で結ぶ）。
         self.types.insert(

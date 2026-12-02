@@ -200,7 +200,7 @@ hourglass-time（[ADR 0074](0074-hourglass-time.md)）の実装 5 段完了後�
 
 本 ADR の起草セッション環境（Remote Agents / agy）には typesafe-ai 判定 API の認証キー `TYPESAFE_API_KEY` が設定されていないため、起草時点では typesafe-ai（`jev-1.13.0`）による正式判定を実施できなかった。
 
-そのため、起草者が Sigil の理念（[ADR 0001](0001-vision-and-scope.md)・[ADR 0005](0005-long-term-goals.md)・[ADR 0020](0020-p1-security-addendum.md)・[ADR 0027](0027-ai-era-security-design-principles.md)）および先行 ADR（0024・0049・0060・0063・0064・0067・0072・0074）から採用案を置き、主要な 6 つの判断点について問い・採用案・比較案・理由と判定用入力 JSON を以下に記録する。マージ前または補足手続きで判定可能な環境（見張り・Codex Cloud 等）から正式判定を実施し、採用案と異なる結果が出た場合は本 ADR を改訂する。
+そのため、起草者が Sigil の理念（[ADR 0001](0001-vision-and-scope.md)・[ADR 0005](0005-long-term-goals.md)・[ADR 0020](0020-p1-security-addendum.md)・[ADR 0027](0027-ai-era-security-design-principles.md)）および先行 ADR（0024・0049・0060・0063・0064・0067・0072・0074）から採用案を置き、主要な 6 つの判断点について問い・採用案・比較案・理由と判定用入力 JSON を以下に記録する。AGENTS.md の「判断の手順」に従い、本 ADR のマージ前（決定 7 の後続実装の根拠とする前）に、判定可能な環境（見張り・Codex Cloud 等）から typesafe-ai（`jev-1.13.0`）による正式判定を実施して結果を本 ADR に記録することをマージの必須条件とする。正式判定で採用案と異なる結果が出た場合は、マージ前に本 ADR を改訂する。
 
 ### 判定にかける問いと採用案
 

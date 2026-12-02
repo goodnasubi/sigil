@@ -81,6 +81,7 @@ cargo test --test <変更範囲のテスト>
 ```
 
 - 全量の `cargo test` はローカルで回さない。CI に任せる。
+- `CAP_SYS_TIME` を持つ環境（root の `CapBnd` を含む）では、時計補正の試験（`tests/stdlib_clock_816.rs`・`tests/stdlib_clock_adjust_native_816.rs`）は意図的に `assert` で失敗する（ホストの時計を変えないための安全側の挙動）。権限のある開発機や特権付きの CI コンテナで全量を流して落ちたら、試験の不具合ではなく環境の権限が原因なので、権限を外して（`setpriv --bounding-set=-sys_time` など）流し直す。
 - `origin/main` にリベースしてから実行する。
 - ツールチェーンが無い環境ではローカル確認を省略してよい。その場合は PR に「ローカル確認なし・CI に委任」と書く。
 - `scripts/*.sh` は bash 用で、Windows では Git Bash か WSL でのみ動く。ネイティブ出力は Linux x86-64 のみ。Windows ではその確認を CI に任せる。

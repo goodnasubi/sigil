@@ -257,6 +257,20 @@ pub const ECDH_P256_ERROR_ARMS: &[&str] = &["InvalidPrivateKey", "InvalidPublicK
 
 /// `NetError` の腕（ADR 0031 決定 3-3、判断点 B）。並びは `std.os.net` の宣言と同じ。
 pub const NET_ERROR_ARMS: &[&str] = &["AddrInUse", "PermissionDenied", "Closed", "Other"];
+/// `ClockAdjustError` の腕（ADR 0075 決定 2）。並びは `std.os.clock` の宣言と同じ。`Other` だけが `Int` を 1 つ持つ
+/// （`CLOCK_ADJUST_ERROR_PAYLOAD_ARM`）。登録（`check/register.rs`）はこの並びから作り、食い違いは
+/// `tests/stdlib_clock_types_818.rs` が検出する。
+pub const CLOCK_ADJUST_ERROR_ARMS: &[&str] = &[
+    "PermissionDenied",
+    "InvalidArg",
+    "OutOfRange",
+    "Unsupported",
+    "Other",
+];
+/// `ClockAdjustError` のうち `Int` を 1 つ持つ腕。
+pub const CLOCK_ADJUST_ERROR_PAYLOAD_ARM: &str = "Other";
+/// `ClockSlewStatus` のフィールド（すべて `Int`。ADR 0075 決定 2）。並びは `std.os.clock` の宣言と同じ。
+pub const CLOCK_SLEW_STATUS_FIELDS: &[&str] = &["clock_state", "applied_rate_ppb"];
 /// `UdpReceiveError` の腕（ADR 0057 決定 2）。並びは `std.os.net` の宣言と同じ。
 pub const UDP_RECEIVE_ERROR_ARMS: &[&str] = &[
     "DatagramTooLarge",

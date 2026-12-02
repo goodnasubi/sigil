@@ -1,6 +1,6 @@
 # 0075: サブ秒壁時計とホスト時計補正の入口（std.os.clock 拡張）
 
-- **状態**: 提案（しきい値初版値および主要設計点の typesafe-ai 正式判定は未実施。本 ADR 末尾の「正式判定の枠」に問いと仮値を記録し、見張りからの判定結果の反映を待つ）
+- **状態**: 提案（しきい値初版値は 2026-12-02 17:57 JST の typesafe-ai 正式判定 `adopt_as_first_version` で確定済み。付随する設計点 `adjust_effect`・`eval_adjust` の判定枠は末尾に記録）
 - **日付**: 2026-12-02（JST）
 - **対象**: [Issue #814](https://github.com/goodnasubi/sigil/issues/814)、レーン E
 - **仕様基準**: sigil の `main`、`98f1435`
@@ -12,14 +12,14 @@
 
 1. **サブ秒の壁時計取得の入口がない**: 現行の `src/stdlib/os_clock.sigil` は壁時計が秒単位（`unix_seconds() -> Option<Int>`）のみで、単調時計のみナノ秒（`monotonic_nanos() -> Option<Int>`、`src/stdlib/os_clock.sigil:49`）を提供する。`raw.syscall` は `trust base` の標準ライブラリ内に限られる。
 2. **時計補正の入口がない**: Linux の `clock_settime`・`adjtimex` に相当する入口がなく、第 4 段では計画の判断（`hourglass.hostclock.plan`）までを実装・試験した。step・slew の実機確認および発振器誤差上限（500 ppm 仮定）の実機確認は、これらの入口を前提とする。
-3. **しきい値初版値が未判定**: `hourglass/hostclock.sigil` に置いた初版値（step 128 ms・slew 上限 500 ppm・解消目標 64 秒）は typesafe-ai の正式判定を経ていない。
+3. **しきい値初版値の正式判定**: `hourglass/hostclock.sigil` に置いた初版値（step 128 ms・slew 上限 500 ppm・解消目標 64 秒）は、切り出し時点で typesafe-ai の正式判定を経ていなかった（その後 2026-12-02 17:57 JST の正式判定で初版値採用が確定。決定 4 参照）。
 
 本 ADR は次の 4 点を定める。
 
 - サブ秒の壁時計取得と分解能取得の入口の仕様（決定 1）
 - `clock_settime`・`adjtimex` に相当する時計補正の入口の仕様と、補正の権限の分離（決定 2）
 - 実機での発振器誤差上限の確認および step・slew 実機確認の合格基準（決定 3）
-- しきい値初版値の仮値と typesafe-ai 正式判定の枠（決定 4）
+- しきい値初版値の正式判定結果の記録と付随設計点の判定枠（決定 4）
 
 ### 範囲外
 
@@ -153,7 +153,10 @@ pub struct ClockSlewStatus {
 [ADR 0074](0074-hourglass-time.md) 決定 1 のホールドオーバー（15 分間で 500 ppm × 900 秒 = 450 ms 以内）を有効にする実機では、基準 A に加えて次の基準 B を満たすことを確認する。
 
 - **手順**: ホストの時計補正を無効にした状態（free-running、または適用済み slew 量を差し引いて記録できる状態）で、信頼済み外部基準源（NTS 認証済み NTP サーバーまたは独立した基準時計）に対し、観測窓 $T \ge 900$ 秒（15 分、ホールドオーバー上限と同じ長さ）にわたって開始時と終了時のオフセット差 $\Delta\text{offset}$ を測る。
-- **合格条件（基準 B）**: 開始・終了の測定誤差（各往復遅延の半分と分解能の和）を加えた保守的上界 `(abs(delta_offset_ns) + err_start_ns + err_end_ns) * 10^9 / T_ns <= 500_000`（500 ppm 以下）を満たすこと。
+- **各端点の誤差上界と合格条件（基準 B）**:
+  - 開始時（`err_start_ns`）および終了時（`err_end_ns`）の各端点の誤差上界には、**往復遅延の半分（片道遅延が非負で測定自体が有効な場合のみ）**・**ローカル時計の分解能**に加えて、**[ADR 0074](0074-hourglass-time.md) 決定 4 が要求する参照時刻源から受け継いだ誤差（NTP 応答の `root delay / 2 + root dispersion`、または独立した基準時計の保証誤差上界）**を必ず含める。参照時計の誤差変動がローカルの発振器ドリフトを相殺して 500 ppm 超の発振器が誤って合格することを防ぐためである。
+  - **上界が不明な場合の不合格（fail-closed）**: 参照時刻源の誤差上界が不明（未同期応答、`root delay`・`root dispersion` 等が取得できない・保証できない場合）、または片道遅延が非負でない・測定自体が無効な場合は、基準 B を**合格させない**。
+  - 上記すべてが有効に定まったうえで、保守的上界 `(abs(delta_offset_ns) + err_start_ns + err_end_ns) * 10^9 / T_ns <= 500_000`（500 ppm 以下）を満たすことを合格条件とする。
 - **確認できない環境の扱い（fail-closed）**: コンテナや共有仮想マシンなどホストの発振器誤差上限を独立に確認できない環境では、基準 A のみでは水晶の絶対誤差を保証しない。ADR 0074 決定 1 に従い「発振器誤差の上限が不明」としてホールドオーバーを行わず、取得途絶時は即時に `未同期` とする。
 
 ### 3-3. step・slew の実機確認の合格基準
@@ -162,15 +165,16 @@ pub struct ClockSlewStatus {
   - `CAP_SYS_TIME` を持たないプロセスから `clock.step_realtime`・`clock.slew_realtime` を呼ぶと、引数検査を通過する正当な値に対して `Err(ClockAdjustError.PermissionDenied)` が返ること。
   - 範囲外の引数（`nsec >= 1_000_000_000`、負の `unix_sec`、`|rate_ppb| > 500_000`）は syscall を発行せず `InvalidArg` / `OutOfRange` で拒否されること。
   - `effects clock_adjust` を持たない関数からの呼び出しがコンパイルエラーで止まること。
-- **隔離された特権環境（`CAP_SYS_TIME` を持つ専用コンテナ／VM、段 4 完了・段 5 の実機確認）**:
+- **隔離された特権環境（使い捨て VM・試験専用ホスト、またはそれらの内部のコンテナ。段 4 完了・段 5 の実機確認）**:
+  - **共有ホスト上の通常コンテナの除外**: Linux の [`time_namespaces(7)`](https://man7.org/linux/man-pages/man7/time_namespaces.7.html) は `CLOCK_REALTIME` を仮想化しないため、`CAP_SYS_TIME` を持つ通常のコンテナで `clock_settime`・`adjtimex` を実行すると、コンテナ内だけでなくホストおよび同一ホスト上の他コンテナの壁時計も変更される。したがって、共有ホスト上のコンテナ（専用コンテナを含む）は VM と同等の隔離環境として認めず、時計変更試験は**使い捨て VM・試験専用ホスト、またはそれらの内部のコンテナに限定する**。
   - `PreService` で `clock.step_realtime` が成功し、直後の `clock.unix_nanos()` に反映されること。
   - `InService` で `clock.slew_realtime(rate_ppb)` が ±500 ppm の範囲内で成功し、`ClockSlewStatus.applied_rate_ppb` が期待値に一致すること、`slew_realtime(0)` で解除できること、および slew 中に `clock.unix_nanos()` が後退しないこと。
 
-## 決定 4 — しきい値初版値（仮値）と typesafe-ai 判定の枠
+## 決定 4 — しきい値初版値（正式判定済み）と判定の記録
 
-`hourglass/hostclock.sigil` に置いた補正計画のしきい値初版値を、本 ADR の**仮値**として次のとおり記録する。
+`hourglass/hostclock.sigil` に置いた補正計画のしきい値初版値は、2026-12-02 17:57 JST の typesafe-ai 正式判定（`jev-1.13.0`、`adopt_as_first_version`、確率 `0.98`／`0.02`、confidence `0.96`、接戦ではないため抽選なし。[Issue #814 コメント 7340164437](https://github.com/goodnasubi/sigil/issues/814#issuecomment-7340164437)）により確定した。次の値を初版値として本 ADR に記録し、実装の既定値とする。実機確認は別 Issue のフォローアップで検証し、必要なら改訂する。
 
-| 項目 | フィールド（`hostclock.Policy`） | 仮値（初版案） | 根拠 |
+| 項目 | フィールド（`hostclock.Policy`） | 初版値（正式判定済み） | 根拠 |
 |---|---|---|---|
 | step しきい値 | `step_threshold_ns` | **128 ms**（`128_000_000` ns） | ntpd（RFC 5905）の既定 step しきい値に倣う。ADR 0074 決定 4 の警告（100 ms）をわずかに超え、供給停止（500 ms）より十分手前で稼働前の初期補正と稼働中の `Reacquire` を切り分ける |
 | slew 速度上限 | `max_slew_ppb` | **500 ppm**（`500_000` ppb） | Linux `adjtimex` の標準最大周波数補正範囲かつ ADR 0074 補足のホールドオーバー仮定（500 ppm）と一致。進みが常に $1 \pm 0.0005 > 0$ となり壁時計が後退しない |
@@ -178,35 +182,27 @@ pub struct ClockSlewStatus {
 
 - `policy_ok` の妥当範囲（`step_threshold_ns > 0`、`0 < slew_window_ns <= 3600 秒`、`0 <= max_slew_ppb <= 500_000`）は維持する。
 
-### 正式判定の枠（未実施・見張りからの結果待ち）
+### 正式判定の記録と付随設計点の判定枠
 
-本起草セッションの実行環境（Remote Agents / agy）には `TYPESAFE_API_KEY` が設定されていないため、起草者は typesafe-ai による正式判定を実行できていない（所有者指示に従い Gemini Decisions は使用しない）。見張りが typesafe-ai（`jev-1.13.0`）で以下の入力をそのまま実行し、結果を Issue #814 へ返したら、下の「判定結果の記録」へ反映して確定する。採用案と異なる結果が出た場合は、該当する決定と仮値を修正する。
+- **しきい値初版値（確定済み）**: 見張りが typesafe-ai（`jev-1.13.0`、2026-12-02 17:57 JST）で正式判定を実施し、`adopt_as_first_version`（確率 `0.98`／`0.02`、confidence `0.96`）が選ばれた。入出力は `goals/sigil-development/hidden_files/typesafe-hourglass-threshold-first-values-20261202-{input,output}.json` に保存されている。
+- **付随設計点（未実施）**: 本 ADR 起草時に付随して設けた `adjust_effect`・`eval_adjust` の 2 問は、起草環境（Remote Agents / agy）に `TYPESAFE_API_KEY` がないため未実施（Gemini Decisions は使用しない）。必要に応じて見張りが下の入力で判定し、結果が届き次第ここへ反映する。
 
-#### 判定結果の記録（未実施）
+#### 判定結果の記録
 
-| 問い | 起草時の採用案（仮値） | 判定結果 | 確率 | confidence | 備考 |
+| 問い | 採用案 | 判定結果 | 確率 | confidence | 備考 |
 |---|---|---|---:|---:|---|
-| `thresholds` しきい値初版値 | `rfc5905_128ms_500ppm_64s` | （未実施・結果待ち） | — | — | step 128 ms・slew 上限 500 ppm・解消目標 64 秒 |
-| `adjust_effect` 補正の効果分離 | `separate_clock_adjust` | （未実施・結果待ち） | — | — | 既存の `clock` と独立した `clock_adjust`（server のみ） |
-| `eval_adjust` 評価器での補正 syscall | `deny_in_eval` | （未実施・結果待ち） | — | — | 評価器許可表に追加せずネイティブのみ発行 |
+| しきい値初版値 | `adopt_as_first_version`（step 128 ms・slew 上限 500 ppm・解消目標 64 秒） | **確定（2026-12-02 17:57 JST）** | 0.98 | 0.96 | 次点 `0.02`。入出力は `typesafe-hourglass-threshold-first-values-20261202-{input,output}.json` |
+| `adjust_effect` 補正の効果分離 | `separate_clock_adjust` | （未実施・付随問い） | — | — | 既存の `clock` と独立した `clock_adjust`（server のみ） |
+| `eval_adjust` 評価器での補正 syscall | `deny_in_eval` | （未実施・付随問い） | — | — | 評価器許可表に追加せずネイティブのみ発行 |
 
 <details>
-<summary>typesafe-ai 判定入力 JSON（見張り実行用）</summary>
+<summary>付随設計点の typesafe-ai 判定入力 JSON（未実施分）</summary>
 
 ```json
 {
   "model": "jev-1.13.0",
-  "state": "評価軸を固定する。ADR 0001・0005・0027 に従い、AI が実装し人間が仕様をレビューできる明示的な型付き契約、安全な既定値、既存標準との相互運用、最小の効果と信頼基盤、小さく独立検証できる段を優先する。ADR 0020 の最小権限、ADR 0004 の効果の完全一致検査と既存互換性、ADR 0074（hourglass-time）の決定 1〜6（既定は補正しない、補正権限は待ち受けプロセスと別の補正主体に限る、step は稼働前のみ、稼働中は slew のみで後退させない、誤差上限 500 ms 以下だけ供給、警告 100 ms、最小ポーリング間隔 64 秒、発振器誤差仮定 500 ppm）を前提とする。この判定は Issue #814（ADR 0075: サブ秒壁時計とホスト時計補正の入口）のしきい値初版値および主要設計点に限る。",
+  "state": "評価軸を固定する。ADR 0001・0005・0027 に従い、AI が実装し人間が仕様をレビューできる明示的な型付き契約、安全な既定値、既存標準との相互運用、最小の効果と信頼基盤、小さく独立検証できる段を優先する。ADR 0020 の最小権限、ADR 0004 の効果の完全一致検査と既存互換性、ADR 0074（hourglass-time）の決定 1〜6（既定は補正しない、補正権限は待ち受けプロセスと別の補正主体に限る、step は稼働前のみ、稼働中は slew のみで後退させない、誤差上限 500 ms 以下だけ供給、警告 100 ms、最小ポーリング間隔 64 秒、発振器誤差仮定 500 ppm）を前提とする。しきい値初版値（step 128 ms・slew 上限 500 ppm・解消目標 64 秒）は 2026-12-02 17:57 JST の正式判定（adopt_as_first_version、confidence 0.96）で確定済みであり、以下は Issue #814（ADR 0075）に付随する設計点に限る。",
   "questions": {
-    "thresholds": {
-      "type": "choice",
-      "criteria": {
-        "rfc5905_128ms_500ppm_64s": "初版値を step しきい値 128 ms、slew 上限 500 ppm、slew 解消目標 64 秒とする。ntpd (RFC 5905) と Linux adjtimex の標準上限および最小ポーリング間隔 64 秒に整合し、警告 100 ms と供給停止 500 ms の間で稼働中の Reacquire を判断する。",
-        "strict_50ms_500ppm_64s": "step しきい値を 50 ms に狭め、警告 100 ms より手前で稼働中の Reacquire を起こす（slew 上限 500 ppm、解消目標 64 秒）。",
-        "loose_500ms_500ppm_64s": "step しきい値を供給停止と同じ 500 ms に広げ、500 ms 未満はすべて slew（最大約 1,000 秒）で解消する。",
-        "slower_slew_128ms_100ppm_300s": "slew 上限を 100 ppm、解消目標を 300 秒へ抑え、壁時計の速さの変化をさらに小さくする（step 128 ms）。"
-      }
-    },
     "adjust_effect": {
       "type": "choice",
       "criteria": {
@@ -229,12 +225,12 @@ pub struct ClockSlewStatus {
 </details>
 
 <details>
-<summary>typesafe-ai 判定応答 JSON（未実施・結果反映欄）</summary>
+<summary>付随設計点の typesafe-ai 判定応答 JSON（未実施・結果反映欄）</summary>
 
 ```json
 {
   "status": "pending",
-  "note": "見張りが typesafe-ai (jev-1.13.0) を実行し、Issue #814 へ返した結果の JSON をここへ記録する。"
+  "note": "付随設計点（adjust_effect・eval_adjust）について typesafe-ai (jev-1.13.0) を実行した場合、応答 JSON をここへ記録する。"
 }
 ```
 
@@ -249,8 +245,8 @@ pub struct ClockSlewStatus {
 | 権限 | 待ち受けプロセスからの時計改ざん | ネットワーク入力を処理するプロセスが侵害され、壁時計を巻き戻して期限切れのトークン・証明書を通す | 補正 API に独立効果 `clock_adjust` を要求しコンパイル時に分離する。さらに実行時は別プロセスとし待ち受け側に `CAP_SYS_TIME` を与えない（決定 2） |
 | 入力 | `slew_realtime` の速度指定 | 極端な負の速度や `ADJ_SETOFFSET` により稼働中の壁時計が後退・飛躍する | `modes` を `ADJ_FREQUENCY` に固定し、`rate_ppb` を ±500,000 ppb に制限して入口で範囲外を拒否する（決定 2） |
 | 入力 | `step_realtime` の時刻指定 | 負の時刻や 64 ビット超過・不正なナノ秒によるカーネル異常・期限計算の桁あふれ | `0..=253402300799` 秒・`0..=999_999_999` ナノ秒を入口で検証し、範囲外は syscall を発行せず `InvalidArg` を返す（決定 2） |
-| 実行系 | 開発・試験時の意図しない時計変更 | `sigil run`（評価器）の試験が開発機・CI ホストのシステム時計を書き換える | `clock_settime`・`adjtimex` を評価器許可表へ追加せず `Unsupported` とする（決定 2-3） |
-| 検証 | 発振器誤差の過信 | コンテナでの壁時計と単調時計の比較だけを根拠に水晶誤差 ≤ 500 ppm と誤認し、ホールドオーバーで 500 ms 超過を見逃す | 基準 A（相対整合性）と基準 B（外部基準に対する絶対ドリフト）を明確に分け、確認できない環境ではホールドオーバーを無効にする（決定 3） |
+| 実行系 | 開発・試験時の意図しない時計変更 | `sigil run`（評価器）の試験や共有ホスト上の通常コンテナでの `CAP_SYS_TIME` 試験が、ホストや他コンテナの壁時計を書き換える | `clock_settime`・`adjtimex` を評価器許可表へ追加せず `Unsupported` とし（決定 2-3）、特権時計変更試験は使い捨て VM・試験専用ホスト（またはそれらの内部のコンテナ）に限定する（決定 3-3） |
+| 検証 | 発振器誤差の過信 | コンテナでの相対比較や、参照時刻源の誤差を含めない測定だけを根拠に水晶誤差 ≤ 500 ppm と誤認し、ホールドオーバーで 500 ms 超過を見逃す | 基準 A（相対整合性）と基準 B（外部基準に対する絶対ドリフト、参照源の `root delay / 2 + root dispersion` 等を含み不明時は不合格）を明確に分け、確認できない環境ではホールドオーバーを無効にする（決定 3） |
 
 ## 実装への引き継ぎ（レーン D2、別 Issue）
 

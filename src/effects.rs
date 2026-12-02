@@ -64,6 +64,7 @@ impl EffectTable {
             ("net.server", T::SERVER),
             ("db", T::SERVER),
             ("clock", T::HOSTED),
+            ("clock_adjust", T::SERVER),
             ("random", T::HOSTED),
             ("env", T::SERVER),
             ("process", T::SERVER),

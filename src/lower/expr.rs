@@ -711,10 +711,7 @@ impl<'a> L<'a> {
                     || r.name == "net.udp_bind"
                     || r.name == "net.udp_open"
                     || r.name == "random.bytes"
-                    || matches!(
-                        r.name.as_str(),
-                        "clock.unix_seconds" | "clock.monotonic_nanos"
-                    )
+                    || r.name.starts_with("clock.")
                 {
                     self.core_only = false;
                     let full = if r.name == "random.bytes" {

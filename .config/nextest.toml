@@ -60,6 +60,7 @@ default-filter = """
    | binary(spec)
    | binary(spec_globals_3_4e)
    | binary(stdlib)
+   | binary(stdlib_clock_816)
    | binary(sync_issues_script)
    | binary(task_api_effects_4_2c)
    | binary(task_traits_4_2a)

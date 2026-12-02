@@ -1,6 +1,6 @@
 # 0075: サブ秒壁時計とホスト時計補正の入口（std.os.clock 拡張）
 
-- **状態**: 提案（しきい値初版値は 2026-12-02 17:57 JST の typesafe-ai 正式判定 `adopt_as_first_version` で確定済み。付随する設計点 `adjust_effect`・`eval_adjust` の判定枠は末尾に記録）
+- **状態**: 提案（しきい値初版値 `adopt_as_first_version`、および付随する設計点 `adjust_effect`=`separate_clock_adjust`・`eval_adjust`=`deny_in_eval` はいずれも 2026-12-02 の typesafe-ai 正式判定で確定済み。詳細は決定 4 を参照）
 - **日付**: 2026-12-02（JST）
 - **対象**: [Issue #814](https://github.com/goodnasubi/sigil/issues/814)、レーン E
 - **仕様基準**: sigil の `main`、`98f1435`
@@ -19,7 +19,7 @@
 - サブ秒の壁時計取得と分解能取得の入口の仕様（決定 1）
 - `clock_settime`・`adjtimex` に相当する時計補正の入口の仕様と、補正の権限の分離（決定 2）
 - 実機での発振器誤差上限の確認および step・slew 実機確認の合格基準（決定 3）
-- しきい値初版値の正式判定結果の記録と付随設計点の判定枠（決定 4）
+- しきい値初版値および付随設計点の正式判定結果の記録（決定 4）
 
 ### 範囲外
 
@@ -182,21 +182,21 @@ pub struct ClockSlewStatus {
 
 - `policy_ok` の妥当範囲（`step_threshold_ns > 0`、`0 < slew_window_ns <= 3600 秒`、`0 <= max_slew_ppb <= 500_000`）は維持する。
 
-### 正式判定の記録と付随設計点の判定枠
+### 正式判定の記録
 
 - **しきい値初版値（確定済み）**: 見張りが typesafe-ai（`jev-1.13.0`、2026-12-02 17:57 JST）で正式判定を実施し、`adopt_as_first_version`（確率 `0.98`／`0.02`、confidence `0.96`）が選ばれた。入出力は `goals/sigil-development/hidden_files/typesafe-hourglass-threshold-first-values-20261202-{input,output}.json` に保存されている。
-- **付随設計点（未実施）**: 本 ADR 起草時に付随して設けた `adjust_effect`・`eval_adjust` の 2 問は、起草環境（Remote Agents / agy）に `TYPESAFE_API_KEY` がないため未実施（Gemini Decisions は使用しない）。必要に応じて見張りが下の入力で判定し、結果が届き次第ここへ反映する。
+- **付随設計点 `adjust_effect`・`eval_adjust`（確定済み）**: 見張りが typesafe-ai（`jev-1.13.0`、2026-12-02）で 2 問とも正式判定を実施し、`adjust_effect` は `separate_clock_adjust`（確率 `0.99`／`0.01`／`0.0`、confidence `0.98`）、`eval_adjust` は `deny_in_eval`（確率 `0.99`／`0.01`、confidence `0.98`）が選ばれた。いずれも決定 2 の仕様案（独立した `clock_adjust`、評価器許可表へ追加せずネイティブのみ）と一致しており、決定 2 の改訂は不要。入出力はそれぞれ `typesafe-hourglass-adjust-effect-20261202-{input,output}.json`・`typesafe-hourglass-eval-adjust-20261202-{input,output}.json` に保存されている。
 
 #### 判定結果の記録
 
 | 問い | 採用案 | 判定結果 | 確率 | confidence | 備考 |
 |---|---|---|---:|---:|---|
 | しきい値初版値 | `adopt_as_first_version`（step 128 ms・slew 上限 500 ppm・解消目標 64 秒） | **確定（2026-12-02 17:57 JST）** | 0.98 | 0.96 | 次点 `0.02`。入出力は `typesafe-hourglass-threshold-first-values-20261202-{input,output}.json` |
-| `adjust_effect` 補正の効果分離 | `separate_clock_adjust` | （未実施・付随問い） | — | — | 既存の `clock` と独立した `clock_adjust`（server のみ） |
-| `eval_adjust` 評価器での補正 syscall | `deny_in_eval` | （未実施・付随問い） | — | — | 評価器許可表に追加せずネイティブのみ発行 |
+| `adjust_effect` 補正の効果分離 | `separate_clock_adjust`（既存の `clock` と独立した `clock_adjust`、server のみ） | **確定（2026-12-02）** | 0.99 | 0.98 | `separate_clock_adjust` `0.99`／`sub_effect_clock_adjust` `0.01`／`reuse_clock` `0.0`。入出力は `typesafe-hourglass-adjust-effect-20261202-{input,output}.json` |
+| `eval_adjust` 評価器での補正 syscall | `deny_in_eval`（評価器許可表へ追加せずネイティブのみ発行） | **確定（2026-12-02）** | 0.99 | 0.98 | `deny_in_eval` `0.99`／`allow_in_eval` `0.01`。入出力は `typesafe-hourglass-eval-adjust-20261202-{input,output}.json` |
 
 <details>
-<summary>付随設計点の typesafe-ai 判定入力 JSON（未実施分）</summary>
+<summary>付随設計点の typesafe-ai 判定入力 JSON（2026-12-02 実施分）</summary>
 
 ```json
 {
@@ -225,12 +225,32 @@ pub struct ClockSlewStatus {
 </details>
 
 <details>
-<summary>付随設計点の typesafe-ai 判定応答 JSON（未実施・結果反映欄）</summary>
+<summary>付随設計点の typesafe-ai 判定応答 JSON（2026-12-02 確定）</summary>
 
 ```json
 {
-  "status": "pending",
-  "note": "付随設計点（adjust_effect・eval_adjust）について typesafe-ai (jev-1.13.0) を実行した場合、応答 JSON をここへ記録する。"
+  "model": "jev-1.13.0",
+  "answers": {
+    "adjust_effect": {
+      "type": "choice",
+      "choice": "separate_clock_adjust",
+      "confidence": 0.98,
+      "probabilities": {
+        "separate_clock_adjust": 0.99,
+        "sub_effect_clock_adjust": 0.01,
+        "reuse_clock": 0.0
+      }
+    },
+    "eval_adjust": {
+      "type": "choice",
+      "choice": "deny_in_eval",
+      "confidence": 0.98,
+      "probabilities": {
+        "deny_in_eval": 0.99,
+        "allow_in_eval": 0.01
+      }
+    }
+  }
 }
 ```
 

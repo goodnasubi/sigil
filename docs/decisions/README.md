@@ -94,3 +94,4 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0072](0072-orchestra.md) | ワークフロー・オーケストレーション（sigil-orchestra） | 提案（予約: Issue #800、正式判定を ADR 内に記録） |
 | [0073](0073-atlas-dns.md) | DNS サーバー（sigil-atlas-dns） | 提案（予約: Issue #805、typesafe-ai 正式判定は 2026-12-01 03:45 JST に実施済み・7 問すべて採用案と一致。入出力を ADR 内に記録） |
 | [0074](0074-hourglass-time.md) | 時刻同期部品（sigil-hourglass-time） | 提案（予約: Issue #808、正式判定を ADR 内に記録。補足: Issue #810 でレビュー推奨 9 件を反映） |
+| [0075](0075-stdlib-subsecond-clock-and-adjustment.md) | サブ秒壁時計とホスト時計補正の入口（std.os.clock 拡張） | 提案（予約: Issue #814、しきい値初版値等の typesafe-ai 正式判定は未実施・問いと仮値を ADR 内に記録） |

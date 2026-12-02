@@ -131,28 +131,32 @@ impl Ck {
             },
         );
         // 補正のエラーと適用結果は利用者が検査できる公開型（ADR 0075 決定 2）。
-        // 並びは std.os.clock の型宣言と同じ。
+        // 並びは std.os.clock の型宣言と同じ（`CLOCK_ADJUST_ERROR_ARMS`・`CLOCK_SLEW_STATUS_FIELDS`。食い違いは試験が検出する）。
         self.types.insert(
             "ClockAdjustError".into(),
             TypeDef::Enum {
                 params: vec![],
-                variants: vec![
-                    ("PermissionDenied".into(), vec![]),
-                    ("InvalidArg".into(), vec![]),
-                    ("OutOfRange".into(), vec![]),
-                    ("Unsupported".into(), vec![]),
-                    ("Other".into(), vec![Ty::Int]),
-                ],
+                variants: crate::stdlib::CLOCK_ADJUST_ERROR_ARMS
+                    .iter()
+                    .map(|a| {
+                        let payload = if *a == crate::stdlib::CLOCK_ADJUST_ERROR_PAYLOAD_ARM {
+                            vec![Ty::Int]
+                        } else {
+                            vec![]
+                        };
+                        ((*a).to_string(), payload)
+                    })
+                    .collect(),
             },
         );
         self.types.insert(
             "ClockSlewStatus".into(),
             TypeDef::Struct {
                 params: vec![],
-                fields: vec![
-                    ("clock_state".into(), Ty::Int),
-                    ("applied_rate_ppb".into(), Ty::Int),
-                ],
+                fields: crate::stdlib::CLOCK_SLEW_STATUS_FIELDS
+                    .iter()
+                    .map(|f| ((*f).to_string(), Ty::Int))
+                    .collect(),
             },
         );
         // `AeadError` も腕を `match` できる列挙（ADR 0058 決定 2）。`NetError` と同じ作法で、表の行は残して

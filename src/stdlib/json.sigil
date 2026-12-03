@@ -40,6 +40,14 @@ struct JsonFrame {
   items: List<Int>,
   fields: List<JsonField>,
   key: String,
+  keys: List<JsonKeyNode>,
+}
+
+struct JsonKeyNode {
+  byte_value: Int,
+  first_child: Int,
+  next_sibling: Int,
+  terminal: Bool,
 }
 
 struct JsonTask {
@@ -529,13 +537,70 @@ fn number(r: &mut JsonRead) -> Result<JsonNode, Int>
   return Ok(JsonNode.Float(decimal_float(&digits, point, negative, sticky)?));
 }
 
+fn insert_key(keys: &mut List<JsonKeyNode>, key: &String) -> Result<Bool, Int>
+  intent "復号済みのキーをバイト単位のトライに登録し、重複を400で拒否する"
+  requires none
+  ensures none
+  effects none
+{
+  // 根は 0。各節点の子は最大 256 個なので、キーの総バイト数とキー数に対して線形。
+  if keys.is_empty() {
+    keys.push(JsonKeyNode { byte_value: -1, first_child: -1, next_sibling: -1, terminal: false });
+  }
+  let data = key.as_bytes();
+  let mut i = 0;
+  let mut node = 0;
+  while i < data.byte_len() {
+    let b = data.get(i).unwrap_or(-1);
+    let mut first = -1;
+    match keys.get(node) {
+      Some(n) => { first = n.first_child; }
+      None => { return Err(400); }
+    }
+    let mut child = first;
+    let mut found = false;
+    while child >= 0 && !found {
+      match keys.get(child) {
+        Some(n) => {
+          if n.byte_value == b {
+            found = true;
+          } else {
+            child = n.next_sibling;
+          }
+        }
+        None => { return Err(400); }
+      }
+    }
+    if child < 0 {
+      child = keys.len();
+      match keys.get_mut(node) {
+        Some(n) => { n.first_child = child; }
+        None => { return Err(400); }
+      }
+      keys.push(JsonKeyNode { byte_value: b, first_child: -1, next_sibling: first, terminal: false });
+    }
+    node = child;
+    i = i + 1;
+  }
+  match keys.get_mut(node) {
+    Some(n) => {
+      if n.terminal {
+        return Err(400);
+      }
+      n.terminal = true;
+    }
+    None => { return Err(400); }
+  }
+  return Ok(true);
+}
+
 fn frame(parent: Int, kind: Int) -> JsonFrame
   intent "空のコンテナのフレーム"
   requires none
   ensures none
   effects none
 {
-  return JsonFrame { parent: parent, kind: kind, state: 0, items: List.new(), fields: List.new(), key: "" };
+  return JsonFrame { parent: parent, kind: kind, state: 0, items: List.new(), fields: List.new(), key: "", keys: List.new() };
 }
 
 pub fn parse(data: &Bytes) -> Result<JsonValue, Int>
@@ -572,20 +637,7 @@ pub fn parse(data: &Bytes) -> Result<JsonValue, Int>
             close = true;
           } else if f.kind == 1 {
             f.key = string(&mut r)?;
-            let mut i = 0;
-            while i < f.fields.len() {
-              match f.fields.get(i) {
-                Some(field) => {
-                  if field.field_name == f.key {
-                    return Err(400);
-                  }
-                }
-                None => {
-                  return Err(400);
-                }
-              }
-              i = i + 1;
-            }
+            insert_key(&mut f.keys, &f.key)?;
             space(&mut r);
             if byte(&r) != 58 {
               return Err(400);
@@ -607,13 +659,14 @@ pub fn parse(data: &Bytes) -> Result<JsonValue, Int>
     if !skip {
       let mut made = -1;
       if close {
-        match frames.get(active) {
+        match frames.get_mut(active) {
           Some(f) => {
             made = nodes.len();
             if f.kind == 0 {
               nodes.push(JsonNode.Array(f.items.clone()));
             } else {
               nodes.push(JsonNode.Object(f.fields.clone()));
+              f.keys = List.new();
             }
             active = f.parent;
           }

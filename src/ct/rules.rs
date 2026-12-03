@@ -32,6 +32,10 @@ pub const PUBLIC_COMPARISONS: &[&str] = &[
     "std.web.ct_bearer_signature",
 ];
 
+// ADR 0064 決定 2: 署名が確定した後の r・s と最終的な成否だけを公開する。
+// 呼び出し元に返る Result 全体が公開される。署名処理の本体は引き続き検査する。
+const PUBLIC_SIGNING_RESULT: &str = "std.crypto.ecdsa_p256_sign";
+
 /// ADR 0020 決定 1 の静的な規則。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rule {
@@ -272,6 +276,10 @@ fn apply_call(
                     format!("定数時間でない関数 {name} へ秘密の値を渡した"),
                 ));
             }
+            // 署名の対象表は message を公開として検査する。その前提を満たす呼び出しでだけ、
+            // 確定した署名と成否を公開する。
+            let public_signature =
+                name == PUBLIC_SIGNING_RESULT && arg_taint.get(1) == Some(&false);
             // `Secret::len` / `Secret::byte_len`（対象表の `len` / `byte_len`。
             // メソッドなので SIR 名は裸の名前）の結果は長さであり、長さは公開の情報
             // （ADR 0020 決定 1、対象表の `len` の行の注記）。組み込みの *Len と同じ扱いに
@@ -280,7 +288,8 @@ fn apply_call(
             if is_ct
                 && (name == "len"
                     || name == "byte_len"
-                    || PUBLIC_COMPARISONS.contains(&name.as_str()))
+                    || PUBLIC_COMPARISONS.contains(&name.as_str())
+                    || public_signature)
             {
                 set_place_taint(state, dest, false);
             } else {
@@ -508,6 +517,67 @@ impl Rule {
             Rule::R4Call => "R4(呼び出し)",
             Rule::R5Op => "R5(演算)",
             Rule::R6Output => "R6(外への出力)",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ct::stdlib::STDLIB_TARGETS;
+
+    #[test]
+    fn final_signature_and_status_are_public() {
+        let source = r#"
+module ct_sign
+  targets server
+  trust none
+
+fn encode(der: &Bytes) -> Int
+  intent "公開された署名を読む"
+  requires none
+  ensures none
+  effects none
+{
+  return der.get(0).unwrap_or(0);
+}
+
+fn sign(key: &EcdsaP256PrivateKey, message: &Bytes) -> Result<Int, Int>
+  intent "署名の成否を確認して公開された値を変換する"
+  requires none
+  ensures none
+  effects none
+{
+  let sig = ecdsa_p256_sign(&key, &message).map_err(|e| 1)?;
+  return Ok(encode(&sig.to_der()));
+}
+"#;
+        let mut program = crate::ir_eval::lower_sources(&[source], "sign").unwrap();
+        let mut table = STDLIB_TARGETS.to_vec();
+        table.push(("sign", &[]));
+        let secret_message = analyze_with_table(&program, &table);
+        table.pop();
+        table.push(("sign", &["message"]));
+        assert!(analyze_with_table(&program, &table).is_empty());
+
+        // 同じ戻り型の別の定数時間関数からは、秘密のテイントを引き継ぐ。
+        program
+            .funcs
+            .iter_mut()
+            .find(|f| f.name == PUBLIC_SIGNING_RESULT)
+            .unwrap()
+            .name = "ct_sign.other_sign".into();
+        table.push(("ct_sign.other_sign", &["message"]));
+        let renamed = analyze_with_table(&program, &table);
+        for violations in [renamed, secret_message] {
+            for rule in [Rule::R1Branch, Rule::R4Call] {
+                assert!(
+                    violations
+                        .iter()
+                        .any(|(f, v)| f == "sign" && v.rule == rule),
+                    "{violations:?}"
+                );
+            }
         }
     }
 }

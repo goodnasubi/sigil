@@ -68,6 +68,13 @@ impl<'a, 'p> Fx<'a, 'p> {
 
     pub(super) fn finish_call(&mut self, v: Value, rty: &Ty, dty: &Ty, dest: &Place, next: usize) {
         let w = self.finish(v, rty, false, Some(dty));
+        if dest.proj.is_empty() {
+            if let Some(var) = self.vars.get(dest.base).copied().flatten() {
+                self.b.def_var(var, w);
+                self.b.ins().jump(self.blocks[next], NOARGS);
+                return;
+            }
+        }
         let (da, _) = self.place(dest);
         self.store_drop(da, w, dty);
         self.b.ins().jump(self.blocks[next], NOARGS);

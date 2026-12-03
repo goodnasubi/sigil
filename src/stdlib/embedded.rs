@@ -199,6 +199,7 @@ pub const STR_LINES_FN: &str = "std.core.string.lines";
 /// lowering は入口から辿れなくても SIR に入れ、ネイティブは `sigil_rt_list_*` のシムから呼ぶ。
 pub const LIST_MODULE: &str = "std.core.list";
 pub const LIST_CREATE_FN: &str = "std.core.list.create";
+pub const LIST_CREATE_CAP_FN: &str = "std.core.list.create_with_cap";
 pub const LIST_FREE_FN: &str = "std.core.list.free";
 pub const LIST_PUSH_FN: &str = "std.core.list.push";
 pub const LIST_GET_FN: &str = "std.core.list.get";

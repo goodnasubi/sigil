@@ -29,7 +29,18 @@ global CLASS_LARGE_ALIGNED: Int = 9
 global MAX_SIZE: Int = 0x400000000000
 global mut STATE: Addr = raw.addr_null()
 global mut LIVE: Int = 0
+global mut MT: Int = 0
 global LOCK_AT: Int = 4088
+
+pub fn enable_mt()
+  intent "複数スレッドが動き始める前に呼び、確保器の排他を有効にする"
+  requires none
+  ensures none
+  effects none
+  unchecked "最初のスレッドを作る clone の直前に単一スレッドから呼ぶ（ADR 0030 決定 6）。以降の全スレッドは MT != 0 を観測する"
+{
+  MT = 1;
+}
 
 fn halt()
   intent "異常停止する（exit_group(70)）"
@@ -47,16 +58,7 @@ fn round_page(n: Int) -> Int
   ensures none
   effects none
 {
-  return (n + 4095) / 4096 * 4096;
-}
-
-fn valid_align(align: Int) -> Bool
-  intent "align が 2 の冪かつ 1 以上 4096 以下か"
-  requires none
-  ensures none
-  effects none
-{
-  return align >= 1 && align <= 4096 && (align & (align - 1)) == 0;
+  return (n + 4095) & -4096;
 }
 
 fn class_of(size: Int) -> Int
@@ -114,13 +116,15 @@ fn state() -> Addr
 }
 
 fn bucket_home(key: Int, size: Int) -> Int
-  intent "鍵の番地が索引（大きさ size）の中で始まる位置。ページの番地（4096 の倍数）も大ブロックの番地も散らす"
+  intent "鍵の番地が索引（大きさ size、2 の冪）の中で始まる位置。ページの番地（4096 の倍数）も大ブロックの番地も除算なしで散らす"
   requires none
   ensures none
   effects none
 {
-  let x = key / 4096 % 1000003;
-  return (x * 1009 + key % 4096 / 16) % size;
+  let lo = (key >> 12) & 0x3FFFFFFF;
+  let hi = (key >> 42) & 0x3FFFFF;
+  let h = (lo ^ hi) * 1140071481 + ((key & 4095) >> 4);
+  return (h ^ (h >> 16)) & (size - 1);
 }
 
 fn index_put(idx: Addr, size: Int, key: Int, val: Int)
@@ -128,11 +132,12 @@ fn index_put(idx: Addr, size: Int, key: Int, val: Int)
   requires none
   ensures none
   effects none
-  unchecked "idx は size 個の語で、size >= 2 * 項目の数（補足 A-5）"
+  unchecked "idx は size 個の語で、size >= 2 * 項目の数、size は 2 の冪（補足 A-5）"
 {
+  let mask = size - 1;
   let mut h = bucket_home(key, size);
   while raw.load_i64(raw.offset(idx, 8 * h)) != 0 {
-    h = (h + 1) % size;
+    h = (h + 1) & mask;
   }
   raw.store_i64(raw.offset(idx, 8 * h), val);
 }
@@ -142,8 +147,9 @@ fn index_slot(idx: Addr, size: Int, key: Int, val: Int) -> Int
   requires none
   ensures none
   effects none
-  unchecked "idx は size 個の語（補足 A-5）"
+  unchecked "idx は size 個の語、size は 2 の冪（補足 A-5）"
 {
+  let mask = size - 1;
   let mut h = bucket_home(key, size);
   let mut probes = 0;
   while probes < size {
@@ -154,7 +160,7 @@ fn index_slot(idx: Addr, size: Int, key: Int, val: Int) -> Int
     if v == 0 {
       return -1;
     }
-    h = (h + 1) % size;
+    h = (h + 1) & mask;
     probes = probes + 1;
   }
   return -1;
@@ -165,9 +171,9 @@ fn tbl_find(key: Int, large: Bool) -> Int
   requires none
   ensures none
   effects none
-  unchecked "表と索引は状態のページが指す生きた mmap の範囲で、項目の数までは書き込み済み（補足 A-5）"
+  unchecked "表と索引は状態のページが指す生きた mmap の範囲で、項目の数までは書き込み済み、size は 2 の冪（補足 A-5）。入口が state() 済みのため STATE は非零"
 {
-  let st = state();
+  let st = STATE;
   let n = raw.load_i64(raw.offset(st, 72));
   if n == 0 {
     return -1;
@@ -175,7 +181,11 @@ fn tbl_find(key: Int, large: Bool) -> Int
   let t = raw.load_addr(raw.offset(st, 64));
   let idx = raw.load_addr(raw.offset(st, 88));
   let size = raw.load_i64(raw.offset(st, 96));
-  let mut h = bucket_home(key, size);
+  let mask = size - 1;
+  let lo = (key >> 12) & 0x3FFFFFFF;
+  let hi = (key >> 42) & 0x3FFFFF;
+  let hh = (lo ^ hi) * 1140071481 + ((key & 4095) >> 4);
+  let mut h = (hh ^ (hh >> 16)) & mask;
   let mut probes = 0;
   while probes < size {
     let v = raw.load_i64(raw.offset(idx, 8 * h));
@@ -190,7 +200,7 @@ fn tbl_find(key: Int, large: Bool) -> Int
         return i;
       }
     }
-    h = (h + 1) % size;
+    h = (h + 1) & mask;
     probes = probes + 1;
   }
   return -1;
@@ -201,9 +211,9 @@ fn tbl_add(key: Int, tag: Int)
   requires none
   ensures none
   effects none
-  unchecked "表と索引の作り直しは新しい mmap に写してから古い範囲を munmap する（補足 A-5）"
+  unchecked "表と索引の作り直しは新しい mmap に写してから古い範囲を munmap する（補足 A-5）。入口が state() 済みのため STATE は非零"
 {
-  let st = state();
+  let st = STATE;
   let mut t = raw.load_addr(raw.offset(st, 64));
   let n = raw.load_i64(raw.offset(st, 72));
   let cap = raw.load_i64(raw.offset(st, 80));
@@ -251,13 +261,14 @@ fn tbl_remove(i: Int)
   requires none
   ensures none
   effects none
-  unchecked "i は tbl_find が返した有効な番号（補足 A-5）"
+  unchecked "i は tbl_find が返した有効な番号、size は 2 の冪（補足 A-5）。入口が state() 済みのため STATE は非零"
 {
-  let st = state();
+  let st = STATE;
   let t = raw.load_addr(raw.offset(st, 64));
   let n = raw.load_i64(raw.offset(st, 72));
   let idx = raw.load_addr(raw.offset(st, 88));
   let size = raw.load_i64(raw.offset(st, 96));
+  let mask = size - 1;
   let ki = raw.load_i64(raw.offset(t, 16 * i));
   // 1. 索引から i 番の位置を消し、後ろの項目を前へ詰める（開番地法の削除）。
   let s = index_slot(idx, size, ki, i + 1);
@@ -267,19 +278,19 @@ fn tbl_remove(i: Int)
   }
   raw.store_i64(raw.offset(idx, 8 * s), 0);
   let mut hole = s;
-  let mut j = (s + 1) % size;
+  let mut j = (s + 1) & mask;
   while raw.load_i64(raw.offset(idx, 8 * j)) != 0 {
     let vj = raw.load_i64(raw.offset(idx, 8 * j));
     let kj = raw.load_i64(raw.offset(t, 16 * (vj - 1)));
     let home = bucket_home(kj, size);
-    let dist_home = (j + size - home) % size;
-    let dist_hole = (j + size - hole) % size;
+    let dist_home = (j + size - home) & mask;
+    let dist_hole = (j + size - hole) & mask;
     if dist_home >= dist_hole {
       raw.store_i64(raw.offset(idx, 8 * hole), vj);
       raw.store_i64(raw.offset(idx, 8 * j), 0);
       hole = j;
     }
-    j = (j + 1) % size;
+    j = (j + 1) & mask;
   }
   // 2. 最後の項目を i 番へ移し、索引の指す先を直す。
   let last = n - 1;
@@ -303,12 +314,15 @@ fn refill(k: Int)
   requires none
   ensures none
   effects none
-  unchecked "確保器の排他の下で呼ばれ（公開の入口がロックを取る。ADR 0030 決定 6）、中断点を持たない。ページは表に印 k で登録し、返さない"
+  unchecked "確保器の排他の下で呼ばれ（公開の入口がロックを取る。ADR 0030 決定 6）、中断点を持たない。ページは表に印 k で登録し、返さない。状態のページの 128..2176 にある 128 項目のスラブキャッシュにも記録する"
 {
-  let st = state();
+  let st = STATE;
   let bs = (16 << k) + 16;
   let page = map(4096);
   tbl_add(page, k);
+  let cs = raw.offset(st, 128 + (((page >> 12) & 127) << 4));
+  raw.store_i64(cs, page);
+  raw.store_i64(raw.offset(cs, 8), k);
   let slot = raw.offset(st, 8 * k);
   let mut i = 4096 / bs - 1;
   while i >= 0 {
@@ -321,7 +335,7 @@ fn refill(k: Int)
   }
 }
 
-fn small_alloc(size: Int) -> Addr
+fn small_alloc(st: Addr, size: Int) -> Addr
   intent "小ブロックを空きリストから取る"
   requires none
   ensures none
@@ -329,7 +343,6 @@ fn small_alloc(size: Int) -> Addr
   unchecked "確保器の排他の下で呼ばれ（公開の入口がロックを取る。ADR 0030 決定 6）、中断点を持たない。大域 LIVE を書き換えるため非決定的"
 {
   let k = class_of(size);
-  let st = state();
   let slot = raw.offset(st, 8 * k);
   if raw.addr_to_int(raw.load_addr(slot)) == 0 {
     refill(k);
@@ -365,7 +378,7 @@ fn large_alloc(size: Int, align: Int) -> Addr
   } else {
     let len = round_page(align + 16 + size);
     let base = map(len);
-    ret = (base + 16 + align - 1) / align * align;
+    ret = (base + 16 + align - 1) & (0 - align);
     let m = raw.int_to_addr(ret - 32);
     raw.store_i64(m, base);
     raw.store_i64(raw.offset(m, 8), len);
@@ -377,33 +390,12 @@ fn large_alloc(size: Int, align: Int) -> Addr
   return raw.int_to_addr(ret);
 }
 
-fn alloc_locked(size: Int, align: Int) -> Addr
-  intent "size バイト・align 境界の領域を確保する（排他の下で呼ぶ本体）"
-  requires none
-  ensures none
-  effects none
-  unchecked "確保器の排他の下で呼ばれ（公開の入口がロックを取る。ADR 0030 決定 6）、中断点を持たない。大域の状態を書き換えるため、同じ引数でも返る番地は呼び出しの履歴による"
-{
-  if size <= 0 || size > MAX_SIZE {
-    halt();
-    return raw.addr_null();
-  }
-  if !valid_align(align) {
-    halt();
-    return raw.addr_null();
-  }
-  if align <= 16 && size <= 2048 {
-    return small_alloc(size);
-  }
-  return large_alloc(size, align);
-}
-
 fn large_free(a: Int, size: Int, i: Int)
   intent "表の i 番に登録された大ブロックを返す（補足 B-1）"
   requires none
   ensures none
   effects none
-  unchecked "a は表に印 -1 で登録された生きた大ブロックで、頭は読める。整列の大ブロックの {base, len} は a % 32 == 0 を確かめてから読む（補足 A-5）"
+  unchecked "a は表に印 -1 で登録された生きた大ブロックで、頭は読める。整列の大ブロックの {base, len} は a & 31 == 0 を確かめてから読む（補足 A-5）"
 {
   let h = raw.int_to_addr(a - 16);
   let w = raw.load_i64(h);
@@ -419,7 +411,7 @@ fn large_free(a: Int, size: Int, i: Int)
   } else if w == MAGIC + CLASS_LARGE_ALIGNED {
     // 整列の大ブロックは a が 32 の倍数で a - base >= 32。頭を読む前に確かめ、
     // class 8 の塊（a % 4096 == 16）を 9 と偽った頭で塊の外 a - 32 を読まない。
-    if a % 32 != 0 {
+    if (a & 31) != 0 {
       halt();
       return;
     }
@@ -435,7 +427,7 @@ fn large_free(a: Int, size: Int, i: Int)
     halt();
     return;
   }
-  if base % 4096 != 0 {
+  if (base & 4095) != 0 {
     halt();
     return;
   }
@@ -444,29 +436,126 @@ fn large_free(a: Int, size: Int, i: Int)
   LIVE = LIVE - 1;
 }
 
-fn small_free(a: Int, size: Int)
-  intent "小ブロックを空きリストに戻す"
+fn lock_addr() -> Addr
+  intent "ロックの語の番地（状態のページの最後の語）"
   requires none
   ensures none
   effects none
-  unchecked "a はスラブのページの中のブロックの先頭 + 16 であることを表で確かめてから頭を読む（補足 A-5）"
+  unchecked "状態のページは state() が返す 4096 バイトの領域で、LOCK_AT（4088）の語は他の用途に使わない。state() の初回だけは排他の外で起こる（最初の呼び出しはスレッドを作る前。ADR 0030 決定 6）"
 {
-  if a < 16 {
-    halt();
-    return;
+  return raw.offset(state(), LOCK_AT);
+}
+
+fn lock_st(st: Addr)
+  intent "確保器のロックを取る（futex で待つ。逐次一貫の比較交換）"
+  requires none
+  ensures none
+  effects none
+  unchecked "st + LOCK_AT の語は 8 バイト整列で、0（空き）・1（取得済み）・2（待機者あり）が入る。取ったら必ず unlock_st(st) で放す（halt() で終える経路を除く）。同じスレッドでの再入は待ち続けて戻らない（入口は alloc・free・live_blocks だけで、内側から呼ばない）"
+{
+  let l = raw.offset(st, LOCK_AT);
+  if raw.atomic_cas_i64(l, 0, 1) == 0 { return; }
+  while raw.atomic_swap_i64(l, 2) != 0 {
+    raw.syscall(202, raw.addr_to_int(l), 128, 2, 0, 0, 0);
   }
-  let off = (a - 16) % 4096;
-  let page = a - 16 - off;
-  let j = tbl_find(page, false);
-  if j < 0 {
-    halt();
-    return;
+}
+
+fn unlock_st(st: Addr)
+  intent "確保器のロックを放す"
+  requires none
+  ensures none
+  effects none
+  unchecked "lock_st(st) で取ったスレッドだけが呼ぶ。st + LOCK_AT の語は 8 バイト整列で、0（空き）へ交換し、前の値が 2 の場合だけ futex で起こす"
+{
+  let l = raw.offset(st, LOCK_AT);
+  if raw.atomic_swap_i64(l, 0) == 2 {
+    raw.syscall(202, raw.addr_to_int(l), 129, 1, 0, 0, 0);
   }
-  let st = state();
-  let t = raw.load_addr(raw.offset(st, 64));
-  let k = raw.load_i64(raw.offset(raw.offset(t, 16 * j), 8));
-  let bs = (16 << k) + 16;
-  if off % bs != 0 || off / bs >= 4096 / bs {
+}
+
+fn unlock()
+  intent "確保器のロックを放す（試験用入口）"
+  requires none
+  ensures none
+  effects none
+  unchecked "lock で取ったスレッドだけが呼ぶ。lock_addr() の語を 0 へ交換し、前の値が 2 の場合だけ futex で起こす"
+{
+  unlock_st(state());
+}
+
+pub fn alloc(size: Int, align: Int) -> Addr
+  intent "size バイト・align 境界の領域を確保する（ネイティブの raw.alloc の実体）。複数スレッド時は排他の下で行う"
+  requires none
+  ensures none
+  effects none
+  unchecked "最初のスレッドを作る前に一度呼ばれ（ADR 0030 決定 6）、MT != 0 ならロックを取って本体を実行し放す。大域の状態を書き換えるため、同じ引数でも返る番地は呼び出しの履歴による"
+{
+  let mut st = STATE;
+  if raw.addr_to_int(st) == 0 {
+    st = state();
+  }
+  let mt = MT;
+  if mt != 0 {
+    lock_st(st);
+  }
+  if size <= 0 || size > MAX_SIZE {
+    halt();
+    return raw.addr_null();
+  }
+  if !(align >= 1 && align <= 4096 && (align & (align - 1)) == 0) {
+    halt();
+    return raw.addr_null();
+  }
+  let mut r = raw.addr_null();
+  if align <= 16 && size <= 2048 {
+    r = small_alloc(st, size);
+  } else {
+    r = large_alloc(size, align);
+  }
+  if mt != 0 {
+    unlock_st(st);
+  }
+  return r;
+}
+
+fn small_free_k(st: Addr, a: Int, size: Int, off: Int, k: Int)
+  intent "クラス k のスラブページ上の小ブロックを検証して空きリストに戻す"
+  requires none
+  ensures none
+  effects none
+  unchecked "a はスラブページ（クラス k）上の番地で off == (a - 16) & 4095。各クラスのオフセット境界を除算なしで検証してから頭を読む（補足 A-5）"
+{
+  let mut aligned = false;
+  let mut max_off = 0;
+  if k == 0 {
+    aligned = (off & 31) == 0;
+    max_off = 4064;
+  } else if k == 7 {
+    aligned = off == 0;
+    max_off = 0;
+  } else if (off & 15) == 0 {
+    let q = off >> 4;
+    if k == 1 {
+      aligned = ((q * 21846) >> 16) * 3 == q;
+      max_off = 4032;
+    } else if k == 2 {
+      aligned = ((q * 13108) >> 16) * 5 == q;
+      max_off = 4000;
+    } else if k == 3 {
+      aligned = ((q * 7282) >> 16) * 9 == q;
+      max_off = 3888;
+    } else if k == 4 {
+      aligned = ((q * 3856) >> 16) * 17 == q;
+      max_off = 3808;
+    } else if k == 5 {
+      aligned = ((q * 1986) >> 16) * 33 == q;
+      max_off = 3168;
+    } else if k == 6 {
+      aligned = ((q * 1009) >> 16) * 65 == q;
+      max_off = 2080;
+    }
+  }
+  if !aligned || off > max_off {
     halt();
     return;
   }
@@ -487,106 +576,83 @@ fn small_free(a: Int, size: Int)
   LIVE = LIVE - 1;
 }
 
-fn free_locked(a: Addr, size: Int, align: Int)
-  intent "alloc で得た領域を返す（排他の下で呼ぶ本体）"
+pub fn free(a: Addr, size: Int, align: Int)
+  intent "alloc で得た領域を返す（ネイティブの raw.free の実体）。複数スレッド時は排他の下で行う"
   requires none
   ensures none
   effects none
-  unchecked "確保器の排他の下で呼ばれ（公開の入口がロックを取る。ADR 0030 決定 6）、中断点を持たない。align は範囲と 2 の冪だけを検査し、確保時の align とは突き合わせない（補足 A-4・B-1）"
+  unchecked "MT != 0 ならロックを取って本体を実行し放す。align は範囲と 2 の冪だけを検査し、確保時の align とは突き合わせない（補足 A-4・B-1）。スラブページは解放されないため、状態のページの 128 項目キャッシュの一致は常に有効なスラブページである"
 {
+  let mut st = STATE;
+  if raw.addr_to_int(st) == 0 {
+    st = state();
+  }
+  let mt = MT;
+  if mt != 0 {
+    lock_st(st);
+  }
   let ai = raw.addr_to_int(a);
   if ai == 0 || size <= 0 || size > MAX_SIZE {
     halt();
     return;
   }
-  if !valid_align(align) {
+  if align < 1 || align > 4096 || (align & (align - 1)) != 0 {
     halt();
     return;
+  }
+  if size <= 2048 && ai >= 16 {
+    let off = (ai - 16) & 4095;
+    let page = ai - 16 - off;
+    let cs = raw.offset(st, 128 + (((page >> 12) & 127) << 4));
+    let mut k = -1;
+    if page != 0 && raw.load_i64(cs) == page {
+      k = raw.load_i64(raw.offset(cs, 8));
+    } else {
+      let j = tbl_find(page, false);
+      if j >= 0 {
+        let t = raw.load_addr(raw.offset(st, 64));
+        k = raw.load_i64(raw.offset(raw.offset(t, 16 * j), 8));
+        raw.store_i64(cs, page);
+        raw.store_i64(raw.offset(cs, 8), k);
+      }
+    }
+    if k >= 0 {
+      small_free_k(st, ai, size, off, k);
+      if mt != 0 {
+        unlock_st(st);
+      }
+      return;
+    }
   }
   let i = tbl_find(ai, true);
   if i >= 0 {
     large_free(ai, size, i);
+    if mt != 0 {
+      unlock_st(st);
+    }
     return;
   }
-  small_free(ai, size);
-}
-
-fn lock_addr() -> Addr
-  intent "ロックの語の番地（状態のページの最後の語）"
-  requires none
-  ensures none
-  effects none
-  unchecked "状態のページは state() が返す 4096 バイトの領域で、LOCK_AT（4088）の語は他の用途に使わない。state() の初回だけは排他の外で起こる（最初の呼び出しはスレッドを作る前。ADR 0030 決定 6）"
-{
-  return raw.offset(state(), LOCK_AT);
-}
-
-fn lock()
-  intent "確保器のロックを取る（futex で待つ。逐次一貫の比較交換）"
-  requires none
-  ensures none
-  effects none
-  unchecked "lock_addr() の語は 8 バイト整列で、0（空き）・1（取得済み）・2（待機者あり）が入る。取ったら必ず unlock() で放す（halt() で終える経路を除く）。同じスレッドでの再入は待ち続けて戻らない（入口は alloc・free・live_blocks だけで、内側から呼ばない）"
-{
-  let l = lock_addr();
-  if raw.atomic_cas_i64(l, 0, 1) == 0 { return; }
-  while raw.atomic_swap_i64(l, 2) != 0 {
-    raw.syscall(202, raw.addr_to_int(l), 128, 2, 0, 0, 0);
-  }
-}
-
-fn unlock()
-  intent "確保器のロックを放す"
-  requires none
-  ensures none
-  effects none
-  unchecked "lock() で取ったスレッドだけが呼ぶ。lock_addr() の語は 8 バイト整列で、0（空き）へ交換し、前の値が 2 の場合だけ futex で起こす"
-{
-  let l = lock_addr();
-  if raw.atomic_swap_i64(l, 0) == 2 {
-    raw.syscall(202, raw.addr_to_int(l), 129, 1, 0, 0, 0);
-  }
-}
-
-pub fn alloc(size: Int, align: Int) -> Addr
-  intent "size バイト・align 境界の領域を確保する（ネイティブの raw.alloc の実体）。排他の下で行う"
-  requires none
-  ensures none
-  effects none
-  unchecked "ロックを取って alloc_locked を呼び、放してから戻す。最初の呼び出しはスレッドを作る前に行う（ADR 0030 決定 6）。大域の状態を書き換えるため、同じ引数でも返る番地は呼び出しの履歴による"
-{
-  state();
-  lock();
-  let r = alloc_locked(size, align);
-  unlock();
-  return r;
-}
-
-pub fn free(a: Addr, size: Int, align: Int)
-  intent "alloc で得た領域を返す（ネイティブの raw.free の実体）。排他の下で行う"
-  requires none
-  ensures none
-  effects none
-  unchecked "ロックを取って free_locked を呼び、放してから戻す。align は範囲と 2 の冪だけを検査し、確保時の align とは突き合わせない（補足 A-4・B-1）"
-{
-  state();
-  lock();
-  free_locked(a, size, align);
-  unlock();
+  halt();
 }
 
 pub fn live_blocks() -> Int
-  intent "生きているブロックの数（SIGIL_RT_LIVE の sigil_blocks=）。排他の下で読む"
+  intent "生きているブロックの数（SIGIL_RT_LIVE の sigil_blocks=）。複数スレッド時は排他の下で読む"
   requires none
   ensures none
   effects none
-  unchecked "状態のページがまだ無ければ（一度も確保していない）LIVE は 0 のままなので、ロックを取らずに LIVE を返す（状態のページを作らない）。あれば lock() で守って LIVE を読む。大域 LIVE を読むため非決定的"
+  unchecked "状態のページがまだ無ければ（一度も確保していない）LIVE は 0 のままなので、ロックを取らずに LIVE を返す（状態のページを作らない）。あれば MT != 0 のとき lock_st(st) で守って LIVE を読む。大域 LIVE を読むため非決定的"
 {
   if raw.addr_to_int(STATE) == 0 {
     return LIVE;
   }
-  lock();
+  let mt = MT;
+  let st = STATE;
+  if mt != 0 {
+    lock_st(st);
+  }
   let n = LIVE;
-  unlock();
+  if mt != 0 {
+    unlock_st(st);
+  }
   return n;
 }

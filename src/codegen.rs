@@ -214,7 +214,7 @@ pub(crate) fn shim_spec(name: &str) -> Option<(&'static str, char)> {
         "int_rotr32" => ("pp", 'p'),
         // 一覧の表現（`std.core.list`。補足 E-3）
         "list_new" | "list_len" => ("p", 'p'),
-        "list_get" => ("pp", 'p'),
+        "list_new_cap" | "list_get" => ("pp", 'p'),
         "list_push" => ("pp", 'v'),
         "list_free" => ("p", 'v'),
         "list_sum_int" => ("pp", 'i'),
@@ -732,7 +732,7 @@ pub(crate) fn compile_linux(p: &Program, opts: &Opts, raw_argv: bool) -> Result<
     }
 
     let mut fb = settings::builder();
-    fb.set("opt_level", "none").map_err(internal)?;
+    fb.set("opt_level", "speed").map_err(internal)?;
     fb.set("is_pic", "false").map_err(internal)?;
     fb.set("enable_verifier", "true").map_err(internal)?;
     // 大きな枠でもライブラリ関数を呼ばない（静的リンクに `__rust_probestack` 相当を足さない）。
@@ -1078,8 +1078,8 @@ fn str_shims(cg: &mut Cg<'_>) -> Result<Vec<Shim>, CgError> {
 /// 生成コードの呼び出し先の名前と形は変えない。シムは公開せず（`Linkage::Local`）、番地を関数表で Rust ランタイムに渡す。
 fn list_shims(cg: &mut Cg<'_>) -> Result<Vec<Shim>, CgError> {
     use crate::stdlib::embedded::{
-        LIST_CREATE_FN, LIST_FREE_FN, LIST_GET_FN, LIST_LEN_FN, LIST_PUSH_FN, LIST_SUM_FLOAT_FN,
-        LIST_SUM_INT_FN,
+        LIST_CREATE_CAP_FN, LIST_CREATE_FN, LIST_FREE_FN, LIST_GET_FN, LIST_LEN_FN, LIST_PUSH_FN,
+        LIST_SUM_FLOAT_FN, LIST_SUM_INT_FN,
     };
     let mut out = vec![];
     let mut ids = vec![];
@@ -1092,6 +1092,7 @@ fn list_shims(cg: &mut Cg<'_>) -> Result<Vec<Shim>, CgError> {
         ("list_len", LIST_LEN_FN, 1, 'p'),
         ("list_sum_int", LIST_SUM_INT_FN, 2, 'i'),
         ("list_sum_float", LIST_SUM_FLOAT_FN, 1, 'p'),
+        ("list_new_cap", LIST_CREATE_CAP_FN, 2, 'p'),
     ] {
         let Some(target) = cg.p.funcs.iter().position(|f| f.name == target_fn) else {
             return Err(internal("std.core.list が結ばれていない".to_string()));

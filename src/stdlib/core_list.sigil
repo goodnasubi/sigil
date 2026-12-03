@@ -41,6 +41,29 @@ pub fn create(elem: Int) -> Addr
   return head;
 }
 
+pub fn create_with_cap(elem: Int, cap: Int) -> Addr
+  intent "初期容量 cap の空の一覧を作る（cap <= 0 は領域を確保しない）。要素の大きさ elem は 8 だけを受け付け、それ以外は異常停止"
+  requires none
+  ensures none
+  effects none
+  unchecked "頭は raw.alloc(24, 8)、cap > 0 のとき要素領域は raw.alloc(cap * 8, 8) で確保し、len = 0・cap を書く。不変条件は create と同じ（補足 E-1）"
+{
+  if elem != 8 {
+    halt();
+    return raw.addr_null();
+  }
+  let head = raw.alloc(24, 8);
+  raw.store_i64(raw.offset(head, 8), 0);
+  if cap > 0 {
+    raw.store_addr(head, raw.alloc(cap * 8, 8));
+    raw.store_i64(raw.offset(head, 16), cap);
+  } else {
+    raw.store_addr(head, raw.addr_null());
+    raw.store_i64(raw.offset(head, 16), 0);
+  }
+  return head;
+}
+
 pub fn free(l: Addr)
   intent "一覧の入れ物（cap > 0 のとき領域、続いて頭）を解放する。要素は呼び出し側が先に捨てる。空番地は何もしない"
   requires none

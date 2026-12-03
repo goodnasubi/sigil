@@ -457,7 +457,7 @@ fn mutations_of_checks_are_caught() {
         mutation_is_caught(body, " || len != round_page(d + 16 + size)", "");
     }
     // スラブのページの端（ブロックの番号の上限）
-    mutation_is_caught(SLAB_TAIL, " || off / bs >= 4096 / bs", "");
+    mutation_is_caught(SLAB_TAIL, " || off > max_off", "");
     // align の範囲（2 の冪）
     mutation_is_caught(
         "  alloc(16, 24);\n  return 0;",

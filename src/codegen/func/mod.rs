@@ -12,14 +12,14 @@ mod task;
 mod valops;
 
 use super::{norm, rt_spec, shim_spec, Cg, CgError, SFn};
-use crate::ir::{Func, GlobalInit, Term, Ty};
+use crate::ir::{Callee, Func, GlobalInit, Operand, Place, Rvalue, Stmt, Term, Ty};
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::Block as CBlock;
 use cranelift_codegen::ir::{
     types, BlockArg, FuncRef, InstBuilder, MemFlagsData, SigRef, StackSlot, StackSlotData,
     StackSlotKind, Value,
 };
-use cranelift_frontend::FunctionBuilder;
+use cranelift_frontend::{FunctionBuilder, Variable};
 use cranelift_module::{DataId, Module};
 use std::collections::HashMap;
 
@@ -54,11 +54,81 @@ fn strip(t: &Ty) -> Ty {
     }
 }
 
+/// 非中断関数で、番地を取られず射影も持たないスカラー局所変数を Cranelift SSA 変数へ昇格できるか判定する。
+fn promotable_locals(f: &Func, lt: &[Ty]) -> Vec<bool> {
+    let mut can: Vec<bool> = lt.iter().map(|t| !aggregate(t)).collect();
+    let mark_pl = |can: &mut [bool], pl: &Place| {
+        if !pl.proj.is_empty() && pl.base < can.len() {
+            can[pl.base] = false;
+        }
+    };
+    let mark_op = |can: &mut [bool], op: &Operand| {
+        if let Operand::Copy(pl) | Operand::Move(pl) = op {
+            mark_pl(can, pl);
+        }
+    };
+    for bb in &f.blocks {
+        for s in &bb.stmts {
+            match s {
+                Stmt::Drop(pl) => mark_pl(&mut can, pl),
+                Stmt::Assign(dest, rv) => {
+                    mark_pl(&mut can, dest);
+                    match rv {
+                        Rvalue::Ref(pl) | Rvalue::RefMut(pl) => {
+                            if pl.base < can.len() {
+                                can[pl.base] = false;
+                            }
+                        }
+                        Rvalue::Use(op)
+                        | Rvalue::Unary(_, op)
+                        | Rvalue::Clone(op, _)
+                        | Rvalue::Discriminant(op) => mark_op(&mut can, op),
+                        Rvalue::Binary(_, a, b) => {
+                            mark_op(&mut can, a);
+                            mark_op(&mut can, b);
+                        }
+                        Rvalue::Aggregate(_, ops) | Rvalue::MakeClosure(_, ops) => {
+                            for op in ops {
+                                mark_op(&mut can, op);
+                            }
+                        }
+                        Rvalue::GlobalRef(_) => {}
+                    }
+                }
+            }
+        }
+        match &bb.term {
+            Term::Branch(op, ..) | Term::Switch(op, ..) | Term::Assert { cond: op, .. } => {
+                mark_op(&mut can, op);
+            }
+            Term::CheckedOp { a, b, dest, .. } => {
+                mark_op(&mut can, a);
+                mark_op(&mut can, b);
+                mark_pl(&mut can, dest);
+            }
+            Term::Call {
+                func, args, dest, ..
+            } => {
+                if let Callee::Indirect(op) = func {
+                    mark_op(&mut can, op);
+                }
+                for a in args {
+                    mark_op(&mut can, a);
+                }
+                mark_pl(&mut can, dest);
+            }
+            Term::Goto(_) | Term::Return | Term::Unreachable | Term::Resume => {}
+        }
+    }
+    can
+}
+
 pub(super) struct Fx<'a, 'p> {
     pub cg: &'a mut Cg<'p>,
     pub b: FunctionBuilder<'a>,
     lt: Vec<Ty>,
-    slots: Vec<StackSlot>,
+    slots: Vec<Option<StackSlot>>,
+    vars: Vec<Option<Variable>>,
     pending: Option<StackSlot>,
     blocks: Vec<CBlock>,
     rtref: HashMap<&'static str, FuncRef>,
@@ -80,6 +150,7 @@ impl<'a, 'p> Fx<'a, 'p> {
             b,
             lt,
             slots: vec![],
+            vars: vec![],
             pending: None,
             blocks: vec![],
             rtref: HashMap::new(),
@@ -321,22 +392,33 @@ impl<'a, 'p> Fx<'a, 'p> {
         self.b.append_block_params_for_function_params(entry);
         self.b.switch_to_block(entry);
         let params = self.b.block_params(entry).to_vec();
-        for _ in &f.locals {
-            let s = self.tmp(8);
-            self.slots.push(s);
-        }
+        let can = promotable_locals(f, &self.lt);
         let z = self.ic(0);
-        for i in 0..self.slots.len() {
-            let a = self.saddr(self.slots[i]);
-            self.st(z, a, 0);
+        for &prom in &can {
+            if prom {
+                let var = self.b.declare_var(types::I64);
+                self.b.def_var(var, z);
+                self.vars.push(Some(var));
+                self.slots.push(None);
+            } else {
+                let s = self.tmp(8);
+                let a = self.saddr(s);
+                self.st(z, a, 0);
+                self.vars.push(None);
+                self.slots.push(Some(s));
+            }
         }
         let ps = self.tmp(8);
         let a = self.saddr(ps);
         self.st(z, a, 0);
         self.pending = Some(ps);
         for (i, &pl) in f.params.iter().enumerate() {
-            let a = self.saddr(self.slots[pl]);
-            self.st(params[i], a, 0);
+            if let Some(var) = self.vars[pl] {
+                self.b.def_var(var, params[i]);
+            } else {
+                let a = self.saddr(self.slots[pl].expect("stack slot"));
+                self.st(params[i], a, 0);
+            }
         }
         for _ in &f.blocks {
             let b = self.b.create_block();

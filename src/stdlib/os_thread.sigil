@@ -21,6 +21,8 @@ module std.os.thread
 //   このモジュールのソースの `body` を差し替えて使う。
 // 単一の引数だけを渡す。スレッドの本体から戻ったスレッドは、ハンドルを `join` するまで領域を持つ。
 
+use std.os.alloc.enable_mt;
+
 global mut ENTRY: Addr = raw.addr_null()
 global REGION: Int = 268435456
 global CLONE_FLAGS: Int = 2428672
@@ -56,6 +58,7 @@ pub fn spawn(arg: Addr) -> Addr
   if raw.addr_to_int(ENTRY) == 0 {
     return raw.addr_null();
   }
+  enable_mt();
   let h = raw.alloc(HANDLE_BYTES, 8);
   let m = map(2 * REGION);
   if m < 0 {

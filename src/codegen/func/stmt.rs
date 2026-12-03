@@ -8,6 +8,9 @@ impl<'a, 'p> Fx<'a, 'p> {
     pub(super) fn stmt(&mut self, s: &Stmt) {
         match s {
             Stmt::Drop(pl) => {
+                if pl.proj.is_empty() && self.vars.get(pl.base).copied().flatten().is_some() {
+                    return;
+                }
                 let (a, c) = self.place(pl);
                 let t = match c {
                     Cur::T(t) => t,
@@ -21,6 +24,14 @@ impl<'a, 'p> Fx<'a, 'p> {
                 }
             }
             Stmt::Assign(dest, rv) => {
+                if dest.proj.is_empty() {
+                    if let Some(var) = self.vars.get(dest.base).copied().flatten() {
+                        let dty = self.lt[dest.base].clone();
+                        let v = self.rvalue(rv, &dty);
+                        self.b.def_var(var, v);
+                        return;
+                    }
+                }
                 let (da, dc) = self.place(dest);
                 let dty = Self::cur_ty(&dc);
                 let v = self.rvalue(rv, &dty);
@@ -53,16 +64,13 @@ impl<'a, 'p> Fx<'a, 'p> {
                 }
                 self.b.ins().jump(self.blocks[*d], NOARGS);
             }
-            Term::Return => {
-                let a = self.local_addr(0);
-                let v = self.ld(a, 0);
-                let z = self.ic(0);
-                self.b.ins().return_(&[v, z]);
-            }
-            // 来ない基本ブロック。形を保つために戻りと同じ命令にする。
-            Term::Unreachable => {
-                let a = self.local_addr(0);
-                let v = self.ld(a, 0);
+            Term::Return | Term::Unreachable => {
+                let v = if let Some(var) = self.vars.first().copied().flatten() {
+                    self.b.use_var(var)
+                } else {
+                    let a = self.local_addr(0);
+                    self.ld(a, 0)
+                };
                 let z = self.ic(0);
                 self.b.ins().return_(&[v, z]);
             }
@@ -160,6 +168,13 @@ impl<'a, 'p> Fx<'a, 'p> {
                         }
                     }
                 };
+                if dest.proj.is_empty() {
+                    if let Some(var) = self.vars.get(dest.base).copied().flatten() {
+                        self.b.def_var(var, r);
+                        self.b.ins().jump(self.blocks[*next], NOARGS);
+                        return;
+                    }
+                }
                 let (da, _) = self.place(dest);
                 self.st(r, da, 0);
                 self.b.ins().jump(self.blocks[*next], NOARGS);
@@ -196,8 +211,14 @@ impl<'a, 'p> Fx<'a, 'p> {
                     self.site_call(si, func, args, dest, *next, *stop);
                     return;
                 }
-                let (_, dc) = self.place(dest);
-                let dty = Self::cur_ty(&dc);
+                let dty = if dest.proj.is_empty()
+                    && self.vars.get(dest.base).copied().flatten().is_some()
+                {
+                    self.lt[dest.base].clone()
+                } else {
+                    let (_, dc) = self.place(dest);
+                    Self::cur_ty(&dc)
+                };
                 let (v, rty) = match func {
                     Callee::Func(g) => {
                         let callee = &p.funcs[*g];

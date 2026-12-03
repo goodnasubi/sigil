@@ -849,15 +849,13 @@ fn float_bytes(x: Float) -> Bytes
   return out;
 }
 
-fn quote(s: &String) -> Bytes
+fn quote_into(out: &mut Bytes, s: &String)
   intent "文字列を JSON エスケープで書く"
   requires none
   ensures none
   effects none
 {
   let b = s.as_bytes();
-  let digits = "0123456789abcdef".as_bytes();
-  let mut out = Bytes.new();
   out.push(34);
   let mut i = 0;
   while i < b.byte_len() {
@@ -867,15 +865,19 @@ fn quote(s: &String) -> Bytes
       out.push(c);
     } else if c < 32 {
       out.extend(&"\\u00".as_bytes());
-      out.push(digits.get(c / 16).unwrap_or(48));
-      out.push(digits.get(c % 16).unwrap_or(48));
+      out.push(48 + c / 16);
+      let lo = c % 16;
+      if lo < 10 {
+        out.push(48 + lo);
+      } else {
+        out.push(87 + lo);
+      }
     } else {
       out.push(c);
     }
     i = i + 1;
   }
   out.push(34);
-  return out;
 }
 
 fn text_task(tasks: &mut List<JsonTask>, top: Int, b: Bytes) -> Int
@@ -958,7 +960,7 @@ pub fn stringify(value: &JsonValue) -> Result<Bytes, Int>
               out.extend(&float_bytes(x));
             }
             JsonNode.Str(s) => {
-              out.extend(&quote(&s));
+              quote_into(&mut out, &s);
             }
             JsonNode.Array(items) => {
               if job.depth >= 64 {
@@ -985,31 +987,21 @@ pub fn stringify(value: &JsonValue) -> Result<Bytes, Int>
               }
               out.push(123);
               top = text_task(&mut tasks, top, "}".as_bytes());
+              let mut keys = List.new();
               let mut i = fields.len();
               while i > 0 {
                 i = i - 1;
                 match fields.get(i) {
                   Some(f) => {
-                    let mut k = 0;
-                    while k < i {
-                      match fields.get(k) {
-                        Some(other) => {
-                          if other.field_name == f.field_name {
-                            return Err(400);
-                          }
-                        }
-                        None => {
-                          return Err(400);
-                        }
-                      }
-                      k = k + 1;
-                    }
-                    top = node_task(&mut tasks, top, f.field_index, job.depth + 1);
-                    top = text_task(&mut tasks, top, ":".as_bytes());
-                    top = text_task(&mut tasks, top, quote(&f.field_name));
+                    insert_key(&mut keys, &f.field_name)?;
+                    let mut prefix = Bytes.new();
                     if i > 0 {
-                      top = text_task(&mut tasks, top, ",".as_bytes());
+                      prefix.push(44);
                     }
+                    quote_into(&mut prefix, &f.field_name);
+                    prefix.push(58);
+                    top = node_task(&mut tasks, top, f.field_index, job.depth + 1);
+                    top = text_task(&mut tasks, top, prefix);
                   }
                   None => {
                     return Err(400);

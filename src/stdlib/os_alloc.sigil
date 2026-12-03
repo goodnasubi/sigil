@@ -605,7 +605,7 @@ pub fn free(a: Addr, size: Int, align: Int)
     let page = ai - 16 - off;
     let cs = raw.offset(st, 128 + (((page >> 12) & 127) << 4));
     let mut k = -1;
-    if raw.load_i64(cs) == page {
+    if page != 0 && raw.load_i64(cs) == page {
       k = raw.load_i64(raw.offset(cs, 8));
     } else {
       let j = tbl_find(page, false);

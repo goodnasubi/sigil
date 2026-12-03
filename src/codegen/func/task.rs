@@ -56,7 +56,7 @@ impl<'a, 'p> Fx<'a, 'p> {
             let f = rs.frame;
             self.b.ins().iadd_imm_s(f, HDR as i64 + 8 * i as i64)
         } else {
-            self.saddr(self.slots[i])
+            self.saddr(self.slots[i].expect("stack slot"))
         }
     }
 

@@ -89,6 +89,13 @@ impl<'a, 'p> Fx<'a, 'p> {
     /// `raw` に加えて、移動の元の番地（所有する型の場合だけ）を返す。
     fn raw_a(&mut self, op: &Operand) -> (Value, Ty, bool, Option<Value>) {
         if let Operand::Copy(p) | Operand::Move(p) = op {
+            if p.proj.is_empty() {
+                if let Some(var) = self.vars.get(p.base).copied().flatten() {
+                    let v = self.b.use_var(var);
+                    let t = self.lt[p.base].clone();
+                    return (v, t, matches!(op, Operand::Copy(_)), None);
+                }
+            }
             let (a, c) = self.place(p);
             let v = self.ld(a, 0);
             let t = Self::cur_ty(&c);

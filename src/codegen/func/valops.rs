@@ -318,8 +318,8 @@ impl<'a, 'p> Fx<'a, 'p> {
             },
             Ty::List(e) => {
                 let eight = self.ic(8);
-                let nl = self.rt("list_new", &[eight]);
                 let len = self.rt("list_len", &[w]);
+                let nl = self.rt("list_new_cap", &[eight, len]);
                 let (head, bodyb, exit) = (
                     self.b.create_block(),
                     self.b.create_block(),

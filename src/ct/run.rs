@@ -222,6 +222,11 @@ fn with_call_entry(mut p: Program, target: &str) -> Result<Program, String> {
         base: locals.len() - 1,
         proj: vec![],
     };
+    let return_stmts = if crate::lower::needs_drop(&callee.ret) {
+        vec![Stmt::Drop(dest.clone())]
+    } else {
+        vec![]
+    };
     p.stop_sites.push(StopSite {
         kind: crate::exec::StopKind::StackExhausted,
         func: "main".into(),
@@ -254,12 +259,13 @@ fn with_call_entry(mut p: Program, target: &str) -> Result<Program, String> {
                 },
             },
             Block {
-                stmts: vec![],
+                stmts: return_stmts,
                 term: Term::Return,
             },
+            // 異常停止の辺では _dest に戻り値が書かれていない。
             Block {
                 stmts: vec![],
-                term: Term::Goto(1),
+                term: Term::Return,
             },
         ],
     };
@@ -341,8 +347,9 @@ fn clif_check(
             )
         })
         .count();
-    // 対象を呼ぶ入口の呼び出し（異常停止の伝播を含めて 2 つ）の分。
-    let budget = reach_branch_budget(program, &reach) + 2;
+    // 比較用の入口には、呼び出し（異常停止の伝播を含めて 2 つ）と、必要なら戻り値の破棄がある。
+    let entry_drop = usize::from(crate::lower::needs_drop(&program.funcs[program.entry].ret));
+    let budget = reach_branch_budget(program, &reach) + 2 + entry_drop;
     rep.clif = Some(delta);
     if delta.div > sir_div {
         rep.clif_failures.push(format!(
@@ -503,5 +510,42 @@ pub fn cli(args: &[String]) -> u8 {
     } else {
         eprintln!("定数時間の検査: {} 件中 {bad} 件が失敗", reports.len());
         1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clif_entry_drops_owned_result_on_success() {
+        let src = r#"
+module ctbase
+  targets server
+  trust none
+
+fn owned() -> Result<String, Int>
+  intent "破棄が必要な戻り値"
+  requires none
+  ensures none
+  effects none
+{
+  return Ok("x");
+}
+"#;
+        let program = crate::ir_eval::lower_sources(&[src], "owned").unwrap();
+        let program = with_call_entry(program, "owned").unwrap();
+        let entry = &program.funcs[program.entry];
+        let Term::Call {
+            dest,
+            next,
+            cleanup,
+            ..
+        } = &entry.blocks[0].term
+        else {
+            panic!("比較用の入口で対象を呼んでいない");
+        };
+        assert_eq!(entry.blocks[*next].stmts, [Stmt::Drop(dest.clone())]);
+        assert!(entry.blocks[*cleanup].stmts.is_empty());
     }
 }

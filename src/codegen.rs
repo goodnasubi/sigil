@@ -656,12 +656,11 @@ impl<'p> Cg<'p> {
     fn define(
         &mut self,
         id: FuncId,
-        idx: u32,
         sig: Signature,
         lt: Vec<Ty>,
         body: impl FnOnce(&mut Fx<'_, 'p>),
     ) -> Result<(), CgError> {
-        let mut func = Function::with_name_signature(UserFuncName::user(0, idx), sig);
+        let mut func = Function::with_name_signature(UserFuncName::user(0, id.as_u32()), sig);
         let mut fctx = FunctionBuilderContext::new();
         let fe = self.fe;
         let err = {
@@ -886,23 +885,20 @@ pub(crate) fn compile_linux(p: &Program, opts: &Opts, raw_argv: bool) -> Result<
         let sig = cg.sig(f.params.len());
         let lt: Vec<Ty> = f.locals.iter().map(|l| norm(&l.ty)).collect();
         let id = cg.fids[i];
-        cg.define(id, i as u32 + 1, sig, lt, |fx| fx.run(f))?;
+        cg.define(id, sig, lt, |fx| fx.run(f))?;
     }
 
-    for (k, &(id, target, np, ret)) in shims.iter().enumerate() {
+    for &(id, target, np, ret) in &shims {
         let sig = shim_sig(cc, np, ret);
-        cg.define(id, p.funcs.len() as u32 + 3 + k as u32, sig, vec![], |fx| {
-            fx.alloc_shim(target, ret)
-        })?;
+        cg.define(id, sig, vec![], |fx| fx.alloc_shim(target, ret))?;
     }
 
-    for (k, &(id, kind)) in mem.iter().enumerate() {
+    for &(id, kind) in &mem {
         let mut sig = Signature::new(cc);
         for _ in 0..3 {
             sig.params.push(AbiParam::new(types::I64));
         }
-        let idx = p.funcs.len() as u32 + 3 + shims.len() as u32 + k as u32;
-        cg.define(id, idx, sig, vec![], |fx| match kind {
+        cg.define(id, sig, vec![], |fx| match kind {
             MemFn::Move => fx.mem_move(),
             MemFn::Set => fx.mem_set(),
         })?;
@@ -919,7 +915,6 @@ pub(crate) fn compile_linux(p: &Program, opts: &Opts, raw_argv: bool) -> Result<
         .map_err(internal)?;
     cg.define(
         thunk,
-        p.funcs.len() as u32 + 1,
         {
             let mut s = Signature::new(cc);
             s.params.push(AbiParam::new(types::I64));
@@ -932,25 +927,20 @@ pub(crate) fn compile_linux(p: &Program, opts: &Opts, raw_argv: bool) -> Result<
     start::define(&mut cg, thunk)?;
 
     // 型ごとの生成の関数の本体（補足 G-1・G-2）。本体が新しい鍵を求めるので、待ち行列が空になるまで回す。
-    let base = p.funcs.len() as u32 + 3 + shims.len() as u32 + mem.len() as u32;
-    while let Some((id, k, ty, n)) = cg.gen_q.pop() {
+    while let Some((id, k, ty, _n)) = cg.gen_q.pop() {
         let (np, r) = k.arity();
         let sig = shim_sig(cc, np, r);
-        cg.define(id, base + n as u32, sig, vec![], |fx| fx.gen_body(k, &ty))?;
+        cg.define(id, sig, vec![], |fx| fx.gen_body(k, &ty))?;
     }
 
-    // `sigil_blkfree_nz` の本体（補足 G-2）。番号は生成の関数の後に続ける。
-    let blkfree_idx = base + cg.gen_n as u32;
-    cg.gen_n += 1;
-    cg.define(blkfree, blkfree_idx, shim_sig(cc, 1, 'v'), vec![], |fx| {
+    // `sigil_blkfree_nz` の本体（補足 G-2）。
+    cg.define(blkfree, shim_sig(cc, 1, 'v'), vec![], |fx| {
         fx.blkfree_nz_body()
     })?;
 
     // 表示の補助の本体（補足 H）。本体が別の補助を求めることがあるので、列が空になるまで回す。
     while let Some((id, k)) = cg.show_q.pop() {
-        let idx = base + cg.gen_n as u32;
-        cg.gen_n += 1;
-        cg.define(id, idx, k.sig(cc), vec![], |fx| fx.show_body(k))?;
+        cg.define(id, k.sig(cc), vec![], |fx| fx.show_body(k))?;
     }
 
     // 停止の報告の表（16 バイトずつ: 文字列の番地, 長さ）。

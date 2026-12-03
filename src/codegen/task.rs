@@ -282,11 +282,6 @@ pub(super) fn define_all(cg: &mut Cg<'_>) -> Result<(), CgError> {
         roots: uses_roots(p),
     });
 
-    let mut idx = 2_000_000u32;
-    let mut next = || {
-        idx += 1;
-        idx
-    };
     for (i, f) in p.funcs.iter().enumerate() {
         if !susp[i] {
             continue;
@@ -296,32 +291,24 @@ pub(super) fn define_all(cg: &mut Cg<'_>) -> Result<(), CgError> {
         s.params.push(AbiParam::new(types::I64));
         s.returns.push(AbiParam::new(types::I64));
         s.returns.push(AbiParam::new(types::I64));
-        cg.define(step[&i], next(), s, lt, |fx| fx.run_step(f, i))?;
-        cg.define(mk[&i], next(), shim_sig(cc, 1, 'p'), vec![], |fx| {
-            fx.mk_body(f, i)
-        })?;
+        cg.define(step[&i], s, lt, |fx| fx.run_step(f, i))?;
+        cg.define(mk[&i], shim_sig(cc, 1, 'p'), vec![], |fx| fx.mk_body(f, i))?;
     }
-    cg.define(plain_step, next(), one.clone(), vec![], |fx| {
-        fx.plain_step_body()
-    })?;
-    cg.define(fn_lookup, next(), shim_sig(cc, 2, 'p'), vec![], |fx| {
+    cg.define(plain_step, one.clone(), vec![], |fx| fx.plain_step_body())?;
+    cg.define(fn_lookup, shim_sig(cc, 2, 'p'), vec![], |fx| {
         fx.fn_lookup_body()
     })?;
-    cg.define(fn_start, next(), shim_sig(cc, 4, 'p'), vec![], |fx| {
+    cg.define(fn_start, shim_sig(cc, 4, 'p'), vec![], |fx| {
         fx.fn_start_body()
     })?;
-    cg.define(frame_done, next(), shim_sig(cc, 1, 'v'), vec![], |fx| {
+    cg.define(frame_done, shim_sig(cc, 1, 'v'), vec![], |fx| {
         fx.frame_done_body()
     })?;
-    cg.define(drain, next(), shim_sig(cc, 0, 'v'), vec![], |fx| {
-        fx.drain_body()
-    })?;
-    cg.define(frame_fp, next(), shim_sig(cc, 1, 'p'), vec![], |fx| {
+    cg.define(drain, shim_sig(cc, 0, 'v'), vec![], |fx| fx.drain_body())?;
+    cg.define(frame_fp, shim_sig(cc, 1, 'p'), vec![], |fx| {
         fx.frame_fp_body()
     })?;
-    cg.define(worker_run, next(), worker_sig, vec![], |fx| {
-        fx.worker_run_body()
-    })?;
-    cg.define(sched_run, next(), one, vec![], |fx| fx.sched_run_body())?;
+    cg.define(worker_run, worker_sig, vec![], |fx| fx.worker_run_body())?;
+    cg.define(sched_run, one, vec![], |fx| fx.sched_run_body())?;
     Ok(())
 }

@@ -547,5 +547,6 @@ fn owned() -> Result<String, Int>
         };
         assert_eq!(entry.blocks[*next].stmts, [Stmt::Drop(dest.clone())]);
         assert!(entry.blocks[*cleanup].stmts.is_empty());
+        assert_eq!(entry.blocks[*cleanup].term, Term::Return);
     }
 }

@@ -38,9 +38,15 @@
 //!
 //! ## CLIF 検査の方法と限界
 //!
-//! 現在のネイティブ生成は Cranelift の最適化水準が `none` で、組み立てた
-//! CLIF がそのまま機械語になる。つまり「最適化後の IR」は現状では
-//! 「組み立てた CLIF」と同じものである。CLIF の出力には関数名が付かない
+//! ネイティブ生成は Cranelift の最適化水準が `speed` で（PR #832、Issue #825）、
+//! `SIGIL_CLIF_DUMP` は最適化と合法化を通した後の CLIF を出す（Issue #835。
+//! `define_function` が関数を最適化した形に置き換えた後の `ctx.func`）。
+//! つまりこのファイルが数える `brif`・除算・`store` は、機械語になる直前の
+//! IR のものであり、最適化が足した秘密依存の分岐・除算や、ゼロ化の `store`
+//! の消去も、ここで検知できる（ADR 0024 決定 3）。最適化前の CLIF は診断用に
+//! `SIGIL_CLIF_DUMP=pre` で得られ、`clif_dump_is_post_optimization` が、
+//! 既定の出力が最適化後であること（最適化前より小さいこと）を確かめる。
+//! CLIF の出力には関数名が付かない
 //! ため、対象関数の寄与は差分で切り分ける: 入口が対象関数を呼ぶプログラム
 //! と、呼ばないプログラムの両方を組み立て、命令数の差を対象関数の分と
 //! みなす。対象関数がユーザー定義の関数を呼ばない場合にだけ、この切り
@@ -48,9 +54,8 @@
 //! 標準ライブラリの関数（`std.core.bytes.ct_equal`）については、静的検査
 //! で全面を覆い、CLIF 検査は入口から直接呼ぶ形のプログラムで差分が
 //! 1 関数分に収まることを確かめたうえで適用する。
-//! 最適化水準を上げる変更を入れる場合は、この検査の前提（組み立てた
-//! CLIF＝最終形）が崩れるので、ADR 0020 が検討項目とした「分岐の条件の
-//! 出所を最適化後の IR で追う」方法への置き換えを検討すること。
+//! 最適化水準を変える変更を入れる場合は、この検査が通ること（分岐の上限・
+//! 除算・ゼロ化の `store`）を確かめ直すこと。
 
 use sigil::ct::clif::{
     count_clif, reach_branch_budget, reachable_funcs, sir_branch_budget, ClifCounts,
@@ -658,6 +663,75 @@ fn clif_delta(tag: &str, defs: &str, call: &str) -> ClifCounts {
         div: a.div.saturating_sub(b.div),
         store: a.store.saturating_sub(b.store),
     }
+}
+
+/// `Secret` の破棄に伴うゼロ化（`memset` の本体の `store`）が、最適化後の CLIF にも残ること
+/// （ADR 0024 決定 3 の三つ目。Issue #835）。`Secret` を作って捨てる入口と、同じ長さの
+/// `Bytes` を作って捨てる入口の差分で、`store` の数と呼び出しの数が増えていることを見る
+/// （デッドコード削除でゼロ化が消えると、差分が 0 になる）。
+#[test]
+fn clif_secret_drop_zeroing_survives_optimization() {
+    let prog = |body: &str| {
+        format!(
+            "module {{MODULE}}\n  targets server\n  trust none\n\nfn main() -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{{\n{body}  return 0;\n}}\n"
+        )
+    };
+    let with = count_clif(&build_dump(
+        "zs",
+        "a",
+        &prog("  let s = Secret.from_bytes(\"abcd\".as_bytes());\n"),
+    ));
+    let without = count_clif(&build_dump(
+        "zb",
+        "b",
+        &prog("  let s = \"abcd\".as_bytes();\n"),
+    ));
+    assert!(
+        with.store > without.store,
+        "Secret の破棄のゼロ化の store が最適化後の CLIF に残っていない（Secret あり {}、なし {}）",
+        with.store,
+        without.store
+    );
+}
+
+/// `SIGIL_CLIF_DUMP` の既定の出力が、最適化後の CLIF であること（Issue #835）。
+/// 定数畳み込みなどの最適化が効く小さなプログラムで、`pre`（最適化前）の出力より
+/// 命令の行数が少なく、関数の数は同じであることを確かめる。
+#[test]
+fn clif_dump_is_post_optimization() {
+    let dir = PathBuf::from(format!("target/ct_rules_postopt_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("一時置き場を作れない");
+    let file = dir.join("p.sigil");
+    let src = format!(
+        "module target.{}.p\n  targets server\n  trust none\n\nfn main() -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{{\n  let a = 2 * 3;\n  let b = a + 4;\n  return b * 1;\n}}\n",
+        dir.file_name().unwrap().to_string_lossy()
+    );
+    std::fs::write(&file, src).expect("fixture を書けない");
+    let dump = |mode: &str| -> String {
+        let out = Command::new(env!("CARGO_BIN_EXE_sigil"))
+            .arg("build")
+            .arg(&file)
+            .arg("main")
+            .arg("-o")
+            .arg(dir.join("prog"))
+            .env("SIGIL_CLIF_DUMP", mode)
+            .output()
+            .expect("sigil build を実行できない");
+        assert!(out.status.success(), "sigil build が失敗");
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    let post = dump("1");
+    let pre = dump("pre");
+    let _ = std::fs::remove_dir_all(&dir);
+    let lines = |d: &str| d.lines().filter(|l| !l.trim().is_empty()).count();
+    let funcs = |d: &str| d.lines().filter(|l| l.starts_with("function ")).count();
+    assert_eq!(funcs(&post), funcs(&pre), "関数の数が違う");
+    assert!(
+        lines(&post) < lines(&pre),
+        "既定の出力が最適化後でない（最適化前 {} 行、既定 {} 行）",
+        lines(&pre),
+        lines(&post)
+    );
 }
 
 #[test]

@@ -43,10 +43,7 @@ pub(super) fn prepare(cg: &mut Cg<'_>) -> Result<(), CgError> {
         )
         .map_err(internal)?;
     cg.rt.insert("stack_limit", lim);
-    // 番号は宣言された FuncId を使う（通常の SIR 関数の番号より後）。
-    cg.define(lim, lim.as_u32(), shim_sig(cg.cc, 0, 'p'), vec![], |fx| {
-        fx.start_limit()
-    })?;
+    cg.define(lim, shim_sig(cg.cc, 0, 'p'), vec![], |fx| fx.start_limit())?;
     Ok(())
 }
 
@@ -59,7 +56,7 @@ pub(super) fn define_freestanding(cg: &mut Cg<'_>) -> Result<(), CgError> {
     let boot =
         cg.m.declare_function("sigil_boot", Linkage::Local, &shim_sig(cg.cc, 1, 'v'))
             .map_err(internal)?;
-    cg.define(boot, boot.as_u32(), shim_sig(cg.cc, 1, 'v'), vec![], |fx| {
+    cg.define(boot, shim_sig(cg.cc, 1, 'v'), vec![], |fx| {
         fx.freestanding_boot(halt)
     })?;
     let start =
@@ -84,7 +81,7 @@ pub(super) fn define(cg: &mut Cg<'_>, thunk: FuncId) -> Result<(), CgError> {
     let run =
         cg.m.declare_function("sigil_run", Linkage::Local, &shim_sig(cg.cc, 1, 'v'))
             .map_err(internal)?;
-    cg.define(run, run.as_u32(), shim_sig(cg.cc, 1, 'v'), vec![], |fx| {
+    cg.define(run, shim_sig(cg.cc, 1, 'v'), vec![], |fx| {
         fx.run_start(thunk)
     })?;
     let switch =
@@ -104,7 +101,7 @@ pub(super) fn define(cg: &mut Cg<'_>, thunk: FuncId) -> Result<(), CgError> {
         let id =
             cg.m.declare_function("sigil_thread_entry", Linkage::Local, &sig)
                 .map_err(internal)?;
-        cg.define(id, id.as_u32(), sig, vec![], |fx| fx.start_thread_entry())?;
+        cg.define(id, sig, vec![], |fx| fx.start_thread_entry())?;
         Some(id)
     } else {
         None
@@ -119,13 +116,13 @@ pub(super) fn define(cg: &mut Cg<'_>, thunk: FuncId) -> Result<(), CgError> {
     let entry =
         cg.m.declare_function("sigil_start", Linkage::Local, &entry_sig)
             .map_err(internal)?;
-    cg.define(entry, entry.as_u32(), entry_sig, vec![], |fx| {
+    cg.define(entry, entry_sig, vec![], |fx| {
         fx.start_stack(run, switch, thread_entry)
     })?;
     let boot =
         cg.m.declare_function("sigil_boot", Linkage::Local, &shim_sig(cg.cc, 1, 'v'))
             .map_err(internal)?;
-    cg.define(boot, boot.as_u32(), shim_sig(cg.cc, 1, 'v'), vec![], |fx| {
+    cg.define(boot, shim_sig(cg.cc, 1, 'v'), vec![], |fx| {
         fx.start_boot(entry)
     })?;
     let start =

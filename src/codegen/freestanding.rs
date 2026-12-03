@@ -466,23 +466,20 @@ pub(super) fn compile(p: &Program, opts: &Opts) -> Result<Vec<u8>, CgError> {
         let sig = cg.sig(f.params.len());
         let lt: Vec<Ty> = f.locals.iter().map(|l| norm(&l.ty)).collect();
         let id = cg.fids[i];
-        cg.define(id, i as u32 + 1, sig, lt, |fx| fx.run(f))?;
+        cg.define(id, sig, lt, |fx| fx.run(f))?;
     }
 
-    for (k, &(id, target, np, ret)) in shims.iter().enumerate() {
+    for &(id, target, np, ret) in &shims {
         let sig = shim_sig(cc, np, ret);
-        cg.define(id, p.funcs.len() as u32 + 3 + k as u32, sig, vec![], |fx| {
-            fx.alloc_shim(target, ret)
-        })?;
+        cg.define(id, sig, vec![], |fx| fx.alloc_shim(target, ret))?;
     }
 
-    for (k, &(id, kind)) in mem.iter().enumerate() {
+    for &(id, kind) in &mem {
         let mut sig = Signature::new(cc);
         for _ in 0..3 {
             sig.params.push(AbiParam::new(types::I64));
         }
-        let idx = p.funcs.len() as u32 + 3 + shims.len() as u32 + k as u32;
-        cg.define(id, idx, sig, vec![], |fx| match kind {
+        cg.define(id, sig, vec![], |fx| match kind {
             MemFn::Move => fx.mem_move(),
             MemFn::Set => fx.mem_set(),
         })?;

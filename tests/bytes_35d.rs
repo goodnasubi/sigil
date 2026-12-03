@@ -762,14 +762,15 @@ fn ct_equal_clif_has_only_length_and_index_branches() {
     assert!(out.status.success(), "{err}");
     let funcs: Vec<&str> = err.split("\nfunction ").collect();
     // ct_equal: i8 を 2 回読み、bxor と bor を持ち、icmp eq で 0 と比べて返す関数は 1 つだけ。
+    // `SIGIL_CLIF_DUMP` は最適化後の CLIF なので、命令の型の付き方（`icmp ne` と `icmp.i64 ne` など）の揺れを許す（Issue #835）。
     let hits: Vec<&&str> = funcs
         .iter()
         .filter(|f| {
             f.matches("load.i8").count() == 2
                 && f.contains("bxor")
-                && f.contains(" = bor ")
-                && f.contains("icmp ne")
-                && f.contains("icmp eq")
+                && (f.contains(" = bor ") || f.contains(" = bor."))
+                && (f.contains("icmp ne") || f.contains("icmp.i64 ne"))
+                && (f.contains("icmp eq") || f.contains("icmp.i64 eq"))
         })
         .collect();
     assert_eq!(hits.len(), 1, "ct_equal の CLIF が 1 つに決まらない\n{err}");

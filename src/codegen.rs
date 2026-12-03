@@ -676,20 +676,35 @@ impl<'p> Cg<'p> {
         if let Some(e) = err {
             return Err(e);
         }
-        let dump = std::env::var_os("SIGIL_CLIF_DUMP").is_some();
-        let text = if dump {
+        // `SIGIL_CLIF_DUMP` は、最適化（`opt_level = speed`）と合法化を通した後の CLIF を標準エラーへ出す
+        // （定数時間検査 ADR 0020 決定 1・ADR 0024 決定 3 が、最適化後の IR を検査するため）。
+        // `define_function` はコンテキストの関数を最適化した形に置き換えるので、成功後の `ctx.func` を出す。
+        // 失敗したときは、最適化前の CLIF を診断のためにエラーへ添える。
+        // 値が `pre` のときは、比較・診断のために最適化前の CLIF を出す（検査は使わない）。
+        let dump_var = std::env::var_os("SIGIL_CLIF_DUMP");
+        let dump = dump_var.is_some();
+        let dump_pre = dump_var.as_deref().is_some_and(|v| v == "pre");
+        let pre = if dump {
             Some(func.display().to_string())
         } else {
             None
         };
-        if let Some(t) = &text {
-            eprintln!("{t}");
-        }
+        let pre_text = pre.clone().unwrap_or_default();
         let mut ctx = Context::for_function(func);
         self.m.define_function(id, &mut ctx).map_err(|e| {
-            let clif = text.unwrap_or_else(|| ctx.func.display().to_string());
+            let clif = pre
+                .clone()
+                .unwrap_or_else(|| ctx.func.display().to_string());
             internal(format!("{e:?}\n{clif}"))
-        })
+        })?;
+        if dump {
+            if dump_pre {
+                eprintln!("{}", pre_text);
+            } else {
+                eprintln!("{}", ctx.func.display());
+            }
+        }
+        Ok(())
     }
 }
 

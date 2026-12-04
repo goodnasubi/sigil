@@ -97,3 +97,4 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0075](0075-stdlib-subsecond-clock-and-adjustment.md) | サブ秒壁時計とホスト時計補正の入口（std.os.clock 拡張） | 提案（予約: Issue #814、しきい値初版値等の typesafe-ai 正式判定は未実施・問いと仮値を ADR 内に記録） |
 | [0076](0076-forge-attest.md) | 署名・検証部品（sigil-forge-attest） | 提案（予約: Issue #820、typesafe-ai 正式判定は未実施・問いと理由を ADR 内に記録） |
 | [0077](0077-seer-preempt.md) | 先回り監査部品（sigil-seer-preempt） | 提案（予約: Issue #840、typesafe-ai 正式判定は 2026-12-04 に実施済み・6 問すべて採用案と一致。結果を ADR 内に記録） |
+| [0078](0078-beacon-intel.md) | 脅威インテリジェンス共有網部品（sigil-beacon-intel） | 提案（予約: Issue #843、typesafe-ai 正式判定は未実施・問いと材料を ADR 内に記録し見張り側へ委任） |

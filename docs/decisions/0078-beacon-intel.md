@@ -208,3 +208,28 @@
 | `argus_split` argus-observe との分担 | `strict_split`: argus は観測事実、beacon は指標の検証・配布に分離し、NDJSON 契約で連携 | `merge_into_argus`: argus 内に指標配布機能を取り込む | `docs/concept.md` の分担を固定し、汎用ログ基盤とセキュリティ遮断経路の責務混在を防ぐ |
 | `impl_shape` 実装の形 | `pure_sigil_core_cli`: 判定・保護表・状態遷移の核を純粋 Sigil（`effects none`）で書き、CLI 入口から段階的に常駐化 | `daemon_first`: 初版から常駐 HTTP サーバー中心で組む / `script_only`: スクリプトのみで組む | 核を純粋にすれば評価器・ネイティブ両方で厳密に検証でき、forge-attest・seer-preempt と一貫する |
 | `stages` 実装段の分割 | `five_stages`: 核→検証役→herald-queue 配布・CLI→他部品連携→公開前検証（G2） | `three_stages`: 核＋検証役、配布＋連携、公開前検証 | 各段を単独で試験でき、直近の ADR 0076・0077 と同じ粒度を保てる |
+
+## 補足: 公開前の検証記録（G2・段 5）
+
+- **実施日時**: 2026-12-05 13:57（JST）
+- **対象**: [goodnasubi/sigil-beacon-intel](https://github.com/goodnasubi/sigil-beacon-intel) Issue #9（ブランチ `agy/E/9-stage5-verification`、コミット `f5c94d9`）
+- **検証方法**: 隔離環境にて `scripts/check.sh`（評価器・ネイティブ出力の両方）および `scripts/build-beacon.sh` + `python3 tests/distribution.py` を実行し、全試験（`coretest`・`verifiertest`・`stage5test`・CLI 通し 6 試験）がすべて通ることを確認した。
+
+### 点検項目と結果
+
+| 項目 | 対象 | 点検結果と対策 |
+|---|---|---|
+| 巨大・壊れた入力の上限試験 | `beacon.core` / `beacon.cli` | 指標 16 KiB 超・バッチ 257 件超・保護表 64 KiB 超・出所許可表 64 KiB 超・失効通知 16 KiB 超・壊れた JSON・不正タイムスタンプの拒否を確認。さらに保護表 1024 件・出所許可表 256 件・失効理由 512 バイトの明示上限を追加し、`stage5test.sigil` と `tests/distribution.py` で拒否を確認 |
+| 保護表の抜け道点検 | `beacon.network` / `beacon.core` | IPv4 表記揺れ（先頭ゼロ・短縮形・空白・範囲外・不正プレフィックス）、IPv4-mapped IPv6（大文字・展開形・16 進表記）、CIDR ホスト部非ゼロと境界前後アドレス（`/24`, `/32`, `/48`, `/128`）、広範な CIDR（`/0`, `::/48`, `/119`）、IPv6 表記揺れ（省略形・大文字・先頭ゼロ・ゾーン ID・5 桁グループ・二重 `::`）、ドメイン表記揺れ（大文字・末尾ドット・IPv4 文字列の `host`・空白・二重ドット）を点検し、抜け道が無いことを `stage5test.sigil` で確認 |
+| 誤検知失効の到達確認 | `beacon.cli` / `tests/distribution.py` | 誤検知の失効通知が購読中の全部品（`sigil-aegis-waf`・`sigil-shield-tls`・`sigil-atlas-dns`・`sigix`）へ到達して適用が解除され、再送された古い指標でも復活しないこと、および Orchestra 向け `status` と Argus 向け `metrics` の整合性を確認 |
+| 保持量有界化・集計コスト対策（申し送り 3 件） | `beacon.core` / `beacon.journal` / `beacon.cli` | `Store` へ保持件数上限（既定 4096）と回収経路（`prune_expired` / `prune_expired_candidates`）、`Journal` へ件数上限（既定 10000）と配送記録専用インデックスを導入。`Verifier.summarize` をインクリメンタル集計＋単一走査化し、`status` の最終配布時刻追跡をリプレイ単一パスへ統合 |
+
+### G3（外部公開の判断）へ所有者へ提示する項目
+
+詳細は `sigil-beacon-intel` の `docs/stage5-g3-checklist.md` に整理した。外部公開の承認自体は本記録に含まず、ADR 0020 決定 3 の G3 で所有者が判断する。
+
+1. **保護表（`safelist.json`）の運用**: 自前インフラのアドレス・ヘルスチェック元・管理用ホスト等を PR 経由で登録し、最大 64 KiB・1024 件の上限で運用する。
+2. **検証役（verifier）の基準**: 関門 B（`high` / `block` 候補）の通過基準（パターン系は攻撃再現＋正常通信誤検知ゼロ、動的系は複数部品一致または同一根拠の異なる再現ログ 2 件以上）および裏付け不足時の `low` / `observe` 格下げ方針。
+3. **有効期限（TTL）上限**: 動的な攻撃元（`ip`・`cidr`）は既定 1 時間・上限 24 時間、攻撃パターン系（`host`・`url_pattern`・`tls_fingerprint`）は既定 24 時間・上限 7 日。
+4. **外部公開の扱い**: 初版は自前部品間の共有網に限定し、外部組織との情報交換（STIX/TAXII 等）は含まない。外部公開の可否は G3 で所有者が判断する。
+

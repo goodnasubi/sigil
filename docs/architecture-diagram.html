@@ -220,20 +220,54 @@
       .d-links strong { color: var(--ink); }
       .d-links .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13.5px; }
 
-      /* milestone */
+      /* milestone (gantt) */
       .milestone {
         margin-top: 30px; background: var(--panel); border: 1px solid var(--line);
         border-radius: 16px; padding: 18px 22px 20px; box-shadow: var(--shadow);
       }
-      .ms-row { margin-top: 14px; }
-      .ms-row h3 { margin: 0 0 4px; font-size: 15px; font-weight: 900; }
-      .ms-note { margin: 4px 0 0; font-size: 13.5px; color: var(--muted); }
-      .order-flow .step.now { background: var(--amber-soft); border: 1.5px solid var(--amber); }
-      .now-badge {
-        display: inline-block; background: var(--amber); color: #fff; border-radius: 6px;
-        padding: 0 7px; font-size: 11.5px; font-weight: 900; margin-left: 6px; vertical-align: 1px;
+      .ms-row { margin-top: 22px; }
+      .ms-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+      .ms-head h3 { margin: 0; font-size: 15px; font-weight: 900; }
+      .ms-prog {
+        margin-left: auto; flex: none; font-size: 12.5px; font-weight: 900; border-radius: 999px; padding: 1px 10px;
       }
-      @media (prefers-color-scheme: dark) { .now-badge { color: #231600; } }
+      .ms-prog.dev { color: var(--amber); background: var(--amber-soft); border: 1.5px solid var(--amber); }
+      .ms-prog.plan { color: var(--plan-ink); background: transparent; border: 1.5px dashed var(--plan-border); }
+      .gantt { overflow-x: auto; padding-bottom: 4px; }
+      .gantt-in { min-width: 720px; }
+      .gantt-bar { display: grid; gap: 4px; margin-top: 28px; }
+      .gantt-bar.no-flag { margin-top: 12px; }
+      .seg {
+        position: relative; height: 26px; border-radius: 7px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 13px; font-weight: 900; line-height: 1;
+      }
+      .seg.full { background: var(--green); border: 2px solid var(--green-strong); color: #fff; }
+      .seg.now { background: var(--amber); border: 2px solid var(--amber); color: #fff; }
+      .seg.plan { background: transparent; border: 2px dashed var(--plan-border); color: var(--plan-ink); }
+      @media (prefers-color-scheme: dark) {
+        .seg.full { color: #06231a; }
+        .seg.now { color: #231600; }
+      }
+      .now-flag {
+        position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
+        background: var(--amber); color: #fff; font-size: 11px; font-weight: 900;
+        border-radius: 6px; padding: 1px 7px; white-space: nowrap; line-height: 1.5;
+      }
+      .now-flag::after {
+        content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
+        border: 5px solid transparent; border-top-color: var(--amber); border-bottom: 0;
+      }
+      @media (prefers-color-scheme: dark) { .now-flag { color: #231600; } }
+      .gantt-labels { display: grid; gap: 4px; margin-top: 7px; }
+      .gl { min-width: 0; }
+      .gl .gl-name { display: block; font-size: 12.5px; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+      .gl .gl-name .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5px; font-weight: 600; }
+      .gl .gl-state { display: block; font-size: 11px; font-weight: 700; line-height: 1.4; }
+      .gl .gl-state.full { color: var(--green-strong); }
+      .gl .gl-state.now { color: var(--amber); }
+      .gl .gl-state.plan { color: var(--plan-ink); }
+      .ms-note { margin: 8px 0 0; font-size: 13.5px; color: var(--muted); }
 
       /* supplements */
       .supplements { margin-top: 30px; display: grid; gap: 14px; }
@@ -248,13 +282,6 @@
       details.toggle summary::after { content: "＋"; margin-left: auto; color: var(--blue); font-weight: 900; }
       details.toggle[open ] summary::after { content: "－"; }
       details.toggle .body { padding: 0 0 16px; font-size: 15px; }
-      .order-flow { margin: 0; line-height: 2.1; }
-      .order-flow .step {
-        display: inline-block; background: var(--blue-soft); color: var(--ink);
-        border-radius: 8px; padding: 1px 10px; font-weight: 700; font-size: 14px; white-space: nowrap;
-      }
-      .order-flow .step .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px; font-weight: 600; }
-      .order-flow .arr { color: var(--arrow); font-weight: 900; padding: 0 2px; }
       footer.note { margin-top: 34px; color: var(--muted); font-size: 13px; }
       @media (prefers-reduced-motion: reduce) { .node { transition: none; } }
     </style>
@@ -281,47 +308,92 @@
       <!-- マイルストーン -->
       <section class="milestone" aria-labelledby="ms">
         <div class="layer-head"><span class="layer-tag">MILESTONE</span><h2 class="layer-title" id="ms">マイルストーン（全体の道のり）</h2></div>
-        <p class="layer-sub">Sigil 一族がどこまで来て、この先どう進むかの節目です。「現在地」の印が、今いる場所です。</p>
+        <p class="layer-sub">Sigil 一族がどこまで来て、この先どう進むかの節目です。「現在地」の印が、今いる場所です。横軸は日付ではなく、進む順番を表します。</p>
         <div class="ms-row">
-          <h3>言語 Sigil 本体の段階（設計文書 ADR 0005）</h3>
-          <p class="order-flow">
-            <span class="step">P0・P1（完了）</span><span class="arr">→</span>
-            <span class="step">P2（完了）</span><span class="arr">→</span>
-            <span class="step">P4 データベースとリポジトリ管理（完了）</span><span class="arr">→</span>
-            <span class="step">P5 コンテナ管理（完了）</span><span class="arr">→</span>
-            <span class="step now">P6 OS（開発中）<span class="now-badge">現在地</span></span><span class="arr">→</span>
-            <span class="step">P7 Webブラウザ（計画のみ）</span>
-          </p>
+          <div class="ms-head">
+            <h3>言語 Sigil 本体の段階（設計文書 ADR 0005）</h3>
+            <span class="ms-prog dev">4/6 段階が完了</span>
+          </div>
+          <div class="gantt"><div class="gantt-in">
+            <div class="gantt-bar" style="grid-template-columns: repeat(6, 1fr)" role="img" aria-label="P0・P1、P2、P4、P5が完了、P6 OSが現在地、P7 Webブラウザが計画のみ">
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg now"><span class="now-flag">現在地</span></div>
+              <div class="seg plan"></div>
+            </div>
+            <div class="gantt-labels" style="grid-template-columns: repeat(6, 1fr)">
+              <div class="gl"><span class="gl-name">P0・P1</span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">P2</span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">P4 データベースとリポジトリ管理</span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">P5 コンテナ管理</span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">P6 OS</span><span class="gl-state now">開発中</span></div>
+              <div class="gl"><span class="gl-name">P7 Webブラウザ</span><span class="gl-state plan">計画のみ</span></div>
+            </div>
+          </div></div>
           <p class="ms-note">P3 は後回しにしています。P6 では OS の sigil-os を作っています。</p>
         </div>
         <div class="ms-row">
-          <h3>バックエンド部品群を作る順番（2026年11月25日に決定、全16ステップ）</h3>
-          <p class="order-flow">
-            <span class="step">TLS 終端 <span class="mono">(sigil-shield-tls)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">キュー <span class="mono">(sigil-herald-queue)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">監視 <span class="mono">(sigil-argus-observe)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">WAF <span class="mono">(sigil-aegis-waf)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">サーバーレス <span class="mono">(sigil-summon-functions)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">メール <span class="mono">(sigil-raven-mail)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">オーケストレーション <span class="mono">(sigil-orchestra)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">DNS <span class="mono">(sigil-atlas-dns)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">時刻同期 <span class="mono">(sigil-hourglass-time)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">署名・検証 <span class="mono">(sigil-forge-attest)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">先回り監査 <span class="mono">(sigil-seer-preempt)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">脅威情報 <span class="mono">(sigil-beacon-intel)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">自律運用 <span class="mono">(sigil-vigil-ops)</span>（完了）</span><span class="arr">→</span>
-            <span class="step">自前 LLM <span class="mono">(sigil-anima-llm)</span>（完了）</span><span class="arr">→</span>
-            <span class="step now">動画配信 <span class="mono">(sigil-lantern-stream)</span>（開発中）<span class="now-badge">現在地</span></span><span class="arr">→</span>
-            <span class="step">SNS <span class="mono">(sigil-agora-post)</span>（計画のみ・次）</span>
-          </p>
+          <div class="ms-head">
+            <h3>バックエンド部品群を作る順番（2026年11月25日に決定、全16ステップ）</h3>
+            <span class="ms-prog dev">14/16 件が完了</span>
+          </div>
+          <div class="gantt"><div class="gantt-in">
+            <div class="gantt-bar" style="grid-template-columns: repeat(16, 1fr)" role="img" aria-label="16ステップのうち14件が完了、動画配信が現在地、SNSが計画のみで次">
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg now"><span class="now-flag">現在地</span></div>
+              <div class="seg plan"></div>
+            </div>
+            <div class="gantt-labels" style="grid-template-columns: repeat(16, 1fr)">
+              <div class="gl"><span class="gl-name">TLS 終端 <span class="mono">(sigil-shield-tls)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">キュー <span class="mono">(sigil-herald-queue)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">監視 <span class="mono">(sigil-argus-observe)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">WAF <span class="mono">(sigil-aegis-waf)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">サーバーレス <span class="mono">(sigil-summon-functions)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">メール <span class="mono">(sigil-raven-mail)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">オーケストレーション <span class="mono">(sigil-orchestra)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">DNS <span class="mono">(sigil-atlas-dns)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">時刻同期 <span class="mono">(sigil-hourglass-time)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">署名・検証 <span class="mono">(sigil-forge-attest)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">先回り監査 <span class="mono">(sigil-seer-preempt)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">脅威情報 <span class="mono">(sigil-beacon-intel)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">自律運用 <span class="mono">(sigil-vigil-ops)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">自前 LLM <span class="mono">(sigil-anima-llm)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">動画配信 <span class="mono">(sigil-lantern-stream)</span></span><span class="gl-state now">開発中</span></div>
+              <div class="gl"><span class="gl-name">SNS <span class="mono">(sigil-agora-post)</span></span><span class="gl-state plan">計画のみ・次</span></div>
+            </div>
+          </div></div>
           <p class="ms-note">16ステップのうち14件が完了しています。最後の sigil-agora-post が終われば、部品群が一通り揃います。</p>
         </div>
         <div class="ms-row">
-          <h3>その先の大きな目標</h3>
-          <p class="order-flow">
-            <span class="step">Webブラウザ Kagami <span class="mono">(sigil-mirror-pane)</span>（計画のみ）</span><span class="arr">・</span>
-            <span class="step">統合開発環境 Atelier <span class="mono">(sigil-atelier-desk)</span>（計画のみ）</span>
-          </p>
+          <div class="ms-head">
+            <h3>その先の大きな目標</h3>
+            <span class="ms-prog plan">0/2 件が完了</span>
+          </div>
+          <div class="gantt"><div class="gantt-in">
+            <div class="gantt-bar no-flag" style="grid-template-columns: repeat(2, 1fr)" role="img" aria-label="Webブラウザ Kagami と統合開発環境 Atelier が計画のみ">
+              <div class="seg plan"></div>
+              <div class="seg plan"></div>
+            </div>
+            <div class="gantt-labels" style="grid-template-columns: repeat(2, 1fr)">
+              <div class="gl"><span class="gl-name">Webブラウザ Kagami <span class="mono">(sigil-mirror-pane)</span></span><span class="gl-state plan">計画のみ</span></div>
+              <div class="gl"><span class="gl-name">統合開発環境 Atelier <span class="mono">(sigil-atelier-desk)</span></span><span class="gl-state plan">計画のみ</span></div>
+            </div>
+          </div></div>
           <p class="ms-note">Kagami は本体の段階 P7、Atelier は長期目標 G8 に置かれています。どちらのリポジトリも作成済みです。</p>
         </div>
       </section>

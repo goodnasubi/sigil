@@ -220,6 +220,21 @@
       .d-links strong { color: var(--ink); }
       .d-links .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13.5px; }
 
+      /* milestone */
+      .milestone {
+        margin-top: 30px; background: var(--panel); border: 1px solid var(--line);
+        border-radius: 16px; padding: 18px 22px 20px; box-shadow: var(--shadow);
+      }
+      .ms-row { margin-top: 14px; }
+      .ms-row h3 { margin: 0 0 4px; font-size: 15px; font-weight: 900; }
+      .ms-note { margin: 4px 0 0; font-size: 13.5px; color: var(--muted); }
+      .order-flow .step.now { background: var(--amber-soft); border: 1.5px solid var(--amber); }
+      .now-badge {
+        display: inline-block; background: var(--amber); color: #fff; border-radius: 6px;
+        padding: 0 7px; font-size: 11.5px; font-weight: 900; margin-left: 6px; vertical-align: 1px;
+      }
+      @media (prefers-color-scheme: dark) { .now-badge { color: #231600; } }
+
       /* supplements */
       .supplements { margin-top: 30px; display: grid; gap: 14px; }
       details.toggle {
@@ -262,6 +277,54 @@
           </ul>
         </aside>
       </header>
+
+      <!-- マイルストーン -->
+      <section class="milestone" aria-labelledby="ms">
+        <div class="layer-head"><span class="layer-tag">MILESTONE</span><h2 class="layer-title" id="ms">マイルストーン（全体の道のり）</h2></div>
+        <p class="layer-sub">Sigil 一族がどこまで来て、この先どう進むかの節目です。「現在地」の印が、今いる場所です。</p>
+        <div class="ms-row">
+          <h3>言語 Sigil 本体の段階（設計文書 ADR 0005）</h3>
+          <p class="order-flow">
+            <span class="step">P0・P1（完了）</span><span class="arr">→</span>
+            <span class="step">P2（完了）</span><span class="arr">→</span>
+            <span class="step">P4 データベースとリポジトリ管理（完了）</span><span class="arr">→</span>
+            <span class="step">P5 コンテナ管理（完了）</span><span class="arr">→</span>
+            <span class="step now">P6 OS（開発中）<span class="now-badge">現在地</span></span><span class="arr">→</span>
+            <span class="step">P7 Webブラウザ（計画のみ）</span>
+          </p>
+          <p class="ms-note">P3 は後回しにしています。P6 では OS の sigil-os を作っています。</p>
+        </div>
+        <div class="ms-row">
+          <h3>バックエンド部品群を作る順番（2026年11月25日に決定、全16ステップ）</h3>
+          <p class="order-flow">
+            <span class="step">TLS 終端 <span class="mono">(sigil-shield-tls)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">キュー <span class="mono">(sigil-herald-queue)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">監視 <span class="mono">(sigil-argus-observe)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">WAF <span class="mono">(sigil-aegis-waf)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">サーバーレス <span class="mono">(sigil-summon-functions)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">メール <span class="mono">(sigil-raven-mail)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">オーケストレーション <span class="mono">(sigil-orchestra)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">DNS <span class="mono">(sigil-atlas-dns)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">時刻同期 <span class="mono">(sigil-hourglass-time)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">署名・検証 <span class="mono">(sigil-forge-attest)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">先回り監査 <span class="mono">(sigil-seer-preempt)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">脅威情報 <span class="mono">(sigil-beacon-intel)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">自律運用 <span class="mono">(sigil-vigil-ops)</span>（完了）</span><span class="arr">→</span>
+            <span class="step">自前 LLM <span class="mono">(sigil-anima-llm)</span>（完了）</span><span class="arr">→</span>
+            <span class="step now">動画配信 <span class="mono">(sigil-lantern-stream)</span>（開発中）<span class="now-badge">現在地</span></span><span class="arr">→</span>
+            <span class="step">SNS <span class="mono">(sigil-agora-post)</span>（計画のみ・次）</span>
+          </p>
+          <p class="ms-note">16ステップのうち14件が完了しています。最後の sigil-agora-post が終われば、部品群が一通り揃います。</p>
+        </div>
+        <div class="ms-row">
+          <h3>その先の大きな目標</h3>
+          <p class="order-flow">
+            <span class="step">Webブラウザ Kagami <span class="mono">(sigil-mirror-pane)</span>（計画のみ）</span><span class="arr">・</span>
+            <span class="step">統合開発環境 Atelier <span class="mono">(sigil-atelier-desk)</span>（計画のみ）</span>
+          </p>
+          <p class="ms-note">Kagami は本体の段階 P7、Atelier は長期目標 G8 に置かれています。どちらのリポジトリも作成済みです。</p>
+        </div>
+      </section>
 
       <!-- 第1層 -->
       <section class="layer" aria-labelledby="l1">
@@ -499,30 +562,6 @@
 
       <!-- 補足トグル -->
       <div class="supplements">
-        <details class="toggle">
-          <summary>作る順番の案</summary>
-          <div class="body">
-            <p style="margin:0 0 4px">2026年11月25日に決めた部品群の実装順序と、その進捗です。</p>
-            <p class="order-flow">
-              <span class="step">TLS 終端 <span class="mono">(sigil-shield-tls)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">キュー <span class="mono">(sigil-herald-queue)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">監視 <span class="mono">(sigil-argus-observe)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">WAF <span class="mono">(sigil-aegis-waf)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">サーバーレス <span class="mono">(sigil-summon-functions)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">メール <span class="mono">(sigil-raven-mail)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">オーケストレーション <span class="mono">(sigil-orchestra)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">DNS <span class="mono">(sigil-atlas-dns)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">時刻同期 <span class="mono">(sigil-hourglass-time)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">署名・検証 <span class="mono">(sigil-forge-attest)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">先回り監査 <span class="mono">(sigil-seer-preempt)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">脅威情報 <span class="mono">(sigil-beacon-intel)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">自律運用 <span class="mono">(sigil-vigil-ops)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">自前 LLM <span class="mono">(sigil-anima-llm)</span>（完了）</span><span class="arr">→</span>
-              <span class="step">動画配信 <span class="mono">(sigil-lantern-stream)</span>（開発中）</span><span class="arr">→</span>
-              <span class="step">SNS <span class="mono">(sigil-agora-post)</span>（次）</span>
-            </p>
-          </div>
-        </details>
         <details class="toggle">
           <summary>数について</summary>
           <div class="body">

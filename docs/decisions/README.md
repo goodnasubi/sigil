@@ -99,3 +99,4 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0077](0077-seer-preempt.md) | 先回り監査部品（sigil-seer-preempt） | 提案（予約: Issue #840、typesafe-ai 正式判定は 2026-12-04 に実施済み・6 問すべて採用案と一致。結果を ADR 内に記録） |
 | [0078](0078-beacon-intel.md) | 脅威インテリジェンス共有網部品（sigil-beacon-intel） | 提案（予約: Issue #843、typesafe-ai 正式判定は未実施・問いと材料を ADR 内に記録し見張り側へ委任） |
 | [0079](0079-vigil-ops.md) | 障害時の復旧運用部品（sigil-vigil-ops / Mamoru） | 提案（予約: Issue #846、正式判定を ADR 内に記録） |
+| [0080](0080-lantern-stream.md) | 動画配信部品（sigil-lantern-stream / Sigil Toro） | 予約（Issue #850、正式判定を ADR 内に記録） |

@@ -65,18 +65,19 @@
 ```
 [各部品 / seer-preempt] --(候補提出)--> [beacon-intel: 検証役]
                                                 |
-                                        (検証通過 / 失効通知)
+                                  (検証通過 / 失効通知を宛先別に複製投入)
                                                 v
                                      [sigil-herald-queue]
+                         (beacon.indicators.v1.<component> 専用キュー)
                                      /        |         \
                                     v         v          v
                               [aegis-waf] [shield-tls] [sigix 等]
 ```
 
-- **配布メッセージ**: 検証通過済みの指標（`indicator`）および失効通知（`revocation`）を JSON エンベロープとして `sigil-herald-queue` へ投入する（論理チャネル名例: `beacon.indicators.v1`）。
-- **配送保証と冪等性**: `sigil-herald-queue` の at-least-once 配送を前提とする。受け手部品は `indicator_id` と `status`（`revoked` が `distributed` に優先する）で冪等にローカルキャッシュを更新する。
+- **配布メッセージとファンアウト（受け手別キューへの複製）**: `sigil-herald-queue`（[ADR 0066](0066-herald-queue.md) 決定 2.2）では、取得したジョブは他ワーカーから不可視となり ACK 後に完全削除されるため、複数部品で単一キューを共用すると全部品への配布および決定 1.2 の全部品への即時失効通知が成立しない。そのため、beacon が登録済みの購読部品一覧（例: `sigil-aegis-waf`、`sigil-shield-tls`、`sigix`）を管理し、検証通過済みの指標（`indicator`）および失効通知（`revocation`）の JSON エンベロープを**受け手部品ごとの専用キュー**（命名例: `beacon.indicators.v1.<component>`）へそれぞれ複製して投入する。各受け手部品は自身の専用キューのみを購読・ACK する。
+- **宛先別の配送・再送管理と冪等性**: beacon は `(indicator_id, メッセージ種別, 宛先部品)` 単位で投入状態（未投入・投入済み・再送待ち）を独立管理し、一部宛先への投入失敗が他宛先への配布や失効通知を妨げない境界契約とする。各専用キュー内は `sigil-herald-queue` の at-least-once 配送と DLQ（[ADR 0066](0066-herald-queue.md) 決定 2.4）を前提とし、受け手部品は `indicator_id` と `status`（`revoked` が `distributed` に優先する）で冪等にローカルキャッシュを更新する。
 - **受け手側の適用**: 受け取った部品は、`action_hint` と自身の設定ポリシー（`observe` / `enforce` 等）に従って先回りの遮断・レート制限・監視強化を行う。beacon が他部品の実行経路を直接書き換えることはしない。
-- **障害時の振る舞い**: `sigil-herald-queue` が一時的に不通の場合、beacon は配布待ちを保持して再送し、受け手部品は手元の期限内キャッシュのみで継続する（期限切れは自動失効するため、古い誤遮断が残り続けない）。
+- **障害時の振る舞い**: `sigil-herald-queue` が一時的に不通、または一部宛先キューへの投入に失敗した場合、beacon は未達の宛先ごとに配布待ち（`revocation` を優先）を保持して再送し、受け手部品は手元の期限内キャッシュのみで継続する（期限切れは自動失効するため、古い誤遮断が残り続けない）。
 
 ## 決定 3 — 配布前の検証役
 

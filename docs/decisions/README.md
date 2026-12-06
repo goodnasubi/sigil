@@ -102,3 +102,4 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0080](0080-lantern-stream.md) | 動画配信部品（sigil-lantern-stream / Sigil Toro） | 提案（予約: Issue #850、正式判定を ADR 内に記録） |
 | [0081](0081-atelier-early-use.md) | Atelier 早期利用の段階計画と先行原型（ADR 0043 補足） | 提案（予約: Issue #854、計画の主要判断は typesafe-ai 正式判定済み） |
 | [0082](0082-agora-post.md) | SNS 部品（sigil-agora-post / Sigil Buzz） | 提案（予約: Issue #856、typesafe-ai 正式判定は未実施（環境にキーなし）・問いと暫定案を ADR 内に記録し見張り側へ委任） |
+| [0083](0083-atelier-phase2-workshop.md) | Atelier 第 2 フェーズ「工房化」（ADR 0043 の一部決定の置き換え） | 提案（予約: Issue #859、typesafe-ai 正式判定を ADR 内に記録） |

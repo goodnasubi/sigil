@@ -24,6 +24,7 @@
         --blue-strong: #173ea8;
         --blue-soft: #e2eaff;
         --green: #0b8a5f;
+        --green-strong: #04663e;
         --green-soft: #dff4e9;
         --amber: #9a5b00;
         --amber-soft: #fdeeda;
@@ -45,6 +46,7 @@
           --blue-strong: #aec4ff;
           --blue-soft: #1d2c52;
           --green: #3ecf96;
+          --green-strong: #5ee0ad;
           --green-soft: #123527;
           --amber: #f2b04a;
           --amber-soft: #3a2a10;
@@ -81,6 +83,7 @@
       .legend li { display: flex; align-items: center; gap: 9px; }
       .sw { width: 18px; height: 18px; border-radius: 5px; flex: none; }
       .sw.done { background: var(--green-soft); border: 2px solid var(--green); }
+      .sw.full { background: var(--green); border: 2px solid var(--green-strong); }
       .sw.dev { background: var(--amber-soft); border: 2px solid var(--amber); }
       .sw.plan { background: transparent; border: 2px dashed var(--plan-border); }
       .sw.core { background: var(--blue-soft); border: 3px solid var(--blue); }
@@ -117,12 +120,14 @@
         border-radius: 999px; padding: 1px 8px; line-height: 1.7; white-space: nowrap;
       }
       .chip.done { background: var(--green); color: #fff; }
+      .chip.full { background: var(--green-strong); color: #fff; }
       .chip.dev { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber); }
       .chip.plan { background: transparent; color: var(--plan-ink); border: 1px dashed var(--plan-border); }
       .chip.ext { background: var(--ext-bg); color: var(--muted); border: 1px solid var(--ext-border); }
-      @media (prefers-color-scheme: dark) { .chip.done { color: #06231a; } }
+      @media (prefers-color-scheme: dark) { .chip.done, .chip.full { color: #06231a; } }
 
       .node.st-done { border-color: var(--green); background: linear-gradient(0deg, var(--green-soft), var(--green-soft)), var(--panel); }
+      .node.st-full { border-color: var(--green-strong); background: linear-gradient(0deg, var(--green-soft), var(--green-soft)), var(--panel); }
       .node.st-dev { border-color: var(--amber); background: linear-gradient(0deg, var(--amber-soft), var(--amber-soft)), var(--panel); }
       .node.st-plan { border-style: dashed; border-color: var(--plan-border); background: transparent; }
       .node.st-ext { border-color: var(--ext-border); background: var(--ext-bg); border-style: solid; }
@@ -215,6 +220,55 @@
       .d-links strong { color: var(--ink); }
       .d-links .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13.5px; }
 
+      /* milestone (gantt) */
+      .milestone {
+        margin-top: 30px; background: var(--panel); border: 1px solid var(--line);
+        border-radius: 16px; padding: 18px 22px 20px; box-shadow: var(--shadow);
+      }
+      .ms-row { margin-top: 22px; }
+      .ms-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+      .ms-head h3 { margin: 0; font-size: 15px; font-weight: 900; }
+      .ms-prog {
+        margin-left: auto; flex: none; font-size: 12.5px; font-weight: 900; border-radius: 999px; padding: 1px 10px;
+      }
+      .ms-prog.dev { color: var(--amber); background: var(--amber-soft); border: 1.5px solid var(--amber); }
+      .ms-prog.plan { color: var(--plan-ink); background: transparent; border: 1.5px dashed var(--plan-border); }
+      .gantt { overflow-x: auto; padding-bottom: 4px; }
+      .gantt-in { min-width: 720px; }
+      .gantt-bar { display: grid; gap: 4px; margin-top: 28px; }
+      .gantt-bar.no-flag { margin-top: 12px; }
+      .seg {
+        position: relative; height: 26px; border-radius: 7px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 13px; font-weight: 900; line-height: 1;
+      }
+      .seg.full { background: var(--green); border: 2px solid var(--green-strong); color: #fff; }
+      .seg.now { background: var(--amber); border: 2px solid var(--amber); color: #fff; }
+      .seg.plan { background: transparent; border: 2px dashed var(--plan-border); color: var(--plan-ink); }
+      @media (prefers-color-scheme: dark) {
+        .seg.full { color: #06231a; }
+        .seg.now { color: #231600; }
+      }
+      .now-flag {
+        position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
+        background: var(--amber); color: #fff; font-size: 11px; font-weight: 900;
+        border-radius: 6px; padding: 1px 7px; white-space: nowrap; line-height: 1.5;
+      }
+      .now-flag::after {
+        content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
+        border: 5px solid transparent; border-top-color: var(--amber); border-bottom: 0;
+      }
+      @media (prefers-color-scheme: dark) { .now-flag { color: #231600; } }
+      .gantt-labels { display: grid; gap: 4px; margin-top: 7px; }
+      .gl { min-width: 0; }
+      .gl .gl-name { display: block; font-size: 12.5px; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+      .gl .gl-name .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5px; font-weight: 600; }
+      .gl .gl-state { display: block; font-size: 11px; font-weight: 700; line-height: 1.4; }
+      .gl .gl-state.full { color: var(--green-strong); }
+      .gl .gl-state.now { color: var(--amber); }
+      .gl .gl-state.plan { color: var(--plan-ink); }
+      .ms-note { margin: 8px 0 0; font-size: 13.5px; color: var(--muted); }
+
       /* supplements */
       .supplements { margin-top: 30px; display: grid; gap: 14px; }
       details.toggle {
@@ -228,13 +282,6 @@
       details.toggle summary::after { content: "＋"; margin-left: auto; color: var(--blue); font-weight: 900; }
       details.toggle[open ] summary::after { content: "－"; }
       details.toggle .body { padding: 0 0 16px; font-size: 15px; }
-      .order-flow { margin: 0; line-height: 2.1; }
-      .order-flow .step {
-        display: inline-block; background: var(--blue-soft); color: var(--ink);
-        border-radius: 8px; padding: 1px 10px; font-weight: 700; font-size: 14px; white-space: nowrap;
-      }
-      .order-flow .step .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px; font-weight: 600; }
-      .order-flow .arr { color: var(--arrow); font-weight: 900; padding: 0 2px; }
       footer.note { margin-top: 34px; color: var(--muted); font-size: 13px; }
       @media (prefers-reduced-motion: reduce) { .node { transition: none; } }
     </style>
@@ -244,46 +291,139 @@
       <header class="top">
         <div>
           <h1>Sigil リポジトリ構成図</h1>
-          <p class="intro">プログラミング言語 <strong>Sigil</strong> と、その上で動くサーバー部品の一族、<strong>全25リポジトリ</strong>の構成図です。汎用OS（製品名 Machi）の <strong>sigil-polis-os</strong> を追加しました。各部品を選ぶと、下に詳しい説明が表示されます。</p>
+          <p class="intro">プログラミング言語 <strong>Sigil</strong> と、その上で動くサーバー部品の一族、<strong>全27リポジトリ</strong>の構成図です。Webブラウザ <strong>Kagami</strong>（sigil-mirror-pane）と統合開発環境 <strong>Atelier</strong>（sigil-atelier-desk）が新たに加わりました。各部品を選ぶと、下に詳しい説明が表示されます。</p>
         </div>
         <aside class="legend" aria-label="凡例">
           <h2>凡例（状態）</h2>
           <ul>
-            <li><span class="sw done"></span>実装あり</li>
-            <li><span class="sw dev"></span>開発中・着手したところ</li>
-            <li><span class="sw plan"></span>計画のみ（枠線だけの部品）</li>
+            <li><span class="sw full"></span>完了（ADR の段表を全部終えた部品）</li>
+            <li><span class="sw done"></span>使える状態（動くものができていて使える。改良は続く）</li>
+            <li><span class="sw dev"></span>開発中（いま作っている最中）</li>
+            <li><span class="sw plan"></span>計画のみ（まだ計画だけ）</li>
             <li><span class="sw core"></span>中心の部品（sigix）</li>
           </ul>
         </aside>
       </header>
 
+      <!-- マイルストーン -->
+      <section class="milestone" aria-labelledby="ms">
+        <div class="layer-head"><span class="layer-tag">MILESTONE</span><h2 class="layer-title" id="ms">マイルストーン（全体の道のり）</h2></div>
+        <p class="layer-sub">Sigil 一族がどこまで来て、この先どう進むかの節目です。「現在地」の印が、今いる場所です。横軸は日付ではなく、進む順番を表します。</p>
+        <div class="ms-row">
+          <div class="ms-head">
+            <h3>言語 Sigil 本体の段階（設計文書 ADR 0005）</h3>
+            <span class="ms-prog dev">4/6 段階が完了</span>
+          </div>
+          <div class="gantt"><div class="gantt-in">
+            <div class="gantt-bar" style="grid-template-columns: repeat(6, 1fr)" role="img" aria-label="P0・P1、P2、P4、P5が完了、P6 OSが現在地、P7 Webブラウザが計画のみ">
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg now"><span class="now-flag">現在地</span></div>
+              <div class="seg plan"></div>
+            </div>
+            <div class="gantt-labels" style="grid-template-columns: repeat(6, 1fr)">
+              <div class="gl"><span class="gl-name">P0・P1</span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">P2</span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">P4 データベースとリポジトリ管理</span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">P5 コンテナ管理</span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">P6 OS</span><span class="gl-state now">開発中</span></div>
+              <div class="gl"><span class="gl-name">P7 Webブラウザ</span><span class="gl-state plan">計画のみ</span></div>
+            </div>
+          </div></div>
+          <p class="ms-note">P3 は後回しにしています。P6 では OS の sigil-os を作っています。</p>
+        </div>
+        <div class="ms-row">
+          <div class="ms-head">
+            <h3>バックエンド部品群を作る順番（2026年11月25日に決定、全16ステップ）</h3>
+            <span class="ms-prog dev">14/16 件が完了</span>
+          </div>
+          <div class="gantt"><div class="gantt-in">
+            <div class="gantt-bar" style="grid-template-columns: repeat(16, 1fr)" role="img" aria-label="16ステップのうち14件が完了、動画配信が現在地、SNSが計画のみで次">
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg full">✓</div>
+              <div class="seg now"><span class="now-flag">現在地</span></div>
+              <div class="seg plan"></div>
+            </div>
+            <div class="gantt-labels" style="grid-template-columns: repeat(16, 1fr)">
+              <div class="gl"><span class="gl-name">TLS 終端 <span class="mono">(sigil-shield-tls)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">キュー <span class="mono">(sigil-herald-queue)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">監視 <span class="mono">(sigil-argus-observe)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">WAF <span class="mono">(sigil-aegis-waf)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">サーバーレス <span class="mono">(sigil-summon-functions)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">メール <span class="mono">(sigil-raven-mail)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">オーケストレーション <span class="mono">(sigil-orchestra)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">DNS <span class="mono">(sigil-atlas-dns)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">時刻同期 <span class="mono">(sigil-hourglass-time)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">署名・検証 <span class="mono">(sigil-forge-attest)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">先回り監査 <span class="mono">(sigil-seer-preempt)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">脅威情報 <span class="mono">(sigil-beacon-intel)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">自律運用 <span class="mono">(sigil-vigil-ops)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">自前 LLM <span class="mono">(sigil-anima-llm)</span></span><span class="gl-state full">完了</span></div>
+              <div class="gl"><span class="gl-name">動画配信 <span class="mono">(sigil-lantern-stream)</span></span><span class="gl-state now">開発中</span></div>
+              <div class="gl"><span class="gl-name">SNS <span class="mono">(sigil-agora-post)</span></span><span class="gl-state plan">計画のみ・次</span></div>
+            </div>
+          </div></div>
+          <p class="ms-note">16ステップのうち14件が完了しています。最後の sigil-agora-post が終われば、部品群が一通り揃います。</p>
+        </div>
+        <div class="ms-row">
+          <div class="ms-head">
+            <h3>その先の大きな目標</h3>
+            <span class="ms-prog plan">0/2 件が完了</span>
+          </div>
+          <div class="gantt"><div class="gantt-in">
+            <div class="gantt-bar no-flag" style="grid-template-columns: repeat(2, 1fr)" role="img" aria-label="Webブラウザ Kagami と統合開発環境 Atelier が計画のみ">
+              <div class="seg plan"></div>
+              <div class="seg plan"></div>
+            </div>
+            <div class="gantt-labels" style="grid-template-columns: repeat(2, 1fr)">
+              <div class="gl"><span class="gl-name">Webブラウザ Kagami <span class="mono">(sigil-mirror-pane)</span></span><span class="gl-state plan">計画のみ</span></div>
+              <div class="gl"><span class="gl-name">統合開発環境 Atelier <span class="mono">(sigil-atelier-desk)</span></span><span class="gl-state plan">計画のみ</span></div>
+            </div>
+          </div></div>
+          <p class="ms-note">Kagami は本体の段階 P7、Atelier は長期目標 G8 に置かれています。どちらのリポジトリも作成済みです。</p>
+        </div>
+      </section>
+
       <!-- 第1層 -->
       <section class="layer" aria-labelledby="l1">
         <div class="layer-head"><span class="layer-tag">LAYER 1</span><h2 class="layer-title" id="l1">土台：言語と実行基盤</h2></div>
-        <p class="layer-sub">Sigil でものを作るための土台になる6リポジトリです。今回、汎用OS（製品名 Machi）の sigil-polis-os を追加しました。</p>
+        <p class="layer-sub">Sigil でものを作るための土台になる6リポジトリです。汎用OS（製品名 Machi）の sigil-polis-os を含みます。</p>
         <div class="grid-foundation">
           <button type="button" class="node st-dev" data-id="sigil" title="プログラミング言語 Sigil と標準ライブラリ">
             <span class="nm">sigil <span class="chip dev">開発中</span></span>
             <span class="rl">言語本体（Sigil と標準ライブラリ）</span>
           </button>
           <button type="button" class="node st-done" data-id="db" title="組み込み DB と PostgreSQL 互換サーバー">
-            <span class="nm">sigil-db <span class="chip done">実装あり</span></span>
+            <span class="nm">sigil-db <span class="chip done">使える状態</span></span>
             <span class="rl">データベース</span>
           </button>
           <button type="button" class="node st-done" data-id="git" title="Git の仕組みの Sigil 実装">
-            <span class="nm">sigil-git <span class="chip done">実装あり</span></span>
+            <span class="nm">sigil-git <span class="chip done">使える状態</span></span>
             <span class="rl">Git の仕組み</span>
           </button>
           <button type="button" class="node st-done" data-id="container" title="コンテナの実行基盤">
-            <span class="nm">sigil-container <span class="chip done">実装あり</span></span>
+            <span class="nm">sigil-container <span class="chip done">使える状態</span></span>
             <span class="rl">コンテナ実行基盤</span>
           </button>
           <button type="button" class="node st-dev" data-id="os" title="OS 本体。起動まわりの作業中">
-            <span class="nm">sigil-os <span class="chip dev">着手</span></span>
+            <span class="nm">sigil-os <span class="chip dev">開発中</span></span>
             <span class="rl">OS 本体</span>
           </button>
           <button type="button" class="node st-plan" data-id="polis" title="sigil-os の起動契約と最小カーネルを土台にする汎用OS（製品名 Machi）">
-            <span class="core-badge">新規追加</span>
             <span class="nm">sigil-polis-os <span class="chip plan">計画のみ</span></span>
             <span class="rl">汎用OS（製品名 Machi）</span>
           </button>
@@ -292,15 +432,15 @@
 
       <!-- 第2層 -->
       <section class="layer" aria-labelledby="l2">
-        <div class="layer-head"><span class="layer-tag">LAYER 2</span><h2 class="layer-title" id="l2">言語側の前提（進行中）</h2></div>
+        <div class="layer-head"><span class="layer-tag">LAYER 2</span><h2 class="layer-title" id="l2">言語側の前提</h2></div>
         <p class="layer-sub">バックエンド部品を作る前提として、言語（sigil）側で進めている2つの追加です。</p>
         <div class="grid-prereq">
           <button type="button" class="node st-dev" data-id="udp" title="sigil-atlas-dns と sigil-hourglass-time の前提">
-            <span class="nm">UDP ソケットの追加 <span class="chip dev">マージ済み</span></span>
+            <span class="nm">UDP ソケットの追加 <span class="chip dev">開発中</span></span>
             <span class="rl"><span class="prereq-arrow">→</span> sigil-atlas-dns・sigil-hourglass-time の前提</span>
           </button>
-          <button type="button" class="node st-dev" data-id="crypto" title="X25519・AES-GCM など。sigil-shield-tls の前提">
-            <span class="nm">TLS 1.3 向け暗号部品の追加 <span class="chip dev">ADR 0058 決定済み</span></span>
+          <button type="button" class="node st-done" data-id="crypto" title="X25519・AES-GCM など。sigil-shield-tls の Sigil 実装で使える状態になりました">
+            <span class="nm">TLS 1.3 向け暗号部品の追加 <span class="chip done">使える状態</span></span>
             <span class="rl"><span class="prereq-arrow">→</span> sigil-shield-tls の前提（X25519・AES-GCM など）</span>
           </button>
         </div>
@@ -309,7 +449,7 @@
       <!-- 第3層 -->
       <section class="layer" aria-labelledby="l3">
         <div class="layer-head"><span class="layer-tag">LAYER 3</span><h2 class="layer-title" id="l3">バックエンド部品：リクエストの流れ</h2></div>
-        <p class="layer-sub">外部からのリクエストが、入口の部品を順に通って中心の sigix に届くまでの流れです。この層の9件はすべて「計画のみ」（リポジトリ作成済み・実装はこれから）です。</p>
+        <p class="layer-sub">外部からのリクエストが、入口の部品を順に通って中心の sigix に届くまでの流れです。この層の9件は、中心の sigix が開発中で、その他は完了または使える状態の段階まで進んでいます。</p>
         <div class="flow" id="flow">
           <svg class="wires" id="wires" aria-hidden="true" focusable="false">
             <defs>
@@ -323,41 +463,41 @@
               <span class="nm">インターネット <span class="chip ext">外部</span></span>
               <span class="rl">クライアント（ブラウザ）</span>
             </button>
-            <button type="button" class="node st-plan n-dns" id="n-dns" data-id="dns" title="名前解決・ルーティングの基盤（DNS）">
-              <span class="nm">sigil-atlas-dns <span class="chip plan">計画のみ</span></span>
+            <button type="button" class="node st-full n-dns" id="n-dns" data-id="dns" title="名前解決・ルーティングの基盤（DNS）">
+              <span class="nm">sigil-atlas-dns <span class="chip full">完了</span></span>
               <span class="rl">名前解決（DNS）</span>
             </button>
-            <button type="button" class="node st-plan n-tls" id="n-tls" data-id="tls" title="TLS の終端と証明書の管理">
-              <span class="nm">sigil-shield-tls <span class="chip plan">計画のみ</span></span>
+            <button type="button" class="node st-full n-tls" id="n-tls" data-id="tls" title="TLS の終端と証明書の管理">
+              <span class="nm">sigil-shield-tls <span class="chip full">完了</span></span>
               <span class="rl">TLS 終端</span>
             </button>
-            <button type="button" class="node st-plan n-waf" id="n-waf" data-id="waf" title="攻撃を検知して遮断する層">
-              <span class="nm">sigil-aegis-waf <span class="chip plan">計画のみ</span></span>
+            <button type="button" class="node st-full n-waf" id="n-waf" data-id="waf" title="攻撃を検知して遮断する層">
+              <span class="nm">sigil-aegis-waf <span class="chip full">完了</span></span>
               <span class="rl">攻撃の検知・遮断</span>
             </button>
             <button type="button" class="node core n-sigix" id="n-sigix" data-id="sigix" title="コアとなる Web サーバー・リバースプロキシ">
               <span class="core-badge">中心</span>
-              <span class="nm">sigix <span class="chip plan">計画のみ</span></span>
+              <span class="nm">sigix <span class="chip dev">開発中</span></span>
               <span class="rl">Web サーバー／リバースプロキシ</span>
             </button>
-            <button type="button" class="node st-plan n-auth" id="n-auth" data-id="auth" title="ユーザー認証・トークンの発行・セッション管理">
-              <span class="nm">sigil-rune-auth <span class="chip plan">計画のみ</span></span>
+            <button type="button" class="node st-done n-auth" id="n-auth" data-id="auth" title="ユーザー認証・トークンの発行・セッション管理">
+              <span class="nm">sigil-rune-auth <span class="chip done">使える状態</span></span>
               <span class="rl">認証・トークンの検証</span>
             </button>
-            <button type="button" class="node st-plan n-summon" id="n-summon" data-id="summon" title="イベント駆動の関数実行環境（サーバーレス）">
-              <span class="nm">sigil-summon-functions <span class="chip plan">計画のみ</span></span>
+            <button type="button" class="node st-full n-summon" id="n-summon" data-id="summon" title="イベント駆動の関数実行環境（サーバーレス）">
+              <span class="nm">sigil-summon-functions <span class="chip full">完了</span></span>
               <span class="rl">関数実行（サーバーレス）</span>
             </button>
-            <button type="button" class="node st-plan n-kv" id="n-kv" data-id="kv" title="高速な key-value ストア・キャッシュ">
-              <span class="nm">sigil-stash-kv <span class="chip plan">計画のみ</span></span>
+            <button type="button" class="node st-done n-kv" id="n-kv" data-id="kv" title="高速な key-value ストア・キャッシュ">
+              <span class="nm">sigil-stash-kv <span class="chip done">使える状態</span></span>
               <span class="rl">キャッシュ・状態保持</span>
             </button>
-            <button type="button" class="node st-plan n-queue" id="n-queue" data-id="queue" title="非同期タスクの仲介・イベント配信">
-              <span class="nm">sigil-herald-queue <span class="chip plan">計画のみ</span></span>
+            <button type="button" class="node st-full n-queue" id="n-queue" data-id="queue" title="非同期タスクの仲介・イベント配信">
+              <span class="nm">sigil-herald-queue <span class="chip full">完了</span></span>
               <span class="rl">非同期メッセージキュー</span>
             </button>
-            <button type="button" class="node st-plan n-mail" id="n-mail" data-id="mail" title="メールの送信・通知の配信">
-              <span class="nm">sigil-raven-mail <span class="chip plan">計画のみ</span></span>
+            <button type="button" class="node st-full n-mail" id="n-mail" data-id="mail" title="メールの送信・通知の配信">
+              <span class="nm">sigil-raven-mail <span class="chip full">完了</span></span>
               <span class="rl">メール・通知の配信</span>
             </button>
           </div>
@@ -370,28 +510,28 @@
         <p class="layer-sub">特定の経路ではなく、全部品と横断的につながる役割です（点線の枠で示しています）。今回、自律運用 sigil-vigil-ops の判断を担う自前 LLM 部品 sigil-anima-llm を追加しました。</p>
         <div class="cross-band">
           <div class="grid-cross">
-            <button type="button" class="node st-plan" data-id="observe" title="全部品のログ・メトリクスを常時監視">
-              <span class="nm">sigil-argus-observe <span class="chip plan">計画のみ</span></span>
-              <span class="rl">ログ・メトリクスの常時監視</span>
+            <button type="button" class="node st-full" data-id="observe" title="全部品のログ・メトリクスを常時監視">
+              <span class="nm">sigil-argus-observe <span class="chip full">完了</span></span>
+              <span class="rl">ログ・メトリクスの常時監視（製品名 Scan）</span>
             </button>
-            <button type="button" class="node st-plan" data-id="orchestra" title="全部品を統合制御する Web ダッシュボード（魔法陣 GUI）">
-              <span class="nm">sigil-orchestra <span class="chip plan">原型完成・本体は計画のみ</span></span>
-              <span class="rl">統合制御ダッシュボード（魔法陣 GUI）</span>
+            <button type="button" class="node st-full" data-id="orchestra" title="全部品を統合制御する Web ダッシュボード（魔法陣 GUI）">
+              <span class="nm">sigil-orchestra <span class="chip full">完了</span></span>
+              <span class="rl">統合制御ダッシュボード（魔法陣 GUI）（製品名 Baton）</span>
             </button>
-            <button type="button" class="node st-plan" data-id="hourglass" title="全部品の時刻を揃える時刻同期（NTP）の土台">
-              <span class="nm">sigil-hourglass-time <span class="chip plan">計画のみ</span></span>
+            <button type="button" class="node st-full" data-id="hourglass" title="全部品の時刻を揃える時刻同期（NTP）の土台">
+              <span class="nm">sigil-hourglass-time <span class="chip full">完了</span></span>
               <span class="rl">時刻同期（NTP）の土台</span>
             </button>
           </div>
           <div class="ops-group">
             <h3>自律運用</h3>
             <div class="grid-ops">
-              <button type="button" class="node st-plan" data-id="vigil" title="AI エージェントが障害の原因特定から復旧・検証までを担う自律運用部品">
-                <span class="nm">sigil-vigil-ops <span class="chip plan">計画のみ</span></span>
-                <span class="rl">AI が状況復旧まで担う（原因特定 → 復旧手順の実行 → 検証・記録）</span>
+              <button type="button" class="node st-full" data-id="vigil" title="AI エージェントが障害の原因特定から復旧・検証までを担う自律運用部品">
+                <span class="nm">sigil-vigil-ops <span class="chip full">完了</span></span>
+                <span class="rl">AI が状況復旧まで担う（原因特定 → 復旧手順の実行 → 検証・記録）（製品名 Mamoru）</span>
               </button>
-              <button type="button" class="node st-plan" data-id="anima" title="自律運用 sigil-vigil-ops の判断を担う自前 LLM">
-                <span class="nm">sigil-anima-llm <span class="chip plan">計画のみ</span></span>
+              <button type="button" class="node st-full" data-id="anima" title="自律運用 sigil-vigil-ops の判断を担う自前 LLM">
+                <span class="nm">sigil-anima-llm <span class="chip full">完了</span></span>
                 <span class="rl">自前 LLM（sigil-vigil-ops の判断を担う）</span>
               </button>
             </div>
@@ -399,16 +539,16 @@
           <div class="sec-group">
             <h3>セキュリティ・信頼系（3件）</h3>
             <div class="grid-sec">
-              <button type="button" class="node st-plan" data-id="seer" title="AI エージェントが攻撃者の視点で自分たちのコードを先回り監査">
-                <span class="nm">sigil-seer-preempt <span class="chip plan">計画のみ</span></span>
+              <button type="button" class="node st-full" data-id="seer" title="AI エージェントが攻撃者の視点で自分たちのコードを先回り監査">
+                <span class="nm">sigil-seer-preempt <span class="chip full">完了</span></span>
                 <span class="rl">先回り監査（攻撃者の視点）</span>
               </button>
-              <button type="button" class="node st-plan" data-id="beacon" title="脅威情報を全部品で共有する網">
-                <span class="nm">sigil-beacon-intel <span class="chip plan">計画のみ</span></span>
+              <button type="button" class="node st-full" data-id="beacon" title="脅威情報を全部品で共有する網">
+                <span class="nm">sigil-beacon-intel <span class="chip full">完了</span></span>
                 <span class="rl">脅威情報の共有網</span>
               </button>
-              <button type="button" class="node st-plan" data-id="forge" title="ビルド成果物への署名と出所・完全性の検証">
-                <span class="nm">sigil-forge-attest <span class="chip plan">計画のみ</span></span>
+              <button type="button" class="node st-full" data-id="forge" title="ビルド成果物への署名と出所・完全性の検証">
+                <span class="nm">sigil-forge-attest <span class="chip full">完了</span></span>
                 <span class="rl">署名と出所・完全性の検証</span>
               </button>
             </div>
@@ -418,13 +558,13 @@
 
       <!-- 第5層 -->
       <section class="layer" aria-labelledby="l5">
-        <div class="layer-head"><span class="layer-tag">LAYER 5</span><h2 class="layer-title" id="l5">アプリケーション層</h2></div>
-        <p class="layer-sub">インフラ層の上に乗る、部品群を使う側のアプリケーションです。動画配信に続いて、SNS が2件目として加わりました。どちらも部品群の実証（ドッグフーディング）を兼ね、動画配信は将来シジの動画の置き場にもなりえます。</p>
+        <div class="layer-head"><span class="layer-tag">LAYER 5</span><h2 class="layer-title" id="l5">アプリケーション・ツール層</h2></div>
+        <p class="layer-sub">インフラ層の上に乗る、部品群を使う側のアプリケーションとツールです。動画配信（製品名 Toro）と SNS（製品名 Buzz）に加え、Webブラウザ Kagami と統合開発環境 Atelier が加わり、4件になりました。動画配信と SNS は部品群の実証（ドッグフーディング）を兼ね、動画配信は将来シジの動画の置き場にもなりえます。</p>
         <div class="app-band">
           <div class="app-main">
-            <button type="button" class="node st-plan" data-id="lantern" title="YouTube のような動画配信プラットフォーム。lantern は幻灯機（マジックランタン）">
-              <span class="nm">sigil-lantern-stream <span class="chip plan">計画のみ</span></span>
-              <span class="rl">動画配信プラットフォーム（YouTube型）— 動画の受け入れ・カタログ・変換の段取り・適応ビットレート配信の窓口・再生</span>
+            <button type="button" class="node st-dev" data-id="lantern" title="YouTube のような動画配信プラットフォーム。lantern は幻灯機（マジックランタン）">
+              <span class="nm">sigil-lantern-stream <span class="chip dev">開発中</span></span>
+              <span class="rl">動画配信プラットフォーム（YouTube型、製品名 Toro）— 動画の受け入れ・カタログ・変換の段取り・適応ビットレート配信の窓口・再生。第1〜3段が完了し、第4段「HLS公開と再生」を開発中</span>
             </button>
             <div class="app-note">
               <strong>今回の範囲に絞るもの</strong>
@@ -438,7 +578,7 @@
           <div class="app-main">
             <button type="button" class="node st-plan" data-id="agora" title="SNS。agora は古代ギリシャで人々が集い語り合った広場、post は投稿">
               <span class="nm">sigil-agora-post <span class="chip plan">計画のみ</span></span>
-              <span class="rl">SNS — 投稿・フォロー関係・タイムライン／フィード・反応・通知（コメントは初期範囲に含む）</span>
+              <span class="rl">SNS（製品名 Buzz）— 投稿・フォロー関係・タイムライン／フィード・反応・通知（コメントは初期範囲に含む）。部品群の順序で次に着手する部品</span>
             </button>
             <div class="app-note">
               <strong>今回の範囲に絞るもの</strong>
@@ -447,6 +587,32 @@
                 <li>後段に回す：DM・検索・トレンド・収益化</li>
                 <li>名前の由来：agora ＝ 古代ギリシャの広場、post ＝ 投稿</li>
               </ul>
+            </div>
+          </div>
+          <div class="app-main">
+            <button type="button" class="node st-plan" data-id="mirror" title="Webブラウザ Kagami。Sigil 本体の長期目標 P7">
+              <span class="core-badge">新規追加</span>
+              <span class="nm">sigil-mirror-pane <span class="chip plan">計画のみ</span></span>
+              <span class="rl">Webブラウザ（製品名 Kagami）— Sigil 本体の長期目標 P7。WebMCP 対応を目標に含む</span>
+            </button>
+            <div class="app-note">
+              <strong>目標に含むもの</strong>
+              HTML・CSS の表示、JavaScript の実行、Sigil の WebAssembly 出力の実行を目指します。あわせて WebMCP への対応も目標に含みます。
+              <ul>
+                <li>位置づけ：Sigil 本体の長期目標 P7（ブラウザ）に対応</li>
+                <li>名前の由来：Kagami ＝ 鏡（白雪姫の鏡）</li>
+              </ul>
+            </div>
+          </div>
+          <div class="app-main">
+            <button type="button" class="node st-plan" data-id="atelier" title="Sigil 向け統合開発環境 Atelier。Sigil 本体の長期目標 G8">
+              <span class="core-badge">新規追加</span>
+              <span class="nm">sigil-atelier-desk <span class="chip plan">計画のみ</span></span>
+              <span class="rl">Sigil 向け統合開発環境（IDE、製品名 Atelier）— Sigil 本体の長期目標 G8</span>
+            </button>
+            <div class="app-note">
+              <strong>位置づけ</strong>
+              Sigil 本体の長期目標 G8（IDE）に対応する、Sigil での開発のための統合開発環境です。現在は計画のみで、リポジトリは作成済みです。
             </div>
           </div>
           <p class="app-flow">lantern-stream のつながり：変換の実行は <span class="mono">sigil-herald-queue</span> → <span class="mono">sigil-summon-functions</span>／<span class="mono">sigil-container</span>、保存と配信は <span class="mono">sigix</span> の静的配信、メタデータは <span class="mono">sigil-db</span>、認証は <span class="mono">sigil-rune-auth</span> が担います。</p>
@@ -469,114 +635,100 @@
       <!-- 補足トグル -->
       <div class="supplements">
         <details class="toggle">
-          <summary>作る順番の案</summary>
-          <div class="body">
-            <p class="order-flow">
-              <span class="step"><span class="mono">sigix</span></span><span class="arr">→</span>
-              <span class="step">監視・ログの形式の約束</span><span class="arr">→</span>
-              <span class="step">KV <span class="mono">(sigil-stash-kv)</span></span><span class="arr">→</span>
-              <span class="step">認証 <span class="mono">(sigil-rune-auth)</span></span><span class="arr">→</span>
-              <span class="step">TLS 終端 <span class="mono">(sigil-shield-tls)</span></span><span class="arr">→</span>
-              <span class="step">キュー <span class="mono">(sigil-herald-queue)</span></span><span class="arr">→</span>
-              <span class="step">監視の実装 <span class="mono">(sigil-argus-observe)</span></span><span class="arr">→</span>
-              <span class="step">DNS <span class="mono">(sigil-atlas-dns)</span></span><span class="arr">→</span>
-              <span class="step">メール <span class="mono">(sigil-raven-mail)</span></span><span class="arr">→</span>
-              <span class="step">オーケストレーション <span class="mono">(sigil-orchestra)</span></span><span class="arr">→</span>
-              <span class="step">サーバーレス <span class="mono">(sigil-summon-functions)</span></span><span class="arr">→</span>
-              <span class="step">動画配信 <span class="mono">(sigil-lantern-stream)</span></span><span class="arr">→</span>
-              <span class="step">SNS <span class="mono">(sigil-agora-post)</span></span>
-            </p>
-          </div>
-        </details>
-        <details class="toggle">
           <summary>数について</summary>
           <div class="body">
-            <p style="margin:0">バックエンド部品は sigix を入れて<strong>17件</strong>（第3層に9件、第4層に8件）です。そこにアプリケーション層の <strong>sigil-lantern-stream</strong> と <strong>sigil-agora-post</strong> が2件加わり、土台の6件と合わせて、Sigil 一族は全部で<strong>25リポジトリ</strong>になります（計画下書きではバックエンド系19件として数えます）。</p>
+            <p style="margin:0">バックエンド部品は sigix を入れて<strong>17件</strong>（第3層に9件、第4層に8件）です。そこにアプリケーション・ツール層の4件（<strong>sigil-lantern-stream</strong>、<strong>sigil-agora-post</strong>、<strong>sigil-mirror-pane</strong>、<strong>sigil-atelier-desk</strong>）が加わり、土台の6件と合わせて、Sigil 一族は全部で<strong>27リポジトリ</strong>になります。</p>
           </div>
         </details>
       </div>
 
-      <footer class="note">状態は図を作成した時点のものです。バックエンド部品17件とアプリケーション層の2件（sigil-lantern-stream、sigil-agora-post）は、現在は計画・概念の段階です（いずれもリポジトリ作成済み、計画下書き §18・§19 に記録済み。sigil-anima-llm は計画下書き §20、sigil-polis-os は計画下書き §21 に記録済み）。</footer>
+      <footer class="note">状態は2026年12月6日時点のものです。バックエンド部品17件は、中心の sigix が開発中で、その他は完了または使える状態の段階です。アプリケーション・ツール層の4件は、sigil-lantern-stream が開発中、sigil-agora-post が計画のみ（次に着手する部品）、sigil-mirror-pane と sigil-atelier-desk は計画のみ（いずれもリポジトリ作成済み）です（sigil-lantern-stream は計画下書き §18、sigil-agora-post は §19、sigil-anima-llm は §20、sigil-polis-os は §21 に記録済み）。</footer>
     </div>
 
     <script>
       var DETAILS = {
         sigil: { name: "sigil", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第1層・土台）",
           desc: "プログラミング言語 Sigil そのものと標準ライブラリです。Sigil 一族すべての土台で、段階 P1〜P6 の計画に沿って開発が進んでいます。",
-          links: "第2層の2つの追加（UDP ソケット、TLS 1.3 向け暗号部品）も、この sigil 側の作業です。" },
-        db: { name: "sigil-db", chip: "実装あり", chipClass: "done", kind: "リポジトリ（第1層・土台）",
-          desc: "Sigil で書かれたデータベースです。アプリに組み込んで使う組み込み DB と、PostgreSQL の通信方式で話すサーバーとして使う形の両方に対応します。段階 P4 で実装されました。" },
-        git: { name: "sigil-git", chip: "実装あり", chipClass: "done", kind: "リポジトリ（第1層・土台）",
-          desc: "バージョン管理の仕組みである Git を Sigil で実装したものです。段階 P4 で実装されました。" },
-        container: { name: "sigil-container", chip: "実装あり", chipClass: "done", kind: "リポジトリ（第1層・土台）",
-          desc: "コンテナの実行基盤です。段階 P5 で実装されました。" },
-        os: { name: "sigil-os", chip: "着手", chipClass: "dev", kind: "リポジトリ（第1層・土台）",
-          desc: "Sigil で書く OS 本体です。段階 P6 で着手したところで、いまは起動まわりの作業を進めています。" },
+          links: "第2層の追加のうち UDP ソケットはこの sigil 側の作業です。TLS 1.3 向け暗号部品は sigil-shield-tls の Sigil 実装で使える状態になりました。" },
+        db: { name: "sigil-db", chip: "使える状態", chipClass: "done", kind: "リポジトリ（第1層・土台）",
+          desc: "Sigil で書かれたデータベースです。アプリに組み込んで使う組み込み DB と、PostgreSQL の通信方式で話すサーバーとして使う形の両方に対応します。段階 P4 で実装されました。今後: 計画した実装は完了しています。日付時刻や JSON など、まだ対応していないデータ型は、必要になったときに別の設計文書で決めて足します。それ以外は、他の部品から使われながら必要に応じて改良します。" },
+        git: { name: "sigil-git", chip: "使える状態", chipClass: "done", kind: "リポジトリ（第1層・土台）",
+          desc: "バージョン管理の仕組みである Git を Sigil で実装したものです。段階 P4 で実装されました。今後: 計画した実装は完了しています。後続の作業として、管理画面の接続元チェックを https だけに絞る堅牢化が記録されています。それ以外は必要に応じて改良します。" },
+        container: { name: "sigil-container", chip: "使える状態", chipClass: "done", kind: "リポジトリ（第1層・土台）",
+          desc: "コンテナの実行基盤です。段階 P5 で実装されました。今後: 後続として、OS の仕組みを使う実行方式（nspawn）と、カーネルを共有しないマイクロ VM の実行方式、複数ノード対応などが挙がっています。手をつけるときに設計文書（ADR）で範囲を決めます。" },
+        os: { name: "sigil-os", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第1層・土台）",
+          desc: "Sigil で書く OS 本体です。段階 P6 の対象で、いまは起動まわりの作業を進めています。" },
         polis: { name: "sigil-polis-os", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第1層・土台）",
           desc: "Sigil で作る汎用OSです（製品名は Machi、正式表記は Sigil Machi。polis＝古代ギリシャの都市で、『アプリたちが暮らす街』という汎用OS の姿を表します）。広い機器対応、アプリケーションの互換性、GUI など、sigil-os が設計文書 ADR 0054 で明示的に対象外とした要求をこちらが担います。sigil-os と別リポジトリにしたのは、sigil-os の核である『信頼基盤の小ささ』が、要求が正反対の汎用OS と混ざると崩れるためです。土台は再利用し、起動契約（UEFI ローダーと boot-info）と最小カーネルは sigil-os の成果を使い、その上に汎用OS としての層を積みます。詳細な設計は今後 ADR で定めます。",
           links: "土台は <span class='mono'>sigil-os</span>（起動契約と最小カーネル）を再利用します。リポジトリ：<span class='mono'>goodnasubi/sigil-polis-os</span>（計画下書き §21）。" },
-        udp: { name: "UDP ソケットの追加", chip: "マージ済み", chipClass: "dev", kind: "言語側の追加（第2層）",
-          desc: "言語 sigil の標準ライブラリへ UDP ソケットを追加する作業です。UDP を使う sigil-atlas-dns と sigil-hourglass-time の前提になります。設計文書（ADR）はマージ済みで、実装が進んでいます。" },
-        crypto: { name: "TLS 1.3 向け暗号部品の追加", chip: "ADR 0058 決定済み", chipClass: "dev", kind: "言語側の追加（第2層）",
-          desc: "TLS 1.3 の実装に要る暗号部品（X25519・AES-GCM など）を言語 sigil 側へ追加する作業です。sigil-shield-tls の前提になります。設計文書 ADR 0058 は決定済みです。" },
+        udp: { name: "UDP ソケットの追加", chip: "開発中", chipClass: "dev", kind: "言語側の追加（第2層）",
+          desc: "言語 sigil の標準ライブラリへ UDP ソケットを追加する作業です。UDP を使う sigil-atlas-dns と sigil-hourglass-time の前提になります。設計（ADR）は決まっていて、標準ライブラリへの追加を実装している最中です。" },
+        crypto: { name: "TLS 1.3 向け暗号部品の追加", chip: "使える状態", chipClass: "done", kind: "言語側の追加（第2層）",
+          desc: "TLS 1.3 の実装に要る暗号部品（X25519・AES-GCM など）です。sigil-shield-tls の前提として設計文書 ADR 0058 で追加が決まり、shield-tls の Sigil 実装の中で使える状態になりました。今後: この設計文書で計画した部品は揃いました。楕円曲線 P-256 など残りの部品は、使う側の設計文書で扱う決まりになっています。" },
         internet: { name: "インターネット／クライアント", chip: "外部", chipClass: "ext", kind: "Sigil 一族の外側",
           desc: "Web ブラウザなどのクライアントからリクエストが送られてくる、出発点です。まず sigil-atlas-dns で名前解決を行います。" },
-        dns: { name: "sigil-atlas-dns", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第3層・バックエンド部品）",
-          desc: "名前解決・ルーティングの基盤（DNS）です。リクエストの入口で、名前から接続先を引く役割を担います。",
+        dns: { name: "sigil-atlas-dns", chip: "完了", chipClass: "full", kind: "リポジトリ（第3層・バックエンド部品）",
+          desc: "名前解決・ルーティングの基盤（DNS）です。リクエストの入口で、名前から接続先を引く役割を担います。全段の実装が完了しています。",
           links: "前提：言語側の <span class='mono'>UDP ソケットの追加</span>（第2層）。次は <span class='mono'>sigil-shield-tls</span> へつながります。" },
-        tls: { name: "sigil-shield-tls", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第3層・バックエンド部品）",
-          desc: "TLS の終端と証明書の管理を担います。暗号化された通信をここで復号し、後段へ渡します。sigix 本体には持たせず、前段に置く専用部品にすることが決まっています。",
+        tls: { name: "sigil-shield-tls", chip: "完了", chipClass: "full", kind: "リポジトリ（第3層・バックエンド部品）",
+          desc: "TLS の終端と証明書の管理を担います。暗号化された通信をここで復号し、後段へ渡します。sigix 本体には持たせず、前段に置く専用部品にすることが決まっています。Sigil での実装が全段完了しています。",
           links: "前提：言語側の <span class='mono'>TLS 1.3 向け暗号部品の追加</span>（第2層、ADR 0058）。次は <span class='mono'>sigil-aegis-waf</span> へつながります。" },
-        waf: { name: "sigil-aegis-waf", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第3層・バックエンド部品）",
-          desc: "Web アプリケーションへの攻撃を検知して遮断する層です。通信の中身を平文で検査するため、TLS 終端（sigil-shield-tls）の後段に置きます。",
+        waf: { name: "sigil-aegis-waf", chip: "完了", chipClass: "full", kind: "リポジトリ（第3層・バックエンド部品）",
+          desc: "Web アプリケーションへの攻撃を検知して遮断する層です。通信の中身を平文で検査するため、TLS 終端（sigil-shield-tls）の後段に置きます。全段の実装が完了しています。",
           links: "通過したリクエストは中心の <span class='mono'>sigix</span> へ届きます。" },
-        sigix: { name: "sigix", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第3層・バックエンド部品／中心）",
+        sigix: { name: "sigix", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第3層・バックエンド部品／中心）",
           desc: "一族の中心となる Web サーバー・リバースプロキシです。作る順番は、まず静的ファイル配信、次にリバースプロキシの順で進めます。",
           links: "前段に <span class='mono'>sigil-aegis-waf</span>。<span class='mono'>sigil-rune-auth</span> とは認証・トークンの検証で双方向にやり取りし、<span class='mono'>sigil-summon-functions</span>（関数実行）と <span class='mono'>sigil-stash-kv</span>（キャッシュ・状態保持）へ接続します。" },
-        auth: { name: "sigil-rune-auth", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第3層・バックエンド部品）",
-          desc: "ユーザー認証・トークンの発行・セッション管理を担います。",
+        auth: { name: "sigil-rune-auth", chip: "使える状態", chipClass: "done", kind: "リポジトリ（第3層・バックエンド部品）",
+          desc: "ユーザー認証・トークンの発行・セッション管理を担います。今後: 計画した実装は完了し、残るのは公開前の最終レビューです。実施するかどうかは所有者の判断待ちで、その前に同時実行数の上限の仕上げと、長時間のファジングを行うことになっています。",
           links: "<span class='mono'>sigix</span> とは、認証とトークンの検証のため双方向につながります。" },
-        summon: { name: "sigil-summon-functions", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第3層・バックエンド部品）",
-          desc: "イベント駆動の関数実行環境（サーバーレス）です。",
+        summon: { name: "sigil-summon-functions", chip: "完了", chipClass: "full", kind: "リポジトリ（第3層・バックエンド部品）",
+          desc: "イベント駆動の関数実行環境（サーバーレス）です。全段の実装が完了しています。",
           links: "<span class='mono'>sigix</span> から呼び出され、非同期の続きは <span class='mono'>sigil-herald-queue</span> へ渡します。" },
-        kv: { name: "sigil-stash-kv", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第3層・バックエンド部品）",
-          desc: "高速な key-value ストア・キャッシュです。sigix からのキャッシュや状態保持に加え、セッションの置き場にもなります。",
+        kv: { name: "sigil-stash-kv", chip: "使える状態", chipClass: "done", kind: "リポジトリ（第3層・バックエンド部品）",
+          desc: "高速な key-value ストア・キャッシュです。sigix からのキャッシュや状態保持に加え、セッションの置き場にもなります。なお、この部品を Sigil へ書き直すかどうかは未決定です。今後: sigix のキャッシュとしてつなぐ連携が残っています。Sigil への書き直しは未決定で、決まるまでは今の実装を使います。",
           links: "<span class='mono'>sigix</span> から接続します。" },
-        queue: { name: "sigil-herald-queue", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第3層・バックエンド部品）",
-          desc: "非同期タスクの仲介・イベント配信を担うメッセージキューです。",
+        queue: { name: "sigil-herald-queue", chip: "完了", chipClass: "full", kind: "リポジトリ（第3層・バックエンド部品）",
+          desc: "非同期タスクの仲介・イベント配信を担うメッセージキューです。全段の実装が完了しています。",
           links: "<span class='mono'>sigil-summon-functions</span> から受け取り、<span class='mono'>sigil-raven-mail</span> へつなぎます。脅威情報（<span class='mono'>sigil-beacon-intel</span>）の配布経路としても想定されています。" },
-        mail: { name: "sigil-raven-mail", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第3層・バックエンド部品）",
-          desc: "メールの送信・通知の配信を担います。",
+        mail: { name: "sigil-raven-mail", chip: "完了", chipClass: "full", kind: "リポジトリ（第3層・バックエンド部品）",
+          desc: "メールの送信・通知の配信を担います。全段の実装が完了しています。",
           links: "<span class='mono'>sigil-herald-queue</span> から非同期に受け取って届けます。" },
-        observe: { name: "sigil-argus-observe", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第4層・横断する役割）",
-          desc: "全部品のログ・メトリクスを常時監視する役割です。特定の経路ではなく、図全体と横断的につながります。「何が起きたか」の検知と収集までを担います。",
+        observe: { name: "sigil-argus-observe", chip: "完了", chipClass: "full", kind: "リポジトリ（第4層・横断する役割）",
+          desc: "全部品のログ・メトリクスを常時監視する役割です（製品名 Scan）。特定の経路ではなく、図全体と横断的につながります。「何が起きたか」の検知と収集までを担います。全段の実装が完了しています。",
           links: "検知した異常は、復旧を担う <span class='mono'>sigil-vigil-ops</span> へ渡します。" },
-        orchestra: { name: "sigil-orchestra", chip: "原型完成・本体は計画のみ", chipClass: "plan", kind: "リポジトリ（第4層・横断する役割）",
-          desc: "全部品を統合制御する Web ダッシュボード（魔法陣 GUI）です。ダッシュボードの原型は完成していますが、部品本体は計画のみです。",
+        orchestra: { name: "sigil-orchestra", chip: "完了", chipClass: "full", kind: "リポジトリ（第4層・横断する役割）",
+          desc: "全部品を統合制御する Web ダッシュボード（魔法陣 GUI）です（製品名 Baton）。全段の実装が完了しています。",
           links: "<span class='mono'>sigil-vigil-ops</span> が復旧を行うときの実手段の依頼先の一つです（もう一つは <span class='mono'>sigil-container</span>）。" },
-        hourglass: { name: "sigil-hourglass-time", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第4層・横断する役割）",
-          desc: "全部品の時刻を揃える時刻同期（NTP）の土台です。",
+        hourglass: { name: "sigil-hourglass-time", chip: "完了", chipClass: "full", kind: "リポジトリ（第4層・横断する役割）",
+          desc: "全部品の時刻を揃える時刻同期（NTP）の土台です。全段の実装が完了しています。",
           links: "前提：言語側の <span class='mono'>UDP ソケットの追加</span>（第2層）。" },
-        seer: { name: "sigil-seer-preempt", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第4層・セキュリティ・信頼系）",
-          desc: "AI エージェントが攻撃者の視点で自分たちのコードを先回り監査する、能動的サイバー防御の部品です。",
+        seer: { name: "sigil-seer-preempt", chip: "完了", chipClass: "full", kind: "リポジトリ（第4層・セキュリティ・信頼系）",
+          desc: "AI エージェントが攻撃者の視点で自分たちのコードを先回り監査する、能動的サイバー防御の部品です。全段の実装が完了しています。",
           links: "障害が起きる前に穴を直す役割で、起きたときに対応する <span class='mono'>sigil-vigil-ops</span> とは時間軸で分かれます。" },
-        vigil: { name: "sigil-vigil-ops", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第4層・横断する役割／自律運用）",
-          desc: "AI エージェントが障害対応を担う自律運用部品です（vigil＝徹夜の見張り）。sigil-argus-observe が検知した異常を受けて、原因の特定、復旧手順（ランブック）の選択と実行、結果の検証と記録までを行い、平時は最適化も提案します。安全のため、最初は提案のみから始め、人間の承認後に実行する段階を経て、実績のある手順だけ自動実行を許す段階制で進めます。",
+        vigil: { name: "sigil-vigil-ops", chip: "完了", chipClass: "full", kind: "リポジトリ（第4層・横断する役割／自律運用）",
+          desc: "AI エージェントが障害対応を担う自律運用部品です（製品名 Mamoru。vigil＝徹夜の見張り）。sigil-argus-observe が検知した異常を受けて、原因の特定、復旧手順（ランブック）の選択と実行、結果の検証と記録までを行い、平時は最適化も提案します。安全のため、最初は提案のみから始め、人間の承認後に実行する段階を経て、実績のある手順だけ自動実行を許す段階制で進めます。全段の実装が完了しています。",
           links: "検知は <span class='mono'>sigil-argus-observe</span> から受け取り、復旧の実手段は <span class='mono'>sigil-orchestra</span> と <span class='mono'>sigil-container</span> へ依頼します。起きる前に穴を直す <span class='mono'>sigil-seer-preempt</span> とは、起きたときに対応する役割で分かれます。判断は <span class='mono'>sigil-anima-llm</span> が担います。" },
-        anima: { name: "sigil-anima-llm", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第4層・横断する役割／自律運用の判断）",
-          desc: "自律運用部品 sigil-vigil-ops の『判断』を担う、自前の LLM 部品です（anima＝魂・生命。機械仕掛けの部品群に、判断する魂を宿すという意味）。目的は賢さの最大化ではなく、障害の最中でも判断の層が外部 API や外部ネットワーク、利用枠に依存せず、自立して動き続けることです。最初はオープンウェイトモデルと既存の推論ランタイムを Sigil 側の接続層で包む形で始め、その後は分類の形式（System One 形式）の自前化と、Sigil ネイティブの推論基盤へ進めます。あわせて、AI エージェントの『状況 → 判断』の実例を訓練データとして蓄積し、小さいモデルを学習させる振る舞い蒸留でも自前モデルを育てます。推論は GPU なし＋量子化が前提です。",
+        anima: { name: "sigil-anima-llm", chip: "完了", chipClass: "full", kind: "リポジトリ（第4層・横断する役割／自律運用の判断）",
+          desc: "自律運用部品 sigil-vigil-ops の『判断』を担う、自前の LLM 部品です（anima＝魂・生命。機械仕掛けの部品群に、判断する魂を宿すという意味）。目的は賢さの最大化ではなく、障害の最中でも判断の層が外部 API や外部ネットワーク、利用枠に依存せず、自立して動き続けることです。最初はオープンウェイトモデルと既存の推論ランタイムを Sigil 側の接続層で包む形で始め、その後は分類の形式（System One 形式）の自前化と、Sigil ネイティブの推論基盤へ進めます。あわせて、AI エージェントの『状況 → 判断』の実例を訓練データとして蓄積し、小さいモデルを学習させる振る舞い蒸留でも自前モデルを育てます。推論は GPU なし＋量子化が前提です。全段の実装が完了しています。",
           links: "判断を使う側は <span class='mono'>sigil-vigil-ops</span> です。検知と収集は <span class='mono'>sigil-argus-observe</span>、復旧の実手段は <span class='mono'>sigil-orchestra</span> と <span class='mono'>sigil-container</span> が担います。具体化は <span class='mono'>sigil-vigil-ops</span> の設計文書（ADR）起草の段で、接続層の形式の論点として扱います。リポジトリ：<span class='mono'>goodnasubi/sigil-anima-llm</span>（計画下書き §20）。" },
-        beacon: { name: "sigil-beacon-intel", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第4層・セキュリティ・信頼系）",
-          desc: "攻撃元などの脅威情報を全部品で共有する網です。",
+        beacon: { name: "sigil-beacon-intel", chip: "完了", chipClass: "full", kind: "リポジトリ（第4層・セキュリティ・信頼系）",
+          desc: "攻撃元などの脅威情報を全部品で共有する網です。全段の実装が完了しています。",
           links: "情報の配布は <span class='mono'>sigil-herald-queue</span> 経由が想定されています。" },
-        forge: { name: "sigil-forge-attest", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第4層・セキュリティ・信頼系）",
-          desc: "ビルド成果物への署名と、出所・完全性の検証を行う部品です。" },
-        lantern: { name: "sigil-lantern-stream", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第5層・アプリケーション層）",
-          desc: "YouTube のような動画配信プラットフォームです（lantern＝幻灯機マジックランタン）。インフラ層中心だった部品群で初めてのアプリケーション層の部品で、部品群を使う側の実証（ドッグフーディング）を兼ねます。将来はシジの動画の置き場にもなりえます。役割は動画の受け入れ、メタデータとカタログ管理、変換パイプラインの段取り、HLS 等の適応ビットレート配信の窓口、再生の仕組みに絞ります。コメント・推薦・収益化・ライブ配信は後段です。",
+        forge: { name: "sigil-forge-attest", chip: "完了", chipClass: "full", kind: "リポジトリ（第4層・セキュリティ・信頼系）",
+          desc: "ビルド成果物への署名と、出所・完全性の検証を行う部品です。全段の実装が完了しています。" },
+        lantern: { name: "sigil-lantern-stream", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
+          desc: "YouTube のような動画配信プラットフォームです（製品名 Toro。lantern＝幻灯機マジックランタン）。インフラ層中心だった部品群で初めてのアプリケーション層の部品で、部品群を使う側の実証（ドッグフーディング）を兼ねます。将来はシジの動画の置き場にもなりえます。役割は動画の受け入れ、メタデータとカタログ管理、変換パイプラインの段取り、HLS 等の適応ビットレート配信の窓口、再生の仕組みに絞ります。コメント・推薦・収益化・ライブ配信は後段です。進捗は、第1〜3段が完了し、第4段「HLS公開と再生」を開発中です。",
           links: "変換の実行は <span class='mono'>sigil-herald-queue</span> → <span class='mono'>sigil-summon-functions</span>／<span class='mono'>sigil-container</span>、保存と配信は <span class='mono'>sigix</span> の静的配信、メタデータは <span class='mono'>sigil-db</span>、認証は <span class='mono'>sigil-rune-auth</span> が担います。リポジトリ：<span class='mono'>goodnasubi/sigil-lantern-stream</span>（計画下書き §18）。" },
-        agora: { name: "sigil-agora-post", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第5層・アプリケーション層）",
-          desc: "SNS です（agora＝古代ギリシャで人々が集い語り合った広場、post＝投稿）。アプリケーション層の2件目で、部品群を使う側の実証（ドッグフーディング）を兼ねます。役割は投稿、フォロー関係、タイムライン／フィード、反応、通知に絞り、コメントは初期範囲に含めます。DM・検索・トレンド・収益化は後段です。",
-          links: "認証は <span class='mono'>sigil-rune-auth</span>、保存は <span class='mono'>sigil-db</span>、通知の配送は <span class='mono'>sigil-herald-queue</span> → <span class='mono'>sigil-raven-mail</span>、メディアは <span class='mono'>sigix</span> の静的配信が担います。リポジトリ：<span class='mono'>goodnasubi/sigil-agora-post</span>（計画下書き §19）。" }
+        agora: { name: "sigil-agora-post", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
+          desc: "SNS です（製品名 Buzz。agora＝古代ギリシャで人々が集い語り合った広場、post＝投稿）。アプリケーション層の2件目で、部品群を使う側の実証（ドッグフーディング）を兼ねます。役割は投稿、フォロー関係、タイムライン／フィード、反応、通知に絞り、コメントは初期範囲に含めます。DM・検索・トレンド・収益化は後段です。部品群の実装順序では lantern-stream の次に着手する部品で、現在は計画のみです。",
+          links: "認証は <span class='mono'>sigil-rune-auth</span>、保存は <span class='mono'>sigil-db</span>、通知の配送は <span class='mono'>sigil-herald-queue</span> → <span class='mono'>sigil-raven-mail</span>、メディアは <span class='mono'>sigix</span> の静的配信が担います。リポジトリ：<span class='mono'>goodnasubi/sigil-agora-post</span>（計画下書き §19）。" },
+        mirror: { name: "sigil-mirror-pane", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
+          desc: "Webブラウザです（製品名 Kagami、正式表記は Sigil Kagami）。Sigil 本体の長期目標 P7 に対応し、HTML・CSS の表示、JavaScript の実行、Sigil の WebAssembly 出力の実行を目指します。WebMCP への対応も目標に含みます。現在は計画のみで、リポジトリは作成済みです。",
+          links: "土台は言語 <span class='mono'>sigil</span> 本体（長期目標 P7）です。リポジトリ：<span class='mono'>goodnasubi/sigil-mirror-pane</span>。" },
+        atelier: { name: "sigil-atelier-desk", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
+          desc: "Sigil 向けの統合開発環境（IDE）です（製品名 Atelier）。Sigil 本体の長期目標 G8 に対応します。現在は計画のみで、リポジトリは作成済みです。",
+          links: "リポジトリ：<span class='mono'>goodnasubi/sigil-atelier-desk</span>。" }
       };
 
       var detailEl = document.getElementById("detail");

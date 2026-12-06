@@ -101,3 +101,4 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0079](0079-vigil-ops.md) | 障害時の復旧運用部品（sigil-vigil-ops / Mamoru） | 提案（予約: Issue #846、正式判定を ADR 内に記録） |
 | [0080](0080-lantern-stream.md) | 動画配信部品（sigil-lantern-stream / Sigil Toro） | 提案（予約: Issue #850、正式判定を ADR 内に記録） |
 | [0081](0081-atelier-early-use.md) | Atelier 早期利用の段階計画と先行原型（ADR 0043 補足） | 提案（予約: Issue #854、計画の主要判断は typesafe-ai 正式判定済み） |
+| [0082](0082-agora-post.md) | SNS 部品（sigil-agora-post / Sigil Buzz） | 提案（予約: Issue #856、typesafe-ai 正式判定は未実施（環境にキーなし）・問いと暫定案を ADR 内に記録し見張り側へ委任） |

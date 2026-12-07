@@ -683,6 +683,14 @@ impl<'a> Gen<'a> {
                     return None;
                 };
                 let read = format!("{}[{}]", r.cont, r.key);
+                // 読み取り（標準操作の受け手・clone・借用）では `&mut T`（内部表現 `{ c, k }`）を指す先の値へたどる。
+                if view {
+                    if let Ty::MutRef(inner) = &r.ty {
+                        if let Some(isc) = self.sc(inner) {
+                            return Some((format!("{read}.c[{read}.k]"), isc, (**inner).clone()));
+                        }
+                    }
+                }
                 let owned_agg = sc == Sc::Agg && !matches!(r.ty, Ty::Ref(_) | Ty::MutRef(_));
                 let js = if owned_agg && matches!(op, Operand::Move(_)) {
                     format!("mv({}, {})", r.cont, r.key)
@@ -819,7 +827,11 @@ impl<'a> Gen<'a> {
                     self.unsupported(f, None, format!("{} への借用", ty_name(&r.ty)));
                     return None;
                 }
-                Some(format!("{}[{}]", r.cont, r.key))
+                let read = format!("{}[{}]", r.cont, r.key);
+                if let Ty::MutRef(_) = &r.ty {
+                    return Some(format!("{read}.c[{read}.k]"));
+                }
+                Some(read)
             }
             Rvalue::RefMut(_) => {
                 self.unsupported(f, None, "排他借用（&mut）".into());
@@ -850,7 +862,7 @@ impl<'a> Gen<'a> {
                         let d = self.desc(ty);
                         Some(format!("conv({d}, {x}, 2)"))
                     }
-                    Some(_) if !matches!(ty, Ty::Ref(_)) => self.operand(f, o).map(|x| x.0),
+                    Some(_) if !matches!(ty, Ty::Ref(_)) => self.view(f, o).map(|x| x.0),
                     _ => {
                         self.unsupported(f, None, format!("{} の clone", ty_name(ty)));
                         None

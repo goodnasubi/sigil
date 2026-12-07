@@ -456,6 +456,82 @@ pub fn nested(n: Int) -> List<List<Int>>
   return outer;
 }
 
+pub fn mut_recv(n: Int, k: Int) -> List<List<Int>>
+  intent "get_mut の結果へのメソッド呼び出しと clone"
+  requires none
+  ensures none
+  effects console
+{
+  let mut outer = List.new();
+  let mut i = 0;
+  while i < n {
+    let mut inner = List.new();
+    inner.push(i);
+    outer.push(inner);
+    i = i + 1;
+  }
+  match outer.get_mut(k) {
+    Some(r) => {
+      r.push(9);
+      console.log(&r.len());
+      console.log(&r.sum());
+      let c = r.clone();
+      r.push(10);
+      console.log(&c.len());
+      console.log(&r.len());
+    }
+    None => { console.log(&-1); }
+  }
+  return outer;
+}
+
+pub fn mut_bytes(n: Int, k: Int) -> List<Bytes>
+  intent "List<Bytes> の get_mut 後の Bytes 操作"
+  requires none
+  ensures none
+  effects console
+{
+  let mut xs = List.new();
+  let mut i = 0;
+  while i < n {
+    let mut b = Bytes.new();
+    b.push(i);
+    xs.push(b);
+    i = i + 1;
+  }
+  match xs.get_mut(k) {
+    Some(r) => {
+      r.push(1);
+      r.push_u16_be(513);
+      console.log(&r.byte_len());
+      let c = r.clone();
+      r.push(7);
+      console.log(&c.byte_len());
+      console.log(&r.byte_len());
+    }
+    None => { console.log(&-1); }
+  }
+  return xs;
+}
+
+pub fn mut_int(n: Int, v: Int) -> Int
+  intent "Int 要素の get_mut と読み取り"
+  requires none
+  ensures none
+  effects console
+{
+  let mut xs = List.new();
+  xs.push(n);
+  match xs.get_mut(0) {
+    Some(r) => {
+      r = v;
+      console.log(&r);
+    }
+    None => { }
+  }
+  return xs.sum();
+}
+
 pub fn strs(n: Int) -> List<String>
   intent "String の List と min／max"
   requires none
@@ -759,6 +835,21 @@ fn list_update_nesting_clone_and_moves_match_evaluator() {
     }
     check("list_set", LIST_SRC, "list_set", L_INT, &cases);
     check("nested", LIST_SRC, "nested", L_L_INT, &ints(&[0, 1, 2, 4]));
+    let mut mr = vec![];
+    for n in [0, 1, 3] {
+        for k in [-1, 0, 2, 3] {
+            mr.push(vec![i(n), i(k)]);
+        }
+    }
+    check("mut_recv", LIST_SRC, "mut_recv", L_L_INT, &mr);
+    check("mut_bytes", LIST_SRC, "mut_bytes", "L(Y)", &mr);
+    check(
+        "mut_int",
+        LIST_SRC,
+        "mut_int",
+        "I",
+        &[vec![i(1), i(5)], vec![i(i64::MIN), i(i64::MAX)]],
+    );
     check("strs", LIST_SRC, "strs", L_STR, &ints(&[0, 1]));
     check(
         "cloned",

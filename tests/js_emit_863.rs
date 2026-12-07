@@ -2,7 +2,7 @@
 //!
 //! - 同じソース・入口・引数を SIR 評価器と生成した `.mjs` で実行し、値（Float はビット一致・NaN は NaN 同士、
 //!   String はスカラー列）・停止の種類・`console.log` の記録（回数・順序・文字列）を比較する。
-//! - 段 2 の対応集合の外（`lines`／`parse_int`／`as_bytes`／`to_int`・集成値・クロージャ）は生成前に拒否され、
+//! - 段 2 の対応集合の外（`lines`／`as_bytes`・`List`・クロージャ。集成値・`to_int`／`parse_int` は段 3 で対応）は生成前に拒否され、
 //!   出力ファイルは作られず、既存の出力も上書きされない。
 //! - 入口の Float／String の型不正と孤立サロゲートの文字列は、実行前に `failure.kind=entry` で拒否される。
 //!
@@ -713,23 +713,9 @@ fn operations_outside_stage2_are_rejected_before_writing() {
             ),
         ),
         (
-            "parse_int",
-            dead_branch(
-                "    let r = \"12\".parse_int();\n    console.log(&r.is_ok());",
-                "",
-            ),
-        ),
-        (
             "as_bytes",
             dead_branch(
                 "    let b = \"ab\".as_bytes();\n    console.log(&b.byte_len());",
-                "",
-            ),
-        ),
-        (
-            "to_int",
-            dead_branch(
-                "    let o = to_int(1.5);\n    console.log(&o.is_some());",
                 "",
             ),
         ),
@@ -738,17 +724,6 @@ fn operations_outside_stage2_are_rejected_before_writing() {
             dead_branch(
                 "    let mut xs = List.new();\n    xs.push(1);\n    console.log(&xs.len());",
                 "",
-            ),
-        ),
-        (
-            "tuple",
-            dead_branch("    let (a, b) = (1, 2);\n    console.log(&(a + b));", ""),
-        ),
-        (
-            "struct",
-            dead_branch(
-                "    let p = P { x: 1 };\n    console.log(&p.x);",
-                "struct P {\n  x: Int,\n}\n\n",
             ),
         ),
         (

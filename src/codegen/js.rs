@@ -1,20 +1,27 @@
-//! 共通 SIR から ES module（`.mjs`）を作る JavaScript 出力器（ADR 0039、P2-1 段 1）。
+//! 共通 SIR から ES module（`.mjs`）を作る JavaScript 出力器（ADR 0039、P2-1 段 1〜3）。
 //!
-//! 段 1 の対応集合は最小核だけ: `Int`（BigInt・検査算術）・`Bool`・`Unit`、算術・比較・短絡、局所の代入・分岐・ループ、
-//! 関数呼び出し、`console.log`（`host.log` 経由）。集成値・文字列・小数・クロージャ・契約以外の標準操作などは
-//! 生成前に走査して拒否する（部分的な `.mjs` を残さず、既存の出力を上書きしない。黙示の native／Wasm 切り替えはしない）。
+//! 対応集合: 段 1 の `Int`（BigInt・検査算術）・`Bool`・`Unit`、算術・比較・短絡、局所の代入・分岐・ループ、関数呼び出し、
+//! `console.log`（`host.log` 経由）。段 2 の `Float`・`String` のスカラー核。段 3 の集成値の土台（組・利用者の構造体／列挙型・
+//! `Option`・`Result`・`ParseError`、構築・欄の参照・`match`・`?`・移動と破棄・`to_int`／`parse_int` と `Option`／`Result` の
+//! 標準操作・入口の境界検証）。`List`／`Bytes`・クロージャ・契約・`&mut` などは生成前に走査して拒否する
+//! （部分的な `.mjs` を残さず、既存の出力を上書きしない。黙示の native／Wasm 切り替えはしない）。
+//!
+//! 集成値の表現（生成物の内部。公開ホスト ABI ではない）: 組・構造体は欄を並べた JS の配列、列挙型は `{ a: 腕番号, f: [中身] }`、
+//! `ParseError` は `null`。共有借用は指す先の値そのもの（読み取り専用。所有権を複製しない）で、`Copy`・`.clone()` だけが
+//! 型記述子に従って深く複製する。移動元には空の印（`undefined`）を置く。
 //!
 //! 生成物の実行は SIR 呼び出しを明示的な枠（frame）の積み山で行う（ADR 0039 決定 3）。JS の呼び出しスタックの深さには
 //! 依存せず、論理スタックの上限に達したら、呼び出し地点の `StackExhausted` として cleanup に入る。
 
 use crate::exec::RunError;
 use crate::ir::{
-    ArithOp, BinOp, Builtin, Callee, Const, FuncId, Operand, Place, Program, Proj, Rvalue, Stmt,
-    StopId, Term, Ty, UnOp,
+    AggKind, ArithOp, BinOp, Builtin, Callee, Const, FuncId, Operand, Place, Program, Proj, Rvalue,
+    Stmt, StopId, Term, Ty, TypeId, TypeKind, UnOp,
 };
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::Path;
+use std::sync::OnceLock;
 
 /// 論理スタックの上限（ADR 0039 決定 3。初版は 192 MiB）。
 const LOGICAL_STACK_BYTES: u64 = 192 * 1024 * 1024;
@@ -23,7 +30,7 @@ const LOGICAL_STACK_BYTES: u64 = 192 * 1024 * 1024;
 pub enum JsBuildError {
     /// 構文・型検査のエラー、入口の指定の誤り。
     Run(RunError),
-    /// 段 1 の対応集合の外（診断を 1 件ずつ持つ）。
+    /// 対応集合の外（診断を 1 件ずつ持つ）。
     Unsupported(Vec<String>),
     /// 生成の不具合・ファイルの入出力の失敗。
     Internal(String),
@@ -137,20 +144,15 @@ enum Sc {
     Bool,
     Unit,
     Str,
+    /// 集成値（組・利用者の構造体／列挙型・`Option`・`Result`）と `ParseError`。
+    Agg,
 }
 
-/// 段 2 までで扱える型（`Int`・`Float`・`Bool`・`Unit`・`String` と、その共有借用）。
-fn scalar(t: &Ty) -> Option<Sc> {
-    match t {
-        Ty::Int => Some(Sc::Int),
-        Ty::Bool => Some(Sc::Bool),
-        Ty::Unit => Some(Sc::Unit),
-        Ty::Float => Some(Sc::Float),
-        Ty::Str => Some(Sc::Str),
-        Ty::Ref(inner) => scalar(inner)
-            .filter(|_| matches!(**inner, Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str)),
-        _ => None,
-    }
+/// 場所の解決結果。`cont[key]` がその場所の値（`cont` は局所の配列 `l`、または欄を持つ配列）。
+struct PRef {
+    cont: String,
+    key: String,
+    ty: Ty,
 }
 
 fn ty_name(t: &Ty) -> String {
@@ -182,6 +184,58 @@ struct Gen<'a> {
     uses_log: bool,
     diags: Vec<String>,
     bodies: Vec<String>,
+    /// 型記述子の表（0〜5 はスカラー）。生成物の `TYS`。
+    descs: Vec<String>,
+    desc_idx: HashMap<Ty, usize>,
+    entry_params: Vec<usize>,
+    entry_ret: usize,
+    /// `String` を含む集成値を表示する（引用符つきの表示に Rust と同じ脱出の表が要る）。
+    dbg_table: bool,
+}
+
+const SCALAR_DESCS: [&str; 6] = [
+    "{ k: \"int\" }",
+    "{ k: \"float\" }",
+    "{ k: \"bool\" }",
+    "{ k: \"unit\" }",
+    "{ k: \"str\" }",
+    "{ k: \"perr\" }",
+];
+
+/// `String` の `{:?}` 表示が `\u{..}` に脱出するコードポイントの範囲（`[lo, hi, lo, hi, ...]`）。
+/// 実行系の標準ライブラリの表から作るので、評価器の表示と同じ判定になる。
+fn debug_escape_ranges() -> &'static Vec<u32> {
+    static R: OnceLock<Vec<u32>> = OnceLock::new();
+    R.get_or_init(|| {
+        let mut v: Vec<u32> = vec![];
+        let mut cur: Option<(u32, u32)> = None;
+        for cp in 0..=0x10FFFFu32 {
+            let Some(c) = char::from_u32(cp) else {
+                continue;
+            };
+            let esc = match c {
+                '"' | '\\' | '\n' | '\r' | '\t' | '\0' => false,
+                c if (c as u32) < 0x7f && (c as u32) >= 0x20 => false,
+                c => format!("{:?}", c.to_string()).starts_with("\"\\u{"),
+            };
+            if esc {
+                cur = match cur {
+                    Some((lo, hi)) if hi + 1 == cp => Some((lo, cp)),
+                    Some((lo, hi)) => {
+                        v.push(lo);
+                        v.push(hi);
+                        Some((cp, cp))
+                    }
+                    None => Some((cp, cp)),
+                };
+            }
+        }
+        if let Some((lo, hi)) = cur {
+            v.push(lo);
+            v.push(hi);
+        }
+        v
+    })
 }
 
 impl<'a> Gen<'a> {
@@ -195,6 +249,11 @@ impl<'a> Gen<'a> {
             uses_log: false,
             diags: vec![],
             bodies: vec![],
+            descs: SCALAR_DESCS.iter().map(|s| s.to_string()).collect(),
+            desc_idx: HashMap::new(),
+            entry_params: vec![],
+            entry_ret: 0,
+            dbg_table: false,
         }
     }
 
@@ -242,25 +301,32 @@ impl<'a> Gen<'a> {
     fn run(&mut self) -> Result<(), JsBuildError> {
         let entry = self.p.entry;
         self.enqueue(entry, None);
-        // 入口の型（境界の値は Int=bigint・Bool=boolean・Unit=null）。
+        // 入口の型（境界の値は ADR 0039 決定 4。借用・関数値・段 3 の集合の外の型は拒否する）。
         {
-            let f = &self.p.funcs[entry];
+            let p = self.p;
+            let f = &p.funcs[entry];
             let mut bad = vec![];
+            let mut params = vec![];
             for &pa in &f.params {
                 let t = &f.locals[pa].ty;
-                if !matches!(t, Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str) {
+                if !self.boundary_ty(t) {
                     bad.push(format!(
                         "入口の引数 `{}` の型 {}",
                         f.locals[pa].name,
                         ty_name(t)
                     ));
+                } else {
+                    params.push(self.desc(t));
                 }
             }
-            if !matches!(f.ret, Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str) {
+            if !self.boundary_ty(&f.ret) {
                 bad.push(format!("入口の戻り値の型 {}", ty_name(&f.ret)));
+            } else {
+                self.entry_ret = self.desc(&f.ret);
             }
+            self.entry_params = params;
             for b in bad {
-                self.unsupported(entry, None, format!("{b}は段 1 の対応集合の外"));
+                self.unsupported(entry, None, format!("{b}は段 3 の対応集合の外"));
             }
         }
         let mut i = 0;
@@ -277,43 +343,244 @@ impl<'a> Gen<'a> {
         }
     }
 
+    /// 入口の引数・戻り値にできる型（借用を含まない値の型）。
+    fn boundary_ty(&self, t: &Ty) -> bool {
+        !matches!(t, Ty::Ref(_) | Ty::MutRef(_)) && self.sc(t).is_some()
+    }
+
     fn local_ty(&self, f: FuncId, l: usize) -> &Ty {
         &self.p.funcs[f].locals[l].ty
     }
 
-    /// 場所の値を読む式と、その型。
-    fn place(&mut self, f: FuncId, pl: &Place) -> Option<(String, Sc)> {
-        let base_ty = self.local_ty(f, pl.base).clone();
-        match pl.proj.as_slice() {
-            [] => scalar(&base_ty).map(|s| (format!("l[{}]", pl.base), s)),
-            [Proj::Deref] => match &base_ty {
-                Ty::Ref(inner) => scalar(inner).map(|s| (format!("l[{}]", pl.base), s)),
-                _ => None,
+    /// 型が出力器の対応集合か。集成値の欄・要素には借用を含められない。
+    fn ty_ok(&self, t: &Ty, vis: &mut HashSet<TypeId>) -> bool {
+        match t {
+            Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str | Ty::ParseError => true,
+            Ty::Tuple(ts) => ts.iter().all(|x| self.ty_ok(x, vis)),
+            Ty::Adt(id) => {
+                if !vis.insert(*id) {
+                    return true;
+                }
+                let def = &self.p.types[*id];
+                !def.secret
+                    && !def.name.starts_with("std.")
+                    && match &def.kind {
+                        TypeKind::Struct { fields } => {
+                            fields.iter().all(|(_, t)| self.ty_ok(t, vis))
+                        }
+                        TypeKind::Enum { variants } => variants
+                            .iter()
+                            .all(|v| v.fields.iter().all(|t| self.ty_ok(t, vis))),
+                    }
+            }
+            _ => false,
+        }
+    }
+
+    /// 型の分類（対応集合の外なら `None`）。共有借用は指す先の型の分類と同じ。
+    fn sc(&self, t: &Ty) -> Option<Sc> {
+        match t {
+            Ty::Int => Some(Sc::Int),
+            Ty::Bool => Some(Sc::Bool),
+            Ty::Unit => Some(Sc::Unit),
+            Ty::Float => Some(Sc::Float),
+            Ty::Str => Some(Sc::Str),
+            Ty::ParseError | Ty::Tuple(_) | Ty::Adt(_) => {
+                self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Agg)
+            }
+            Ty::Ref(inner) => match **inner {
+                Ty::Ref(_) | Ty::MutRef(_) => None,
+                _ => self.sc(inner),
             },
             _ => None,
         }
     }
 
-    fn operand(&mut self, f: FuncId, op: &Operand) -> Option<(String, Sc)> {
+    /// 型記述子の番号（借用は指す先の型）。
+    fn desc(&mut self, t: &Ty) -> usize {
+        match t {
+            Ty::Int => 0,
+            Ty::Float => 1,
+            Ty::Bool => 2,
+            Ty::Unit => 3,
+            Ty::Str => 4,
+            Ty::ParseError => 5,
+            Ty::Ref(i) => self.desc(i),
+            _ => {
+                if let Some(&i) = self.desc_idx.get(t) {
+                    return i;
+                }
+                let i = self.descs.len();
+                self.desc_idx.insert(t.clone(), i);
+                self.descs.push(String::new());
+                let list = |xs: Vec<usize>| {
+                    xs.iter()
+                        .map(|x| x.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                let js = match t {
+                    Ty::Tuple(ts) => {
+                        let es: Vec<usize> = ts.iter().map(|x| self.desc(x)).collect();
+                        format!("{{ k: \"tuple\", e: [{}] }}", list(es))
+                    }
+                    Ty::Adt(id) => {
+                        let p = self.p;
+                        let def = &p.types[*id];
+                        match &def.kind {
+                            TypeKind::Struct { fields } => {
+                                let es: Vec<usize> =
+                                    fields.iter().map(|(_, t)| self.desc(t)).collect();
+                                let names: Vec<String> =
+                                    fields.iter().map(|(n, _)| js_str(n)).collect();
+                                format!(
+                                    "{{ k: \"struct\", n: {}, fn: [{}], e: [{}] }}",
+                                    js_str(&def.name),
+                                    names.join(", "),
+                                    list(es)
+                                )
+                            }
+                            TypeKind::Enum { variants } => {
+                                let mut vs = vec![];
+                                for v in variants {
+                                    let es: Vec<usize> =
+                                        v.fields.iter().map(|t| self.desc(t)).collect();
+                                    vs.push(format!(
+                                        "{{ n: {}, e: [{}] }}",
+                                        js_str(&v.name),
+                                        list(es)
+                                    ));
+                                }
+                                let opt = def.name == "Option" || def.name == "Result";
+                                format!(
+                                    "{{ k: \"enum\", n: {}, opt: {opt}, v: [{}] }}",
+                                    js_str(&def.name),
+                                    vs.join(", ")
+                                )
+                            }
+                        }
+                    }
+                    _ => "{ k: \"unit\" }".into(),
+                };
+                self.descs[i] = js;
+                i
+            }
+        }
+    }
+
+    /// 型の中に `String` があるか（引用符つきの表示の脱出表が要るか）。
+    fn has_str(&self, t: &Ty, vis: &mut HashSet<TypeId>) -> bool {
+        match t {
+            Ty::Str => true,
+            Ty::Tuple(ts) => ts.iter().any(|x| self.has_str(x, vis)),
+            Ty::Ref(i) => self.has_str(i, vis),
+            Ty::Adt(id) => {
+                if !vis.insert(*id) {
+                    return false;
+                }
+                match &self.p.types[*id].kind {
+                    TypeKind::Struct { fields } => fields.iter().any(|(_, t)| self.has_str(t, vis)),
+                    TypeKind::Enum { variants } => variants
+                        .iter()
+                        .any(|v| v.fields.iter().any(|t| self.has_str(t, vis))),
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// 場所を `cont[key]` の形に解決する（欄・腕の射影を型でたどる。共有借用の `Deref` は値そのもの）。
+    fn resolve(&mut self, f: FuncId, pl: &Place) -> Option<PRef> {
+        let p = self.p;
+        let mut ty = p.funcs[f].locals[pl.base].ty.clone();
+        let mut cont = "l".to_string();
+        let mut key = pl.base.to_string();
+        let mut variant: Option<usize> = None;
+        for pr in &pl.proj {
+            // 参照の局所に対する腕・欄の射影は、評価器と同じく指す先へ自動でたどる（共有借用は値そのもの）。
+            if !matches!(pr, Proj::Deref) {
+                while let Ty::Ref(inner) = &ty {
+                    let t = (**inner).clone();
+                    ty = t;
+                }
+            }
+            let next: Option<(Ty, bool)> = match pr {
+                Proj::Deref => match &ty {
+                    Ty::Ref(inner) => {
+                        ty = (**inner).clone();
+                        continue;
+                    }
+                    _ => None,
+                },
+                Proj::Downcast(v) => match &ty {
+                    Ty::Adt(id) if matches!(p.types[*id].kind, TypeKind::Enum { .. }) => {
+                        variant = Some(*v);
+                        continue;
+                    }
+                    _ => None,
+                },
+                Proj::Field(i) => match (&ty, variant) {
+                    (Ty::Tuple(ts), None) => ts.get(*i).map(|t| (t.clone(), false)),
+                    (Ty::Adt(id), None) => match &p.types[*id].kind {
+                        TypeKind::Struct { fields } => {
+                            fields.get(*i).map(|(_, t)| (t.clone(), false))
+                        }
+                        _ => None,
+                    },
+                    (Ty::Adt(id), Some(v)) => match &p.types[*id].kind {
+                        TypeKind::Enum { variants } => variants
+                            .get(v)
+                            .and_then(|vd| vd.fields.get(*i))
+                            .map(|t| (t.clone(), true)),
+                        _ => None,
+                    },
+                    _ => None,
+                },
+            };
+            let Some((nty, is_enum)) = next else {
+                self.unsupported(f, None, format!("場所 {pl}（型 {}）の射影", ty_name(&ty)));
+                return None;
+            };
+            let Proj::Field(i) = pr else { return None };
+            cont = format!("{cont}[{key}]{}", if is_enum { ".f" } else { "" });
+            key = i.to_string();
+            ty = nty;
+            variant = None;
+        }
+        Some(PRef { cont, key, ty })
+    }
+
+    /// 被演算子の式・分類・型。`view` なら集成値の `Copy` でも複製しない（借用の受け手など、読むだけの使い方）。
+    fn operand_full(&mut self, f: FuncId, op: &Operand, view: bool) -> Option<(String, Sc, Ty)> {
         match op {
             Operand::Copy(pl) | Operand::Move(pl) => {
-                let r = self.place(f, pl);
-                if r.is_none() {
-                    let t = self.local_ty(f, pl.base).clone();
+                let r = self.resolve(f, pl)?;
+                let Some(sc) = self.sc(&r.ty) else {
                     self.unsupported(
                         f,
                         None,
-                        format!("場所 {pl}（型 {}）の読み取り", ty_name(&t)),
+                        format!("場所 {pl}（型 {}）の読み取り", ty_name(&r.ty)),
                     );
-                }
-                r
+                    return None;
+                };
+                let read = format!("{}[{}]", r.cont, r.key);
+                let owned_agg = sc == Sc::Agg && !matches!(r.ty, Ty::Ref(_));
+                let js = if owned_agg && matches!(op, Operand::Move(_)) {
+                    format!("mv({}, {})", r.cont, r.key)
+                } else if owned_agg && !view {
+                    let d = self.desc(&r.ty);
+                    format!("conv({d}, {read}, 2)")
+                } else {
+                    read
+                };
+                Some((js, sc, r.ty))
             }
-            Operand::Const(Const::Int(n)) => Some((format!("({n}n)"), Sc::Int)),
-            Operand::Const(Const::Bool(b)) => Some((b.to_string(), Sc::Bool)),
-            Operand::Const(Const::Unit) => Some(("null".into(), Sc::Unit)),
-            Operand::Const(Const::Float(x)) => Some((float_lit(*x), Sc::Float)),
+            Operand::Const(Const::Int(n)) => Some((format!("({n}n)"), Sc::Int, Ty::Int)),
+            Operand::Const(Const::Bool(b)) => Some((b.to_string(), Sc::Bool, Ty::Bool)),
+            Operand::Const(Const::Unit) => Some(("null".into(), Sc::Unit, Ty::Unit)),
+            Operand::Const(Const::Float(x)) => Some((float_lit(*x), Sc::Float, Ty::Float)),
             Operand::Const(Const::Str(i)) => match self.p.strings.get(*i) {
-                Some(t) => Some((js_str(t), Sc::Str)),
+                Some(t) => Some((js_str(t), Sc::Str, Ty::Str)),
                 None => {
                     self.unsupported(f, None, "文字列表の範囲外".into());
                     None
@@ -324,14 +591,23 @@ impl<'a> Gen<'a> {
                     Const::Fn(_) => "関数の値",
                     _ => "定数",
                 };
-                self.unsupported(f, None, format!("{k}は段 1 の対応集合の外"));
+                self.unsupported(f, None, format!("{k}は段 3 の対応集合の外"));
                 None
             }
         }
     }
 
+    fn operand(&mut self, f: FuncId, op: &Operand) -> Option<(String, Sc)> {
+        self.operand_full(f, op, false).map(|(x, s, _)| (x, s))
+    }
+
+    fn view(&mut self, f: FuncId, op: &Operand) -> Option<(String, Sc)> {
+        self.operand_full(f, op, true).map(|(x, s, _)| (x, s))
+    }
+
+    /// 呼び出し・算術の結果の置き先（欄を持たない局所だけ）。
     fn dest(&mut self, f: FuncId, pl: &Place) -> Option<usize> {
-        if pl.proj.is_empty() && scalar(self.local_ty(f, pl.base)).is_some() {
+        if pl.proj.is_empty() && self.sc(self.local_ty(f, pl.base)).is_some() {
             Some(pl.base)
         } else {
             let t = self.local_ty(f, pl.base).clone();
@@ -355,7 +631,7 @@ impl<'a> Gen<'a> {
                     (UnOp::BitNot, Sc::Int) => Some(format!("(~{x})")),
                     (UnOp::NegFloat, Sc::Float) => Some(format!("(-{x})")),
                     _ => {
-                        self.unsupported(f, None, format!("単項演算 {op:?}"));
+                        self.unsupported(f, None, format!("単項演算 {op:?}（この型の組）"));
                         None
                     }
                 }
@@ -363,6 +639,10 @@ impl<'a> Gen<'a> {
             Rvalue::Binary(op, a, b) => {
                 let (x, sa) = self.operand(f, a)?;
                 let (y, sb) = self.operand(f, b)?;
+                if sa == Sc::Agg || sb == Sc::Agg {
+                    self.unsupported(f, None, format!("集成値の 2 項演算 {op:?}（比較は後続段）"));
+                    return None;
+                }
                 if sa == Sc::Str && sb == Sc::Str {
                     // String の比較はスカラー列の辞書順（UTF-16 の既定比較を使わない）。
                     let ord = match op {
@@ -402,39 +682,64 @@ impl<'a> Gen<'a> {
                         self.unsupported(
                             f,
                             None,
-                            format!("2 項演算 {op:?}（この型の組は段 2 の対応集合の外）"),
+                            format!("2 項演算 {op:?}（この型の組は段 3 の対応集合の外）"),
                         );
                         None
                     }
                 }
             }
             Rvalue::Ref(pl) => {
-                if !pl.proj.is_empty() || scalar(self.local_ty(f, pl.base)).is_none() {
-                    let t = self.local_ty(f, pl.base).clone();
-                    self.unsupported(f, None, format!("{} への借用", ty_name(&t)));
+                // 共有借用は指す先の値そのもの（読み取り専用。所有権は複製しない）。
+                let r = self.resolve(f, pl)?;
+                if self.sc(&r.ty).is_none() || matches!(r.ty, Ty::Ref(_)) {
+                    self.unsupported(f, None, format!("{} への借用", ty_name(&r.ty)));
                     return None;
                 }
-                Some(format!("l[{}]", pl.base))
+                Some(format!("{}[{}]", r.cont, r.key))
             }
             Rvalue::RefMut(_) => {
                 self.unsupported(f, None, "排他借用（&mut）".into());
                 None
             }
-            Rvalue::Aggregate(..) => {
-                self.unsupported(f, None, "組・構造体・列挙型の構築".into());
-                None
-            }
-            Rvalue::Clone(o, ty) => {
-                // 値渡しの型の `.clone()` は同じ値（文字列は不変）。集成値の複製は後続段。
-                if scalar(ty).is_none() || matches!(ty, Ty::Ref(_)) {
-                    self.unsupported(f, None, format!("{} の clone", ty_name(ty)));
+            Rvalue::Aggregate(kind, ops) => {
+                let mut xs = vec![];
+                let mut ok = true;
+                for o in ops {
+                    match self.operand(f, o) {
+                        Some((x, _)) => xs.push(x),
+                        None => ok = false,
+                    }
+                }
+                if !ok {
                     return None;
                 }
-                self.operand(f, o).map(|x| x.0)
+                Some(match kind {
+                    AggKind::Tuple | AggKind::Struct(_) => format!("[{}]", xs.join(", ")),
+                    AggKind::Variant(_, arm) => format!("{{ a: {arm}, f: [{}] }}", xs.join(", ")),
+                })
             }
-            Rvalue::Discriminant(_) => {
-                self.unsupported(f, None, "列挙型の腕の判別".into());
-                None
+            Rvalue::Clone(o, ty) => {
+                // 値渡しの型の `.clone()` は同じ値（文字列は不変）。集成値は型記述子に従って深く複製する。
+                match self.sc(ty) {
+                    Some(Sc::Agg) if !matches!(ty, Ty::Ref(_)) => {
+                        let (x, _) = self.view(f, o)?;
+                        let d = self.desc(ty);
+                        Some(format!("conv({d}, {x}, 2)"))
+                    }
+                    Some(_) if !matches!(ty, Ty::Ref(_)) => self.operand(f, o).map(|x| x.0),
+                    _ => {
+                        self.unsupported(f, None, format!("{} の clone", ty_name(ty)));
+                        None
+                    }
+                }
+            }
+            Rvalue::Discriminant(o) => {
+                let (x, s) = self.view(f, o)?;
+                if s != Sc::Agg {
+                    self.unsupported(f, None, "列挙型以外の腕の判別".into());
+                    return None;
+                }
+                Some(format!("BigInt({x}.a)"))
             }
             Rvalue::MakeClosure(..) => {
                 self.unsupported(f, None, "クロージャ".into());
@@ -448,20 +753,21 @@ impl<'a> Gen<'a> {
     }
 
     fn gen_func(&mut self, fid: FuncId, idx: usize) -> String {
-        let func = &self.p.funcs[fid];
+        let p = self.p;
+        let func = &p.funcs[fid];
         // 局所の型の走査（使われなくても閉包内の未対応は拒否する）。
         for (i, l) in func.locals.iter().enumerate() {
-            if scalar(&l.ty).is_none() {
+            if self.sc(&l.ty).is_none() {
                 let m = format!(
-                    "局所 `{}`（_{i}）の型 {} は段 1 の対応集合の外",
+                    "局所 `{}`（_{i}）の型 {} は段 3 の対応集合の外",
                     l.name,
                     ty_name(&l.ty)
                 );
                 self.unsupported(fid, None, m);
             }
         }
-        if scalar(&func.ret).is_none() {
-            let m = format!("戻り値の型 {} は段 1 の対応集合の外", ty_name(&func.ret));
+        if self.sc(&func.ret).is_none() {
+            let m = format!("戻り値の型 {} は段 3 の対応集合の外", ty_name(&func.ret));
             self.unsupported(fid, None, m);
         }
         let nblocks = func.blocks.len();
@@ -477,18 +783,29 @@ impl<'a> Gen<'a> {
             for st in &stmts {
                 match st {
                     Stmt::Assign(pl, rv) => {
-                        let d = self.dest(fid, pl);
+                        let d = self.resolve(fid, pl);
                         let v = self.rvalue(fid, rv);
                         if let (Some(d), Some(v)) = (d, v) {
-                            s.push_str(&format!("        l[{d}] = {v};\n"));
+                            if self.sc(&d.ty).is_none() {
+                                self.unsupported(
+                                    fid,
+                                    None,
+                                    format!("場所 {pl}（型 {}）への代入", ty_name(&d.ty)),
+                                );
+                            } else {
+                                s.push_str(&format!("        {}[{}] = {v};\n", d.cont, d.key));
+                            }
                         }
                     }
                     Stmt::Drop(pl) => {
-                        if self.place(fid, pl).is_none() && !pl.proj.is_empty() {
-                            let t = self.local_ty(fid, pl.base).clone();
-                            self.unsupported(fid, None, format!("{} の破棄", ty_name(&t)));
+                        // 破棄は利用者のコードを呼ばず、`--trace-drops` は対応集合の外なので、観測できる作用は空の印だけ。
+                        // 局所そのものの集成値は空にする。欄の破棄は親の破棄に含まれる（二重に破棄しない）。
+                        if pl.proj.is_empty()
+                            && self.sc(self.local_ty(fid, pl.base)) == Some(Sc::Agg)
+                            && !matches!(self.local_ty(fid, pl.base), Ty::Ref(_))
+                        {
+                            s.push_str(&format!("        l[{}] = undefined;\n", pl.base));
                         }
-                        // Int・Bool・Unit・共有借用の破棄は観測できる作用を持たない。
                     }
                 }
             }
@@ -565,12 +882,19 @@ impl<'a> Gen<'a> {
                     }
                     Callee::Builtin(Builtin::ConsoleLog) => {
                         self.uses_log = true;
-                        let a = args.first().and_then(|a| self.operand(f, a));
+                        let a = args.first().and_then(|a| self.operand_full(f, a, true));
                         let d = self.dest(f, dest);
-                        let (Some((x, s)), Some(d)) = (a, d) else {
+                        let (Some((x, s, aty)), Some(d)) = (a, d) else {
                             return String::new();
                         };
                         let show = match s {
+                            Sc::Agg => {
+                                if self.has_str(&aty, &mut HashSet::new()) {
+                                    self.dbg_table = true;
+                                }
+                                let di = self.desc(&aty);
+                                format!("show({di}, {x}, false)")
+                            }
                             Sc::Int => format!("String({x})"),
                             Sc::Float => format!("fmtFloat({x})"),
                             Sc::Str => x.clone(),
@@ -607,11 +931,85 @@ impl<'a> Gen<'a> {
                         };
                         format!("        l[{d}] = {e}; fr.bb = {next}; continue;\n")
                     }
+                    Callee::Builtin(
+                        b @ (Builtin::ToInt
+                        | Builtin::StrParseInt
+                        | Builtin::OptIsSome
+                        | Builtin::OptIsNone
+                        | Builtin::ResIsOk
+                        | Builtin::ResIsErr
+                        | Builtin::OptUnwrapOr
+                        | Builtin::ResUnwrapOr
+                        | Builtin::OptOkOr
+                        | Builtin::ResOk),
+                    ) => {
+                        let d = self.dest(f, dest);
+                        let want = match b {
+                            Builtin::ToInt => 1,
+                            Builtin::StrParseInt
+                            | Builtin::OptIsSome
+                            | Builtin::OptIsNone
+                            | Builtin::ResIsOk
+                            | Builtin::ResIsErr
+                            | Builtin::ResOk => 1,
+                            _ => 2,
+                        };
+                        if args.len() != want {
+                            self.unsupported(f, line, format!("標準操作 {b:?} の引数の個数"));
+                            return String::new();
+                        }
+                        // 受け手を借用で受ける操作は読むだけ（複製しない）。値で受ける操作は移動する。
+                        let by_ref = matches!(
+                            b,
+                            Builtin::StrParseInt
+                                | Builtin::OptIsSome
+                                | Builtin::OptIsNone
+                                | Builtin::ResIsOk
+                                | Builtin::ResIsErr
+                        );
+                        let mut xs = vec![];
+                        for a in args {
+                            let r = if by_ref {
+                                self.view(f, a)
+                            } else {
+                                self.operand(f, a)
+                            };
+                            match r {
+                                Some(x) => xs.push(x),
+                                None => return String::new(),
+                            }
+                        }
+                        let Some(d) = d else {
+                            return String::new();
+                        };
+                        let first_ok = match b {
+                            Builtin::ToInt => xs[0].1 == Sc::Float,
+                            Builtin::StrParseInt => xs[0].1 == Sc::Str,
+                            _ => xs[0].1 == Sc::Agg,
+                        };
+                        if !first_ok {
+                            self.unsupported(f, line, format!("標準操作 {b:?} の引数の型"));
+                            return String::new();
+                        }
+                        let x = &xs[0].0;
+                        let e = match b {
+                            Builtin::ToInt => format!("toInt({x})"),
+                            Builtin::StrParseInt => format!("parseInt64({x})"),
+                            Builtin::OptIsSome | Builtin::ResIsOk => format!("({x}.a === 0)"),
+                            Builtin::OptIsNone | Builtin::ResIsErr => format!("({x}.a === 1)"),
+                            Builtin::OptUnwrapOr | Builtin::ResUnwrapOr => {
+                                format!("unwrapOr({x}, {})", xs[1].0)
+                            }
+                            Builtin::OptOkOr => format!("okOr({x}, {})", xs[1].0),
+                            _ => format!("resOk({x})"),
+                        };
+                        format!("        l[{d}] = {e}; fr.bb = {next}; continue;\n")
+                    }
                     Callee::Builtin(b) => {
                         self.unsupported(
                             f,
                             line,
-                            format!("標準操作 {b:?}（効果・型とも段 2 の対応集合の外）"),
+                            format!("標準操作 {b:?}（効果・型とも段 3 の対応集合の外）"),
                         );
                         String::new()
                     }
@@ -736,19 +1134,23 @@ impl<'a> Gen<'a> {
         out.push_str(&format!("const NLOCALS = [{}];\n", nl.join(", ")));
         out.push_str(&format!("const PARAMS = [{}];\n", pl.join(", ")));
         out.push_str(&format!("const COST = [{}];\n", cost.join(", ")));
-        let entry = &p.funcs[p.entry];
-        let kinds: Vec<String> = entry
-            .params
-            .iter()
-            .map(|&x| match entry.locals[x].ty {
-                Ty::Int => "\"Int\"".into(),
-                Ty::Float => "\"Float\"".into(),
-                Ty::Str => "\"String\"".into(),
-                Ty::Bool => "\"Bool\"".into(),
-                _ => "\"Unit\"".into(),
-            })
-            .collect();
-        out.push_str(&format!("const ENTRY_PARAMS = [{}];\n", kinds.join(", ")));
+        let ps: Vec<String> = self.entry_params.iter().map(|x| x.to_string()).collect();
+        out.push_str(&format!("const ENTRY_PARAMS = [{}];\n", ps.join(", ")));
+        out.push_str(&format!("const ENTRY_RET = {};\n", self.entry_ret));
+        out.push_str("const TYS = [\n");
+        for d in &self.descs {
+            out.push_str(&format!("  {d},\n"));
+        }
+        out.push_str("];\n");
+        let esc: Vec<String> = if self.dbg_table {
+            debug_escape_ranges()
+                .iter()
+                .map(|x| x.to_string())
+                .collect()
+        } else {
+            vec![]
+        };
+        out.push_str(&format!("const DBG_ESC = [{}];\n", esc.join(",")));
         out.push_str(&format!("const NEEDS_LOG = {};\n", self.uses_log));
         out.push_str("let S = null;\n\n");
         for b in &self.bodies {
@@ -958,27 +1360,227 @@ function exec(args) {
   }
 }
 
+class EntryError extends Error {}
+
+function mv(c, k) {
+  const v = c[k];
+  c[k] = undefined;
+  return v;
+}
+
+function toInt(x) {
+  if (Number.isFinite(x)) {
+    const t = Math.trunc(x);
+    if (t >= -9223372036854775808 && t < 9223372036854775808) return { a: 0, f: [BigInt(t)] };
+  }
+  return { a: 1, f: [] };
+}
+
+function parseInt64(s) {
+  if (/^-?[0-9]+$/.test(s)) {
+    const n = BigInt(s);
+    if (n >= INT_MIN && n <= INT_MAX) return { a: 0, f: [n] };
+  }
+  return { a: 1, f: [null] };
+}
+
+function unwrapOr(v, d) {
+  return v.a === 0 ? v.f[0] : d;
+}
+
+function okOr(v, e) {
+  return v.a === 0 ? { a: 0, f: [v.f[0]] } : { a: 1, f: [e] };
+}
+
+function resOk(v) {
+  return v.a === 0 ? { a: 0, f: [v.f[0]] } : { a: 1, f: [] };
+}
+
+function dbgEsc(cp) {
+  let lo = 0;
+  let hi = DBG_ESC.length / 2 - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (cp < DBG_ESC[2 * mid]) hi = mid - 1;
+    else if (cp > DBG_ESC[2 * mid + 1]) lo = mid + 1;
+    else return true;
+  }
+  return false;
+}
+
+// Rust の `{:?}`（String）と同じ引用符つきの表示。
+function debugStr(s) {
+  let o = "\"";
+  for (const ch of s) {
+    const cp = ch.codePointAt(0);
+    if (ch === "\"") o += "\\\"";
+    else if (ch === "\\") o += "\\\\";
+    else if (ch === "\n") o += "\\n";
+    else if (ch === "\r") o += "\\r";
+    else if (ch === "\t") o += "\\t";
+    else if (cp === 0) o += "\\0";
+    else if (dbgEsc(cp)) o += "\\u{" + cp.toString(16) + "}";
+    else o += ch;
+  }
+  return o + "\"";
+}
+
+// 型記述子に従う値の変換（明示的な作業スタック。深い入れ子でも JS の呼び出しスタックを使わない）。
+// mode 0: ホストの値 -> 内部（検査して複製）、1: 内部 -> ホストの値（複製）、2: 内部 -> 内部（複製）。
+function conv(ty0, v0, mode) {
+  const out = [undefined];
+  const stack = [[ty0, v0, out, 0]];
+  const path = mode === 0 ? new Set() : null;
+  const bad = (m) => { throw new EntryError(m); };
+  while (stack.length > 0) {
+    const t = stack.pop();
+    if (t.length === 1) { path.delete(t[0]); continue; }
+    const v = t[1];
+    const c = t[2];
+    const k = t[3];
+    const d = TYS[t[0]];
+    switch (d.k) {
+      case "int":
+        if (mode === 0 && (typeof v !== "bigint" || v < INT_MIN || v > INT_MAX)) bad("i64 の範囲の bigint でなければならない");
+        c[k] = v;
+        break;
+      case "float":
+        if (mode === 0 && typeof v !== "number") bad("number（Float）でなければならない");
+        c[k] = v;
+        break;
+      case "bool":
+        if (mode === 0 && typeof v !== "boolean") bad("boolean でなければならない");
+        c[k] = v;
+        break;
+      case "unit":
+        if (mode === 0 && v !== null) bad("null（Unit）でなければならない");
+        c[k] = v;
+        break;
+      case "perr":
+        if (mode === 0 && v !== null) bad("null（ParseError）でなければならない");
+        c[k] = v;
+        break;
+      case "str":
+        if (mode === 0) {
+          if (typeof v !== "string") bad("string でなければならない");
+          if (!wellFormed(v)) bad("孤立サロゲートを含まない UTF-16 でなければならない");
+        }
+        c[k] = v;
+        break;
+      case "tuple":
+      case "struct": {
+        const n = d.e.length;
+        let src = v;
+        if (mode === 0) {
+          if (d.k === "tuple") {
+            if (!Array.isArray(v) || v.length !== n) bad("組は要素数 " + n + " の array でなければならない");
+          } else {
+            if (v === null || typeof v !== "object" || !Array.isArray(v.fields) || v.fields.length !== n) bad("構造体 " + d.n + " は fields が " + n + " 個の { fields } でなければならない");
+            src = v.fields;
+          }
+          if (path.has(v)) bad("循環した値は渡せない");
+          path.add(v);
+          stack.push([v]);
+        }
+        const dst = new Array(n);
+        c[k] = mode === 1 && d.k === "struct" ? { fields: dst } : dst;
+        for (let i = n - 1; i >= 0; i--) stack.push([d.e[i], src[i], dst, i]);
+        break;
+      }
+      case "enum": {
+        let arm;
+        let fs;
+        if (mode === 0) {
+          if (v === null || typeof v !== "object" || typeof v.tag !== "number" || !Number.isInteger(v.tag) || v.tag < 0 || v.tag >= d.v.length) bad("列挙型 " + d.n + " は腕番号 tag を持つ { tag, fields } でなければならない");
+          arm = v.tag;
+          fs = v.fields;
+          if (!Array.isArray(fs) || fs.length !== d.v[arm].e.length) bad("列挙型 " + d.n + " の腕 " + d.v[arm].n + " は fields が " + d.v[arm].e.length + " 個でなければならない");
+          if (path.has(v)) bad("循環した値は渡せない");
+          path.add(v);
+          stack.push([v]);
+        } else {
+          arm = v.a;
+          fs = v.f;
+        }
+        const es = d.v[arm].e;
+        const dst = new Array(es.length);
+        c[k] = mode === 1 ? { tag: arm, fields: dst } : { a: arm, f: dst };
+        for (let i = es.length - 1; i >= 0; i--) stack.push([es[i], fs[i], dst, i]);
+        break;
+      }
+      default:
+        throw new Error("型記述子が不正");
+    }
+  }
+  return out[0];
+}
+
+// Displayable の表示（Rust 側の評価器と同じ形。`quote` は文字列に引用符をつける）。
+function show(ty0, v0, quote0) {
+  const out = [];
+  const st = [[ty0, v0, quote0]];
+  while (st.length > 0) {
+    const t = st.pop();
+    if (typeof t === "string") { out.push(t); continue; }
+    const v = t[1];
+    const d = TYS[t[0]];
+    let pieces = null;
+    switch (d.k) {
+      case "int": out.push(String(v)); break;
+      case "float": out.push(fmtFloat(v)); break;
+      case "bool": out.push(v ? "true" : "false"); break;
+      case "unit": out.push("()"); break;
+      case "perr": out.push("ParseError"); break;
+      case "str": out.push(t[2] ? debugStr(v) : v); break;
+      case "tuple": {
+        pieces = ["("];
+        for (let i = 0; i < d.e.length; i++) {
+          if (i > 0) pieces.push(", ");
+          pieces.push([d.e[i], v[i], true]);
+        }
+        pieces.push(")");
+        break;
+      }
+      case "struct": {
+        pieces = [d.n + " { "];
+        for (let i = 0; i < d.e.length; i++) {
+          if (i > 0) pieces.push(", ");
+          pieces.push(d.fn[i] + ": ");
+          pieces.push([d.e[i], v[i], true]);
+        }
+        pieces.push(" }");
+        break;
+      }
+      default: {
+        const vd = d.v[v.a];
+        pieces = [d.opt ? vd.n : d.n + "." + vd.n];
+        if (vd.e.length > 0) {
+          pieces.push("(");
+          for (let i = 0; i < vd.e.length; i++) {
+            if (i > 0) pieces.push(", ");
+            pieces.push([vd.e[i], v.f[i], true]);
+          }
+          pieces.push(")");
+        }
+      }
+    }
+    if (pieces !== null) for (let i = pieces.length - 1; i >= 0; i--) st.push(pieces[i]);
+  }
+  return out.join("");
+}
+
 function prepare(args, host) {
   if (!Array.isArray(args) || args.length !== ENTRY_PARAMS.length) {
     return { fail: entryFail("引数の個数が入口と違う") };
   }
   const vals = [];
   for (let i = 0; i < ENTRY_PARAMS.length; i++) {
-    const a = args[i];
-    const k = ENTRY_PARAMS[i];
-    if (k === "Int") {
-      if (typeof a !== "bigint" || a < INT_MIN || a > INT_MAX) return { fail: entryFail("引数 " + i + " は i64 の範囲の bigint でなければならない") };
-    } else if (k === "Float") {
-      if (typeof a !== "number") return { fail: entryFail("引数 " + i + " は number（Float）でなければならない") };
-    } else if (k === "String") {
-      if (typeof a !== "string") return { fail: entryFail("引数 " + i + " は string でなければならない") };
-      if (!wellFormed(a)) return { fail: entryFail("引数 " + i + " は孤立サロゲートを含まない UTF-16 でなければならない") };
-    } else if (k === "Bool") {
-      if (typeof a !== "boolean") return { fail: entryFail("引数 " + i + " は boolean でなければならない") };
-    } else if (a !== null) {
-      return { fail: entryFail("引数 " + i + " は null（Unit）でなければならない") };
+    try {
+      vals.push(conv(ENTRY_PARAMS[i], args[i], 0));
+    } catch (e) {
+      if (e instanceof EntryError) return { fail: entryFail("引数 " + i + ": " + e.message) };
+      throw e;
     }
-    vals.push(a);
   }
   let log = null;
   if (NEEDS_LOG) {
@@ -1004,7 +1606,9 @@ export function invoke(args, host) {
   const log = prep.log;
   S = { host, log, hostFail: null, stop: -1 };
   try {
-    return exec(vals);
+    const r = exec(vals);
+    if (r.ok) r.value = conv(ENTRY_RET, r.value, 1);
+    return r;
   } catch (e) {
     return { ok: false, failure: { kind: "internal", message: String(e) } };
   } finally {

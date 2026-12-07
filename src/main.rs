@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-const USAGE: &str = "使い方:\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んでネイティブの実行ファイルを作る（--root の既定は現在のディレクトリ。cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。--trace-drops を付けた生成物は host.traceDrop を要求する。--root・--trace-drops 以外の指定は不可）。`--emit native` は既定と同じ\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
+const USAGE: &str = "使い方:\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build [--emit js|native] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops 以外の指定は不可）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
 
 fn read_text(path: &str) -> Result<String, String> {
     sigil::modpath::read_source(std::path::Path::new(path))
@@ -481,9 +481,11 @@ fn main() -> ExitCode {
         Some("test" | "verify") if args[1..].iter().any(|a| a == "--ct") => {
             ExitCode::from(sigil::ct::run::cli(&args[1..]))
         }
-        Some("build") if args.len() >= 4 => {
+        Some("build") => {
+            // 不正な指定は終了コード 1（ADR 0039 決定 5）。usage の表示だけでは終わらせない。
             let mut trace = false;
             let mut raw_argv = false;
+            let mut fs_double = false;
             let mut trust_base: Vec<String> = vec![];
             let mut root: Option<String> = None;
             let mut emit: Option<String> = None;
@@ -514,21 +516,47 @@ fn main() -> ExitCode {
                         trace = true;
                         rest.remove(0);
                     }
-                    Some("--trust-base") if rest.len() >= 2 => {
-                        trust_base.push(rest[1].clone());
+                    Some("--trust-base") => {
+                        let Some(v) = rest.get(1) else {
+                            eprintln!("--trust-base にはモジュール名が要る");
+                            return ExitCode::FAILURE;
+                        };
+                        trust_base.push(v.to_string());
                         rest.drain(..2);
                     }
-                    Some("--root") if rest.len() >= 2 => {
-                        root = Some(rest[1].clone());
+                    Some("--fs-double") => {
+                        if rest.len() < 2 {
+                            eprintln!("--fs-double には 仮のパス=実ファイル が要る");
+                            return ExitCode::FAILURE;
+                        }
+                        fs_double = true;
                         rest.drain(..2);
+                    }
+                    Some("--root") => {
+                        let Some(v) = rest.get(1) else {
+                            eprintln!("--root には根のパスが要る");
+                            return ExitCode::FAILURE;
+                        };
+                        if let Some(prev) = &root {
+                            eprintln!("--root が重複している（{prev} と {v}）");
+                            return ExitCode::FAILURE;
+                        }
+                        root = Some(v.to_string());
+                        rest.drain(..2);
+                    }
+                    Some(other) if other.starts_with("--") => {
+                        eprintln!("build の未知の指定 {other}");
+                        eprintln!("{USAGE}");
+                        return ExitCode::FAILURE;
                     }
                     _ => break,
                 }
             }
             let n = rest.len();
             if n != 4 || rest[n - 2].as_str() != "-o" {
+                eprintln!("build には <ファイル> <関数> -o <出力> が要る");
                 eprintln!("{USAGE}");
-                return ExitCode::from(2);
+                return ExitCode::FAILURE;
             }
             let out = rest[n - 1].clone();
             let func = rest[n - 3].clone();
@@ -536,8 +564,8 @@ fn main() -> ExitCode {
             let root_dir = root_dir(root.as_deref());
             if emit.as_deref() == Some("js") {
                 // JS 出力は `--root` と `--trace-drops` だけを受け付ける（ADR 0039 決定 5。矛盾する指定は 1 で終わる）。
-                if raw_argv || !trust_base.is_empty() {
-                    eprintln!("--emit js は --raw-argv・--trust-base と併用できない");
+                if raw_argv || fs_double || !trust_base.is_empty() {
+                    eprintln!("--emit js は --raw-argv・--fs-double・--trust-base と併用できない");
                     return ExitCode::FAILURE;
                 }
                 return match sigil::codegen::js::build_project(
@@ -559,6 +587,10 @@ fn main() -> ExitCode {
                         ExitCode::FAILURE
                     }
                 };
+            }
+            if fs_double {
+                eprintln!("build では --fs-double は使えない（sigil run の指定）");
+                return ExitCode::FAILURE;
             }
             match sigil::project::load_trust_base_file(&root_dir) {
                 Ok(modules) => {

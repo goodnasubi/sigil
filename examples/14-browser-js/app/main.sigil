@@ -1,0 +1,20 @@
+// ブラウザ利用例（ADR 0039 決定 4）: 生成した .mjs を HTML から import して呼ぶ。
+module app.main
+  targets browser
+  trust none
+
+pub fn main(n: Int) -> Int
+  intent "0 から n までの合計を表示して返す"
+  requires n >= 0
+  ensures result >= 0
+  effects console
+{
+  let mut total = 0;
+  let mut i = 0;
+  while i <= n {
+    total = total + i;
+    i = i + 1;
+  }
+  console.log(&total);
+  return total;
+}

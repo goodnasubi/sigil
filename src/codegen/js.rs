@@ -327,8 +327,10 @@ fn write_atomic(out: &Path, text: &str) -> Result<(), JsBuildError> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "out.mjs".into());
     let tmp = out.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    std::fs::write(&tmp, text)
-        .map_err(|e| JsBuildError::Internal(format!("{} に書けない: {e}", tmp.display())))?;
+    std::fs::write(&tmp, text).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        JsBuildError::Internal(format!("{} に書けない: {e}", tmp.display()))
+    })?;
     std::fs::rename(&tmp, out).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         JsBuildError::Internal(format!("{} に置けない: {e}", out.display()))

@@ -112,6 +112,57 @@ jobs:
       - name: test（速いテストだけ。全量はマージキューで実行する）
         run: cargo nextest run --profile gate --no-fail-fast
 
+  # 実ブラウザ比較ジョブ（ADR 0039 決定 6、Issue #879）。生成 .mjs を Chromium／Firefox／
+  # WebKit の実ブラウザで実行し、SIR 評価器と値・停止・破棄列・console.log 記録を比較する。
+  # ブラウザ本体は Playwright の配布物（版固定）を CI でのみ取得し、リポジトリに依存は足さない。
+  # 3 ブラウザとも必須（SIGIL_REQUIRE_BROWSERS）で、見つからなければ失敗する。
+  browser:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Rust stable
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustc --version
+          echo "rustc=$(rustc --version | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.rustc }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.rustc }}-
+
+      - name: 実ブラウザの導入（Chromium／Firefox／WebKit）
+        run: |
+          node --version
+          npx -y playwright@1.65.2 install --with-deps chromium firefox webkit
+          ls "$HOME/.cache/ms-playwright"
+
+      - name: 実ブラウザ比較試験
+        run: |
+          set -eu
+          PW="$HOME/.cache/ms-playwright"
+          CHROMIUM="$(ls -d "$PW"/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell | sort | tail -1)"
+          FIREFOX="$(ls -d "$PW"/firefox-*/firefox/firefox | sort | tail -1)"
+          WEBKIT="$(ls -d "$PW"/webkit-*/pw_run.sh | sort | tail -1)"
+          "$CHROMIUM" --version
+          "$FIREFOX" --version
+          SIGIL_BROWSER_CHROMIUM="$CHROMIUM" \
+          SIGIL_BROWSER_FIREFOX="$FIREFOX" \
+          SIGIL_BROWSER_WEBKIT="$WEBKIT --headless" \
+          SIGIL_REQUIRE_BROWSERS=chromium,firefox,webkit \
+            cargo test --test js_browser_879 -- --nocapture
+
   # 全量ジョブ。マージキューと main への push で実行する（Pull Request ではスキップ＝必須チェックでは成功扱い）。
   # ジョブ名 test は、必須チェック名を変えずに済むよう現行のまま維持する。
   # マージキューではグループ全体の差分にコードの変更が無ければスキップする（検出に失敗したら実行する）。

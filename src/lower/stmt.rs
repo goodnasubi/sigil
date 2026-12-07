@@ -207,7 +207,13 @@ impl<'a> L<'a> {
                 Arm::B(b) => self.block(b)?,
                 Arm::E(e) => {
                     let m2 = self.fb.reg.len();
-                    let op = self.expr(e)?;
+                    let op = match res {
+                        Some(r) => {
+                            let want = self.fb.locals[r].ty.clone();
+                            self.expr_as(e, &want)?
+                        }
+                        None => self.expr(e)?,
+                    };
                     if let Some(r) = res {
                         self.assign(Place::local(r), Rvalue::Use(op));
                     }

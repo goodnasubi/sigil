@@ -695,6 +695,34 @@ impl<'a> L<'a> {
         Ok((mono, key))
     }
 
+    /// 引数を、利用者定義関数の仮引数の型（単相化の下）の値の位置として下げる。`skip` は先に別に渡した受け手の数。
+    fn args_for(
+        &mut self,
+        args: &'a [a::Expr],
+        decl: &'a a::FnDecl,
+        targs: &[(String, CTy)],
+        skip: usize,
+    ) -> R<Vec<Operand>> {
+        let cm = self.fb.mono.clone();
+        let mut mono = Mono::new();
+        for (n, t) in targs {
+            let ty = self.conv(t, &cm)?;
+            mono.insert(n.clone(), ty);
+        }
+        let mut v = vec![];
+        for (i, x) in args.iter().enumerate() {
+            let want = decl
+                .params
+                .get(i + skip)
+                .and_then(|p| self.conv_ast(&p.ty, &mono).ok());
+            match want {
+                Some(w) => v.push(self.expr_as(x, &w)?),
+                None => v.push(self.expr(x)?),
+            }
+        }
+        Ok(v)
+    }
+
     fn args_of(&mut self, args: &'a [a::Expr]) -> R<Vec<Operand>> {
         let mut v = vec![];
         for x in args {
@@ -763,7 +791,7 @@ impl<'a> L<'a> {
                             d
                         }
                     };
-                    let ops = self.args_of(args)?;
+                    let ops = self.args_for(args, decl, &r.targs, 0)?;
                     self.user_call(decl, &r.targs, ops, ret)
                 }
             },
@@ -948,8 +976,14 @@ impl<'a> L<'a> {
                 let ir::Ty::Adt(tid) = ret else {
                     return bail("腕の構築子の型");
                 };
-                let (_, idx, _) = self.variant_of(&ret, &r.name)?;
-                let ops = self.args_of(args)?;
+                let (_, idx, fs) = self.variant_of(&ret, &r.name)?;
+                let mut ops = vec![];
+                for (i, x) in args.iter().enumerate() {
+                    match fs.get(i) {
+                        Some(w) => ops.push(self.expr_as(x, w)?),
+                        None => ops.push(self.expr(x)?),
+                    }
+                }
                 Ok(self.fresh(
                     Rvalue::Aggregate(AggKind::Variant(tid, idx), ops),
                     ir::Ty::Adt(tid),
@@ -964,7 +998,7 @@ impl<'a> L<'a> {
             ResKind::TypeFn => {
                 let owner = r.owner.clone().unwrap_or_default();
                 if let Some(&decl) = self.methods.get(&(owner.clone(), r.name.clone())) {
-                    let ops = self.args_of(args)?;
+                    let ops = self.args_for(args, decl, &r.targs, 0)?;
                     return self.user_call(decl, &r.targs, ops, ret);
                 }
                 let b = match (owner.as_str(), r.name.as_str()) {
@@ -1085,9 +1119,8 @@ impl<'a> L<'a> {
                 }
                 _ => ops.push(self.expr(recv)?),
             }
-            for x in args {
-                ops.push(self.expr(x)?);
-            }
+            let rest = self.args_for(args, decl, &r.targs, 1)?;
+            ops.extend(rest);
             return self.user_call(decl, &r.targs, ops, ret);
         }
         let owner = r.owner.clone().unwrap_or_default();
@@ -1105,9 +1138,8 @@ impl<'a> L<'a> {
                 }
                 _ => ops.push(self.expr(recv)?),
             }
-            for x in args {
-                ops.push(self.expr(x)?);
-            }
+            let rest = self.args_for(args, decl, &r.targs, 1)?;
+            ops.extend(rest);
             return self.user_call(decl, &r.targs, ops, ret);
         }
         if owner == "Option" && name == "take" {

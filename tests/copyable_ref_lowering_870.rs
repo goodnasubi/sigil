@@ -138,6 +138,64 @@ pub fn borrow_tuple(n: Int) -> Int
   }
   return 0;
 }
+pub enum Wrap {
+  Pair((Int, Int)),
+  None2,
+}
+
+fn idpair(p: (Int, Int)) -> (Int, Int)
+  intent "組をそのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return p;
+}
+
+pub fn match_arm_tuple(n: Int) -> (Int, Int)
+  intent "match 式のアームの組"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  xs.push(n);
+  let y = match xs.get_mut(0) {
+    Some(r) => (r, 3),
+    None => (0, 0),
+  };
+  return y;
+}
+
+pub fn call_arg_tuple(n: Int) -> (Int, Int)
+  intent "利用者定義関数の引数の組"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  xs.push(n);
+  match xs.get_mut(0) {
+    Some(r) => { return idpair((r, 3)); }
+    None => { }
+  }
+  return (0, 0);
+}
+
+pub fn variant_arg_tuple(n: Int) -> Wrap
+  intent "利用者定義の列挙子の引数の組"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  xs.push(n);
+  match xs.get_mut(0) {
+    Some(r) => { return Wrap.Pair((r, 3)); }
+    None => { }
+  }
+  return Wrap.None2;
+}
 "#;
 
 const DRIVER: &str = r#"
@@ -249,6 +307,22 @@ fn ref_in_tuple_and_some_passes_verification() {
             ("shared_pair", "9", "(9, Some(9))", "ok=[9, Some(9)]"),
         ],
     );
+}
+
+#[test]
+fn other_value_positions_materialize_too() {
+    both(
+        "positions",
+        &[
+            ("match_arm_tuple", "5", "(5, 3)", "ok=[5, 3]"),
+            ("call_arg_tuple", "5", "(5, 3)", "ok=[5, 3]"),
+        ],
+    );
+    // 利用者定義の列挙子（評価器の表示。JS 側の列挙型の表示は driver が扱わないので、生成と実行の成功だけ確かめる）。
+    let d = base("variant");
+    assert_eq!(eval(&d, "variant_arg_tuple", "5"), "Wrap.Pair((5, 3))");
+    let r = js(&d, "variant_arg_tuple", "5");
+    assert!(r.starts_with("ok="), "{r}");
 }
 
 #[test]

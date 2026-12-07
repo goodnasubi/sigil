@@ -7,7 +7,7 @@
 //!   `String.lines`・`String.as_bytes`。境界値は空・入れ子・範囲外／巨大な添字・不正な UTF-8・CRLF・末尾の空行。
 //! - ホスト境界: 入口の List（配列）と Bytes（Uint8Array）は検査して複製する。不正な入力（要素の型・範囲・循環・
 //!   SharedArrayBuffer・型違い）は本体を実行する前に `failure.kind=entry` で拒否される。入力と戻り値は互いに独立。
-//! - 段 4 の対応集合の外（高階操作・クロージャ・利用者関数の `&mut` 引数・集成値の比較など）は生成前に拒否され、
+//! - 段 4 の対応集合の外（高階操作・クロージャ（段 5 で対応）・利用者関数の `&mut` 引数・集成値の比較など）は生成前に拒否され、
 //!   出力ファイルは作られず、既存の出力も上書きされない。
 //!
 //! 言語の表記だけでは作れない形（List・Bytes の `console.log`。現行の検査器は集成値を `Displayable` とみなさない）は、
@@ -1504,27 +1504,9 @@ fn operations_outside_stage4_are_rejected_before_writing() {
     let list = "    let mut xs = List.new();\n    xs.push(1);\n";
     let cases = [
         (
-            "list_map",
+            "closure_mut_capture",
             dead_branch(
-                &format!("{list}    let ys = xs.map(|x| x + 1);\n    console.log(&ys.len());"),
-                "",
-            ),
-        ),
-        (
-            "closure",
-            dead_branch("    let f = move |y| y + n;\n    console.log(&f(1));", ""),
-        ),
-        (
-            "option_map",
-            dead_branch(
-                "    let o = Some(1).map(|x| x + 1);\n    console.log(&o.is_some());",
-                "",
-            ),
-        ),
-        (
-            "result_map",
-            dead_branch(
-                "    let r = \"1\".parse_int().map(|x| x + 1);\n    console.log(&r.is_ok());",
+                &format!("{list}    let mut c = 0;\n    let ys = xs.map(|d| {{ c = c + d; return d; }});\n    console.log(&(c + ys.len()));"),
                 "",
             ),
         ),
@@ -1582,7 +1564,8 @@ fn unsupported_helper_is_reported_with_the_call_chain() {
 {
   let mut xs = List.new();
   xs.push(n);
-  let ys = xs.map(|x| x + 1);
+  let mut c = 0;
+  let ys = xs.map(|d| { c = c + d; return d; });
   return ys.len();
 }
 

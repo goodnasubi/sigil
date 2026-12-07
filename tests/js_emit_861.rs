@@ -618,12 +618,8 @@ fn dead_branch(body: &str, effects: &str, extra_fn: &str) -> String {
 fn unsupported_types_and_operations_are_rejected_before_writing() {
     let cases: Vec<(&str, String)> = vec![
         (
-            "list_map",
-            dead_branch("    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|x| x + 1);\n    console.log(&ys.len());", "console", ""),
-        ),
-        (
-            "closure",
-            dead_branch("    let f = move |y| y + n;\n    console.log(&f(1));", "console", ""),
+            "closure_mut_capture",
+            dead_branch("    let mut c = 0;\n    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|d| { c = c + d; return d; });\n    console.log(&(c + ys.len()));", "console", ""),
         ),
         (
             "mut_borrow",
@@ -675,7 +671,8 @@ fn unsupported_diagnostic_names_function_chain_and_target() {
 {
   let mut xs = List.new();
   xs.push(1);
-  let ys = xs.map(|x| x + 1);
+  let mut c = 0;
+  let ys = xs.map(|d| { c = c + d; return d; });
   return n + ys.len();
 }
 

@@ -6,7 +6,7 @@
 //!   移動（部分移動を含む）・`.clone()`・`to_int`／`parse_int`／`Option`／`Result` の標準操作。
 //! - 入口の集成値（組は array、構造体は `{fields}`、列挙型は `{tag,fields}`）は、型記述子で検査して複製する。
 //!   不正な形（個数・型・腕・循環）は本体を実行する前に `failure.kind=entry` で拒否される。
-//! - 段 3 の対応集合の外（`List`／`Bytes`・クロージャ・`Option.map`・`&mut`・集成値の比較など）は生成前に拒否され、
+//! - 段 3 の対応集合の外（高階操作・クロージャ・`Option.map`・`&mut`・集成値の比較など）は生成前に拒否され、
 //!   出力ファイルは作られず、既存の出力も上書きされない。
 //!
 //! 言語の表記だけでは作れない形（集成値の `console.log`。現行の検査器は組・構造体・列挙型・`Option` を `Displayable` と
@@ -1068,30 +1068,9 @@ console.log("OK");
 fn operations_outside_stage3_are_rejected_before_writing() {
     let cases: Vec<(&str, String)> = vec![
         (
-            "lines",
+            "list_map",
             dead_branch(
-                "    let ls = \"a\\nb\".lines();\n    console.log(&ls.len());",
-                "",
-            ),
-        ),
-        (
-            "as_bytes",
-            dead_branch(
-                "    let b = \"ab\".as_bytes();\n    console.log(&b.byte_len());",
-                "",
-            ),
-        ),
-        (
-            "list",
-            dead_branch(
-                "    let mut xs = List.new();\n    xs.push(1);\n    console.log(&xs.len());",
-                "",
-            ),
-        ),
-        (
-            "option_of_list",
-            dead_branch(
-                "    let mut xs = List.new();\n    xs.push(1);\n    let o = Some(xs);\n    console.log(&o.is_some());",
+                "    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|x| x + 1);\n    console.log(&ys.len());",
                 "",
             ),
         ),
@@ -1145,24 +1124,10 @@ fn operations_outside_stage3_are_rejected_before_writing() {
 #[test]
 fn entry_with_unsupported_types_is_still_rejected() {
     for (tag, sig, what) in [
-        ("list_param", "xs: List<Int>) -> Int", "入口の引数"),
-        ("list_ret", "n: Int) -> List<Int>", "入口の戻り値"),
-        ("bytes_param", "b: Bytes) -> Int", "入口の引数"),
-        (
-            "opt_list_param",
-            "o: Option<List<Int>>) -> Int",
-            "入口の引数",
-        ),
         ("ref_param", "p: &Pt) -> Int", "入口の引数"),
         ("fn_param", "f: fn(Int) -> Int) -> Int", "入口の引数"),
     ] {
-        let body = if sig.contains("List<Int>>") || sig.starts_with("xs") {
-            "  return 1;"
-        } else if sig.contains("-> List") {
-            "  return List.new();"
-        } else {
-            "  return 1;"
-        };
+        let body = "  return 1;";
         let src = format!(
             "pub struct Pt {{\n  x: Int,\n}}\n\npub fn main({sig}\n  intent \"対応外の型を持つ入口\"\n  requires none\n  ensures none\n  effects none\n{{\n{body}\n}}\n"
         );
@@ -1174,13 +1139,15 @@ fn entry_with_unsupported_types_is_still_rejected() {
 #[test]
 fn unsupported_helper_is_reported_with_the_call_chain() {
     let src = r#"pub fn helper(s: String) -> Option<Int>
-  intent "lines を使う補助"
+  intent "高階操作を使う補助"
   requires none
   ensures none
   effects none
 {
-  let ls = s.lines();
-  return Some(1);
+  let mut xs = List.new();
+  xs.push(1);
+  let ys = xs.map(|x| x + 1);
+  return Some(ys.len());
 }
 
 pub fn main(n: Int) -> Int
@@ -1199,7 +1166,7 @@ pub fn main(n: Int) -> Int
     let msg = reject("chain", src, "main");
     assert!(msg.contains("出力未対応（出力先 js）"), "{msg}");
     assert!(msg.contains("main → helper"), "{msg}");
-    assert!(msg.contains("Lines"), "{msg}");
+    assert!(msg.contains("ListMap"), "{msg}");
 }
 
 // ---- 手組みの SIR（言語に表記がない集成値の `console.log`） ----

@@ -617,7 +617,10 @@ fn dead_branch(body: &str, effects: &str, extra_fn: &str) -> String {
 #[test]
 fn unsupported_types_and_operations_are_rejected_before_writing() {
     let cases: Vec<(&str, String)> = vec![
-        ("list", dead_branch("    let mut xs = List.new();\n    xs.push(1);\n    console.log(&xs.len());", "console", "")),
+        (
+            "list_map",
+            dead_branch("    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|x| x + 1);\n    console.log(&ys.len());", "console", ""),
+        ),
         (
             "closure",
             dead_branch("    let f = move |y| y + n;\n    console.log(&f(1));", "console", ""),
@@ -672,7 +675,8 @@ fn unsupported_diagnostic_names_function_chain_and_target() {
 {
   let mut xs = List.new();
   xs.push(1);
-  return n + 1;
+  let ys = xs.map(|x| x + 1);
+  return n + ys.len();
 }
 
 pub fn main(n: Int) -> Int
@@ -695,12 +699,12 @@ pub fn main(n: Int) -> Int
 
 #[test]
 fn unsupported_entry_signature_is_rejected() {
-    let s = "pub fn main(xs: List<Int>) -> Int\n  intent \"一覧の引数\"\n  requires none\n  ensures none\n  effects none\n{\n  return 1;\n}\n";
+    let s = "pub fn main(xs: &List<Int>) -> Int\n  intent \"一覧の引数\"\n  requires none\n  ensures none\n  effects none\n{\n  return 1;\n}\n";
     let msg = reject("entry_list", s, "browser", "main");
     assert!(msg.contains("入口の引数"), "{msg}");
-    let s = "pub fn main(n: Int) -> List<Int>\n  intent \"一覧の戻り値\"\n  requires none\n  ensures none\n  effects none\n{\n  return List.new();\n}\n";
-    let msg = reject("entry_ret", s, "browser", "main");
-    assert!(msg.contains("入口の戻り値"), "{msg}");
+    let s = "pub fn main(f: fn(Int) -> Int) -> Int\n  intent \"関数値の引数\"\n  requires none\n  ensures none\n  effects none\n{\n  return 1;\n}\n";
+    let msg = reject("entry_fn", s, "browser", "main");
+    assert!(msg.contains("入口の引数"), "{msg}");
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //!
 //! - 同じソース・入口・引数を SIR 評価器と生成した `.mjs` で実行し、値（Float はビット一致・NaN は NaN 同士、
 //!   String はスカラー列）・停止の種類・`console.log` の記録（回数・順序・文字列）を比較する。
-//! - 段 2 の対応集合の外（`lines`／`as_bytes`・`List`・クロージャ。集成値・`to_int`／`parse_int` は段 3 で対応）は生成前に拒否され、
+//! - 段 2 の対応集合の外（高階操作・クロージャ。集成値・`to_int`／`parse_int` は段 3、`List`・`Bytes`・`lines`／`as_bytes` は段 4 で対応）は生成前に拒否され、
 //!   出力ファイルは作られず、既存の出力も上書きされない。
 //! - 入口の Float／String の型不正と孤立サロゲートの文字列は、実行前に `failure.kind=entry` で拒否される。
 //!
@@ -706,23 +706,9 @@ fn dead_branch(body: &str, extra_fn: &str) -> String {
 fn operations_outside_stage2_are_rejected_before_writing() {
     let cases: Vec<(&str, String)> = vec![
         (
-            "lines",
+            "list_map",
             dead_branch(
-                "    let ls = \"a\\nb\".lines();\n    console.log(&ls.len());",
-                "",
-            ),
-        ),
-        (
-            "as_bytes",
-            dead_branch(
-                "    let b = \"ab\".as_bytes();\n    console.log(&b.byte_len());",
-                "",
-            ),
-        ),
-        (
-            "list",
-            dead_branch(
-                "    let mut xs = List.new();\n    xs.push(1);\n    console.log(&xs.len());",
+                "    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|x| x + 1);\n    console.log(&ys.len());",
                 "",
             ),
         ),
@@ -748,13 +734,15 @@ fn operations_outside_stage2_are_rejected_before_writing() {
 #[test]
 fn unsupported_helper_is_reported_with_the_call_chain() {
     let src = r#"pub fn helper(s: String) -> Int
-  intent "lines を使う補助"
+  intent "高階操作を使う補助"
   requires none
   ensures none
   effects none
 {
-  let ls = s.lines();
-  return 1;
+  let mut xs = List.new();
+  xs.push(1);
+  let ys = xs.map(|x| x + 1);
+  return ys.len();
 }
 
 pub fn main(n: Int) -> Int
@@ -772,17 +760,17 @@ pub fn main(n: Int) -> Int
     let msg = reject("chain", src, "main");
     assert!(msg.contains("出力未対応（出力先 js）"), "{msg}");
     assert!(msg.contains("main → helper"), "{msg}");
-    assert!(msg.contains("Lines"), "{msg}");
+    assert!(msg.contains("ListMap"), "{msg}");
 }
 
 #[test]
 fn entry_with_unsupported_types_is_still_rejected() {
-    let s = "pub fn main(xs: List<Int>) -> Int\n  intent \"一覧の引数\"\n  requires none\n  ensures none\n  effects none\n{\n  return 1;\n}\n";
-    let msg = reject("entry_list", s, "main");
+    let s = "pub fn main(xs: &List<Int>) -> Int\n  intent \"借用の引数\"\n  requires none\n  ensures none\n  effects none\n{\n  return 1;\n}\n";
+    let msg = reject("entry_ref_list", s, "main");
     assert!(msg.contains("入口の引数"), "{msg}");
-    let s = "pub fn main(n: Int) -> List<Int>\n  intent \"一覧の戻り値\"\n  requires none\n  ensures none\n  effects none\n{\n  return List.new();\n}\n";
-    let msg = reject("entry_ret_list", s, "main");
-    assert!(msg.contains("入口の戻り値"), "{msg}");
+    let s = "pub fn main(f: fn(Int) -> Int) -> Int\n  intent \"関数値の引数\"\n  requires none\n  ensures none\n  effects none\n{\n  return 1;\n}\n";
+    let msg = reject("entry_fn", s, "main");
+    assert!(msg.contains("入口の引数"), "{msg}");
 }
 
 // ---- 手組みの SIR（言語に表記がない String の連結。ADR 0039 の許可一覧の演算） ----

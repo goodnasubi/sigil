@@ -100,20 +100,40 @@ fn subst_ty(t: &crate::ast::Type, subst: &HashMap<String, crate::ast::Type>) -> 
     }
 }
 
+/// 型のパスに対応する宣言の引き当て結果。
+#[derive(Debug, PartialEq, Eq)]
+enum DeclFind<'a, T> {
+    Found(&'a T),
+    None,
+    /// 完全一致がなく、末尾が一致する宣言が 2 件以上ある（どれか決められない）。
+    Ambiguous,
+}
+
 /// 型のパスに対応する宣言を引く。リンク後はパスの先頭が修飾名（`app.b.Port`）に付け替えられており、
 /// 宣言名も修飾名なので、まず全体の一致で引く（別モジュールの同名型を取り違えない）。
 /// 修飾されていない名前は、末尾が一致する宣言が 1 件だけのときに限りその宣言とする。
-fn decl_match<'a, T>(decls: &'a [T], path: &[String], get: impl Fn(&T) -> &str) -> Option<&'a T> {
+/// 2 件以上は `Ambiguous`（黙って `None` にすると入口の検査が外れる fail-open になるので、呼び出し側が拒否する）。
+fn decl_find<'a, T>(decls: &'a [T], path: &[String], get: impl Fn(&T) -> &str) -> DeclFind<'a, T> {
     let full = path.join(".");
     if let Some(d) = decls.iter().find(|d| get(d) == full) {
-        return Some(d);
+        return DeclFind::Found(d);
     }
-    let last = path.last()?;
+    let Some(last) = path.last() else {
+        return DeclFind::None;
+    };
     let mut it = decls
         .iter()
         .filter(|d| get(d).rsplit('.').next() == Some(last.as_str()));
     match (it.next(), it.next()) {
-        (Some(d), None) => Some(d),
+        (Some(d), None) => DeclFind::Found(d),
+        (Some(_), Some(_)) => DeclFind::Ambiguous,
+        _ => DeclFind::None,
+    }
+}
+
+fn decl_match<'a, T>(decls: &'a [T], path: &[String], get: impl Fn(&T) -> &str) -> Option<&'a T> {
+    match decl_find(decls, path, get) {
+        DeclFind::Found(d) => Some(d),
         _ => None,
     }
 }
@@ -124,6 +144,7 @@ fn collect_refined(
     t: &crate::ast::Type,
     visited: &mut HashSet<String>,
     out: &mut Vec<String>,
+    amb: &mut Vec<String>,
 ) {
     use crate::ast::Type;
     match t {
@@ -131,12 +152,28 @@ fn collect_refined(
             if path.is_empty() {
                 return;
             }
+            // 末尾の一致が 2 件以上で決められない型名は、入口の検査が黙って外れるので生成前に拒否する。
+            let ambiguous =
+                matches!(
+                    decl_find(&ea.refined, path, |(n, _)| n),
+                    DeclFind::Ambiguous
+                ) || matches!(
+                    decl_find(&ea.structs, path, |d| &d.name),
+                    DeclFind::Ambiguous
+                ) || matches!(decl_find(&ea.enums, path, |d| &d.name), DeclFind::Ambiguous);
+            if ambiguous {
+                let n = path.join(".");
+                if !amb.contains(&n) {
+                    amb.push(n);
+                }
+                return;
+            }
             if let Some((name, base)) = decl_match(&ea.refined, path, |(n, _)| n) {
                 if !out.contains(name) {
                     out.push(name.clone());
                 }
                 let base = base.clone();
-                collect_refined(ea, &base, visited, out);
+                collect_refined(ea, &base, visited, out, amb);
                 return;
             }
             if let Some(sd) = decl_match(&ea.structs, path, |d| &d.name) {
@@ -149,7 +186,7 @@ fn collect_refined(
                         .zip(args.iter().cloned())
                         .collect();
                     for f in &sd.fields {
-                        collect_refined(ea, &subst_ty(&f.ty, &subst), visited, out);
+                        collect_refined(ea, &subst_ty(&f.ty, &subst), visited, out, amb);
                     }
                 }
                 return;
@@ -165,28 +202,28 @@ fn collect_refined(
                         .collect();
                     for v in &ed.variants {
                         for f in &v.fields {
-                            collect_refined(ea, &subst_ty(f, &subst), visited, out);
+                            collect_refined(ea, &subst_ty(f, &subst), visited, out, amb);
                         }
                     }
                 }
                 return;
             }
             for a in args {
-                collect_refined(ea, a, visited, out);
+                collect_refined(ea, a, visited, out, amb);
             }
         }
-        Type::Ref { inner, .. } => collect_refined(ea, inner, visited, out),
+        Type::Ref { inner, .. } => collect_refined(ea, inner, visited, out, amb),
         Type::Fn { params, ret, .. } => {
             for a in params {
-                collect_refined(ea, a, visited, out);
+                collect_refined(ea, a, visited, out, amb);
             }
             if let Some(r) = ret {
-                collect_refined(ea, r, visited, out);
+                collect_refined(ea, r, visited, out, amb);
             }
         }
         Type::Tuple(ts) => {
             for a in ts {
-                collect_refined(ea, a, visited, out);
+                collect_refined(ea, a, visited, out, amb);
             }
         }
     }
@@ -233,8 +270,21 @@ pub fn build_project(
     }
     let mut visited = HashSet::new();
     let mut check_names = vec![];
+    let mut ambiguous = vec![];
     for t in &ea.params.clone() {
-        collect_refined(&ea, t, &mut visited, &mut check_names);
+        collect_refined(&ea, t, &mut visited, &mut check_names, &mut ambiguous);
+    }
+    if !ambiguous.is_empty() {
+        return Err(JsBuildError::Unsupported(
+            ambiguous
+                .iter()
+                .map(|n| {
+                    format!(
+                        "入口の引数の型 `{n}` に対応する宣言が決められない（末尾が一致する宣言が 2 件以上ある）ので、入口の検査を付けられない。修飾した名前で書く"
+                    )
+                })
+                .collect(),
+        ));
     }
     ea.check_names = check_names;
     let typed = crate::check::typed_with(&file, &opts)
@@ -466,28 +516,54 @@ fn debug_escape_ranges() -> &'static Vec<u32> {
     })
 }
 
+/// 参照捕捉の一時（lowering が非 `move` クロージャの捕捉のために作る `_t` の局所）が指す場所。
+/// 局所が `_t` で、全体でちょうど 1 回だけ、`Rvalue::Ref(place)` で代入されているときに限る
+/// （利用者の束縛した借用の局所・再代入される局所・別の代入や呼び出しの結果と共有される局所は対象にしない。
+/// 取り違えると、捕捉が別の場所を指して黙って食い違う）。
+fn unique_ref_source(func: &crate::ir::Func, local: usize) -> Option<Place> {
+    if func.locals.get(local)?.name != "_t" {
+        return None;
+    }
+    let mut src = None;
+    let mut writes = 0;
+    for b in &func.blocks {
+        for st in &b.stmts {
+            match st {
+                Stmt::Assign(d, r) if d.base == local => {
+                    writes += 1;
+                    if let (Rvalue::Ref(s), true) = (r, d.proj.is_empty()) {
+                        src = Some(s.clone());
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Term::Call { dest, .. } | Term::CheckedOp { dest, .. } = &b.term {
+            if dest.base == local {
+                writes += 1;
+            }
+        }
+    }
+    if writes == 1 {
+        src
+    } else {
+        None
+    }
+}
+
 impl<'a> Gen<'a> {
     fn new(p: &'a Program) -> Self {
         // 参照捕捉（`Rvalue::Ref` で作った局所を環境へ入れる欄）を先に洗い出す。
         // 既にある借用の複写を捕捉する欄（捕捉元が `&T`／`&mut T`）は対象でない。
         let mut capture_ref_fields = HashSet::new();
         for func in &p.funcs {
-            let mut ref_locals: HashSet<usize> = HashSet::new();
-            for b in &func.blocks {
-                for st in &b.stmts {
-                    if let Stmt::Assign(pl, Rvalue::Ref(_)) = st {
-                        if pl.proj.is_empty() {
-                            ref_locals.insert(pl.base);
-                        }
-                    }
-                }
-            }
             for b in &func.blocks {
                 for st in &b.stmts {
                     if let Stmt::Assign(_, Rvalue::MakeClosure(g, ops)) = st {
                         for (i, op) in ops.iter().enumerate() {
                             if let Operand::Copy(pl) | Operand::Move(pl) = op {
-                                if pl.proj.is_empty() && ref_locals.contains(&pl.base) {
+                                if pl.proj.is_empty() && unique_ref_source(func, pl.base).is_some()
+                                {
                                     capture_ref_fields.insert((*g, i));
                                 }
                             }
@@ -1102,16 +1178,7 @@ impl<'a> Gen<'a> {
         if !pl.proj.is_empty() {
             return None;
         }
-        let mut target = None;
-        for b in &self.p.funcs[f].blocks {
-            for st in &b.stmts {
-                if let Stmt::Assign(d, Rvalue::Ref(src)) = st {
-                    if d.base == pl.base && d.proj.is_empty() {
-                        target = Some(src.clone());
-                    }
-                }
-            }
-        }
+        let target = unique_ref_source(&self.p.funcs[f], pl.base);
         let src = target?;
         let r = self.resolve(f, &src)?;
         if let Ty::MutRef(_) = &r.ty {
@@ -1413,7 +1480,7 @@ impl<'a> Gen<'a> {
         use crate::ast::Type;
         let ea = self.entry_ast.as_ref()?;
         let mut names = vec![];
-        collect_refined(ea, t, &mut HashSet::new(), &mut names);
+        collect_refined(ea, t, &mut HashSet::new(), &mut names, &mut Vec::new());
         if names.is_empty() {
             return None;
         }
@@ -3182,7 +3249,8 @@ function eqv(ty0, a0, b0) {
         stack.push([d.e, a.c[a.k], b.c[b.k]]);
         break;
       default:
-        return false;
+        // 未知の型記述子を「等しくない」として黙って通さない（生成器の不具合）。
+        throw new InternalError("eqv: 未知の型記述子 " + String(d.k));
     }
   }
   return true;
@@ -3496,3 +3564,43 @@ export function invoke(args, host) {
   }
 }
 "#;
+
+#[cfg(test)]
+mod decl_find_tests {
+    use super::{decl_find, DeclFind};
+
+    fn path(s: &str) -> Vec<String> {
+        s.split('.').map(String::from).collect()
+    }
+
+    #[test]
+    fn exact_match_wins_even_with_same_suffix_elsewhere() {
+        let decls = vec!["app.a.Port".to_string(), "app.b.Port".to_string()];
+        assert_eq!(
+            decl_find(&decls, &path("app.b.Port"), |d| d),
+            DeclFind::Found(&decls[1])
+        );
+    }
+
+    #[test]
+    fn single_suffix_match_is_found() {
+        let decls = vec!["app.a.Port".to_string(), "app.b.Other".to_string()];
+        assert_eq!(
+            decl_find(&decls, &path("Port"), |d| d),
+            DeclFind::Found(&decls[0])
+        );
+    }
+
+    #[test]
+    fn two_suffix_matches_are_ambiguous_not_none() {
+        let decls = vec!["app.a.Port".to_string(), "app.b.Port".to_string()];
+        assert_eq!(decl_find(&decls, &path("Port"), |d| d), DeclFind::Ambiguous);
+    }
+
+    #[test]
+    fn no_match_and_empty_path_are_none() {
+        let decls = vec!["app.a.Port".to_string()];
+        assert_eq!(decl_find(&decls, &path("Nope"), |d| d), DeclFind::None);
+        assert_eq!(decl_find(&decls, &[], |d| d), DeclFind::None);
+    }
+}

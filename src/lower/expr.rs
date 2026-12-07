@@ -100,6 +100,73 @@ impl<'a> L<'a> {
         Ok(fid)
     }
 
+    /// 値の位置（型 `want` の値が要る所）で式を下げる。検査器は `Copyable` な値への参照を値として受理する
+    /// （ADR 0011 決定 4「参照は値を表す」）が、SIR では参照と値は別の型なので、参照のままだと
+    /// 評価器の読み方が消費者ごとにずれる（`List<Int>.push(r)` が `()` に見える。#870）。
+    /// ここで指す先の値を一時へ読み出して実体化する。組・`Some`/`Ok`/`Err` は要素ごとに `want` を伝える
+    /// （`(s, r)` を `(&mut Int, Int)` に入れるとき、借用の要素は参照のまま、値の要素だけ複写になる）。
+    pub(super) fn expr_as(&mut self, e: &'a a::Expr, want: &ir::Ty) -> R<Operand> {
+        match e {
+            a::Expr::Paren(i) => return self.expr_as(i, want),
+            a::Expr::Tuple(es) if !es.is_empty() => {
+                if let ir::Ty::Tuple(ts) = want {
+                    if ts.len() == es.len() {
+                        let mut ops = vec![];
+                        for (x, t) in es.iter().zip(ts.iter()) {
+                            ops.push(self.expr_as(x, t)?);
+                        }
+                        return Ok(self.fresh(Rvalue::Aggregate(AggKind::Tuple, ops), want.clone()));
+                    }
+                }
+            }
+            a::Expr::Call { args, .. } if args.len() == 1 => {
+                if let (Some(r), ir::Ty::Adt(tid)) = (self.t.calls.get(&addr(e)).cloned(), want) {
+                    if r.kind == ResKind::Fn && matches!(r.name.as_str(), "Some" | "Ok" | "Err") {
+                        if let Ok((vt, idx, fs)) = self.variant_of(want, &r.name) {
+                            if vt == *tid && fs.len() == 1 {
+                                let op = self.expr_as(&args[0], &fs[0])?;
+                                return Ok(self.fresh(
+                                    Rvalue::Aggregate(AggKind::Variant(vt, idx), vec![op]),
+                                    want.clone(),
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        let op = self.expr(e)?;
+        self.materialize(e, op, want)
+    }
+
+    /// 参照の型の式 `e`（下げた結果 `op`）が、参照でない型 `want` の位置に来るとき、指す先を読み出す。
+    fn materialize(&mut self, e: &a::Expr, op: Operand, want: &ir::Ty) -> R<Operand> {
+        if super::is_ref(want) {
+            return Ok(op);
+        }
+        let (Operand::Copy(p0) | Operand::Move(p0)) = &op else {
+            return Ok(op);
+        };
+        let mut p = p0.clone();
+        // 式の型の記録は参照を剥がした型になりうる（`Some(r)` の束縛 `r` は `Int`）ので、下げた後の場所の型を見る。
+        // 射影を持つ場所は型を引けないので、式の型の記録に従う。
+        let have = if p.proj.is_empty() {
+            self.fb.locals[p.base].ty.clone()
+        } else {
+            self.ety(e)?
+        };
+        if !super::is_ref(&have) {
+            return Ok(op);
+        }
+        let mut t = have;
+        while let ir::Ty::Ref(i) | ir::Ty::MutRef(i) = t {
+            p = p.deref();
+            t = *i;
+        }
+        Ok(self.fresh(Rvalue::Use(Operand::Copy(p)), t))
+    }
+
     pub(super) fn expr(&mut self, e: &'a a::Expr) -> R<Operand> {
         match e {
             a::Expr::Int(s) => Ok(Operand::Const(Const::Int(int_lit(s)?))),
@@ -149,6 +216,11 @@ impl<'a> L<'a> {
                     return Ok(Operand::Const(Const::Unit));
                 }
                 let ty = self.ety(e)?;
+                // 組の型の要素が参照でないのに、要素の式が参照（`Copyable` な値への参照）なら、ここで値へ実体化する。
+                // どの値位置（局所の関数値の引数・組み込みの引数・`Cell.new` など）を通っても組の型と中身が合う。
+                if matches!(&ty, ir::Ty::Tuple(ts) if ts.len() == es.len()) {
+                    return self.expr_as(e, &ty);
+                }
                 let mut ops = vec![];
                 for x in es {
                     ops.push(self.expr(x)?);
@@ -186,7 +258,16 @@ impl<'a> L<'a> {
                 };
                 let mut vals: Vec<(String, Operand)> = vec![];
                 for (n, x) in fields {
-                    let op = self.expr(x)?;
+                    let want = match &self.types[tid].kind {
+                        ir::TypeKind::Struct { fields } => {
+                            fields.iter().find(|f| &f.0 == n).map(|f| f.1.clone())
+                        }
+                        _ => None,
+                    };
+                    let op = match want {
+                        Some(w) => self.expr_as(x, &w)?,
+                        None => self.expr(x)?,
+                    };
                     vals.push((n.clone(), op));
                 }
                 let mut ops = vec![];
@@ -619,6 +700,34 @@ impl<'a> L<'a> {
         Ok((mono, key))
     }
 
+    /// 引数を、利用者定義関数の仮引数の型（単相化の下）の値の位置として下げる。`skip` は先に別に渡した受け手の数。
+    fn args_for(
+        &mut self,
+        args: &'a [a::Expr],
+        decl: &'a a::FnDecl,
+        targs: &[(String, CTy)],
+        skip: usize,
+    ) -> R<Vec<Operand>> {
+        let cm = self.fb.mono.clone();
+        let mut mono = Mono::new();
+        for (n, t) in targs {
+            let ty = self.conv(t, &cm)?;
+            mono.insert(n.clone(), ty);
+        }
+        let mut v = vec![];
+        for (i, x) in args.iter().enumerate() {
+            let want = decl
+                .params
+                .get(i + skip)
+                .and_then(|p| self.conv_ast(&p.ty, &mono).ok());
+            match want {
+                Some(w) => v.push(self.expr_as(x, &w)?),
+                None => v.push(self.expr(x)?),
+            }
+        }
+        Ok(v)
+    }
+
     fn args_of(&mut self, args: &'a [a::Expr]) -> R<Vec<Operand>> {
         let mut v = vec![];
         for x in args {
@@ -643,7 +752,17 @@ impl<'a> L<'a> {
                         "Ok" => ir::RESULT_OK,
                         _ => ir::RESULT_ERR,
                     };
-                    let ops = self.args_of(args)?;
+                    let fs = self
+                        .variant_of(&ir::Ty::Adt(tid), r.name.as_str())
+                        .map(|v| v.2)
+                        .unwrap_or_default();
+                    let mut ops = vec![];
+                    for (i, x) in args.iter().enumerate() {
+                        match fs.get(i) {
+                            Some(w) => ops.push(self.expr_as(x, w)?),
+                            None => ops.push(self.expr(x)?),
+                        }
+                    }
                     Ok(self.fresh(
                         Rvalue::Aggregate(AggKind::Variant(tid, idx), ops),
                         ir::Ty::Adt(tid),
@@ -687,7 +806,7 @@ impl<'a> L<'a> {
                             d
                         }
                     };
-                    let ops = self.args_of(args)?;
+                    let ops = self.args_for(args, decl, &r.targs, 0)?;
                     self.user_call(decl, &r.targs, ops, ret)
                 }
             },
@@ -872,8 +991,14 @@ impl<'a> L<'a> {
                 let ir::Ty::Adt(tid) = ret else {
                     return bail("腕の構築子の型");
                 };
-                let (_, idx, _) = self.variant_of(&ret, &r.name)?;
-                let ops = self.args_of(args)?;
+                let (_, idx, fs) = self.variant_of(&ret, &r.name)?;
+                let mut ops = vec![];
+                for (i, x) in args.iter().enumerate() {
+                    match fs.get(i) {
+                        Some(w) => ops.push(self.expr_as(x, w)?),
+                        None => ops.push(self.expr(x)?),
+                    }
+                }
                 Ok(self.fresh(
                     Rvalue::Aggregate(AggKind::Variant(tid, idx), ops),
                     ir::Ty::Adt(tid),
@@ -888,7 +1013,7 @@ impl<'a> L<'a> {
             ResKind::TypeFn => {
                 let owner = r.owner.clone().unwrap_or_default();
                 if let Some(&decl) = self.methods.get(&(owner.clone(), r.name.clone())) {
-                    let ops = self.args_of(args)?;
+                    let ops = self.args_for(args, decl, &r.targs, 0)?;
                     return self.user_call(decl, &r.targs, ops, ret);
                 }
                 let b = match (owner.as_str(), r.name.as_str()) {
@@ -1009,9 +1134,8 @@ impl<'a> L<'a> {
                 }
                 _ => ops.push(self.expr(recv)?),
             }
-            for x in args {
-                ops.push(self.expr(x)?);
-            }
+            let rest = self.args_for(args, decl, &r.targs, 1)?;
+            ops.extend(rest);
             return self.user_call(decl, &r.targs, ops, ret);
         }
         let owner = r.owner.clone().unwrap_or_default();
@@ -1029,9 +1153,8 @@ impl<'a> L<'a> {
                 }
                 _ => ops.push(self.expr(recv)?),
             }
-            for x in args {
-                ops.push(self.expr(x)?);
-            }
+            let rest = self.args_for(args, decl, &r.targs, 1)?;
+            ops.extend(rest);
             return self.user_call(decl, &r.targs, ops, ret);
         }
         if owner == "Option" && name == "take" {
@@ -1161,10 +1284,16 @@ impl<'a> L<'a> {
             self.core_only = false;
         }
         let mut ops = vec![];
+        let mut elem_want: Option<ir::Ty> = None;
         if by_value {
             ops.push(self.expr(recv)?);
         } else {
             let (p, rty) = self.expr_place(recv)?;
+            if matches!(b, ListPush) {
+                if let ir::Ty::List(e) = peel(&rty) {
+                    elem_want = Some((**e).clone());
+                }
+            }
             // `List.map` は要素の写しを関数へ値で渡す。fd を所有する値の写しは、元の値より長く生きうる
             // （閉じた後の fd を使う）ので、要素が fd を所有する一覧では使えない（ADR 0031 決定 3-1）。
             if matches!(b, ListMap) {
@@ -1178,8 +1307,12 @@ impl<'a> L<'a> {
             }
             ops.push(Operand::Copy(p));
         }
+        // `List.push(v)` の引数は要素の型の値の位置（`&mut Int` などの Copyable な参照は値へ実体化する）。
         for x in args {
-            ops.push(self.expr(x)?);
+            match &elem_want {
+                Some(w) => ops.push(self.expr_as(x, w)?),
+                None => ops.push(self.expr(x)?),
+            }
         }
         Ok(self.emit_call(Callee::Builtin(b), ops, ret))
     }

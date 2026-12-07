@@ -704,19 +704,10 @@ fn dead_branch(body: &str, extra_fn: &str) -> String {
 
 #[test]
 fn operations_outside_stage2_are_rejected_before_writing() {
-    let cases: Vec<(&str, String)> = vec![
-        (
-            "closure_mut_capture",
-            dead_branch(
-                "    let mut c = 0;\n    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|d| { c = c + d; return d; });\n    console.log(&(c + ys.len()));",
-                "",
-            ),
-        ),
-        (
-            "byte_len",
-            dead_branch("    console.log(&\"abc\".byte_len());", ""),
-        ),
-    ];
+    let cases: Vec<(&str, String)> = vec![(
+        "byte_len",
+        dead_branch("    console.log(&\"abc\".byte_len());", ""),
+    )];
     let mut bad = vec![];
     for (tag, src) in cases {
         let msg = reject(&format!("rej_{tag}"), &src, "main");
@@ -730,23 +721,20 @@ fn operations_outside_stage2_are_rejected_before_writing() {
 #[test]
 fn unsupported_helper_is_reported_with_the_call_chain() {
     let src = r#"pub fn helper(s: String) -> Int
-  intent "高階操作を使う補助"
+  intent "未対応の標準操作を使う補助"
   requires none
   ensures none
-  effects none
+  effects console
 {
-  let mut xs = List.new();
-  xs.push(1);
-  let mut c = 0;
-  let ys = xs.map(|d| { c = c + d; return d; });
-  return ys.len();
+  console.log(&s.byte_len());
+  return 1;
 }
 
 pub fn main(n: Int) -> Int
   intent "入口"
   requires none
   ensures none
-  effects none
+  effects console
 {
   if n == 99 {
     return helper("a");
@@ -757,7 +745,6 @@ pub fn main(n: Int) -> Int
     let msg = reject("chain", src, "main");
     assert!(msg.contains("出力未対応（出力先 js）"), "{msg}");
     assert!(msg.contains("main → helper"), "{msg}");
-    assert!(msg.contains("共有借用を通る"), "{msg}");
 }
 
 #[test]

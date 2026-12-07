@@ -6,7 +6,7 @@
 //!   移動（部分移動を含む）・`.clone()`・`to_int`／`parse_int`／`Option`／`Result` の標準操作。
 //! - 入口の集成値（組は array、構造体は `{fields}`、列挙型は `{tag,fields}`）は、型記述子で検査して複製する。
 //!   不正な形（個数・型・腕・循環）は本体を実行する前に `failure.kind=entry` で拒否される。
-//! - 段 3 の対応集合の外（高階操作・クロージャ・`Option.map`・`&mut`・集成値の比較など）は生成前に拒否され、
+//! - 現在の対応集合の外（未対応の標準操作など）は生成前に拒否され、
 //!   出力ファイルは作られず、既存の出力も上書きされない。
 //!
 //! 言語の表記だけでは作れない形（集成値の `console.log`。現行の検査器は組・構造体・列挙型・`Option` を `Displayable` と
@@ -1066,33 +1066,10 @@ console.log("OK");
 
 #[test]
 fn operations_outside_stage3_are_rejected_before_writing() {
-    let cases: Vec<(&str, String)> = vec![
-        (
-            "closure_mut_capture",
-            dead_branch(
-                "    let mut c = 0;\n    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|d| { c = c + d; return d; });\n    console.log(&(c + ys.len()));",
-                "",
-            ),
-        ),
-        (
-            "tuple_equality",
-            dead_branch(
-                "    let a = (1, 2);\n    let b = (1, 2);\n    if a == b {\n      console.log(&1);\n    }",
-                "",
-            ),
-        ),
-        (
-            "mut_borrow",
-            dead_branch(
-                "    let mut p = P { x: 1 };\n    let k = bump(&mut p);\n    console.log(&k);",
-                "struct P {\n  x: Int,\n}\n\nfn bump(p: &mut P) -> Int\n  intent \"欄を増やす\"\n  requires none\n  ensures none\n  effects none\n{\n  p.x = p.x + 1;\n  return p.x;\n}\n\n",
-            ),
-        ),
-        (
-            "byte_len",
-            dead_branch("    console.log(&\"abc\".byte_len());", ""),
-        ),
-    ];
+    let cases: Vec<(&str, String)> = vec![(
+        "byte_len",
+        dead_branch("    console.log(&\"abc\".byte_len());", ""),
+    )];
     let mut bad = vec![];
     for (tag, src) in cases {
         let msg = reject(&format!("rej_{tag}"), &src, "main");
@@ -1121,23 +1098,20 @@ fn entry_with_unsupported_types_is_still_rejected() {
 #[test]
 fn unsupported_helper_is_reported_with_the_call_chain() {
     let src = r#"pub fn helper(s: String) -> Option<Int>
-  intent "高階操作を使う補助"
+  intent "未対応の標準操作を使う補助"
   requires none
   ensures none
-  effects none
+  effects console
 {
-  let mut xs = List.new();
-  xs.push(1);
-  let mut c = 0;
-  let ys = xs.map(|d| { c = c + d; return d; });
-  return Some(ys.len());
+  console.log(&s.byte_len());
+  return Some(1);
 }
 
 pub fn main(n: Int) -> Int
   intent "入口"
   requires none
   ensures none
-  effects none
+  effects console
 {
   if n == 99 {
     let o = helper("a");
@@ -1149,7 +1123,6 @@ pub fn main(n: Int) -> Int
     let msg = reject("chain", src, "main");
     assert!(msg.contains("出力未対応（出力先 js）"), "{msg}");
     assert!(msg.contains("main → helper"), "{msg}");
-    assert!(msg.contains("共有借用を通る"), "{msg}");
 }
 
 // ---- 手組みの SIR（言語に表記がない集成値の `console.log`） ----

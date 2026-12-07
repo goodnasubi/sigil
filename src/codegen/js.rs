@@ -1,0 +1,783 @@
+//! 共通 SIR から ES module（`.mjs`）を作る JavaScript 出力器（ADR 0039、P2-1 段 1）。
+//!
+//! 段 1 の対応集合は最小核だけ: `Int`（BigInt・検査算術）・`Bool`・`Unit`、算術・比較・短絡、局所の代入・分岐・ループ、
+//! 関数呼び出し、`console.log`（`host.log` 経由）。集成値・文字列・小数・クロージャ・契約以外の標準操作などは
+//! 生成前に走査して拒否する（部分的な `.mjs` を残さず、既存の出力を上書きしない。黙示の native／Wasm 切り替えはしない）。
+//!
+//! 生成物の実行は SIR 呼び出しを明示的な枠（frame）の積み山で行う（ADR 0039 決定 3）。JS の呼び出しスタックの深さには
+//! 依存せず、論理スタックの上限に達したら、呼び出し地点の `StackExhausted` として cleanup に入る。
+
+use crate::exec::RunError;
+use crate::ir::{
+    ArithOp, BinOp, Builtin, Callee, Const, FuncId, Operand, Place, Program, Proj, Rvalue, Stmt,
+    StopId, Term, Ty, UnOp,
+};
+use std::collections::{BTreeMap, HashMap};
+use std::fmt;
+use std::path::Path;
+
+/// 論理スタックの上限（ADR 0039 決定 3。初版は 192 MiB）。
+const LOGICAL_STACK_BYTES: u64 = 192 * 1024 * 1024;
+
+#[derive(Debug)]
+pub enum JsBuildError {
+    /// 構文・型検査のエラー、入口の指定の誤り。
+    Run(RunError),
+    /// 段 1 の対応集合の外（診断を 1 件ずつ持つ）。
+    Unsupported(Vec<String>),
+    /// 生成の不具合・ファイルの入出力の失敗。
+    Internal(String),
+}
+
+impl fmt::Display for JsBuildError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            JsBuildError::Run(e) => write!(f, "{e}"),
+            JsBuildError::Unsupported(ds) => {
+                write!(f, " 出力未対応（出力先 js）:")?;
+                for d in ds {
+                    write!(f, "\n  - {d}")?;
+                }
+                Ok(())
+            }
+            JsBuildError::Internal(m) => write!(f, " 内部エラー（出力先 js）: {m}"),
+        }
+    }
+}
+
+/// 入口のファイルから `use` を `root` で辿って結び、入口 `func` の `.mjs` を `out` に書く（`sigil build --emit js`）。
+///
+/// 生成前の診断が一つでもあれば何も書かない。書き出しは同じ場所の一時ファイル経由で、成功したときだけ `out` を置き換える。
+pub fn build_project(
+    root: &Path,
+    entry: &Path,
+    func: &str,
+    out: &Path,
+) -> Result<(), JsBuildError> {
+    let opts = crate::effects::Options::default();
+    let file = crate::project::link_project(root, entry, &opts)
+        .map_err(|e| JsBuildError::Run(crate::exec::link_error(e, false)))?;
+    if !file.module.targets.iter().any(|t| t == "browser") {
+        return Err(JsBuildError::Unsupported(vec![
+            "入口のモジュールの `targets` に `browser` が必要（ADR 0039 決定 1）".into(),
+        ]));
+    }
+    let p = crate::ir_eval::lower_project(root, entry, func, &[]).map_err(JsBuildError::Run)?;
+    if let Err(errs) = crate::verify::verify(&p) {
+        return Err(JsBuildError::Internal(format!(
+            "SIR の検証に失敗: {}",
+            errs.join("; ")
+        )));
+    }
+    let js = generate(&p)?;
+    write_atomic(out, &js)
+}
+
+/// SIR から `.mjs` の本文を作る。
+pub fn generate(p: &Program) -> Result<String, JsBuildError> {
+    let mut g = Gen::new(p);
+    g.run()?;
+    Ok(g.finish())
+}
+
+fn write_atomic(out: &Path, text: &str) -> Result<(), JsBuildError> {
+    let name = out
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "out.mjs".into());
+    let tmp = out.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, text)
+        .map_err(|e| JsBuildError::Internal(format!("{} に書けない: {e}", tmp.display())))?;
+    std::fs::rename(&tmp, out).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        JsBuildError::Internal(format!("{} に置けない: {e}", out.display()))
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sc {
+    Int,
+    Bool,
+    Unit,
+}
+
+/// 段 1 で扱える型（`Int`・`Bool`・`Unit` と、その共有借用）。
+fn scalar(t: &Ty) -> Option<Sc> {
+    match t {
+        Ty::Int => Some(Sc::Int),
+        Ty::Bool => Some(Sc::Bool),
+        Ty::Unit => Some(Sc::Unit),
+        Ty::Ref(inner) => {
+            scalar(inner).filter(|_| matches!(**inner, Ty::Int | Ty::Bool | Ty::Unit))
+        }
+        _ => None,
+    }
+}
+
+fn ty_name(t: &Ty) -> String {
+    match t {
+        Ty::Int => "Int".into(),
+        Ty::Float => "Float".into(),
+        Ty::Bool => "Bool".into(),
+        Ty::Unit => "Unit".into(),
+        Ty::Str => "String".into(),
+        Ty::Bytes => "Bytes".into(),
+        Ty::List(_) => "List".into(),
+        Ty::Tuple(_) => "組".into(),
+        Ty::Adt(_) => "構造体・列挙型".into(),
+        Ty::Ref(i) => format!("&{}", ty_name(i)),
+        Ty::MutRef(i) => format!("&mut {}", ty_name(i)),
+        Ty::FnRef(..) => "関数型".into(),
+        other => format!("{other:?}"),
+    }
+}
+
+struct Gen<'a> {
+    p: &'a Program,
+    /// 生成する関数（入口が 0）。SIR の `FuncId` -> 生成物での番号。
+    index: HashMap<FuncId, usize>,
+    order: Vec<FuncId>,
+    /// 依存元（呼び出し元の関数。診断に出す）。
+    parent: HashMap<FuncId, FuncId>,
+    stops: BTreeMap<StopId, usize>,
+    uses_log: bool,
+    diags: Vec<String>,
+    bodies: Vec<String>,
+}
+
+impl<'a> Gen<'a> {
+    fn new(p: &'a Program) -> Self {
+        Gen {
+            p,
+            index: HashMap::new(),
+            order: vec![],
+            parent: HashMap::new(),
+            stops: BTreeMap::new(),
+            uses_log: false,
+            diags: vec![],
+            bodies: vec![],
+        }
+    }
+
+    fn enqueue(&mut self, f: FuncId, from: Option<FuncId>) -> usize {
+        if let Some(&i) = self.index.get(&f) {
+            return i;
+        }
+        let i = self.order.len();
+        self.index.insert(f, i);
+        self.order.push(f);
+        if let Some(from) = from {
+            self.parent.insert(f, from);
+        }
+        i
+    }
+
+    /// 診断の前置き（関数名と、入口からの依存の経路）。
+    fn at(&self, f: FuncId, line: Option<u32>) -> String {
+        let mut chain = vec![self.p.funcs[f].name.clone()];
+        let mut cur = f;
+        while let Some(&up) = self.parent.get(&cur) {
+            chain.push(self.p.funcs[up].name.clone());
+            cur = up;
+        }
+        chain.reverse();
+        let line = line.map(|l| format!("（{l} 行付近）")).unwrap_or_default();
+        format!(
+            "関数 `{}`{line}［入口からの呼び出し: {}］",
+            self.p.funcs[f].name,
+            chain.join(" → ")
+        )
+    }
+
+    fn stop_line(&self, s: StopId) -> Option<u32> {
+        self.p.stop_sites.get(s).map(|x| x.line)
+    }
+
+    fn unsupported(&mut self, f: FuncId, line: Option<u32>, what: String) {
+        let d = format!("{}: {what}", self.at(f, line));
+        if !self.diags.contains(&d) {
+            self.diags.push(d);
+        }
+    }
+
+    fn run(&mut self) -> Result<(), JsBuildError> {
+        let entry = self.p.entry;
+        self.enqueue(entry, None);
+        // 入口の型（境界の値は Int=bigint・Bool=boolean・Unit=null）。
+        {
+            let f = &self.p.funcs[entry];
+            let mut bad = vec![];
+            for &pa in &f.params {
+                let t = &f.locals[pa].ty;
+                if !matches!(t, Ty::Int | Ty::Bool | Ty::Unit) {
+                    bad.push(format!(
+                        "入口の引数 `{}` の型 {}",
+                        f.locals[pa].name,
+                        ty_name(t)
+                    ));
+                }
+            }
+            if !matches!(f.ret, Ty::Int | Ty::Bool | Ty::Unit) {
+                bad.push(format!("入口の戻り値の型 {}", ty_name(&f.ret)));
+            }
+            for b in bad {
+                self.unsupported(entry, None, format!("{b}は段 1 の対応集合の外"));
+            }
+        }
+        let mut i = 0;
+        while i < self.order.len() {
+            let fid = self.order[i];
+            let body = self.gen_func(fid, i);
+            self.bodies.push(body);
+            i += 1;
+        }
+        if self.diags.is_empty() {
+            Ok(())
+        } else {
+            Err(JsBuildError::Unsupported(std::mem::take(&mut self.diags)))
+        }
+    }
+
+    fn local_ty(&self, f: FuncId, l: usize) -> &Ty {
+        &self.p.funcs[f].locals[l].ty
+    }
+
+    /// 場所の値を読む式と、その型。
+    fn place(&mut self, f: FuncId, pl: &Place) -> Option<(String, Sc)> {
+        let base_ty = self.local_ty(f, pl.base).clone();
+        match pl.proj.as_slice() {
+            [] => scalar(&base_ty).map(|s| (format!("l[{}]", pl.base), s)),
+            [Proj::Deref] => match &base_ty {
+                Ty::Ref(inner) => scalar(inner).map(|s| (format!("l[{}]", pl.base), s)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn operand(&mut self, f: FuncId, op: &Operand) -> Option<(String, Sc)> {
+        match op {
+            Operand::Copy(pl) | Operand::Move(pl) => {
+                let r = self.place(f, pl);
+                if r.is_none() {
+                    let t = self.local_ty(f, pl.base).clone();
+                    self.unsupported(
+                        f,
+                        None,
+                        format!("場所 {pl}（型 {}）の読み取り", ty_name(&t)),
+                    );
+                }
+                r
+            }
+            Operand::Const(Const::Int(n)) => Some((format!("({n}n)"), Sc::Int)),
+            Operand::Const(Const::Bool(b)) => Some((b.to_string(), Sc::Bool)),
+            Operand::Const(Const::Unit) => Some(("null".into(), Sc::Unit)),
+            Operand::Const(c) => {
+                let k = match c {
+                    Const::Float(_) => "Float のリテラル",
+                    Const::Str(_) => "String のリテラル",
+                    Const::Fn(_) => "関数の値",
+                    _ => "定数",
+                };
+                self.unsupported(f, None, format!("{k}は段 1 の対応集合の外"));
+                None
+            }
+        }
+    }
+
+    fn dest(&mut self, f: FuncId, pl: &Place) -> Option<usize> {
+        if pl.proj.is_empty() && scalar(self.local_ty(f, pl.base)).is_some() {
+            Some(pl.base)
+        } else {
+            let t = self.local_ty(f, pl.base).clone();
+            self.unsupported(f, None, format!("場所 {pl}（型 {}）への代入", ty_name(&t)));
+            None
+        }
+    }
+
+    fn stop_idx(&mut self, s: StopId) -> usize {
+        let n = self.stops.len();
+        *self.stops.entry(s).or_insert(n)
+    }
+
+    fn rvalue(&mut self, f: FuncId, r: &Rvalue) -> Option<String> {
+        match r {
+            Rvalue::Use(o) => self.operand(f, o).map(|x| x.0),
+            Rvalue::Unary(op, o) => {
+                let (x, s) = self.operand(f, o)?;
+                match (op, s) {
+                    (UnOp::Not, Sc::Bool) => Some(format!("!{x}")),
+                    (UnOp::BitNot, Sc::Int) => Some(format!("(~{x})")),
+                    _ => {
+                        self.unsupported(f, None, format!("単項演算 {op:?}"));
+                        None
+                    }
+                }
+            }
+            Rvalue::Binary(op, a, b) => {
+                let (x, sa) = self.operand(f, a)?;
+                let (y, sb) = self.operand(f, b)?;
+                let js = match (op, sa, sb) {
+                    (BinOp::Eq, a, b) if a == b => Some("==="),
+                    (BinOp::Ne, a, b) if a == b => Some("!=="),
+                    (BinOp::Lt, Sc::Int, Sc::Int) => Some("<"),
+                    (BinOp::Le, Sc::Int, Sc::Int) => Some("<="),
+                    (BinOp::Gt, Sc::Int, Sc::Int) => Some(">"),
+                    (BinOp::Ge, Sc::Int, Sc::Int) => Some(">="),
+                    (BinOp::BitAnd, Sc::Int, Sc::Int) => Some("&"),
+                    (BinOp::BitOr, Sc::Int, Sc::Int) => Some("|"),
+                    (BinOp::BitXor, Sc::Int, Sc::Int) => Some("^"),
+                    _ => None,
+                };
+                match js {
+                    Some(j) => Some(format!("({x} {j} {y})")),
+                    None => {
+                        self.unsupported(
+                            f,
+                            None,
+                            format!("2 項演算 {op:?}（Float・String・Bool の順序など）"),
+                        );
+                        None
+                    }
+                }
+            }
+            Rvalue::Ref(pl) => {
+                if !pl.proj.is_empty() || scalar(self.local_ty(f, pl.base)).is_none() {
+                    let t = self.local_ty(f, pl.base).clone();
+                    self.unsupported(f, None, format!("{} への借用", ty_name(&t)));
+                    return None;
+                }
+                Some(format!("l[{}]", pl.base))
+            }
+            Rvalue::RefMut(_) => {
+                self.unsupported(f, None, "排他借用（&mut）".into());
+                None
+            }
+            Rvalue::Aggregate(..) => {
+                self.unsupported(f, None, "組・構造体・列挙型の構築".into());
+                None
+            }
+            Rvalue::Clone(..) => {
+                self.unsupported(f, None, "clone".into());
+                None
+            }
+            Rvalue::Discriminant(_) => {
+                self.unsupported(f, None, "列挙型の腕の判別".into());
+                None
+            }
+            Rvalue::MakeClosure(..) => {
+                self.unsupported(f, None, "クロージャ".into());
+                None
+            }
+            Rvalue::GlobalRef(_) => {
+                self.unsupported(f, None, "大域".into());
+                None
+            }
+        }
+    }
+
+    fn gen_func(&mut self, fid: FuncId, idx: usize) -> String {
+        let func = &self.p.funcs[fid];
+        // 局所の型の走査（使われなくても閉包内の未対応は拒否する）。
+        for (i, l) in func.locals.iter().enumerate() {
+            if scalar(&l.ty).is_none() {
+                let m = format!(
+                    "局所 `{}`（_{i}）の型 {} は段 1 の対応集合の外",
+                    l.name,
+                    ty_name(&l.ty)
+                );
+                self.unsupported(fid, None, m);
+            }
+        }
+        if scalar(&func.ret).is_none() {
+            let m = format!("戻り値の型 {} は段 1 の対応集合の外", ty_name(&func.ret));
+            self.unsupported(fid, None, m);
+        }
+        let nblocks = func.blocks.len();
+        let mut s = String::new();
+        s.push_str(&format!(
+            "function f{idx}(fr) {{\n  const l = fr.l;\n  for (;;) {{\n    switch (fr.bb) {{\n"
+        ));
+        for bi in 0..nblocks {
+            let block = &self.p.funcs[fid].blocks[bi];
+            let stmts = block.stmts.clone();
+            let term = block.term.clone();
+            s.push_str(&format!("      case {bi}: {{\n"));
+            for st in &stmts {
+                match st {
+                    Stmt::Assign(pl, rv) => {
+                        let d = self.dest(fid, pl);
+                        let v = self.rvalue(fid, rv);
+                        if let (Some(d), Some(v)) = (d, v) {
+                            s.push_str(&format!("        l[{d}] = {v};\n"));
+                        }
+                    }
+                    Stmt::Drop(pl) => {
+                        if self.place(fid, pl).is_none() && !pl.proj.is_empty() {
+                            let t = self.local_ty(fid, pl.base).clone();
+                            self.unsupported(fid, None, format!("{} の破棄", ty_name(&t)));
+                        }
+                        // Int・Bool・Unit・共有借用の破棄は観測できる作用を持たない。
+                    }
+                }
+            }
+            let t = self.term(fid, &term);
+            s.push_str(&t);
+            s.push_str("      }\n");
+        }
+        s.push_str("      default: return 3;\n    }\n  }\n}\n");
+        s
+    }
+
+    fn stop_js(&mut self, stop: StopId, cleanup: usize) -> String {
+        let k = self.stop_idx(stop);
+        format!("{{ S.stop = {k}; fr.bb = {cleanup}; continue; }}")
+    }
+
+    fn term(&mut self, f: FuncId, t: &Term) -> String {
+        match t {
+            Term::Goto(b) => format!("        fr.bb = {b}; continue;\n"),
+            Term::Branch(c, a, b) => match self.operand(f, c) {
+                Some((x, Sc::Bool)) => format!("        fr.bb = {x} ? {a} : {b}; continue;\n"),
+                Some(_) => {
+                    self.unsupported(f, None, "Bool 以外の条件分岐".into());
+                    String::new()
+                }
+                None => String::new(),
+            },
+            Term::Switch(o, arms, d) => match self.operand(f, o) {
+                Some((x, Sc::Int)) => {
+                    let mut s = format!("        {{ const v = {x};\n");
+                    for (n, b) in arms {
+                        s.push_str(&format!(
+                            "        if (v === ({n}n)) {{ fr.bb = {b}; continue; }}\n"
+                        ));
+                    }
+                    s.push_str(&format!("        fr.bb = {d}; continue; }}\n"));
+                    s
+                }
+                Some(_) => {
+                    self.unsupported(f, None, "Int 以外の多分岐".into());
+                    String::new()
+                }
+                None => String::new(),
+            },
+            Term::Call {
+                func,
+                args,
+                dest,
+                next,
+                cleanup,
+                stop,
+            } => {
+                let line = self.stop_line(*stop);
+                match func {
+                    Callee::Func(g) => {
+                        let gi = self.enqueue(*g, Some(f));
+                        let mut xs = vec![];
+                        let mut ok = true;
+                        for a in args {
+                            match self.operand(f, a) {
+                                Some((x, _)) => xs.push(x),
+                                None => ok = false,
+                            }
+                        }
+                        let d = self.dest(f, dest);
+                        let (true, Some(d)) = (ok, d) else {
+                            return String::new();
+                        };
+                        let k = self.stop_idx(*stop);
+                        format!(
+                            "        fr.cs = [{gi}, [{}], {d}, {next}, {cleanup}, {k}];\n        return 1;\n",
+                            xs.join(", ")
+                        )
+                    }
+                    Callee::Builtin(Builtin::ConsoleLog) => {
+                        self.uses_log = true;
+                        let a = args.first().and_then(|a| self.operand(f, a));
+                        let d = self.dest(f, dest);
+                        let (Some((x, s)), Some(d)) = (a, d) else {
+                            return String::new();
+                        };
+                        let show = match s {
+                            Sc::Int => format!("String({x})"),
+                            Sc::Bool => format!("({x} ? \"true\" : \"false\")"),
+                            Sc::Unit => "\"()\"".to_string(),
+                        };
+                        format!(
+                            "        if (!hostLog({show})) {{ fr.bb = {cleanup}; continue; }}\n        l[{d}] = null; fr.bb = {next}; continue;\n"
+                        )
+                    }
+                    Callee::Builtin(b) => {
+                        self.unsupported(
+                            f,
+                            line,
+                            format!("標準操作 {b:?}（効果・型とも段 1 の対応集合の外）"),
+                        );
+                        String::new()
+                    }
+                    Callee::Indirect(_) => {
+                        self.unsupported(f, line, "関数の値・クロージャの呼び出し".into());
+                        String::new()
+                    }
+                }
+            }
+            Term::CheckedOp {
+                op,
+                a,
+                b,
+                dest,
+                next,
+                stop,
+                cleanup,
+            } => {
+                let x = self.operand(f, a);
+                let y = self.operand(f, b);
+                let d = self.dest(f, dest);
+                let (Some((x, sx)), Some((y, sy)), Some(d)) = (x, y, d) else {
+                    return String::new();
+                };
+                if sx != Sc::Int || sy != Sc::Int {
+                    self.unsupported(
+                        f,
+                        self.stop_line(*stop),
+                        format!("算術 {op:?} の Int 以外の型"),
+                    );
+                    return String::new();
+                }
+                let st = self.stop_js(*stop, *cleanup);
+                let mut s = format!("        {{ const a = {x}, b = {y};\n");
+                let body = match op {
+                    ArithOp::Add | ArithOp::Sub | ArithOp::Mul => {
+                        let o = match op {
+                            ArithOp::Add => "+",
+                            ArithOp::Sub => "-",
+                            _ => "*",
+                        };
+                        format!("        const r = a {o} b;\n        if (r < INT_MIN || r > INT_MAX) {st}\n        l[{d}] = r; fr.bb = {next}; continue;\n")
+                    }
+                    ArithOp::Div | ArithOp::Rem => {
+                        let o = if *op == ArithOp::Div { "/" } else { "%" };
+                        format!("        if (b === 0n || (a === INT_MIN && b === -1n)) {st}\n        l[{d}] = a {o} b; fr.bb = {next}; continue;\n")
+                    }
+                    ArithOp::Shl => format!("        if (b < 0n || b > 63n) {st}\n        l[{d}] = BigInt.asIntN(64, a << b); fr.bb = {next}; continue;\n"),
+                    ArithOp::Shr => format!("        if (b < 0n || b > 63n) {st}\n        l[{d}] = BigInt.asIntN(64, BigInt.asUintN(64, a) >> b); fr.bb = {next}; continue;\n"),
+                };
+                s.push_str(&body);
+                s.push_str("        }\n");
+                s
+            }
+            Term::Assert {
+                cond,
+                stop,
+                next,
+                cleanup,
+            } => match self.operand(f, cond) {
+                Some((x, Sc::Bool)) => {
+                    let st = self.stop_js(*stop, *cleanup);
+                    format!("        if (!{x}) {st}\n        fr.bb = {next}; continue;\n")
+                }
+                Some(_) => {
+                    self.unsupported(f, None, "Bool 以外の表明".into());
+                    String::new()
+                }
+                None => String::new(),
+            },
+            Term::Return => "        return 0;\n".into(),
+            Term::Resume => "        return 2;\n".into(),
+            Term::Unreachable => "        return 3;\n".into(),
+        }
+    }
+
+    fn finish(self) -> String {
+        let p = self.p;
+        let nfn = self.order.len();
+        let mut out = String::new();
+        out.push_str(
+            "// sigil build --emit js が生成した ES module（ADR 0039）。手で編集しない。\n",
+        );
+        out.push_str("\"use strict\";\n");
+        out.push_str("const INT_MIN = -(2n ** 63n);\nconst INT_MAX = 2n ** 63n - 1n;\n");
+        out.push_str(&format!("const LIMIT = {LOGICAL_STACK_BYTES};\n"));
+        // 停止の地点。
+        out.push_str("const STOPS = [\n");
+        let mut by_idx: Vec<(usize, StopId)> = self.stops.iter().map(|(s, i)| (*i, *s)).collect();
+        by_idx.sort();
+        for (_, sid) in by_idx {
+            let s = &p.stop_sites[sid];
+            let during = match &s.during {
+                Some((func, c)) => format!("[{}, {}]", js_str(func), js_str(&format!("{c:?}"))),
+                None => "null".into(),
+            };
+            out.push_str(&format!(
+                "  {{ kind: {}, func: {}, line: {}, during: {during} }},\n",
+                js_str(&format!("{:?}", s.kind)),
+                js_str(&s.func),
+                s.line
+            ));
+        }
+        out.push_str("];\n");
+        // 関数の表（局所の数・引数の局所・枠の大きさ）。
+        let mut nl = vec![];
+        let mut pl = vec![];
+        let mut cost = vec![];
+        for &fid in &self.order {
+            let f = &p.funcs[fid];
+            nl.push(f.locals.len().to_string());
+            pl.push(format!(
+                "[{}]",
+                f.params
+                    .iter()
+                    .map(|x| x.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+            cost.push((64 + 8 * f.locals.len()).to_string());
+        }
+        out.push_str(&format!("const NLOCALS = [{}];\n", nl.join(", ")));
+        out.push_str(&format!("const PARAMS = [{}];\n", pl.join(", ")));
+        out.push_str(&format!("const COST = [{}];\n", cost.join(", ")));
+        let entry = &p.funcs[p.entry];
+        let kinds: Vec<String> = entry
+            .params
+            .iter()
+            .map(|&x| match entry.locals[x].ty {
+                Ty::Int => "\"Int\"".into(),
+                Ty::Bool => "\"Bool\"".into(),
+                _ => "\"Unit\"".into(),
+            })
+            .collect();
+        out.push_str(&format!("const ENTRY_PARAMS = [{}];\n", kinds.join(", ")));
+        out.push_str(&format!("const NEEDS_LOG = {};\n", self.uses_log));
+        out.push_str("let S = null;\n\n");
+        for b in &self.bodies {
+            out.push_str(b);
+            out.push('\n');
+        }
+        out.push_str(&format!(
+            "const FUNCS = [{}];\n\n",
+            (0..nfn)
+                .map(|i| format!("f{i}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+        out.push_str(RUNTIME);
+        out
+    }
+}
+
+fn js_str(s: &str) -> String {
+    let mut o = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+/// 生成物に同梱するランタイム（枠の積み山・境界の検査・ホスト呼び出し）。外部のコードも Node.js の API も要求しない。
+const RUNTIME: &str = r#"function hostLog(text) {
+  try {
+    const r = S.host.log(text);
+    if (r !== undefined && r !== null && typeof r.then === "function") {
+      try { r.then(undefined, () => {}); } catch (_) {}
+      S.hostFail = "host.log が Promise を返した";
+    }
+  } catch (e) {
+    S.hostFail = "host.log が例外を投げた: " + String(e);
+  }
+  return S.hostFail === null;
+}
+
+function entryFail(message) {
+  return { ok: false, failure: { kind: "entry", message } };
+}
+
+function finishFail() {
+  if (S.hostFail !== null) return { ok: false, failure: { kind: "host", message: S.hostFail } };
+  const s = STOPS[S.stop];
+  return { ok: false, failure: { kind: "stop", stop: { kind: s.kind, func: s.func, line: s.line, during: s.during } } };
+}
+
+function exec(args) {
+  const frames = [];
+  let used = 0;
+  const push = (g, a) => {
+    const l = new Array(NLOCALS[g]).fill(null);
+    for (let i = 0; i < a.length; i++) l[PARAMS[g][i]] = a[i];
+    frames.push({ g, bb: 0, l, cs: null, dest: 0, next: 0, cleanup: 0 });
+    used += COST[g];
+  };
+  push(0, args);
+  for (;;) {
+    const fr = frames[frames.length - 1];
+    const r = FUNCS[fr.g](fr);
+    if (r === 1) {
+      const [g, a, dest, next, cleanup, stop] = fr.cs;
+      if (used + COST[g] > LIMIT) {
+        S.stop = stop;
+        fr.bb = cleanup;
+        continue;
+      }
+      fr.dest = dest; fr.next = next; fr.cleanup = cleanup;
+      push(g, a);
+    } else if (r === 0) {
+      const v = fr.l[0];
+      frames.pop();
+      used -= COST[fr.g];
+      if (frames.length === 0) return { ok: true, value: v };
+      const c = frames[frames.length - 1];
+      c.l[c.dest] = v;
+      c.bb = c.next;
+    } else if (r === 2) {
+      frames.pop();
+      used -= COST[fr.g];
+      if (frames.length === 0) return finishFail();
+      const c = frames[frames.length - 1];
+      c.bb = c.cleanup;
+    } else {
+      return { ok: false, failure: { kind: "internal", message: "到達しないはずの基本ブロックに来た" } };
+    }
+  }
+}
+
+export function invoke(args, host) {
+  if (S !== null) {
+    S.hostFail = "実行中の invoke への再入";
+    return { ok: false, failure: { kind: "host", message: "実行中の invoke への再入" } };
+  }
+  if (!Array.isArray(args) || args.length !== ENTRY_PARAMS.length) {
+    return entryFail("引数の個数が入口と違う");
+  }
+  const vals = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    const k = ENTRY_PARAMS[i];
+    if (k === "Int") {
+      if (typeof a !== "bigint" || a < INT_MIN || a > INT_MAX) return entryFail("引数 " + i + " は i64 の範囲の bigint でなければならない");
+    } else if (k === "Bool") {
+      if (typeof a !== "boolean") return entryFail("引数 " + i + " は boolean でなければならない");
+    } else if (a !== null) {
+      return entryFail("引数 " + i + " は null（Unit）でなければならない");
+    }
+    vals.push(a);
+  }
+  if (NEEDS_LOG && (host === null || typeof host !== "object" || typeof host.log !== "function")) {
+    return entryFail("この生成物には host.log（関数）が必要");
+  }
+  S = { host, hostFail: null, stop: -1 };
+  try {
+    return exec(vals);
+  } catch (e) {
+    return { ok: false, failure: { kind: "internal", message: String(e) } };
+  } finally {
+    S = null;
+  }
+}
+"#;

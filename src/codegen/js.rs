@@ -180,8 +180,11 @@ struct Gen<'a> {
     order: Vec<FuncId>,
     /// 依存元（呼び出し元の関数。診断に出す）。
     parent: HashMap<FuncId, FuncId>,
-    stops: BTreeMap<StopId, usize>,
+    /// 停止の地点（SIR の地点と、標準操作が上書きする種類）-> 生成物での番号。
+    stops: BTreeMap<(StopId, String), usize>,
     uses_log: bool,
+    /// 参照そのもの（`&mut T` の `{ c, k }`）を保つ文脈（参照を含む型の置き先）。それ以外の値の位置ではスカラーの指す先を読む。
+    keep_mref: bool,
     diags: Vec<String>,
     bodies: Vec<String>,
     /// 型記述子の表（0〜5 はスカラー）。生成物の `TYS`。
@@ -204,6 +207,58 @@ const SCALAR_DESCS: [&str; 6] = [
 
 /// `String` の `{:?}` 表示が `\u{..}` に脱出するコードポイントの範囲（`[lo, hi, lo, hi, ...]`）。
 /// 実行系の標準ライブラリの表から作るので、評価器の表示と同じ判定になる。
+/// `List`・`Bytes`・文字列の補助操作の JS の式（`{0}`〜`{2}` は引数）と引数の個数。
+fn coll_template(b: Builtin) -> Option<(&'static str, usize)> {
+    use Builtin::*;
+    Some(match b {
+        ListNew => ("[]", 0),
+        ListLen => ("BigInt({0}.length)", 1),
+        ListIsEmpty => ("({0}.length === 0)", 1),
+        ListGet => ("listGet({0}, {1})", 2),
+        ListGetMut => ("listGetMut({0}, {1})", 2),
+        ListPush => ("listPush({0}, {1})", 2),
+        ListSumFloat => ("sumFloat({0})", 1),
+        BytesNew => ("bNew()", 0),
+        BytesWithCapacity => ("bNew()", 1),
+        BytesFromList => ("bFromList({0})", 1),
+        BytesLen => ("BigInt({0}.n)", 1),
+        BytesIsEmpty => ("({0}.n === 0)", 1),
+        BytesGet => ("bGet({0}, {1})", 2),
+        BytesSet => ("bSet({0}, {1}, {2})", 3),
+        BytesPush => ("bPush({0}, {1})", 2),
+        BytesSlice => ("bSlice({0}, {1}, {2})", 3),
+        BytesConcat => ("bConcat({0}, {1})", 2),
+        BytesExtend => ("bExtend({0}, {1})", 2),
+        BytesToStringUtf8 => ("bToStr({0})", 1),
+        BytesPushU16Be => ("bPushN({0}, {1}, 2, false)", 2),
+        BytesPushU32Be => ("bPushN({0}, {1}, 4, false)", 2),
+        BytesPushU64Be => ("bPushN({0}, {1}, 8, false)", 2),
+        BytesPushU32Le => ("bPushN({0}, {1}, 4, true)", 2),
+        BytesReadU32Be => ("bReadU32Be({0}, {1})", 2),
+        StrLines => ("strLines({0})", 1),
+        StrAsBytes => ("strAsBytes({0})", 1),
+        _ => return None,
+    })
+}
+
+/// 式の雛形の `{n}` を引数で置き換える（引数の文字列の中身は再び走査しない）。
+fn fill(tmpl: &str, xs: &[String]) -> String {
+    let mut out = String::new();
+    let b = tmpl.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'{' && i + 2 < b.len() && b[i + 2] == b'}' && b[i + 1].is_ascii_digit() {
+            out.push_str(&xs[(b[i + 1] - b'0') as usize]);
+            i += 3;
+        } else {
+            let ch = tmpl[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
 fn debug_escape_ranges() -> &'static Vec<u32> {
     static R: OnceLock<Vec<u32>> = OnceLock::new();
     R.get_or_init(|| {
@@ -247,6 +302,7 @@ impl<'a> Gen<'a> {
             parent: HashMap::new(),
             stops: BTreeMap::new(),
             uses_log: false,
+            keep_mref: false,
             diags: vec![],
             bodies: vec![],
             descs: SCALAR_DESCS.iter().map(|s| s.to_string()).collect(),
@@ -326,7 +382,7 @@ impl<'a> Gen<'a> {
             }
             self.entry_params = params;
             for b in bad {
-                self.unsupported(entry, None, format!("{b}は段 3 の対応集合の外"));
+                self.unsupported(entry, None, format!("{b}は段 4 の対応集合の外"));
             }
         }
         let mut i = 0;
@@ -345,7 +401,28 @@ impl<'a> Gen<'a> {
 
     /// 入口の引数・戻り値にできる型（借用を含まない値の型）。
     fn boundary_ty(&self, t: &Ty) -> bool {
-        !matches!(t, Ty::Ref(_) | Ty::MutRef(_)) && self.sc(t).is_some()
+        self.sc(t).is_some() && !self.has_ref(t, &mut HashSet::new())
+    }
+
+    /// 型が借用を含むか（入口の引数・戻り値にはできない）。
+    fn has_ref(&self, t: &Ty, vis: &mut HashSet<TypeId>) -> bool {
+        match t {
+            Ty::Ref(_) | Ty::MutRef(_) => true,
+            Ty::List(e) => self.has_ref(e, vis),
+            Ty::Tuple(ts) => ts.iter().any(|x| self.has_ref(x, vis)),
+            Ty::Adt(id) => {
+                if !vis.insert(*id) {
+                    return false;
+                }
+                match &self.p.types[*id].kind {
+                    TypeKind::Struct { fields } => fields.iter().any(|(_, t)| self.has_ref(t, vis)),
+                    TypeKind::Enum { variants } => variants
+                        .iter()
+                        .any(|v| v.fields.iter().any(|t| self.has_ref(t, vis))),
+                }
+            }
+            _ => false,
+        }
     }
 
     fn local_ty(&self, f: FuncId, l: usize) -> &Ty {
@@ -355,7 +432,14 @@ impl<'a> Gen<'a> {
     /// 型が出力器の対応集合か。集成値の欄・要素には借用を含められない。
     fn ty_ok(&self, t: &Ty, vis: &mut HashSet<TypeId>) -> bool {
         match t {
-            Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str | Ty::ParseError => true,
+            Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str | Ty::ParseError | Ty::Bytes => {
+                true
+            }
+            Ty::List(e) => self.ty_ok(e, vis),
+            // `Option<&T>`（`List.get` など）のように、欄に借用を持つ値を許す。借用は二重にしない。
+            Ty::Ref(i) | Ty::MutRef(i) => {
+                !matches!(**i, Ty::Ref(_) | Ty::MutRef(_)) && self.ty_ok(i, vis)
+            }
             Ty::Tuple(ts) => ts.iter().all(|x| self.ty_ok(x, vis)),
             Ty::Adt(id) => {
                 if !vis.insert(*id) {
@@ -385,12 +469,17 @@ impl<'a> Gen<'a> {
             Ty::Unit => Some(Sc::Unit),
             Ty::Float => Some(Sc::Float),
             Ty::Str => Some(Sc::Str),
-            Ty::ParseError | Ty::Tuple(_) | Ty::Adt(_) => {
+            Ty::ParseError | Ty::Tuple(_) | Ty::Adt(_) | Ty::List(_) | Ty::Bytes => {
                 self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Agg)
             }
             Ty::Ref(inner) => match **inner {
                 Ty::Ref(_) | Ty::MutRef(_) => None,
                 _ => self.sc(inner),
+            },
+            // `&mut` は `List.get_mut` の結果（`{ c, k }`: 場所の持ち主と鍵）としてだけ現れる。
+            Ty::MutRef(inner) => match **inner {
+                Ty::Ref(_) | Ty::MutRef(_) => None,
+                _ => self.ty_ok(inner, &mut HashSet::new()).then_some(Sc::Agg),
             },
             _ => None,
         }
@@ -406,6 +495,16 @@ impl<'a> Gen<'a> {
             Ty::Str => 4,
             Ty::ParseError => 5,
             Ty::Ref(i) => self.desc(i),
+            Ty::MutRef(i) => {
+                let e = self.desc(i);
+                if let Some(&k) = self.desc_idx.get(t) {
+                    return k;
+                }
+                let k = self.descs.len();
+                self.desc_idx.insert(t.clone(), k);
+                self.descs.push(format!("{{ k: \"mref\", e: {e} }}"));
+                k
+            }
             _ => {
                 if let Some(&i) = self.desc_idx.get(t) {
                     return i;
@@ -424,6 +523,11 @@ impl<'a> Gen<'a> {
                         let es: Vec<usize> = ts.iter().map(|x| self.desc(x)).collect();
                         format!("{{ k: \"tuple\", e: [{}] }}", list(es))
                     }
+                    Ty::List(e) => {
+                        let e = self.desc(e);
+                        format!("{{ k: \"list\", e: {e} }}")
+                    }
+                    Ty::Bytes => "{ k: \"bytes\" }".to_string(),
                     Ty::Adt(id) => {
                         let p = self.p;
                         let def = &p.types[*id];
@@ -473,7 +577,8 @@ impl<'a> Gen<'a> {
         match t {
             Ty::Str => true,
             Ty::Tuple(ts) => ts.iter().any(|x| self.has_str(x, vis)),
-            Ty::Ref(i) => self.has_str(i, vis),
+            Ty::List(e) => self.has_str(e, vis),
+            Ty::Ref(i) | Ty::MutRef(i) => self.has_str(i, vis),
             Ty::Adt(id) => {
                 if !vis.insert(*id) {
                     return false;
@@ -499,15 +604,32 @@ impl<'a> Gen<'a> {
         for pr in &pl.proj {
             // 参照の局所に対する腕・欄の射影は、評価器と同じく指す先へ自動でたどる（共有借用は値そのもの）。
             if !matches!(pr, Proj::Deref) {
-                while let Ty::Ref(inner) = &ty {
-                    let t = (**inner).clone();
-                    ty = t;
+                loop {
+                    match &ty {
+                        Ty::Ref(inner) => {
+                            let t = (**inner).clone();
+                            ty = t;
+                        }
+                        Ty::MutRef(inner) => {
+                            let t = (**inner).clone();
+                            (cont, key) = (format!("{cont}[{key}].c"), format!("{cont}[{key}].k"));
+                            ty = t;
+                        }
+                        _ => break,
+                    }
                 }
             }
             let next: Option<(Ty, bool)> = match pr {
                 Proj::Deref => match &ty {
                     Ty::Ref(inner) => {
                         ty = (**inner).clone();
+                        continue;
+                    }
+                    // `&mut` は `{ c, k }`（持ち主と鍵）。指す先は `c[k]`。
+                    Ty::MutRef(inner) => {
+                        let t = (**inner).clone();
+                        (cont, key) = (format!("{cont}[{key}].c"), format!("{cont}[{key}].k"));
+                        ty = t;
                         continue;
                     }
                     _ => None,
@@ -564,7 +686,23 @@ impl<'a> Gen<'a> {
                     return None;
                 };
                 let read = format!("{}[{}]", r.cont, r.key);
-                let owned_agg = sc == Sc::Agg && !matches!(r.ty, Ty::Ref(_));
+                // 読み取り（標準操作の受け手・clone・借用）では `&mut T`（内部表現 `{ c, k }`）を指す先の値へたどる。
+                if view {
+                    if let Ty::MutRef(inner) = &r.ty {
+                        if let Some(isc) = self.sc(inner) {
+                            return Some((format!("{read}.c[{read}.k]"), isc, (**inner).clone()));
+                        }
+                    }
+                }
+                // 値の位置（演算・分岐・値の引数・要素・戻り値）では、スカラーの `&mut T` を指す先の値として読む。
+                if !self.keep_mref {
+                    if let Ty::MutRef(inner) = &r.ty {
+                        if let Some(isc) = self.sc(inner).filter(|k| *k != Sc::Agg) {
+                            return Some((format!("{read}.c[{read}.k]"), isc, (**inner).clone()));
+                        }
+                    }
+                }
+                let owned_agg = sc == Sc::Agg && !matches!(r.ty, Ty::Ref(_) | Ty::MutRef(_));
                 let js = if owned_agg && matches!(op, Operand::Move(_)) {
                     format!("mv({}, {})", r.cont, r.key)
                 } else if owned_agg && !view {
@@ -591,7 +729,7 @@ impl<'a> Gen<'a> {
                     Const::Fn(_) => "関数の値",
                     _ => "定数",
                 };
-                self.unsupported(f, None, format!("{k}は段 3 の対応集合の外"));
+                self.unsupported(f, None, format!("{k}は段 4 の対応集合の外"));
                 None
             }
         }
@@ -617,8 +755,13 @@ impl<'a> Gen<'a> {
     }
 
     fn stop_idx(&mut self, s: StopId) -> usize {
+        self.stop_idx_kind(s, "")
+    }
+
+    /// `kind` が空でなければ、その種類で停止を報告する（`List.sum` の桁あふれなど、標準操作が地点の種類を上書きする停止）。
+    fn stop_idx_kind(&mut self, s: StopId, kind: &str) -> usize {
         let n = self.stops.len();
-        *self.stops.entry(s).or_insert(n)
+        *self.stops.entry((s, kind.to_string())).or_insert(n)
     }
 
     fn rvalue(&mut self, f: FuncId, r: &Rvalue) -> Option<String> {
@@ -682,7 +825,7 @@ impl<'a> Gen<'a> {
                         self.unsupported(
                             f,
                             None,
-                            format!("2 項演算 {op:?}（この型の組は段 3 の対応集合の外）"),
+                            format!("2 項演算 {op:?}（この型の組は段 4 の対応集合の外）"),
                         );
                         None
                     }
@@ -691,11 +834,15 @@ impl<'a> Gen<'a> {
             Rvalue::Ref(pl) => {
                 // 共有借用は指す先の値そのもの（読み取り専用。所有権は複製しない）。
                 let r = self.resolve(f, pl)?;
-                if self.sc(&r.ty).is_none() || matches!(r.ty, Ty::Ref(_)) {
+                if self.sc(&r.ty).is_none() {
                     self.unsupported(f, None, format!("{} への借用", ty_name(&r.ty)));
                     return None;
                 }
-                Some(format!("{}[{}]", r.cont, r.key))
+                let read = format!("{}[{}]", r.cont, r.key);
+                if let Ty::MutRef(_) = &r.ty {
+                    return Some(format!("{read}.c[{read}.k]"));
+                }
+                Some(read)
             }
             Rvalue::RefMut(_) => {
                 self.unsupported(f, None, "排他借用（&mut）".into());
@@ -726,7 +873,7 @@ impl<'a> Gen<'a> {
                         let d = self.desc(ty);
                         Some(format!("conv({d}, {x}, 2)"))
                     }
-                    Some(_) if !matches!(ty, Ty::Ref(_)) => self.operand(f, o).map(|x| x.0),
+                    Some(_) if !matches!(ty, Ty::Ref(_)) => self.view(f, o).map(|x| x.0),
                     _ => {
                         self.unsupported(f, None, format!("{} の clone", ty_name(ty)));
                         None
@@ -759,15 +906,24 @@ impl<'a> Gen<'a> {
         for (i, l) in func.locals.iter().enumerate() {
             if self.sc(&l.ty).is_none() {
                 let m = format!(
-                    "局所 `{}`（_{i}）の型 {} は段 3 の対応集合の外",
+                    "局所 `{}`（_{i}）の型 {} は段 4 の対応集合の外",
                     l.name,
                     ty_name(&l.ty)
                 );
                 self.unsupported(fid, None, m);
             }
         }
+        for &pa in &func.params {
+            if matches!(func.locals[pa].ty, Ty::MutRef(_)) {
+                let m = format!(
+                    "引数 `{}` の排他借用（&mut）は段 4 の対応集合の外（借用の一般形は後続段）",
+                    func.locals[pa].name
+                );
+                self.unsupported(fid, None, m);
+            }
+        }
         if self.sc(&func.ret).is_none() {
-            let m = format!("戻り値の型 {} は段 3 の対応集合の外", ty_name(&func.ret));
+            let m = format!("戻り値の型 {} は段 4 の対応集合の外", ty_name(&func.ret));
             self.unsupported(fid, None, m);
         }
         let nblocks = func.blocks.len();
@@ -784,7 +940,11 @@ impl<'a> Gen<'a> {
                 match st {
                     Stmt::Assign(pl, rv) => {
                         let d = self.resolve(fid, pl);
+                        self.keep_mref = d
+                            .as_ref()
+                            .is_some_and(|d| self.has_ref(&d.ty, &mut HashSet::new()));
                         let v = self.rvalue(fid, rv);
+                        self.keep_mref = false;
                         if let (Some(d), Some(v)) = (d, v) {
                             if self.sc(&d.ty).is_none() {
                                 self.unsupported(
@@ -802,7 +962,7 @@ impl<'a> Gen<'a> {
                         // 局所そのものの集成値は空にする。欄の破棄は親の破棄に含まれる（二重に破棄しない）。
                         if pl.proj.is_empty()
                             && self.sc(self.local_ty(fid, pl.base)) == Some(Sc::Agg)
-                            && !matches!(self.local_ty(fid, pl.base), Ty::Ref(_))
+                            && !matches!(self.local_ty(fid, pl.base), Ty::Ref(_) | Ty::MutRef(_))
                         {
                             s.push_str(&format!("        l[{}] = undefined;\n", pl.base));
                         }
@@ -818,7 +978,11 @@ impl<'a> Gen<'a> {
     }
 
     fn stop_js(&mut self, stop: StopId, cleanup: usize) -> String {
-        let k = self.stop_idx(stop);
+        self.stop_js_kind(stop, cleanup, "")
+    }
+
+    fn stop_js_kind(&mut self, stop: StopId, cleanup: usize, kind: &str) -> String {
+        let k = self.stop_idx_kind(stop, kind);
         format!("{{ S.stop = {k}; fr.bb = {cleanup}; continue; }}")
     }
 
@@ -931,6 +1095,65 @@ impl<'a> Gen<'a> {
                         };
                         format!("        l[{d}] = {e}; fr.bb = {next}; continue;\n")
                     }
+                    Callee::Builtin(b) if coll_template(*b).is_some() => {
+                        let (tmpl, n) = coll_template(*b).unwrap();
+                        if args.len() != n {
+                            self.unsupported(f, line, format!("標準操作 {b:?} の引数の個数"));
+                            return String::new();
+                        }
+                        let mut xs = vec![];
+                        for (i, a) in args.iter().enumerate() {
+                            // 受け手と借用の引数は読むだけ。`push` の要素だけは移動する。
+                            let r = if *b == Builtin::ListPush && i == 1 {
+                                self.operand(f, a)
+                            } else {
+                                self.view(f, a)
+                            };
+                            match r {
+                                Some((x, _)) => xs.push(x),
+                                None => return String::new(),
+                            }
+                        }
+                        let Some(d) = self.dest(f, dest) else {
+                            return String::new();
+                        };
+                        let e = fill(tmpl, &xs);
+                        format!("        l[{d}] = {e}; fr.bb = {next}; continue;\n")
+                    }
+                    Callee::Builtin(
+                        b @ (Builtin::ListSumInt | Builtin::ListMin | Builtin::ListMax),
+                    ) => {
+                        if args.len() != 1 {
+                            self.unsupported(f, line, format!("標準操作 {b:?} の引数の個数"));
+                            return String::new();
+                        }
+                        let Some((x, _, aty)) = self.operand_full(f, &args[0], true) else {
+                            return String::new();
+                        };
+                        let Some(d) = self.dest(f, dest) else {
+                            return String::new();
+                        };
+                        if *b == Builtin::ListSumInt {
+                            let st = self.stop_js_kind(*stop, *cleanup, "Overflow");
+                            return format!(
+                                "        {{ const r = sumInt({x}); if (r === null) {st}\n        l[{d}] = r; fr.bb = {next}; continue; }}\n"
+                            );
+                        }
+                        let mut elem = aty;
+                        while let Ty::Ref(i) | Ty::MutRef(i) = elem {
+                            elem = *i;
+                        }
+                        let Ty::List(e) = elem else {
+                            self.unsupported(f, line, format!("標準操作 {b:?} の引数の型"));
+                            return String::new();
+                        };
+                        let ed = self.desc(&e);
+                        let st = self.stop_js_kind(*stop, *cleanup, "StdRequiresViolated");
+                        let is_max = *b == Builtin::ListMax;
+                        format!(
+                            "        {{ const v = {x}; if (v.length === 0) {st}\n        l[{d}] = listBest(v, {ed}, {is_max}); fr.bb = {next}; continue; }}\n"
+                        )
+                    }
                     Callee::Builtin(
                         b @ (Builtin::ToInt
                         | Builtin::StrParseInt
@@ -1009,7 +1232,7 @@ impl<'a> Gen<'a> {
                         self.unsupported(
                             f,
                             line,
-                            format!("標準操作 {b:?}（効果・型とも段 3 の対応集合の外）"),
+                            format!("標準操作 {b:?}（効果・型とも段 4 の対応集合の外）"),
                         );
                         String::new()
                     }
@@ -1098,9 +1321,13 @@ impl<'a> Gen<'a> {
         out.push_str(&format!("const LIMIT = {LOGICAL_STACK_BYTES};\n"));
         // 停止の地点。
         out.push_str("const STOPS = [\n");
-        let mut by_idx: Vec<(usize, StopId)> = self.stops.iter().map(|(s, i)| (*i, *s)).collect();
+        let mut by_idx: Vec<(usize, StopId, String)> = self
+            .stops
+            .iter()
+            .map(|((s, k), i)| (*i, *s, k.clone()))
+            .collect();
         by_idx.sort();
-        for (_, sid) in by_idx {
+        for (_, sid, kind) in by_idx {
             let s = &p.stop_sites[sid];
             let during = match &s.during {
                 Some((func, c)) => format!("[{}, {}]", js_str(func), js_str(&format!("{c:?}"))),
@@ -1108,7 +1335,11 @@ impl<'a> Gen<'a> {
             };
             out.push_str(&format!(
                 "  {{ kind: {}, func: {}, line: {}, during: {during} }},\n",
-                js_str(&format!("{:?}", s.kind)),
+                js_str(&if kind.is_empty() {
+                    format!("{:?}", s.kind)
+                } else {
+                    kind.clone()
+                }),
                 js_str(&s.func),
                 s.line
             ));
@@ -1487,6 +1718,32 @@ function conv(ty0, v0, mode) {
         for (let i = n - 1; i >= 0; i--) stack.push([d.e[i], src[i], dst, i]);
         break;
       }
+      case "list": {
+        if (mode === 0) {
+          if (!Array.isArray(v)) bad("List は array でなければならない");
+          if (path.has(v)) bad("循環した値は渡せない");
+          path.add(v);
+          stack.push([v]);
+        }
+        const dst = new Array(v.length);
+        c[k] = dst;
+        for (let i = v.length - 1; i >= 0; i--) stack.push([d.e, v[i], dst, i]);
+        break;
+      }
+      case "bytes": {
+        if (mode === 0) {
+          if (!(v instanceof Uint8Array)) bad("Bytes は Uint8Array でなければならない");
+          if (typeof SharedArrayBuffer !== "undefined" && v.buffer instanceof SharedArrayBuffer) bad("共有 ArrayBuffer は渡せない");
+          const cp = new Uint8Array(v);
+          c[k] = { d: cp, n: cp.length };
+        } else if (mode === 1) {
+          c[k] = v.d.slice(0, v.n);
+        } else {
+          const cp = v.d.slice(0, v.n);
+          c[k] = { d: cp, n: cp.length };
+        }
+        break;
+      }
       case "enum": {
         let arm;
         let fs;
@@ -1532,6 +1789,17 @@ function show(ty0, v0, quote0) {
       case "unit": out.push("()"); break;
       case "perr": out.push("ParseError"); break;
       case "str": out.push(t[2] ? debugStr(v) : v); break;
+      case "bytes": out.push("Bytes([" + Array.from(v.d.subarray(0, v.n)).join(", ") + "])"); break;
+      case "mref": pieces = [[d.e, v.c[v.k], t[2]]]; break;
+      case "list": {
+        pieces = ["["];
+        for (let i = 0; i < v.length; i++) {
+          if (i > 0) pieces.push(", ");
+          pieces.push([d.e, v[i], true]);
+        }
+        pieces.push("]");
+        break;
+      }
       case "tuple": {
         pieces = ["("];
         for (let i = 0; i < d.e.length; i++) {
@@ -1567,6 +1835,237 @@ function show(ty0, v0, quote0) {
     if (pieces !== null) for (let i = pieces.length - 1; i >= 0; i--) st.push(pieces[i]);
   }
   return out.join("");
+}
+
+function listGet(a, i) {
+  if (i >= 0n && i < BigInt(a.length)) return { a: 0, f: [a[Number(i)]] };
+  return { a: 1, f: [] };
+}
+
+function listGetMut(a, i) {
+  if (i >= 0n && i < BigInt(a.length)) return { a: 0, f: [{ c: a, k: Number(i) }] };
+  return { a: 1, f: [] };
+}
+
+function listPush(a, x) {
+  a.push(x);
+  return null;
+}
+
+function sumInt(a) {
+  if (a.length === 0) return 0n;
+  let acc = a[0];
+  for (let i = 1; i < a.length; i++) {
+    acc += a[i];
+    if (acc < INT_MIN || acc > INT_MAX) return null;
+  }
+  return acc;
+}
+
+function sumFloat(a) {
+  if (a.length === 0) return 0;
+  let acc = a[0];
+  for (let i = 1; i < a.length; i++) acc += a[i];
+  return acc;
+}
+
+// 値の順序（評価器の cmp_val と同じ。比べられないものは null）。
+function cmpv(ty, a, b) {
+  const d = TYS[ty];
+  switch (d.k) {
+    case "int": return a < b ? -1 : a > b ? 1 : 0;
+    case "float": return a < b ? -1 : a > b ? 1 : a === b ? 0 : null;
+    case "bool": return a === b ? 0 : a ? 1 : -1;
+    case "str": return cmpStr(a, b);
+    case "bytes": {
+      const n = Math.min(a.n, b.n);
+      for (let i = 0; i < n; i++) if (a.d[i] !== b.d[i]) return a.d[i] < b.d[i] ? -1 : 1;
+      return a.n < b.n ? -1 : a.n > b.n ? 1 : 0;
+    }
+    case "tuple": {
+      for (let i = 0; i < d.e.length; i++) {
+        const o = cmpv(d.e[i], a[i], b[i]);
+        if (o !== 0) return o;
+      }
+      return 0;
+    }
+    case "list": {
+      const n = Math.min(a.length, b.length);
+      for (let i = 0; i < n; i++) {
+        const o = cmpv(d.e, a[i], b[i]);
+        if (o !== 0) return o;
+      }
+      return a.length < b.length ? -1 : a.length > b.length ? 1 : 0;
+    }
+    default: return null;
+  }
+}
+
+function listBest(a, ty, isMax) {
+  let best = 0;
+  for (let i = 1; i < a.length; i++) {
+    const o = cmpv(ty, a[i], a[best]);
+    if (isMax ? o === 1 : o === -1) best = i;
+  }
+  return a[best];
+}
+
+function bNew() {
+  return { d: new Uint8Array(16), n: 0 };
+}
+
+function bGrow(b, extra) {
+  const need = b.n + extra;
+  if (need > b.d.length) {
+    let cap = b.d.length * 2;
+    if (cap < need) cap = need;
+    const nd = new Uint8Array(cap);
+    nd.set(b.d.subarray(0, b.n));
+    b.d = nd;
+  }
+}
+
+function bErr(m) {
+  return { a: 1, f: [m] };
+}
+
+function bFromList(a) {
+  const d = new Uint8Array(a.length);
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] < 0n || a[i] > 255n) return bErr("0..=255 の範囲外");
+    d[i] = Number(a[i]);
+  }
+  return { a: 0, f: [{ d, n: d.length }] };
+}
+
+function bGet(b, i) {
+  if (i >= 0n && i < BigInt(b.n)) return { a: 0, f: [BigInt(b.d[Number(i)])] };
+  return { a: 1, f: [] };
+}
+
+function bSet(b, i, v) {
+  if (i >= 0n && v >= 0n && v <= 255n) {
+    if (i < BigInt(b.n)) {
+      b.d[Number(i)] = Number(v);
+      return { a: 0, f: [null] };
+    }
+    return bErr("インデックス範囲外");
+  }
+  return bErr("不正な引数");
+}
+
+function bPush(b, v) {
+  bGrow(b, 1);
+  b.d[b.n++] = Number(BigInt.asUintN(8, v));
+  return null;
+}
+
+function bSlice(b, s, e) {
+  if (s >= 0n && s <= e) {
+    if (e <= BigInt(b.n)) {
+      const d = b.d.slice(Number(s), Number(e));
+      return { a: 0, f: [{ d, n: d.length }] };
+    }
+    return bErr("範囲外");
+  }
+  return bErr("範囲不正");
+}
+
+function bConcat(a, b) {
+  const d = new Uint8Array(a.n + b.n);
+  d.set(a.d.subarray(0, a.n));
+  d.set(b.d.subarray(0, b.n), a.n);
+  return { d, n: d.length };
+}
+
+function bExtend(a, b) {
+  bGrow(a, b.n);
+  a.d.set(b.d.subarray(0, b.n), a.n);
+  a.n += b.n;
+  return null;
+}
+
+function bPushN(b, v, w, le) {
+  bGrow(b, w);
+  const x = BigInt.asUintN(8 * w, v);
+  for (let i = 0; i < w; i++) {
+    const byte = Number((x >> BigInt(8 * i)) & 0xffn);
+    b.d[b.n + (le ? i : w - 1 - i)] = byte;
+  }
+  b.n += w;
+  return null;
+}
+
+function bReadU32Be(b, off) {
+  if (off >= 0n && off + 4n <= BigInt(b.n)) {
+    const o = Number(off);
+    const x = ((b.d[o] << 24) | (b.d[o + 1] << 16) | (b.d[o + 2] << 8) | b.d[o + 3]) >>> 0;
+    return { a: 0, f: [BigInt(x)] };
+  }
+  return { a: 1, f: [] };
+}
+
+// Rust の `String::from_utf8` の失敗の文言（有効な範囲の終わりと、不正な列の長さ）。
+function utf8Err(b, n) {
+  let i = 0;
+  while (i < n) {
+    const first = b[i];
+    if (first < 128) { i++; continue; }
+    const bad = (len) => len === null
+      ? "incomplete utf-8 byte sequence from index " + i
+      : "invalid utf-8 sequence of " + len + " bytes from index " + i;
+    const at = (k) => (i + k < n ? b[i + k] : -1);
+    const cont = (c) => (c & 0xc0) === 0x80;
+    if (first >= 0xc2 && first <= 0xdf) {
+      const c1 = at(1);
+      if (c1 === -1) return bad(null);
+      if (!cont(c1)) return bad(1);
+      i += 2;
+    } else if (first >= 0xe0 && first <= 0xef) {
+      const c1 = at(1);
+      if (c1 === -1) return bad(null);
+      const ok = (first === 0xe0 && c1 >= 0xa0 && c1 <= 0xbf) || (first >= 0xe1 && first <= 0xec && c1 >= 0x80 && c1 <= 0xbf) ||
+        (first === 0xed && c1 >= 0x80 && c1 <= 0x9f) || (first >= 0xee && c1 >= 0x80 && c1 <= 0xbf);
+      if (!ok) return bad(1);
+      const c2 = at(2);
+      if (c2 === -1) return bad(null);
+      if (!cont(c2)) return bad(2);
+      i += 3;
+    } else if (first >= 0xf0 && first <= 0xf4) {
+      const c1 = at(1);
+      if (c1 === -1) return bad(null);
+      const ok = (first === 0xf0 && c1 >= 0x90 && c1 <= 0xbf) || (first >= 0xf1 && first <= 0xf3 && c1 >= 0x80 && c1 <= 0xbf) ||
+        (first === 0xf4 && c1 >= 0x80 && c1 <= 0x8f);
+      if (!ok) return bad(1);
+      const c2 = at(2);
+      if (c2 === -1) return bad(null);
+      if (!cont(c2)) return bad(2);
+      const c3 = at(3);
+      if (c3 === -1) return bad(null);
+      if (!cont(c3)) return bad(3);
+      i += 4;
+    } else {
+      return bad(1);
+    }
+  }
+  return null;
+}
+
+function bToStr(b) {
+  const e = utf8Err(b.d, b.n);
+  if (e !== null) return bErr(e);
+  return { a: 0, f: [new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b.d.subarray(0, b.n))] };
+}
+
+function strLines(s) {
+  const p = s.split("\n");
+  if (p.length > 0 && p[p.length - 1] === "") p.pop();
+  return p.map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
+}
+
+function strAsBytes(s) {
+  const d = new TextEncoder().encode(s);
+  return { d, n: d.length };
 }
 
 function prepare(args, host) {

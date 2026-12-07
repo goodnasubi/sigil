@@ -616,20 +616,10 @@ fn dead_branch(body: &str, effects: &str, extra_fn: &str) -> String {
 
 #[test]
 fn unsupported_types_and_operations_are_rejected_before_writing() {
-    let cases: Vec<(&str, String)> = vec![
-        (
-            "closure_mut_capture",
-            dead_branch("    let mut c = 0;\n    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|d| { c = c + d; return d; });\n    console.log(&(c + ys.len()));", "console", ""),
-        ),
-        (
-            "mut_borrow",
-            dead_branch("    let mut c = 1;\n    bump(&mut c);", "none", "pub fn bump(c: &mut Int)\n  intent \"何もしない\"\n  requires none\n  ensures none\n  effects none\n{\n  return;\n}\n\n"),
-        ),
-        (
-            "task_effect",
-            dead_branch("    task.yield();", "task.suspend", ""),
-        ),
-    ];
+    let cases: Vec<(&str, String)> = vec![(
+        "task_effect",
+        dead_branch("    task.yield();", "task.suspend", ""),
+    )];
     let mut bad = vec![];
     for (tag, src) in cases {
         let msg = reject(&format!("rej_{tag}"), &src, "browser", "main");
@@ -667,20 +657,17 @@ fn unsupported_diagnostic_names_function_chain_and_target() {
   intent "文字列を使う補助"
   requires none
   ensures none
-  effects none
+  effects console
 {
-  let mut xs = List.new();
-  xs.push(1);
-  let mut c = 0;
-  let ys = xs.map(|d| { c = c + d; return d; });
-  return n + ys.len();
+  console.log(&"abc".byte_len());
+  return n;
 }
 
 pub fn main(n: Int) -> Int
   intent "入口"
   requires none
   ensures none
-  effects none
+  effects console
 {
   if n == 99 {
     return helper(n);

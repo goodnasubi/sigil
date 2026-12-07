@@ -6,8 +6,7 @@
 //!   空・境界・高階操作の中の停止を含む）、`Int.min_value`／`rotl`／`rotr`／`rotr32`／`ashr`（幅・回転量・最小値の境界）。
 //! - 高階操作の中で呼ぶ関数値も論理スタック上の枠で動くため、入れ子が深くても JS の呼び出し深さを使い切らない。
 //!   論理スタックの上限に達すると `StackExhausted` の停止になる（深い入れ子でも内部エラーにならない）。
-//! - 段 5 の対応集合の外（クロージャによる外側の変数の更新などの借用一般形・利用者関数の `&mut` 引数・集成値の比較・
-//!   入口の引数や戻り値の関数値）は生成前に拒否され、出力ファイルは作られず、既存の出力も上書きされない。
+//! - 現在の対応集合の外（未対応の標準操作、入口の引数や戻り値の関数値）は生成前に拒否され、出力ファイルは作られず、既存の出力も上書きされない。
 //!
 //! 実行環境の記録: 生成した ES module の実行には Node.js（`node`）を使う。**Node.js の成功はブラウザ対応を
 //! 意味しない**（ADR 0039 決定 6）。Chromium／Firefox／WebKit での確認は後続段の完了条件で、本試験は行わない。
@@ -1087,28 +1086,10 @@ fn node(dir: &Path, name: &str, js: &str, args: &[&Path]) -> String {
 
 #[test]
 fn operations_outside_stage5_are_rejected_before_writing() {
-    let mut_capture = "    let mut c = 0;\n    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|d| { c = c + d; return d; });\n    console.log(&(c + ys.len()));";
-    let cases = [
-        ("closure_mut_capture", dead_branch(mut_capture, "")),
-        (
-            "tuple_equality",
-            dead_branch(
-                "    let a = (1, 2);\n    let b = (1, 2);\n    if a == b {\n      console.log(&1);\n    }",
-                "",
-            ),
-        ),
-        (
-            "mut_borrow",
-            dead_branch(
-                "    let mut p = P { x: 1 };\n    let k = bump(&mut p);\n    console.log(&k);",
-                "struct P {\n  x: Int,\n}\n\nfn bump(p: &mut P) -> Int\n  intent \"欄を増やす\"\n  requires none\n  ensures none\n  effects none\n{\n  p.x = p.x + 1;\n  return p.x;\n}\n\n",
-            ),
-        ),
-        (
-            "byte_len",
-            dead_branch("    console.log(&\"abc\".byte_len());", ""),
-        ),
-    ];
+    let cases = [(
+        "byte_len",
+        dead_branch("    console.log(&\"abc\".byte_len());", ""),
+    )];
     let mut bad = vec![];
     for (tag, src) in cases {
         let msg = reject(&format!("rej_{tag}"), &src, "main");
@@ -1147,23 +1128,20 @@ fn entry_with_function_values_is_still_rejected() {
 #[test]
 fn unsupported_helper_is_reported_with_the_call_chain() {
     let src = r#"pub fn helper(n: Int) -> Int
-  intent "クロージャで外側の変数を更新する補助"
+  intent "未対応の標準操作を使う補助"
   requires none
   ensures none
-  effects none
+  effects console
 {
-  let mut xs = List.new();
-  xs.push(n);
-  let mut c = 0;
-  let ys = xs.map(|d| { c = c + d; return d; });
-  return ys.len();
+  console.log(&"abc".byte_len());
+  return n;
 }
 
 pub fn main(n: Int) -> Int
   intent "入口"
   requires none
   ensures none
-  effects none
+  effects console
 {
   if n == 99 {
     return helper(n);
@@ -1174,7 +1152,6 @@ pub fn main(n: Int) -> Int
     let msg = reject("chain", src, "main");
     assert!(msg.contains("出力未対応（出力先 js）"), "{msg}");
     assert!(msg.contains("main → helper"), "{msg}");
-    assert!(msg.contains("共有借用を通る"), "{msg}");
 }
 
 #[test]

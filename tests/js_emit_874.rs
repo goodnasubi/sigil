@@ -9,7 +9,7 @@
 //!   （直接・`List`／構造体の欄／`Option` の中）。戻り値の篩型は基底型の表現で渡す。
 //! - `--trace-drops` 生成物だけが `host.traceDrop` を要求する。欠落・非関数・例外・Promise・再入は
 //!   `failure.kind=host` になり、通常の生成物は `traceDrop` を要求しない。
-//! - 段 6 の対応集合外（契約式の中の集成値の比較・未対応の標準操作、入口の借用／関数値、集成値の比較）は
+//! - 現在の対応集合外（未対応の標準操作、入口の借用／関数値）は
 //!   生成前に拒否され、出力ファイルは作られず、既存の出力も上書きされない。
 //!
 //! 実行環境の記録: 生成した ES module の実行には Node.js（`node`）を使う。**Node.js の成功はブラウザ対応を
@@ -903,21 +903,6 @@ pub fn main(x: Int) -> Int
 
 #[test]
 fn unsupported_rejected_before_output() {
-    // 契約式の中の集成値の比較（依存閉包に契約式を含む）。
-    let src = format!(
-        r#"{PROBE}
-pub fn main(x: Int) -> Int
-  intent "契約内の未対応"
-  requires none
-  ensures Probe {{ id: result }} == Probe {{ id: x }}
-  effects none
-{{
-  return x;
-}}
-"#
-    );
-    reject("reject_contract_agg", &src, "main");
-
     // 契約式の中の未対応の標準操作。
     let src = r#"
 pub fn main(x: Float) -> Int
@@ -931,24 +916,7 @@ pub fn main(x: Float) -> Int
 "#;
     reject("reject_contract_builtin", src, "main");
 
-    // 篩型の条件の中の未対応（入口の篩型で check 関数が閉包に入る）。
-    let src = format!(
-        r#"{PROBE}
-pub type Weird = Int where Probe {{ id: self }} == Probe {{ id: 1 }};
-
-pub fn main(x: Weird) -> Int
-  intent "篩型条件の未対応"
-  requires none
-  ensures none
-  effects none
-{{
-  return x;
-}}
-"#
-    );
-    reject("reject_refined_cond", &src, "main");
-
-    // 入口の引数の借用・関数値、集成値の比較は従来どおり拒否する。
+    // 入口の引数の借用は従来どおり拒否する。
     let src = format!(
         r#"{PROBE}
 pub fn main(p: &Probe) -> Int
@@ -962,18 +930,4 @@ pub fn main(p: &Probe) -> Int
 "#
     );
     reject("reject_entry_ref", &src, "main");
-
-    let src = format!(
-        r#"{PROBE}
-pub fn main(x: Int) -> Bool
-  intent "集成値の比較"
-  requires none
-  ensures none
-  effects none
-{{
-  return Probe {{ id: x }} == Probe {{ id: 1 }};
-}}
-"#
-    );
-    reject("reject_agg_cmp", &src, "main");
 }

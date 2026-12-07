@@ -7,7 +7,7 @@
 //!   `String.lines`・`String.as_bytes`。境界値は空・入れ子・範囲外／巨大な添字・不正な UTF-8・CRLF・末尾の空行。
 //! - ホスト境界: 入口の List（配列）と Bytes（Uint8Array）は検査して複製する。不正な入力（要素の型・範囲・循環・
 //!   SharedArrayBuffer・型違い）は本体を実行する前に `failure.kind=entry` で拒否される。入力と戻り値は互いに独立。
-//! - 段 4 の対応集合の外（高階操作・クロージャ（段 5 で対応）・利用者関数の `&mut` 引数・集成値の比較など）は生成前に拒否され、
+//! - 現在の対応集合の外（未対応の標準操作など）は生成前に拒否され、
 //!   出力ファイルは作られず、既存の出力も上書きされない。
 //!
 //! 言語の表記だけでは作れない形（List・Bytes の `console.log`。現行の検査器は集成値を `Displayable` とみなさない）は、
@@ -1501,34 +1501,10 @@ fn console_log_of_list_and_bytes_matches_the_evaluator_format() {
 
 #[test]
 fn operations_outside_stage4_are_rejected_before_writing() {
-    let list = "    let mut xs = List.new();\n    xs.push(1);\n";
-    let cases = [
-        (
-            "closure_mut_capture",
-            dead_branch(
-                &format!("{list}    let mut c = 0;\n    let ys = xs.map(|d| {{ c = c + d; return d; }});\n    console.log(&(c + ys.len()));"),
-                "",
-            ),
-        ),
-        (
-            "tuple_equality",
-            dead_branch(
-                "    let a = (1, 2);\n    let b = (1, 2);\n    if a == b {\n      console.log(&1);\n    }",
-                "",
-            ),
-        ),
-        (
-            "mut_borrow",
-            dead_branch(
-                "    let mut p = P { x: 1 };\n    let k = bump(&mut p);\n    console.log(&k);",
-                "struct P {\n  x: Int,\n}\n\nfn bump(p: &mut P) -> Int\n  intent \"欄を増やす\"\n  requires none\n  ensures none\n  effects none\n{\n  p.x = p.x + 1;\n  return p.x;\n}\n\n",
-            ),
-        ),
-        (
-            "byte_len",
-            dead_branch("    console.log(&\"abc\".byte_len());", ""),
-        ),
-    ];
+    let cases = [(
+        "byte_len",
+        dead_branch("    console.log(&\"abc\".byte_len());", ""),
+    )];
     let mut bad = vec![];
     for (tag, src) in cases {
         let msg = reject(&format!("rej_{tag}"), &src, "main");
@@ -1557,23 +1533,20 @@ fn entry_with_unsupported_types_is_still_rejected() {
 #[test]
 fn unsupported_helper_is_reported_with_the_call_chain() {
     let src = r#"pub fn helper(n: Int) -> Int
-  intent "高階操作を使う補助"
+  intent "未対応の標準操作を使う補助"
   requires none
   ensures none
-  effects none
+  effects console
 {
-  let mut xs = List.new();
-  xs.push(n);
-  let mut c = 0;
-  let ys = xs.map(|d| { c = c + d; return d; });
-  return ys.len();
+  console.log(&"abc".byte_len());
+  return n;
 }
 
 pub fn main(n: Int) -> Int
   intent "入口"
   requires none
   ensures none
-  effects none
+  effects console
 {
   if n == 99 {
     return helper(n);

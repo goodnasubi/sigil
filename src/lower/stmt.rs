@@ -20,7 +20,6 @@ impl<'a> L<'a> {
         let mark = self.fb.reg.len();
         match &s.kind {
             a::StmtKind::Let { pattern, value, .. } => {
-                let op = self.expr(value)?;
                 let ty = match self.t.let_ty.get(&(s as *const a::Stmt as usize)) {
                     Some(ct) => {
                         let m = self.fb.mono.clone();
@@ -28,6 +27,7 @@ impl<'a> L<'a> {
                     }
                     None => self.ety(value)?,
                 };
+                let op = self.expr_as(value, &ty)?;
                 match pattern {
                     a::Pattern::Bind(n) => {
                         let l = self.new_local(n, ty.clone());
@@ -56,10 +56,11 @@ impl<'a> L<'a> {
                 self.flush_temps(mark);
             }
             a::StmtKind::Assign { target, value } => {
-                let op = self.expr(value)?;
                 let Some((mut p, ty)) = self.place_expr(target)? else {
                     return bail("代入先が場所でない");
                 };
+                let want = super::peel(&ty).clone();
+                let op = self.expr_as(value, &want)?;
                 if is_ref(&ty) {
                     p = p.deref();
                 }
@@ -72,7 +73,8 @@ impl<'a> L<'a> {
             }
             a::StmtKind::Return(e) => {
                 if let Some(e) = e {
-                    let op = self.expr(e)?;
+                    let want = self.fb.ret_ty.clone();
+                    let op = self.expr_as(e, &want)?;
                     self.assign(Place::local(0), Rvalue::Use(op));
                 }
                 self.early_return();

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Sigil ブラウザ利用例</title>
+</head>
+<body>
+<h1>Sigil ブラウザ利用例</h1>
+<pre id="out">実行中…</pre>
+<script type="module">
+import { invoke } from "./counter.mjs";
+
+const lines = [];
+const result = invoke([10n], { log: (text) => lines.push(text) });
+const out = document.getElementById("out");
+if (result.ok) {
+  out.textContent = "log: " + lines.join(", ") + "\nvalue: " + result.value.toString();
+} else {
+  out.textContent = "failure: " + result.failure.kind;
+}
+</script>
+</body>
+</html>

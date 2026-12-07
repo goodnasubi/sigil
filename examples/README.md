@@ -30,6 +30,7 @@
 | [12-bearer-auth](12-bearer-auth/) | Bearer トークン認証 | HMAC-SHA256 署名検証と fail-closed 401 応答（[ADR 0033](../docs/decisions/0033-p1-framework.md)） |
 | [13-postgres-client](13-postgres-client/) | PostgreSQL クライアント | 直接接続・単一文クエリ・接続プールと清掃・破棄（[ADR 0034](../docs/decisions/0034-p1-postgresql-client.md)） |
 | [06-service](06-service/) | P1 完了サンプルのサービス | HTTP/1.1 サーバー、篩型による入力検証、PostgreSQL 読み書き、Bearer 認証、契約違反の隔離（[ADR 0018](../docs/decisions/0018-p1-scope.md)） |
+| [14-browser-js](14-browser-js/) | 生成した ES module を HTML から import して `invoke(args, host)` を呼ぶブラウザ利用例（Node.js・npm・Wasm 不要） | `--emit js` の生成物と再生成手順、最低対応ブラウザ（ADR 0039） |
 
 ## 実行のしかた
 

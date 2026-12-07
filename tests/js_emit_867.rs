@@ -532,6 +532,109 @@ pub fn mut_int(n: Int, v: Int) -> Int
   return xs.sum();
 }
 
+pub fn mut_scalar(n: Int, v: Int) -> List<Int>
+  intent "スカラー要素の get_mut を値の位置で読む"
+  requires none
+  ensures none
+  effects console
+{
+  let mut xs = List.new();
+  xs.push(n);
+  xs.push(v);
+  let mut ys = List.new();
+  match xs.get_mut(0) {
+    Some(r) => {
+      console.log(&(r + 1));
+      if r == v {
+        console.log(&1);
+      }
+      ys.push(r * 2);
+    }
+    None => { }
+  }
+  match xs.get_mut(1) {
+    Some(r) => {
+      r = r - 1;
+      ys.push(r - 0);
+    }
+    None => { }
+  }
+  console.log(&ys.sum());
+  return ys;
+}
+
+pub fn mut_ret(n: Int, k: Int) -> Int
+  intent "値としての return"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  xs.push(n);
+  match xs.get_mut(k) {
+    Some(r) => { return r; }
+    None => { }
+  }
+  return -1;
+}
+
+pub fn mut_other(n: Int) -> Result<String, Float>
+  intent "Bool／Float／String 要素の get_mut"
+  requires none
+  ensures none
+  effects console
+{
+  let mut bs = List.new();
+  bs.push(n > 0);
+  let mut gs = List.new();
+  gs.push(1.5);
+  let mut ss = List.new();
+  ss.push("é");
+  match bs.get_mut(0) {
+    Some(b) => {
+      if !b {
+        console.log(&0);
+      }
+      if b {
+        console.log(&1);
+      }
+    }
+    None => { }
+  }
+  match gs.get_mut(0) {
+    Some(x) => {
+      console.log(&(x * 2.0));
+      match ss.get_mut(0) {
+        Some(t) => {
+          if n > 5 {
+            return Ok(t.clone());
+          }
+        }
+        None => { }
+      }
+      return Err(x);
+    }
+    None => { }
+  }
+  return Err(0.0);
+}
+
+pub fn mut_push(n: Int) -> List<Int>
+  intent "スカラー要素の get_mut を値として push"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  xs.push(n);
+  let mut ys = List.new();
+  match xs.get_mut(0) {
+    Some(r) => { ys.push(r); }
+    None => { }
+  }
+  return ys;
+}
+
 pub fn strs(n: Int) -> List<String>
   intent "String の List と min／max"
   requires none
@@ -850,6 +953,27 @@ fn list_update_nesting_clone_and_moves_match_evaluator() {
         "I",
         &[vec![i(1), i(5)], vec![i(i64::MIN), i(i64::MAX)]],
     );
+    check(
+        "mut_scalar",
+        LIST_SRC,
+        "mut_scalar",
+        L_INT,
+        &[vec![i(3), i(3)], vec![i(0), i(-5)], vec![i(i64::MAX), i(1)]],
+    );
+    check(
+        "mut_ret",
+        LIST_SRC,
+        "mut_ret",
+        "I",
+        &[vec![i(4), i(0)], vec![i(4), i(1)]],
+    );
+    check(
+        "mut_other",
+        LIST_SRC,
+        "mut_other",
+        "En('Result',true,['Ok',[S]],['Err',[F]])",
+        &ints(&[0, 1, 9]),
+    );
     check("strs", LIST_SRC, "strs", L_STR, &ints(&[0, 1]));
     check(
         "cloned",
@@ -861,6 +985,23 @@ fn list_update_nesting_clone_and_moves_match_evaluator() {
     check("partial", LIST_SRC, "partial", L_INT, &ints(&[0, 5]));
     check("pairs", LIST_SRC, "pairs", "L(T(I,S))", &ints(&[0, 1, 4]));
     check("big", LIST_SRC, "big", "I", &ints(&[0, 1000, 300000]));
+}
+
+/// 評価器は `List<Int>` へ `&mut Int` をそのまま `push` すると要素を `()` と表示する（評価器側の挙動で本段の範囲外。PR で報告）。
+/// 生成物は指す先の値を入れるべきなので、評価器とは比べず期待値を直接確かめる。
+#[test]
+fn pushing_a_get_mut_scalar_stores_the_pointed_value() {
+    let (dir, mjs) = built("mut_push", LIST_SRC, "mut_push");
+    let got = run_js_many(
+        &dir,
+        &mjs,
+        "ok",
+        L_INT,
+        &[vec!["i:5".into()], vec![format!("i:{}", i64::MIN)]],
+    );
+    assert_eq!(got[0].1, "ok=[5]");
+    assert_eq!(got[1].1, format!("ok=[{}]", i64::MIN));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

@@ -183,6 +183,8 @@ struct Gen<'a> {
     /// 停止の地点（SIR の地点と、標準操作が上書きする種類）-> 生成物での番号。
     stops: BTreeMap<(StopId, String), usize>,
     uses_log: bool,
+    /// 参照そのもの（`&mut T` の `{ c, k }`）を保つ文脈（参照を含む型の置き先）。それ以外の値の位置ではスカラーの指す先を読む。
+    keep_mref: bool,
     diags: Vec<String>,
     bodies: Vec<String>,
     /// 型記述子の表（0〜5 はスカラー）。生成物の `TYS`。
@@ -300,6 +302,7 @@ impl<'a> Gen<'a> {
             parent: HashMap::new(),
             stops: BTreeMap::new(),
             uses_log: false,
+            keep_mref: false,
             diags: vec![],
             bodies: vec![],
             descs: SCALAR_DESCS.iter().map(|s| s.to_string()).collect(),
@@ -691,6 +694,14 @@ impl<'a> Gen<'a> {
                         }
                     }
                 }
+                // 値の位置（演算・分岐・値の引数・要素・戻り値）では、スカラーの `&mut T` を指す先の値として読む。
+                if !self.keep_mref {
+                    if let Ty::MutRef(inner) = &r.ty {
+                        if let Some(isc) = self.sc(inner).filter(|k| *k != Sc::Agg) {
+                            return Some((format!("{read}.c[{read}.k]"), isc, (**inner).clone()));
+                        }
+                    }
+                }
                 let owned_agg = sc == Sc::Agg && !matches!(r.ty, Ty::Ref(_) | Ty::MutRef(_));
                 let js = if owned_agg && matches!(op, Operand::Move(_)) {
                     format!("mv({}, {})", r.cont, r.key)
@@ -929,7 +940,11 @@ impl<'a> Gen<'a> {
                 match st {
                     Stmt::Assign(pl, rv) => {
                         let d = self.resolve(fid, pl);
+                        self.keep_mref = d
+                            .as_ref()
+                            .is_some_and(|d| self.has_ref(&d.ty, &mut HashSet::new()));
                         let v = self.rvalue(fid, rv);
+                        self.keep_mref = false;
                         if let (Some(d), Some(v)) = (d, v) {
                             if self.sc(&d.ty).is_none() {
                                 self.unsupported(

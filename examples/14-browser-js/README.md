@@ -42,6 +42,7 @@ import 実行も確認します。
 
 生成物が要求するのは ES modules・BigInt・Uint8Array・厳格な UTF-8 変換
 （`TextEncoder`／`TextDecoder`）です。最低対応版は、BigInt を備える
-Chromium 67・Firefox 68・Safari（WebKit）14 とします。
+Chromium 67・Firefox 68・Safari（WebKit）14 とします（要求機能からの
+机上の見積もりで、古い版での実機確認はしていません）。
 実ブラウザでの比較試験（Chromium／Firefox／WebKit と SIR 評価器の一致）は
 `tests/js_browser_879.rs` と CI の `browser` ジョブで行います。

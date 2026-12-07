@@ -15,11 +15,15 @@
 //! 最低対応版（本段で決定）: 生成物が要求するのは ES modules・BigInt・Uint8Array・
 //! 厳格な UTF-8 変換（`TextEncoder`／`TextDecoder`）で、律速になるのは BigInt。
 //! よって最低対応版は Chromium 67・Firefox 68・Safari（WebKit）14 とする。
-//! 実測した版は試験出力（`--nocapture`）に User-Agent として記録する。
+//! これは要求機能からの机上の見積もりで、古い版での実機確認はしていない。
+//! 実測した版は試験出力（`--nocapture`）に User-Agent として記録し、
+//! CI の実測版は PR 本文の試験記録に転記する。
 //!
 //! ブラウザの発見: 環境変数 `SIGIL_BROWSER_CHROMIUM`／`SIGIL_BROWSER_FIREFOX`／
 //! `SIGIL_BROWSER_WEBKIT`（空白区切りのコマンド。WebKit は URL だけを後ろに付ける）に
 //! 明示するか、Playwright のキャッシュ（`~/.cache/ms-playwright`）と PATH から探す。
+//! ただし CI では、明示指定も必須指定も無い場合に自動探索しない
+//! （全量 test ジョブがランナー標準のブラウザを意図せず起動しないため）。
 //! `SIGIL_REQUIRE_BROWSERS=chromium,firefox,webkit` を付けると、指定したブラウザが
 //! 見つからない場合に試験が失敗する（CI の `browser` ジョブはこれを使う）。
 //! ブラウザが 1 つも見つからず必須指定も無い場合は、その旨を表示して比較部分だけを
@@ -577,6 +581,11 @@ fn discover(kind: Kind) -> Option<Browser> {
         if !cmd.is_empty() {
             return Some(Browser { kind, cmd });
         }
+    }
+    // CI の全量 test ジョブ等で、明示指定なしにランナー標準のブラウザを
+    // 起動しない。CI で実ブラウザを回すのは browser ジョブ（明示指定＋必須指定）。
+    if std::env::var_os("CI").is_some() && std::env::var_os("SIGIL_REQUIRE_BROWSERS").is_none() {
+        return None;
     }
     if let Some(cmd) = playwright_cache(kind) {
         return Some(Browser { kind, cmd });

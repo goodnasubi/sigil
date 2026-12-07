@@ -1,9 +1,11 @@
-//! 共通 SIR から ES module（`.mjs`）を作る JavaScript 出力器（ADR 0039、P2-1 段 1〜3）。
+//! 共通 SIR から ES module（`.mjs`）を作る JavaScript 出力器（ADR 0039、P2-1 段 1〜5）。
 //!
 //! 対応集合: 段 1 の `Int`（BigInt・検査算術）・`Bool`・`Unit`、算術・比較・短絡、局所の代入・分岐・ループ、関数呼び出し、
 //! `console.log`（`host.log` 経由）。段 2 の `Float`・`String` のスカラー核。段 3 の集成値の土台（組・利用者の構造体／列挙型・
 //! `Option`・`Result`・`ParseError`、構築・欄の参照・`match`・`?`・移動と破棄・`to_int`／`parse_int` と `Option`／`Result` の
-//! 標準操作・入口の境界検証）。`List`／`Bytes`・クロージャ・契約・`&mut` などは生成前に走査して拒否する
+//! 標準操作・入口の境界検証）。段 4 の `List`・`Bytes`・`String.lines`／`as_bytes`。段 5 の関数値（名前つき関数・クロージャ・`move` 取り込み・
+//! 間接呼び出し）、高階操作（`List.map`／`find`／`max_by`／`min_by`、`Option.map`、`Result.map`／`map_err`）、`Int.min_value`／
+//! `rotl`／`rotr`／`rotr32`／`ashr`。契約・クロージャによる外側の変数の更新・利用者関数の `&mut` などは生成前に走査して拒否する
 //! （部分的な `.mjs` を残さず、既存の出力を上書きしない。黙示の native／Wasm 切り替えはしない）。
 //!
 //! 集成値の表現（生成物の内部。公開ホスト ABI ではない）: 組・構造体は欄を並べた JS の配列、列挙型は `{ a: 腕番号, f: [中身] }`、
@@ -11,14 +13,15 @@
 //! 型記述子に従って深く複製する。移動元には空の印（`undefined`）を置く。
 //!
 //! 生成物の実行は SIR 呼び出しを明示的な枠（frame）の積み山で行う（ADR 0039 決定 3）。JS の呼び出しスタックの深さには
-//! 依存せず、論理スタックの上限に達したら、呼び出し地点の `StackExhausted` として cleanup に入る。
+//! 依存せず、論理スタックの上限に達したら、呼び出し地点の `StackExhausted` として cleanup に入る。高階操作の組み込みも同じ枠の
+//! 規約の組み込み関数（`HOF_FRAMES`）で、関数値の呼び出しは論理スタックの枠になる。
 
 use crate::exec::RunError;
 use crate::ir::{
     AggKind, ArithOp, BinOp, Builtin, Callee, Const, FuncId, Operand, Place, Program, Proj, Rvalue,
     Stmt, StopId, Term, Ty, TypeId, TypeKind, UnOp,
 };
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -146,6 +149,8 @@ enum Sc {
     Str,
     /// 集成値（組・利用者の構造体／列挙型・`Option`・`Result`）と `ParseError`。
     Agg,
+    /// 関数値（名前つき関数・クロージャ）。JS では `{ f: 関数の番号, e: 環境の配列 または null }`。
+    Fun,
 }
 
 /// 場所の解決結果。`cont[key]` がその場所の値（`cont` は局所の配列 `l`、または欄を持つ配列）。
@@ -153,6 +158,8 @@ struct PRef {
     cont: String,
     key: String,
     ty: Ty,
+    /// 共有借用（`Ref`）の `Deref` を通ってスカラーの場所または参照の場所そのものに着いた（書き込みが元の変数に届かない）。
+    via_ref: bool,
 }
 
 fn ty_name(t: &Ty) -> String {
@@ -185,6 +192,8 @@ struct Gen<'a> {
     uses_log: bool,
     /// 参照そのもの（`&mut T` の `{ c, k }`）を保つ文脈（参照を含む型の置き先）。それ以外の値の位置ではスカラーの指す先を読む。
     keep_mref: bool,
+    /// 使った高階操作の枠（ランタイムの組み込み関数。生成物の関数の表の後ろに足す）。
+    hof: BTreeSet<&'static str>,
     diags: Vec<String>,
     bodies: Vec<String>,
     /// 型記述子の表（0〜5 はスカラー）。生成物の `TYS`。
@@ -303,6 +312,7 @@ impl<'a> Gen<'a> {
             stops: BTreeMap::new(),
             uses_log: false,
             keep_mref: false,
+            hof: BTreeSet::new(),
             diags: vec![],
             bodies: vec![],
             descs: SCALAR_DESCS.iter().map(|s| s.to_string()).collect(),
@@ -382,7 +392,7 @@ impl<'a> Gen<'a> {
             }
             self.entry_params = params;
             for b in bad {
-                self.unsupported(entry, None, format!("{b}は段 4 の対応集合の外"));
+                self.unsupported(entry, None, format!("{b}は段 5 の対応集合の外"));
             }
         }
         let mut i = 0;
@@ -404,10 +414,10 @@ impl<'a> Gen<'a> {
         self.sc(t).is_some() && !self.has_ref(t, &mut HashSet::new())
     }
 
-    /// 型が借用を含むか（入口の引数・戻り値にはできない）。
+    /// 型が借用か関数値を含むか（入口の引数・戻り値にはできない）。
     fn has_ref(&self, t: &Ty, vis: &mut HashSet<TypeId>) -> bool {
         match t {
-            Ty::Ref(_) | Ty::MutRef(_) => true,
+            Ty::Ref(_) | Ty::MutRef(_) | Ty::FnRef(..) => true,
             Ty::List(e) => self.has_ref(e, vis),
             Ty::Tuple(ts) => ts.iter().any(|x| self.has_ref(x, vis)),
             Ty::Adt(id) => {
@@ -436,6 +446,7 @@ impl<'a> Gen<'a> {
                 true
             }
             Ty::List(e) => self.ty_ok(e, vis),
+            Ty::FnRef(ps, r) => ps.iter().all(|x| self.ty_ok(x, vis)) && self.ty_ok(r, vis),
             // `Option<&T>`（`List.get` など）のように、欄に借用を持つ値を許す。借用は二重にしない。
             Ty::Ref(i) | Ty::MutRef(i) => {
                 !matches!(**i, Ty::Ref(_) | Ty::MutRef(_)) && self.ty_ok(i, vis)
@@ -472,6 +483,7 @@ impl<'a> Gen<'a> {
             Ty::ParseError | Ty::Tuple(_) | Ty::Adt(_) | Ty::List(_) | Ty::Bytes => {
                 self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Agg)
             }
+            Ty::FnRef(..) => self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Fun),
             Ty::Ref(inner) => match **inner {
                 Ty::Ref(_) | Ty::MutRef(_) => None,
                 _ => self.sc(inner),
@@ -495,6 +507,15 @@ impl<'a> Gen<'a> {
             Ty::Str => 4,
             Ty::ParseError => 5,
             Ty::Ref(i) => self.desc(i),
+            Ty::FnRef(..) => {
+                if let Some(&k) = self.desc_idx.get(t) {
+                    return k;
+                }
+                let k = self.descs.len();
+                self.desc_idx.insert(t.clone(), k);
+                self.descs.push("{ k: \"fn\" }".to_string());
+                k
+            }
             Ty::MutRef(i) => {
                 let e = self.desc(i);
                 if let Some(&k) = self.desc_idx.get(t) {
@@ -601,7 +622,12 @@ impl<'a> Gen<'a> {
         let mut cont = "l".to_string();
         let mut key = pl.base.to_string();
         let mut variant: Option<usize> = None;
+        let mut via_ref = false;
+        let mut last_deref_ref = false;
         for pr in &pl.proj {
+            if !matches!(pr, Proj::Deref) {
+                last_deref_ref = false;
+            }
             // 参照の局所に対する腕・欄の射影は、評価器と同じく指す先へ自動でたどる（共有借用は値そのもの）。
             if !matches!(pr, Proj::Deref) {
                 loop {
@@ -622,6 +648,10 @@ impl<'a> Gen<'a> {
             let next: Option<(Ty, bool)> = match pr {
                 Proj::Deref => match &ty {
                     Ty::Ref(inner) => {
+                        if self.sc(inner) != Some(Sc::Agg) {
+                            via_ref = true;
+                        }
+                        last_deref_ref = true;
                         ty = (**inner).clone();
                         continue;
                     }
@@ -669,7 +699,12 @@ impl<'a> Gen<'a> {
             ty = nty;
             variant = None;
         }
-        Some(PRef { cont, key, ty })
+        Some(PRef {
+            cont,
+            key,
+            ty,
+            via_ref: via_ref || last_deref_ref,
+        })
     }
 
     /// 被演算子の式・分類・型。`view` なら集成値の `Copy` でも複製しない（借用の受け手など、読むだけの使い方）。
@@ -724,13 +759,19 @@ impl<'a> Gen<'a> {
                     None
                 }
             },
-            Operand::Const(c) => {
-                let k = match c {
-                    Const::Fn(_) => "関数の値",
-                    _ => "定数",
-                };
-                self.unsupported(f, None, format!("{k}は段 4 の対応集合の外"));
-                None
+            Operand::Const(Const::Fn(g)) => {
+                let p = self.p;
+                let callee = &p.funcs[*g];
+                let ty = Ty::FnRef(
+                    callee
+                        .params
+                        .iter()
+                        .map(|&l| callee.locals[l].ty.clone())
+                        .collect(),
+                    Box::new(callee.ret.clone()),
+                );
+                let gi = self.enqueue(*g, Some(f));
+                Some((format!("{{ f: {gi}, e: null }}"), Sc::Fun, ty))
             }
         }
     }
@@ -825,7 +866,7 @@ impl<'a> Gen<'a> {
                         self.unsupported(
                             f,
                             None,
-                            format!("2 項演算 {op:?}（この型の組は段 4 の対応集合の外）"),
+                            format!("2 項演算 {op:?}（この型の組は段 5 の対応集合の外）"),
                         );
                         None
                     }
@@ -888,9 +929,20 @@ impl<'a> Gen<'a> {
                 }
                 Some(format!("BigInt({x}.a)"))
             }
-            Rvalue::MakeClosure(..) => {
-                self.unsupported(f, None, "クロージャ".into());
-                None
+            Rvalue::MakeClosure(g, ops) => {
+                let gi = self.enqueue(*g, Some(f));
+                let mut xs = vec![];
+                let mut ok = true;
+                for o in ops {
+                    match self.operand(f, o) {
+                        Some((x, _)) => xs.push(x),
+                        None => ok = false,
+                    }
+                }
+                if !ok {
+                    return None;
+                }
+                Some(format!("{{ f: {gi}, e: [{}] }}", xs.join(", ")))
             }
             Rvalue::GlobalRef(_) => {
                 self.unsupported(f, None, "大域".into());
@@ -906,7 +958,7 @@ impl<'a> Gen<'a> {
         for (i, l) in func.locals.iter().enumerate() {
             if self.sc(&l.ty).is_none() {
                 let m = format!(
-                    "局所 `{}`（_{i}）の型 {} は段 4 の対応集合の外",
+                    "局所 `{}`（_{i}）の型 {} は段 5 の対応集合の外",
                     l.name,
                     ty_name(&l.ty)
                 );
@@ -916,14 +968,14 @@ impl<'a> Gen<'a> {
         for &pa in &func.params {
             if matches!(func.locals[pa].ty, Ty::MutRef(_)) {
                 let m = format!(
-                    "引数 `{}` の排他借用（&mut）は段 4 の対応集合の外（借用の一般形は後続段）",
+                    "引数 `{}` の排他借用（&mut）は段 5 の対応集合の外（借用の一般形は後続段）",
                     func.locals[pa].name
                 );
                 self.unsupported(fid, None, m);
             }
         }
         if self.sc(&func.ret).is_none() {
-            let m = format!("戻り値の型 {} は段 4 の対応集合の外", ty_name(&func.ret));
+            let m = format!("戻り値の型 {} は段 5 の対応集合の外", ty_name(&func.ret));
             self.unsupported(fid, None, m);
         }
         let nblocks = func.blocks.len();
@@ -946,7 +998,13 @@ impl<'a> Gen<'a> {
                         let v = self.rvalue(fid, rv);
                         self.keep_mref = false;
                         if let (Some(d), Some(v)) = (d, v) {
-                            if self.sc(&d.ty).is_none() {
+                            if d.via_ref {
+                                self.unsupported(
+                                    fid,
+                                    None,
+                                    format!("場所 {pl} への書き込みは共有借用を通る（クロージャによる外側の変数の更新など、借用一般形）"),
+                                );
+                            } else if self.sc(&d.ty).is_none() {
                                 self.unsupported(
                                     fid,
                                     None,
@@ -1064,6 +1122,10 @@ impl<'a> Gen<'a> {
                             Sc::Str => x.clone(),
                             Sc::Bool => format!("({x} ? \"true\" : \"false\")"),
                             Sc::Unit => "\"()\"".to_string(),
+                            Sc::Fun => {
+                                self.unsupported(f, line, "関数値の console.log".into());
+                                return String::new();
+                            }
                         };
                         format!(
                             "        if (!hostLog({show})) {{ fr.bb = {cleanup}; continue; }}\n        l[{d}] = null; fr.bb = {next}; continue;\n"
@@ -1228,17 +1290,160 @@ impl<'a> Gen<'a> {
                         };
                         format!("        l[{d}] = {e}; fr.bb = {next}; continue;\n")
                     }
+                    Callee::Builtin(
+                        b @ (Builtin::IntMinValue
+                        | Builtin::IntRotl
+                        | Builtin::IntRotr
+                        | Builtin::IntRotr32
+                        | Builtin::IntAshr),
+                    ) => {
+                        let want = match b {
+                            Builtin::IntMinValue => 0,
+                            Builtin::IntRotl | Builtin::IntRotr => 3,
+                            _ => 2,
+                        };
+                        if args.len() != want {
+                            self.unsupported(f, line, format!("標準操作 {b:?} の引数の個数"));
+                            return String::new();
+                        }
+                        let mut xs = vec![];
+                        for a in args {
+                            match self.operand(f, a) {
+                                Some((x, Sc::Int)) => xs.push(x),
+                                _ => {
+                                    self.unsupported(f, line, format!("標準操作 {b:?} の引数の型"));
+                                    return String::new();
+                                }
+                            }
+                        }
+                        let Some(d) = self.dest(f, dest) else {
+                            return String::new();
+                        };
+                        let e = match b {
+                            Builtin::IntMinValue => "INT_MIN".to_string(),
+                            Builtin::IntRotl => {
+                                format!("rot({}, {}, {}, true)", xs[0], xs[1], xs[2])
+                            }
+                            Builtin::IntRotr => {
+                                format!("rot({}, {}, {}, false)", xs[0], xs[1], xs[2])
+                            }
+                            Builtin::IntRotr32 => format!("rot({}, {}, 32n, false)", xs[0], xs[1]),
+                            _ => format!("ashr({}, {})", xs[0], xs[1]),
+                        };
+                        format!("        l[{d}] = {e}; fr.bb = {next}; continue;\n")
+                    }
+                    Callee::Builtin(
+                        b @ (Builtin::ListMap
+                        | Builtin::ListFind
+                        | Builtin::ListMaxBy
+                        | Builtin::ListMinBy
+                        | Builtin::OptMap
+                        | Builtin::ResMap
+                        | Builtin::ResMapErr),
+                    ) => {
+                        if args.len() != 2 {
+                            self.unsupported(f, line, format!("標準操作 {b:?} の引数の個数"));
+                            return String::new();
+                        }
+                        let by_ref = matches!(
+                            b,
+                            Builtin::ListMap
+                                | Builtin::ListFind
+                                | Builtin::ListMaxBy
+                                | Builtin::ListMinBy
+                        );
+                        let recv = if by_ref {
+                            self.operand_full(f, &args[0], true)
+                        } else {
+                            self.operand_full(f, &args[0], false)
+                        };
+                        let fun = self.operand_full(f, &args[1], false);
+                        let d = self.dest(f, dest);
+                        let (Some((rx, _, rty)), Some((fx, Sc::Fun, fty)), Some(d)) =
+                            (recv, fun, d)
+                        else {
+                            self.unsupported(f, line, format!("標準操作 {b:?} の引数"));
+                            return String::new();
+                        };
+                        let k = self.stop_idx(*stop);
+                        let mut fty = fty;
+                        while let Ty::Ref(i) = fty {
+                            fty = *i;
+                        }
+                        let (name, extra) = match b {
+                            Builtin::ListMap
+                            | Builtin::ListFind
+                            | Builtin::ListMaxBy
+                            | Builtin::ListMinBy => {
+                                let mut elem = rty;
+                                while let Ty::Ref(i) | Ty::MutRef(i) = elem {
+                                    elem = *i;
+                                }
+                                let Ty::List(e) = elem else {
+                                    self.unsupported(
+                                        f,
+                                        line,
+                                        format!("標準操作 {b:?} の受け手の型"),
+                                    );
+                                    return String::new();
+                                };
+                                match b {
+                                    Builtin::ListMap => ("map", format!(", {}", self.desc(&e))),
+                                    Builtin::ListFind => ("find", String::new()),
+                                    _ => {
+                                        let Ty::FnRef(_, kt) = &fty else {
+                                            self.unsupported(
+                                                f,
+                                                line,
+                                                format!("標準操作 {b:?} の関数の型"),
+                                            );
+                                            return String::new();
+                                        };
+                                        let kd = self.desc(kt);
+                                        let is_max = *b == Builtin::ListMaxBy;
+                                        ("by", format!(", {kd}, {is_max}"))
+                                    }
+                                }
+                            }
+                            Builtin::OptMap => ("optMap", String::new()),
+                            Builtin::ResMap => ("resMap", String::new()),
+                            _ => ("resMapErr", String::new()),
+                        };
+                        self.hof.insert(name);
+                        format!(
+                            "        fr.cs = [HOF_{}, [{rx}, {fx}{extra}, {k}], {d}, {next}, {cleanup}, {k}];\n        return 1;\n",
+                            name.to_uppercase()
+                        )
+                    }
                     Callee::Builtin(b) => {
                         self.unsupported(
                             f,
                             line,
-                            format!("標準操作 {b:?}（効果・型とも段 4 の対応集合の外）"),
+                            format!("標準操作 {b:?}（効果・型とも段 5 の対応集合の外）"),
                         );
                         String::new()
                     }
-                    Callee::Indirect(_) => {
-                        self.unsupported(f, line, "関数の値・クロージャの呼び出し".into());
-                        String::new()
+                    Callee::Indirect(fo) => {
+                        let fv = self.view(f, fo);
+                        let mut xs = vec![];
+                        let mut ok = true;
+                        for a in args {
+                            match self.operand(f, a) {
+                                Some((x, _)) => xs.push(x),
+                                None => ok = false,
+                            }
+                        }
+                        let d = self.dest(f, dest);
+                        let (true, Some((fx, Sc::Fun)), Some(d)) = (ok, fv, d) else {
+                            self.unsupported(f, line, "関数値でない値の呼び出し".into());
+                            return String::new();
+                        };
+                        let k = self.stop_idx(*stop);
+                        let a = xs.join(", ");
+                        let sep = if xs.is_empty() { "" } else { ", " };
+                        format!(
+                            "        {{ const fv = {fx};\n        fr.cs = [fv.f, fv.e === null ? [{a}] : [fv.e{sep}{a}], {d}, {next}, {cleanup}, {k}];\n        return 1; }}\n"
+                        )
                     }
                 }
             }
@@ -1362,6 +1567,16 @@ impl<'a> Gen<'a> {
             ));
             cost.push((64 + 8 * f.locals.len()).to_string());
         }
+        let used_hof: Vec<&(&str, &str, &str)> = HOF_FRAMES
+            .iter()
+            .filter(|(n, _, _)| self.hof.contains(n))
+            .collect();
+        for (j, (_, params, _)) in used_hof.iter().enumerate() {
+            let _ = j;
+            nl.push("10".into());
+            pl.push((*params).to_string());
+            cost.push("144".into());
+        }
         out.push_str(&format!("const NLOCALS = [{}];\n", nl.join(", ")));
         out.push_str(&format!("const PARAMS = [{}];\n", pl.join(", ")));
         out.push_str(&format!("const COST = [{}];\n", cost.join(", ")));
@@ -1388,13 +1603,26 @@ impl<'a> Gen<'a> {
             out.push_str(b);
             out.push('\n');
         }
-        out.push_str(&format!(
-            "const FUNCS = [{}];\n\n",
-            (0..nfn)
-                .map(|i| format!("f{i}"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
+        let mut funcs: Vec<String> = (0..nfn).map(|i| format!("f{i}")).collect();
+        if !used_hof.is_empty() {
+            out.push_str(HOF_PRELUDE);
+            for (j, (name, _, body)) in used_hof.iter().enumerate() {
+                out.push_str(body);
+                out.push('\n');
+                out.push_str(&format!(
+                    "const HOF_{} = {};\n",
+                    name.to_uppercase(),
+                    nfn + j
+                ));
+                let mut c = name.chars();
+                let cap = c
+                    .next()
+                    .map(|x| x.to_uppercase().collect::<String>())
+                    .unwrap_or_default();
+                funcs.push(format!("hof{cap}{}", c.as_str()));
+            }
+        }
+        out.push_str(&format!("const FUNCS = [{}];\n\n", funcs.join(", ")));
         out.push_str(RUNTIME);
         out
     }
@@ -1433,6 +1661,121 @@ fn float_lit(x: f64) -> String {
         format!("{x:?}")
     }
 }
+
+/// 高階操作の組み込み枠（名前, 引数を置く局所, 本体）。SIR の関数と同じ枠の規約（`fr.cs` で呼び、戻りは `fr.l[0]`）で動くので、
+/// 関数値の呼び出しも論理スタックの上の枠になり、JS の呼び出し深さに依らない。局所は 10 個、`l[7]` は停止の地点。
+const HOF_FRAMES: &[(&str, &str, &str)] = &[
+    (
+        "map",
+        "[1, 2, 3, 7]",
+        r#"function hofMap(fr) {
+  const l = fr.l;
+  for (;;) {
+    switch (fr.bb) {
+      case 0: l[4] = []; l[5] = 0; fr.bb = 1; continue;
+      case 1:
+        if (l[5] >= l[1].length) { l[0] = l[4]; return 0; }
+        return hofCall(fr, conv(l[3], l[1][l[5]], 2), 6, 2, 3);
+      case 2: l[4].push(l[6]); l[5]++; fr.bb = 1; continue;
+      default: return 2;
+    }
+  }
+}"#,
+    ),
+    (
+        "find",
+        "[1, 2, 7]",
+        r#"function hofFind(fr) {
+  const l = fr.l;
+  for (;;) {
+    switch (fr.bb) {
+      case 0: l[5] = 0; fr.bb = 1; continue;
+      case 1:
+        if (l[5] >= l[1].length) { l[0] = { a: 1, f: [] }; return 0; }
+        return hofCall(fr, l[1][l[5]], 6, 2, 3);
+      case 2:
+        if (l[6] === true) { l[0] = { a: 0, f: [l[1][l[5]]] }; return 0; }
+        l[5]++; fr.bb = 1; continue;
+      default: return 2;
+    }
+  }
+}"#,
+    ),
+    (
+        "by",
+        "[1, 2, 3, 4, 7]",
+        r#"function hofBy(fr) {
+  const l = fr.l;
+  for (;;) {
+    switch (fr.bb) {
+      case 0: l[5] = 0; l[8] = -1; fr.bb = 1; continue;
+      case 1:
+        if (l[5] >= l[1].length) { l[0] = l[8] < 0 ? { a: 1, f: [] } : { a: 0, f: [l[1][l[8]]] }; return 0; }
+        return hofCall(fr, l[1][l[5]], 6, 2, 3);
+      case 2: {
+        if (l[8] < 0) {
+          l[8] = l[5]; l[9] = l[6];
+        } else {
+          const o = cmpv(l[3], l[6], l[9]);
+          if (l[4] ? o === 1 : o === -1) { l[8] = l[5]; l[9] = l[6]; }
+        }
+        l[5]++; fr.bb = 1; continue;
+      }
+      default: return 2;
+    }
+  }
+}"#,
+    ),
+    (
+        "optMap",
+        "[1, 2, 7]",
+        r#"function hofOptMap(fr) {
+  const l = fr.l;
+  switch (fr.bb) {
+    case 0:
+      if (l[1].a !== 0) { l[0] = { a: 1, f: [] }; return 0; }
+      return hofCall(fr, l[1].f[0], 6, 1, 2);
+    case 1: l[0] = { a: 0, f: [l[6]] }; return 0;
+    default: return 2;
+  }
+}"#,
+    ),
+    (
+        "resMap",
+        "[1, 2, 7]",
+        r#"function hofResMap(fr) {
+  const l = fr.l;
+  switch (fr.bb) {
+    case 0:
+      if (l[1].a !== 0) { l[0] = { a: 1, f: [l[1].f[0]] }; return 0; }
+      return hofCall(fr, l[1].f[0], 6, 1, 2);
+    case 1: l[0] = { a: 0, f: [l[6]] }; return 0;
+    default: return 2;
+  }
+}"#,
+    ),
+    (
+        "resMapErr",
+        "[1, 2, 7]",
+        r#"function hofResMapErr(fr) {
+  const l = fr.l;
+  switch (fr.bb) {
+    case 0:
+      if (l[1].a === 0) { l[0] = { a: 0, f: [l[1].f[0]] }; return 0; }
+      return hofCall(fr, l[1].f[0], 6, 1, 2);
+    case 1: l[0] = { a: 1, f: [l[6]] }; return 0;
+    default: return 2;
+  }
+}"#,
+    ),
+];
+
+const HOF_PRELUDE: &str = r#"function hofCall(fr, a, dest, next, cleanup) {
+  const fv = fr.l[2];
+  fr.cs = [fv.f, fv.e === null ? [a] : [fv.e, a], dest, next, cleanup, fr.l[7]];
+  return 1;
+}
+"#;
 
 /// 生成物に同梱するランタイム（枠の積み山・境界の検査・ホスト呼び出し）。外部のコードも Node.js の API も要求しない。
 const RUNTIME: &str = r#"function fmtFloat(x) {
@@ -1549,22 +1892,23 @@ function finishFail() {
   return { ok: false, failure: { kind: "stop", stop: { kind: s.kind, func: s.func, line: s.line, during: s.during } } };
 }
 
-function exec(args) {
+class InternalError extends Error {}
+
+function run(g0, args) {
   const frames = [];
-  let used = 0;
   const push = (g, a) => {
     const l = new Array(NLOCALS[g]).fill(null);
     for (let i = 0; i < a.length; i++) l[PARAMS[g][i]] = a[i];
     frames.push({ g, bb: 0, l, cs: null, dest: 0, next: 0, cleanup: 0 });
-    used += COST[g];
+    S.used += COST[g];
   };
-  push(0, args);
+  push(g0, args);
   for (;;) {
     const fr = frames[frames.length - 1];
     const r = FUNCS[fr.g](fr);
     if (r === 1) {
       const [g, a, dest, next, cleanup, stop] = fr.cs;
-      if (used + COST[g] > LIMIT) {
+      if (S.used + COST[g] > LIMIT) {
         S.stop = stop;
         fr.bb = cleanup;
         continue;
@@ -1574,21 +1918,42 @@ function exec(args) {
     } else if (r === 0) {
       const v = fr.l[0];
       frames.pop();
-      used -= COST[fr.g];
+      S.used -= COST[fr.g];
       if (frames.length === 0) return { ok: true, value: v };
       const c = frames[frames.length - 1];
       c.l[c.dest] = v;
       c.bb = c.next;
     } else if (r === 2) {
       frames.pop();
-      used -= COST[fr.g];
-      if (frames.length === 0) return finishFail();
+      S.used -= COST[fr.g];
+      if (frames.length === 0) return { ok: false };
       const c = frames[frames.length - 1];
       c.bb = c.cleanup;
     } else {
-      return { ok: false, failure: { kind: "internal", message: "到達しないはずの基本ブロックに来た" } };
+      throw new InternalError("到達しないはずの基本ブロックに来た");
     }
   }
+}
+
+function exec(args) {
+  const r = run(0, args);
+  return r.ok ? r : finishFail();
+}
+
+// 回転: 有効幅は w が 32 のとき 32、それ以外は 64。量は n の下位ビット（負も 2 の補数）。32 ビット幅の結果は非負。
+function rot(x, n, w, left) {
+  const bits = w === 32n ? 32n : 64n;
+  const mask = (1n << bits) - 1n;
+  const u = BigInt.asUintN(Number(bits), x);
+  let k = BigInt.asUintN(Number(bits), n) & (bits - 1n);
+  if (!left) k = (bits - k) & (bits - 1n);
+  const r = ((u << k) | (u >> (bits - k))) & mask;
+  return bits === 32n ? r : BigInt.asIntN(64, r);
+}
+
+// 算術右シフト。量は下位 6 ビット（0..=63 の外は評価器が止まるため、ネイティブ（Cranelift の sshr）と同じく丸める）。
+function ashr(x, n) {
+  return x >> BigInt.asUintN(6, n);
 }
 
 class EntryError extends Error {}
@@ -1698,6 +2063,10 @@ function conv(ty0, v0, mode) {
         }
         c[k] = v;
         break;
+      case "fn":
+        if (mode !== 2) bad("関数値は境界を渡れない");
+        c[k] = v;
+        break;
       case "tuple":
       case "struct": {
         const n = d.e.length;
@@ -1790,6 +2159,7 @@ function show(ty0, v0, quote0) {
       case "perr": out.push("ParseError"); break;
       case "str": out.push(t[2] ? debugStr(v) : v); break;
       case "bytes": out.push("Bytes([" + Array.from(v.d.subarray(0, v.n)).join(", ") + "])"); break;
+      case "fn": out.push("<関数>"); break;
       case "mref": pieces = [[d.e, v.c[v.k], t[2]]]; break;
       case "list": {
         pieces = ["["];
@@ -2103,13 +2473,13 @@ export function invoke(args, host) {
   if (prep.fail) return prep.fail;
   const vals = prep.vals;
   const log = prep.log;
-  S = { host, log, hostFail: null, stop: -1 };
+  S = { host, log, hostFail: null, stop: -1, used: 0 };
   try {
     const r = exec(vals);
     if (r.ok) r.value = conv(ENTRY_RET, r.value, 1);
     return r;
   } catch (e) {
-    return { ok: false, failure: { kind: "internal", message: String(e) } };
+    return { ok: false, failure: { kind: "internal", message: e instanceof InternalError ? e.message : String(e) } };
   } finally {
     S = null;
   }

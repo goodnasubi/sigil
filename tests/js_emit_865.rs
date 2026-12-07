@@ -1068,27 +1068,9 @@ console.log("OK");
 fn operations_outside_stage3_are_rejected_before_writing() {
     let cases: Vec<(&str, String)> = vec![
         (
-            "list_map",
+            "closure_mut_capture",
             dead_branch(
-                "    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|x| x + 1);\n    console.log(&ys.len());",
-                "",
-            ),
-        ),
-        (
-            "closure",
-            dead_branch("    let f = move |y| y + n;\n    console.log(&f(1));", ""),
-        ),
-        (
-            "option_map",
-            dead_branch(
-                "    let o = Some(1).map(|x| x + 1);\n    console.log(&o.is_some());",
-                "",
-            ),
-        ),
-        (
-            "result_map",
-            dead_branch(
-                "    let r = \"1\".parse_int().map(|x| x + 1);\n    console.log(&r.is_ok());",
+                "    let mut c = 0;\n    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|d| { c = c + d; return d; });\n    console.log(&(c + ys.len()));",
                 "",
             ),
         ),
@@ -1146,7 +1128,8 @@ fn unsupported_helper_is_reported_with_the_call_chain() {
 {
   let mut xs = List.new();
   xs.push(1);
-  let ys = xs.map(|x| x + 1);
+  let mut c = 0;
+  let ys = xs.map(|d| { c = c + d; return d; });
   return Some(ys.len());
 }
 
@@ -1166,7 +1149,7 @@ pub fn main(n: Int) -> Int
     let msg = reject("chain", src, "main");
     assert!(msg.contains("出力未対応（出力先 js）"), "{msg}");
     assert!(msg.contains("main → helper"), "{msg}");
-    assert!(msg.contains("ListMap"), "{msg}");
+    assert!(msg.contains("共有借用を通る"), "{msg}");
 }
 
 // ---- 手組みの SIR（言語に表記がない集成値の `console.log`） ----

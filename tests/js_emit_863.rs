@@ -706,15 +706,11 @@ fn dead_branch(body: &str, extra_fn: &str) -> String {
 fn operations_outside_stage2_are_rejected_before_writing() {
     let cases: Vec<(&str, String)> = vec![
         (
-            "list_map",
+            "closure_mut_capture",
             dead_branch(
-                "    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|x| x + 1);\n    console.log(&ys.len());",
+                "    let mut c = 0;\n    let mut xs = List.new();\n    xs.push(1);\n    let ys = xs.map(|d| { c = c + d; return d; });\n    console.log(&(c + ys.len()));",
                 "",
             ),
-        ),
-        (
-            "closure",
-            dead_branch("    let f = move |y| y + n;\n    console.log(&f(1));", ""),
         ),
         (
             "byte_len",
@@ -741,7 +737,8 @@ fn unsupported_helper_is_reported_with_the_call_chain() {
 {
   let mut xs = List.new();
   xs.push(1);
-  let ys = xs.map(|x| x + 1);
+  let mut c = 0;
+  let ys = xs.map(|d| { c = c + d; return d; });
   return ys.len();
 }
 
@@ -760,7 +757,7 @@ pub fn main(n: Int) -> Int
     let msg = reject("chain", src, "main");
     assert!(msg.contains("出力未対応（出力先 js）"), "{msg}");
     assert!(msg.contains("main → helper"), "{msg}");
-    assert!(msg.contains("ListMap"), "{msg}");
+    assert!(msg.contains("共有借用を通る"), "{msg}");
 }
 
 #[test]

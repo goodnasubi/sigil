@@ -133,19 +133,22 @@ fn write_atomic(out: &Path, text: &str) -> Result<(), JsBuildError> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sc {
     Int,
+    Float,
     Bool,
     Unit,
+    Str,
 }
 
-/// 段 1 で扱える型（`Int`・`Bool`・`Unit` と、その共有借用）。
+/// 段 2 までで扱える型（`Int`・`Float`・`Bool`・`Unit`・`String` と、その共有借用）。
 fn scalar(t: &Ty) -> Option<Sc> {
     match t {
         Ty::Int => Some(Sc::Int),
         Ty::Bool => Some(Sc::Bool),
         Ty::Unit => Some(Sc::Unit),
-        Ty::Ref(inner) => {
-            scalar(inner).filter(|_| matches!(**inner, Ty::Int | Ty::Bool | Ty::Unit))
-        }
+        Ty::Float => Some(Sc::Float),
+        Ty::Str => Some(Sc::Str),
+        Ty::Ref(inner) => scalar(inner)
+            .filter(|_| matches!(**inner, Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str)),
         _ => None,
     }
 }
@@ -245,7 +248,7 @@ impl<'a> Gen<'a> {
             let mut bad = vec![];
             for &pa in &f.params {
                 let t = &f.locals[pa].ty;
-                if !matches!(t, Ty::Int | Ty::Bool | Ty::Unit) {
+                if !matches!(t, Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str) {
                     bad.push(format!(
                         "入口の引数 `{}` の型 {}",
                         f.locals[pa].name,
@@ -253,7 +256,7 @@ impl<'a> Gen<'a> {
                     ));
                 }
             }
-            if !matches!(f.ret, Ty::Int | Ty::Bool | Ty::Unit) {
+            if !matches!(f.ret, Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str) {
                 bad.push(format!("入口の戻り値の型 {}", ty_name(&f.ret)));
             }
             for b in bad {
@@ -308,10 +311,16 @@ impl<'a> Gen<'a> {
             Operand::Const(Const::Int(n)) => Some((format!("({n}n)"), Sc::Int)),
             Operand::Const(Const::Bool(b)) => Some((b.to_string(), Sc::Bool)),
             Operand::Const(Const::Unit) => Some(("null".into(), Sc::Unit)),
+            Operand::Const(Const::Float(x)) => Some((float_lit(*x), Sc::Float)),
+            Operand::Const(Const::Str(i)) => match self.p.strings.get(*i) {
+                Some(t) => Some((js_str(t), Sc::Str)),
+                None => {
+                    self.unsupported(f, None, "文字列表の範囲外".into());
+                    None
+                }
+            },
             Operand::Const(c) => {
                 let k = match c {
-                    Const::Float(_) => "Float のリテラル",
-                    Const::Str(_) => "String のリテラル",
                     Const::Fn(_) => "関数の値",
                     _ => "定数",
                 };
@@ -344,6 +353,7 @@ impl<'a> Gen<'a> {
                 match (op, s) {
                     (UnOp::Not, Sc::Bool) => Some(format!("!{x}")),
                     (UnOp::BitNot, Sc::Int) => Some(format!("(~{x})")),
+                    (UnOp::NegFloat, Sc::Float) => Some(format!("(-{x})")),
                     _ => {
                         self.unsupported(f, None, format!("単項演算 {op:?}"));
                         None
@@ -353,13 +363,34 @@ impl<'a> Gen<'a> {
             Rvalue::Binary(op, a, b) => {
                 let (x, sa) = self.operand(f, a)?;
                 let (y, sb) = self.operand(f, b)?;
+                if sa == Sc::Str && sb == Sc::Str {
+                    // String の比較はスカラー列の辞書順（UTF-16 の既定比較を使わない）。
+                    let ord = match op {
+                        BinOp::Lt => Some("<"),
+                        BinOp::Le => Some("<="),
+                        BinOp::Gt => Some(">"),
+                        BinOp::Ge => Some(">="),
+                        _ => None,
+                    };
+                    if let Some(o) = ord {
+                        return Some(format!("(cmpStr({x}, {y}) {o} 0)"));
+                    }
+                    if *op == BinOp::Add {
+                        return Some(format!("({x} + {y})"));
+                    }
+                }
                 let js = match (op, sa, sb) {
                     (BinOp::Eq, a, b) if a == b => Some("==="),
                     (BinOp::Ne, a, b) if a == b => Some("!=="),
-                    (BinOp::Lt, Sc::Int, Sc::Int) => Some("<"),
-                    (BinOp::Le, Sc::Int, Sc::Int) => Some("<="),
-                    (BinOp::Gt, Sc::Int, Sc::Int) => Some(">"),
-                    (BinOp::Ge, Sc::Int, Sc::Int) => Some(">="),
+                    (BinOp::Add, Sc::Float, Sc::Float) => Some("+"),
+                    (BinOp::Sub, Sc::Float, Sc::Float) => Some("-"),
+                    (BinOp::Mul, Sc::Float, Sc::Float) => Some("*"),
+                    (BinOp::Div, Sc::Float, Sc::Float) => Some("/"),
+                    (BinOp::Rem, Sc::Float, Sc::Float) => Some("%"),
+                    (BinOp::Lt, Sc::Int | Sc::Float, Sc::Int | Sc::Float) if sa == sb => Some("<"),
+                    (BinOp::Le, Sc::Int | Sc::Float, Sc::Int | Sc::Float) if sa == sb => Some("<="),
+                    (BinOp::Gt, Sc::Int | Sc::Float, Sc::Int | Sc::Float) if sa == sb => Some(">"),
+                    (BinOp::Ge, Sc::Int | Sc::Float, Sc::Int | Sc::Float) if sa == sb => Some(">="),
                     (BinOp::BitAnd, Sc::Int, Sc::Int) => Some("&"),
                     (BinOp::BitOr, Sc::Int, Sc::Int) => Some("|"),
                     (BinOp::BitXor, Sc::Int, Sc::Int) => Some("^"),
@@ -371,7 +402,7 @@ impl<'a> Gen<'a> {
                         self.unsupported(
                             f,
                             None,
-                            format!("2 項演算 {op:?}（Float・String・Bool の順序など）"),
+                            format!("2 項演算 {op:?}（この型の組は段 2 の対応集合の外）"),
                         );
                         None
                     }
@@ -393,9 +424,13 @@ impl<'a> Gen<'a> {
                 self.unsupported(f, None, "組・構造体・列挙型の構築".into());
                 None
             }
-            Rvalue::Clone(..) => {
-                self.unsupported(f, None, "clone".into());
-                None
+            Rvalue::Clone(o, ty) => {
+                // 値渡しの型の `.clone()` は同じ値（文字列は不変）。集成値の複製は後続段。
+                if scalar(ty).is_none() || matches!(ty, Ty::Ref(_)) {
+                    self.unsupported(f, None, format!("{} の clone", ty_name(ty)));
+                    return None;
+                }
+                self.operand(f, o).map(|x| x.0)
             }
             Rvalue::Discriminant(_) => {
                 self.unsupported(f, None, "列挙型の腕の判別".into());
@@ -537,6 +572,8 @@ impl<'a> Gen<'a> {
                         };
                         let show = match s {
                             Sc::Int => format!("String({x})"),
+                            Sc::Float => format!("fmtFloat({x})"),
+                            Sc::Str => x.clone(),
                             Sc::Bool => format!("({x} ? \"true\" : \"false\")"),
                             Sc::Unit => "\"()\"".to_string(),
                         };
@@ -544,11 +581,37 @@ impl<'a> Gen<'a> {
                             "        if (!hostLog({show})) {{ fr.bb = {cleanup}; continue; }}\n        l[{d}] = null; fr.bb = {next}; continue;\n"
                         )
                     }
+                    Callee::Builtin(
+                        b @ (Builtin::StrLen | Builtin::StrIsEmpty | Builtin::StrTrim),
+                    )
+                    | Callee::Builtin(b @ Builtin::ToFloat) => {
+                        let a = args.first().and_then(|a| self.operand(f, a));
+                        let d = self.dest(f, dest);
+                        let (Some((x, s)), Some(d)) = (a, d) else {
+                            return String::new();
+                        };
+                        let want = if *b == Builtin::ToFloat {
+                            Sc::Int
+                        } else {
+                            Sc::Str
+                        };
+                        if s != want || args.len() != 1 {
+                            self.unsupported(f, line, format!("標準操作 {b:?} の引数の型"));
+                            return String::new();
+                        }
+                        let e = match b {
+                            Builtin::StrLen => format!("charCount({x})"),
+                            Builtin::StrIsEmpty => format!("({x}.length === 0)"),
+                            Builtin::StrTrim => format!("trimStr({x})"),
+                            _ => format!("Number({x})"),
+                        };
+                        format!("        l[{d}] = {e}; fr.bb = {next}; continue;\n")
+                    }
                     Callee::Builtin(b) => {
                         self.unsupported(
                             f,
                             line,
-                            format!("標準操作 {b:?}（効果・型とも段 1 の対応集合の外）"),
+                            format!("標準操作 {b:?}（効果・型とも段 2 の対応集合の外）"),
                         );
                         String::new()
                     }
@@ -679,6 +742,8 @@ impl<'a> Gen<'a> {
             .iter()
             .map(|&x| match entry.locals[x].ty {
                 Ty::Int => "\"Int\"".into(),
+                Ty::Float => "\"Float\"".into(),
+                Ty::Str => "\"String\"".into(),
                 Ty::Bool => "\"Bool\"".into(),
                 _ => "\"Unit\"".into(),
             })
@@ -709,7 +774,13 @@ fn js_str(s: &str) -> String {
             '"' => o.push_str("\\\""),
             '\\' => o.push_str("\\\\"),
             '\n' => o.push_str("\\n"),
-            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c if (c as u32) < 0x20 || (c as u32) >= 0x7f => {
+                // 非 ASCII は UTF-16 のコード単位で書く（補助平面はサロゲート対）。
+                let mut b = [0u16; 2];
+                for u in c.encode_utf16(&mut b) {
+                    o.push_str(&format!("\\u{u:04x}"));
+                }
+            }
             c => o.push(c),
         }
     }
@@ -717,8 +788,110 @@ fn js_str(s: &str) -> String {
     o
 }
 
+/// Float のリテラル（JS の数値リテラルとして正確に読み戻せる形）。
+fn float_lit(x: f64) -> String {
+    if x.is_nan() {
+        "NaN".into()
+    } else if x.is_infinite() {
+        if x > 0.0 { "Infinity" } else { "(-Infinity)" }.into()
+    } else if x.is_sign_negative() {
+        format!("({x:?})")
+    } else {
+        format!("{x:?}")
+    }
+}
+
 /// 生成物に同梱するランタイム（枠の積み山・境界の検査・ホスト呼び出し）。外部のコードも Node.js の API も要求しない。
-const RUNTIME: &str = r#"function hostLog(text) {
+const RUNTIME: &str = r#"function fmtFloat(x) {
+  if (x !== x) return "NaN";
+  if (x === Infinity) return "inf";
+  if (x === -Infinity) return "-inf";
+  if (x === 0) return Object.is(x, -0) ? "-0.0" : "0.0";
+  const ax = Math.abs(x);
+  const e = ax.toExponential();
+  const m = e.indexOf("e");
+  const exp10 = Number(e.slice(m + 1));
+  let digits = e.slice(0, m).replace(".", "");
+  // 最短桁の候補が 2 つ（D と D+1）ちょうど等距離のとき、JS は偶数側、Rust の整形は切り上げ側を選ぶ。
+  const dv = new DataView(new ArrayBuffer(8));
+  dv.setFloat64(0, ax);
+  const hi = dv.getUint32(0);
+  const lo = dv.getUint32(4);
+  const be = (hi >>> 20) & 0x7ff;
+  const frac = (BigInt(hi & 0xfffff) << 32n) | BigInt(lo);
+  const man = be === 0 ? frac : frac | (1n << 52n);
+  const bin = be === 0 ? -1074 : be - 1075;
+  const q = exp10 - (digits.length - 1);
+  const d = BigInt(digits);
+  const scaleUp = (10n ** BigInt(Math.max(q, 0))) * (2n ** BigInt(Math.max(-bin, 0)));
+  const rhs = man * (2n ** BigInt(Math.max(bin, 0))) * (10n ** BigInt(Math.max(-q, 0)));
+  let point = exp10 + 1;
+  if (2n * rhs === (2n * d + 1n) * scaleUp) {
+    const up = (d + 1n).toString();
+    if (up.length === digits.length) digits = up;
+  }
+  let t;
+  if (point <= 0) t = "0." + "0".repeat(-point) + digits;
+  else if (point >= digits.length) t = digits + "0".repeat(point - digits.length) + ".0";
+  else t = digits.slice(0, point) + "." + digits.slice(point);
+  return x < 0 ? "-" + t : t;
+}
+
+function cmpStr(a, b) {
+  if (a === b) return 0;
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    let x = a.charCodeAt(i);
+    let y = b.charCodeAt(i);
+    if (x !== y) {
+      if (x >= 0xd800 && y >= 0xd800) {
+        x = x >= 0xe000 ? x - 0x800 : x + 0x2000;
+        y = y >= 0xe000 ? y - 0x800 : y + 0x2000;
+      }
+      return x < y ? -1 : 1;
+    }
+  }
+  return a.length < b.length ? -1 : a.length > b.length ? 1 : 0;
+}
+
+function charCount(s) {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff) i++;
+    n++;
+  }
+  return BigInt(n);
+}
+
+function isSpace(c) {
+  return (c >= 0x09 && c <= 0x0d) || c === 0x20 || c === 0x85 || c === 0xa0 || c === 0x1680 ||
+    (c >= 0x2000 && c <= 0x200a) || c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000;
+}
+
+function trimStr(s) {
+  let i = 0;
+  let j = s.length;
+  while (i < j && isSpace(s.charCodeAt(i))) i++;
+  while (j > i && isSpace(s.charCodeAt(j - 1))) j--;
+  return s.slice(i, j);
+}
+
+function wellFormed(s) {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const d = i + 1 < s.length ? s.charCodeAt(i + 1) : 0;
+      if (d < 0xdc00 || d > 0xdfff) return false;
+      i++;
+    } else if (c >= 0xdc00 && c <= 0xdfff) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function hostLog(text) {
   try {
     const r = S.log.call(S.host, text);
     if (r !== undefined && r !== null && typeof r.then === "function") {
@@ -795,6 +968,11 @@ function prepare(args, host) {
     const k = ENTRY_PARAMS[i];
     if (k === "Int") {
       if (typeof a !== "bigint" || a < INT_MIN || a > INT_MAX) return { fail: entryFail("引数 " + i + " は i64 の範囲の bigint でなければならない") };
+    } else if (k === "Float") {
+      if (typeof a !== "number") return { fail: entryFail("引数 " + i + " は number（Float）でなければならない") };
+    } else if (k === "String") {
+      if (typeof a !== "string") return { fail: entryFail("引数 " + i + " は string でなければならない") };
+      if (!wellFormed(a)) return { fail: entryFail("引数 " + i + " は孤立サロゲートを含まない UTF-16 でなければならない") };
     } else if (k === "Bool") {
       if (typeof a !== "boolean") return { fail: entryFail("引数 " + i + " は boolean でなければならない") };
     } else if (a !== null) {

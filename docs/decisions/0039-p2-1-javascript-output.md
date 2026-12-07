@@ -44,7 +44,7 @@
 
 - 組み込みの明示 `.clone()`（既存の `Copyable`／関数型の禁止規則を維持）。
 - `to_float`、`to_int`、`Int.min_value`、`Int.rotl`／`rotr`／`rotr32`／`ashr`。
-- `String.len`／`is_empty`／`trim`／`lines`／`parse_int`／`as_bytes`。
+- `String.char_count`／`is_empty`／`trim`／`lines`／`parse_int`／`as_bytes`（旧名 `String.len` は [ADR 0055](0055-string-bytes-length-names.md) で `char_count` へ改名済み。意味は同じ）。
 - `List.new`／`push`／`get`／`get_mut`／`len`／`is_empty`／`map`／`find`／`max_by`／`min_by`／`sum`／`min`／`max`。高階操作の効果は `of(f)` 等を既存どおり検査する。
 - `Option.is_some`／`is_none`／`take`／`unwrap_or`／`map`／`ok_or`。
 - `Result.is_ok`／`is_err`／`unwrap_or`／`ok`／`map`／`map_err`。
@@ -65,7 +65,7 @@ UI・DOM・イベント・ネットワーク要求・非同期ホスト呼び出
 
 ### 文字列・集成値
 
-String の内部 ABI は、Unicode スカラー列を表す妥当な JS string（孤立サロゲートなし）とする。ホスト境界では UTF-16 の妥当性を検査し、不正値を置換せず拒否する。Unicode 正規化はしない。`len` はコード単位や UTF-8 バイト数ではなくスカラー値の数、比較はスカラー列の辞書順とし、JS の UTF-16 既定比較を直接使わない。`trim` は既存の Unicode 空白集合、`lines` は LF 分割・末尾の空行除去・行末 CR 除去を保つ。`parse_int` は ASCII 数字と先頭の `-` だけを許し、`+`・空白・桁区切り・範囲外を既存どおり失敗にする。
+String の内部 ABI は、Unicode スカラー列を表す妥当な JS string（孤立サロゲートなし）とする。ホスト境界では UTF-16 の妥当性を検査し、不正値を置換せず拒否する。Unicode 正規化はしない。`char_count` はコード単位や UTF-8 バイト数ではなくスカラー値の数、比較はスカラー列の辞書順とし、JS の UTF-16 既定比較を直接使わない。`trim` は既存の Unicode 空白集合、`lines` は LF 分割・末尾の空行除去・行末 CR 除去を保つ。`parse_int` は ASCII 数字と先頭の `-` だけを許し、`+`・空白・桁区切り・範囲外を既存どおり失敗にする。
 
 Bytes はコピーして所有する Uint8Array、String との変換は厳格な UTF-8 とする。不正 UTF-8 は `Result` の失敗、String の `as_bytes` は妥当な UTF-8 を返す。共有 ArrayBuffer やホストへの可変別名を許さない。
 

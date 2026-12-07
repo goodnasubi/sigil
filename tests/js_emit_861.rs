@@ -705,20 +705,27 @@ fn unsupported_entry_signature_is_rejected() {
 }
 
 #[test]
-fn refined_entry_signature_is_rejected() {
+fn refined_entry_signature_is_checked() {
+    // 段 6（Issue #874）で入口の篩型は対応済み: 引数は入口実行前に検査され、戻り値は基底型の表現で渡る。
     let head = "pub type Positive = Int where self > 0;\n\n";
     let f = |sig: &str| {
         format!("{head}pub fn main{sig}\n  intent \"篩型の入口\"\n  requires none\n  ensures none\n  effects none\n{{\n  return 1;\n}}\n")
     };
-    let msg = reject(
-        "refined_param",
-        &f("(n: Positive) -> Int"),
-        "browser",
-        "main",
-    );
-    assert!(msg.contains("篩型"), "{msg}");
-    let msg = reject("refined_ret", &f("(n: Int) -> Positive"), "browser", "main");
-    assert!(msg.contains("篩型"), "{msg}");
+    let dir = base("refined_param");
+    write_main(&dir, &module(&f("(n: Positive) -> Int"), "browser"));
+    let out = dir.join("o.mjs");
+    let r = build_js(&dir, "main", &out);
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    assert!(run_js(&dir, &out, "ok", &["i:5"]).contains("\"ok\":\"1\""));
+    assert!(run_js(&dir, &out, "ok", &["i:0"]).contains("\"kind\":\"entry\""));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let dir = base("refined_ret");
+    write_main(&dir, &module(&f("(n: Int) -> Positive"), "browser"));
+    let out = dir.join("o.mjs");
+    let r = build_js(&dir, "main", &out);
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -798,15 +805,6 @@ fn emit_option_errors_exit_1() {
         vec![
             "--emit",
             "js",
-            "--trace-drops",
-            "app/main.sigil",
-            "main",
-            "-o",
-            o,
-        ],
-        vec![
-            "--emit",
-            "js",
             "--trust-base",
             "x.y",
             "app/main.sigil",
@@ -831,6 +829,28 @@ fn emit_option_errors_exit_1() {
         &[
             "--emit",
             "js",
+            "--root",
+            ".",
+            "app/main.sigil",
+            "main",
+            "-o",
+            o,
+        ],
+    );
+    assert_eq!(
+        r.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&r.stderr)
+    );
+    assert!(out.exists());
+    // 段 6（Issue #874）で `--emit js --trace-drops` は受け付ける。
+    let r = cli(
+        &dir,
+        &[
+            "--emit",
+            "js",
+            "--trace-drops",
             "--root",
             ".",
             "app/main.sigil",

@@ -1,11 +1,15 @@
-//! 共通 SIR から ES module（`.mjs`）を作る JavaScript 出力器（ADR 0039、P2-1 段 1〜5）。
+//! 共通 SIR から ES module（`.mjs`）を作る JavaScript 出力器（ADR 0039、P2-1 段 1〜6）。
 //!
 //! 対応集合: 段 1 の `Int`（BigInt・検査算術）・`Bool`・`Unit`、算術・比較・短絡、局所の代入・分岐・ループ、関数呼び出し、
 //! `console.log`（`host.log` 経由）。段 2 の `Float`・`String` のスカラー核。段 3 の集成値の土台（組・利用者の構造体／列挙型・
 //! `Option`・`Result`・`ParseError`、構築・欄の参照・`match`・`?`・移動と破棄・`to_int`／`parse_int` と `Option`／`Result` の
 //! 標準操作・入口の境界検証）。段 4 の `List`・`Bytes`・`String.lines`／`as_bytes`。段 5 の関数値（名前つき関数・クロージャ・`move` 取り込み・
 //! 間接呼び出し）、高階操作（`List.map`／`find`／`max_by`／`min_by`、`Option.map`、`Result.map`／`map_err`）、`Int.min_value`／
-//! `rotl`／`rotr`／`rotr32`／`ashr`。契約・クロージャによる外側の変数の更新・利用者関数の `&mut` などは生成前に走査して拒否する
+//! `rotl`／`rotr`／`rotr32`／`ashr`。段 6 の契約（`requires`／`ensures`／`result`／`old(e)`）・篩型変換と
+//! 標準操作の前提の実行時検査（共通 SIR の表明をそのまま実行し、入口の引数の篩型条件は入口の実行前に
+//! `check` 関数で検査して不正を `failure.kind=entry` で拒否する）と、`--trace-drops` 生成物の
+//! `host.traceDrop` への破棄記録（評価器の `trace_drops` と同じ列）。クロージャによる外側の変数の更新・
+//! 利用者関数の `&mut`・集成値の比較などは生成前に走査して拒否する
 //! （部分的な `.mjs` を残さず、既存の出力を上書きしない。黙示の native／Wasm 切り替えはしない）。
 //!
 //! 集成値の表現（生成物の内部。公開ホスト ABI ではない）: 組・構造体は欄を並べた JS の配列、列挙型は `{ a: 腕番号, f: [中身] }`、
@@ -55,14 +59,132 @@ impl fmt::Display for JsBuildError {
     }
 }
 
+/// 入口の署名の元の宣言（篩型は lowering で基底型に消えるため、入口検査にはこちらが要る）。
+struct EntryAst {
+    params: Vec<crate::ast::Type>,
+    /// 篩型の宣言（名前, 基底型）。
+    refined: Vec<(String, crate::ast::Type)>,
+    structs: Vec<crate::ast::StructDecl>,
+    enums: Vec<crate::ast::EnumDecl>,
+    /// 入口の引数の中に現れる篩型の名前（`check` 関数を SIR に含める対象）。
+    check_names: Vec<String>,
+}
+
+fn subst_ty(t: &crate::ast::Type, subst: &HashMap<String, crate::ast::Type>) -> crate::ast::Type {
+    use crate::ast::Type;
+    match t {
+        Type::Path { path, args } if args.is_empty() && path.len() == 1 => {
+            subst.get(&path[0]).cloned().unwrap_or_else(|| t.clone())
+        }
+        Type::Path { path, args } => Type::Path {
+            path: path.clone(),
+            args: args.iter().map(|a| subst_ty(a, subst)).collect(),
+        },
+        Type::Ref { mutable, inner } => Type::Ref {
+            mutable: *mutable,
+            inner: Box::new(subst_ty(inner, subst)),
+        },
+        Type::Fn {
+            params,
+            ret,
+            effects,
+        } => Type::Fn {
+            params: params.iter().map(|a| subst_ty(a, subst)).collect(),
+            ret: ret.as_ref().map(|r| Box::new(subst_ty(r, subst))),
+            effects: effects.clone(),
+        },
+        Type::Tuple(ts) => Type::Tuple(ts.iter().map(|a| subst_ty(a, subst)).collect()),
+    }
+}
+
+fn decl_match<'a, T>(decls: &'a [T], name: &str, get: impl Fn(&T) -> &str) -> Option<&'a T> {
+    decls
+        .iter()
+        .find(|d| get(d) == name || get(d).rsplit('.').next() == Some(name))
+}
+
+/// 型の中に現れる篩型の名前を集める（構造体・列挙型の欄、型引数の中も辿る）。
+fn collect_refined(
+    ea: &EntryAst,
+    t: &crate::ast::Type,
+    visited: &mut HashSet<String>,
+    out: &mut Vec<String>,
+) {
+    use crate::ast::Type;
+    match t {
+        Type::Path { path, args } => {
+            let Some(last) = path.last() else { return };
+            if let Some((name, base)) = decl_match(&ea.refined, last, |(n, _)| n) {
+                if !out.contains(name) {
+                    out.push(name.clone());
+                }
+                let base = base.clone();
+                collect_refined(ea, &base, visited, out);
+                return;
+            }
+            if let Some(sd) = decl_match(&ea.structs, last, |d| &d.name) {
+                let key = format!("{}:{args:?}", sd.name);
+                if visited.insert(key) {
+                    let subst: HashMap<String, Type> = sd
+                        .generics
+                        .iter()
+                        .map(|g| g.name.clone())
+                        .zip(args.iter().cloned())
+                        .collect();
+                    for f in &sd.fields {
+                        collect_refined(ea, &subst_ty(&f.ty, &subst), visited, out);
+                    }
+                }
+                return;
+            }
+            if let Some(ed) = decl_match(&ea.enums, last, |d| &d.name) {
+                let key = format!("{}:{args:?}", ed.name);
+                if visited.insert(key) {
+                    let subst: HashMap<String, Type> = ed
+                        .generics
+                        .iter()
+                        .map(|g| g.name.clone())
+                        .zip(args.iter().cloned())
+                        .collect();
+                    for v in &ed.variants {
+                        for f in &v.fields {
+                            collect_refined(ea, &subst_ty(f, &subst), visited, out);
+                        }
+                    }
+                }
+                return;
+            }
+            for a in args {
+                collect_refined(ea, a, visited, out);
+            }
+        }
+        Type::Ref { inner, .. } => collect_refined(ea, inner, visited, out),
+        Type::Fn { params, ret, .. } => {
+            for a in params {
+                collect_refined(ea, a, visited, out);
+            }
+            if let Some(r) = ret {
+                collect_refined(ea, r, visited, out);
+            }
+        }
+        Type::Tuple(ts) => {
+            for a in ts {
+                collect_refined(ea, a, visited, out);
+            }
+        }
+    }
+}
+
 /// 入口のファイルから `use` を `root` で辿って結び、入口 `func` の `.mjs` を `out` に書く（`sigil build --emit js`）。
 ///
 /// 生成前の診断が一つでもあれば何も書かない。書き出しは同じ場所の一時ファイル経由で、成功したときだけ `out` を置き換える。
+/// `trace_drops` の生成物だけが `host.traceDrop` を要求する（ADR 0039 決定 4）。
 pub fn build_project(
     root: &Path,
     entry: &Path,
     func: &str,
     out: &Path,
+    trace_drops: bool,
 ) -> Result<(), JsBuildError> {
     let opts = crate::effects::Options::default();
     let file = crate::project::link_project(root, entry, &opts)
@@ -72,54 +194,60 @@ pub fn build_project(
             "入口のモジュールの `targets` に `browser` が必要（ADR 0039 決定 1）".into(),
         ]));
     }
-    // 篩型は lowering で基底型に消えるため、入口の署名は元の宣言で調べる（入口で条件を検査する実装は後続段）。
-    let refined: Vec<&str> = file
+    // 入口の引数の篩型条件は、入口を実行する前に `check` 関数で検査する（ADR 0039 決定 4）。
+    // 戻り値の篩型は、値が入口の中で検査済みの形で作られるため、基底型の表現でそのまま渡す。
+    let mut ea = EntryAst {
+        params: vec![],
+        refined: vec![],
+        structs: vec![],
+        enums: vec![],
+        check_names: vec![],
+    };
+    for i in &file.items {
+        match i {
+            crate::ast::Item::Type(t) => ea.refined.push((t.name.clone(), t.base.clone())),
+            crate::ast::Item::Struct(d) => ea.structs.push(d.clone()),
+            crate::ast::Item::Enum(d) => ea.enums.push(d.clone()),
+            crate::ast::Item::Fn(d) if d.name == func => {
+                ea.params = d.params.iter().map(|pa| pa.ty.clone()).collect();
+            }
+            _ => {}
+        }
+    }
+    let mut visited = HashSet::new();
+    let mut check_names = vec![];
+    for t in &ea.params.clone() {
+        collect_refined(&ea, t, &mut visited, &mut check_names);
+    }
+    ea.check_names = check_names;
+    let typed = crate::check::typed_with(&file, &opts)
+        .map_err(|e| JsBuildError::Run(RunError::Check(e)))?;
+    if !file
         .items
         .iter()
-        .filter_map(|i| match i {
-            crate::ast::Item::Type(t) => Some(t.name.as_str()),
-            _ => None,
-        })
-        .collect();
-    let is_refined = |t: &crate::ast::Type| match t {
-        crate::ast::Type::Path { path, .. } => {
-            path.last().is_some_and(|n| refined.contains(&n.as_str()))
-        }
-        _ => false,
-    };
-    let mut diags = vec![];
-    for i in &file.items {
-        if let crate::ast::Item::Fn(d) = i {
-            if d.name == func {
-                for pa in &d.params {
-                    if is_refined(&pa.ty) {
-                        diags.push(format!(
-                            "入口の引数 `{}` が篩型: 入口での条件検査は段 1 の対応集合の外",
-                            pa.name
-                        ));
-                    }
-                }
-                if d.ret.as_ref().is_some_and(is_refined) {
-                    diags.push("入口の戻り値が篩型は段 1 の対応集合の外".into());
-                }
-            }
-        }
+        .any(|i| matches!(i, crate::ast::Item::Fn(d) if d.name == func))
+    {
+        return Err(JsBuildError::Run(RunError::Entry(format!(
+            "関数 {func} がない"
+        ))));
     }
-    if !diags.is_empty() {
-        return Err(JsBuildError::Unsupported(diags));
-    }
-    let p = crate::ir_eval::lower_project(root, entry, func, &[]).map_err(JsBuildError::Run)?;
+    let p = crate::lower::lower_with_checks(&typed, func, &ea.check_names)
+        .map_err(|e| JsBuildError::Run(RunError::Unsupported(e.0)))?;
     if let Err(errs) = crate::verify::verify(&p) {
         return Err(JsBuildError::Internal(format!(
             "SIR の検証に失敗: {}",
             errs.join("; ")
         )));
     }
-    let js = generate(&p)?;
+    let mut g = Gen::new(&p);
+    g.trace_drops = trace_drops;
+    g.entry_ast = Some(ea);
+    g.run()?;
+    let js = g.finish();
     write_atomic(out, &js)
 }
 
-/// SIR から `.mjs` の本文を作る。
+/// SIR から `.mjs` の本文を作る（破棄トレースなし。入口の引数の篩型検査は `build_project` 経由でのみ付く）。
 pub fn generate(p: &Program) -> Result<String, JsBuildError> {
     let mut g = Gen::new(p);
     g.run()?;
@@ -203,6 +331,22 @@ struct Gen<'a> {
     entry_ret: usize,
     /// `String` を含む集成値を表示する（引用符つきの表示に Rust と同じ脱出の表が要る）。
     dbg_table: bool,
+    /// `--trace-drops` の生成物か（`host.traceDrop` を要求し、破棄の記録を渡す）。
+    trace_drops: bool,
+    /// 入口の署名の元の宣言（篩型の入口検査用。`generate` 経由では無い）。
+    entry_ast: Option<EntryAst>,
+    /// 篩型の名前 -> `check` 関数の生成物での番号。
+    check_index: HashMap<String, usize>,
+    /// 入口の引数ごとの篩型検査の記述子の番号（検査が要らなければ -1）。
+    entry_param_checks: Vec<i64>,
+    /// 入口の引数の篩型検査の記述子の表（生成物の `ENTRY_CHECK_TYS`）。
+    entry_check_descs: Vec<String>,
+    entry_check_idx: HashMap<String, usize>,
+    /// 破棄の走査の型記述子の表（生成物の `DROP_TYS`。0 は葉）。
+    drop_descs: Vec<String>,
+    drop_idx: HashMap<Ty, usize>,
+    /// 入口の戻り値の破棄の記述子の番号。
+    entry_ret_drop: usize,
 }
 
 const SCALAR_DESCS: [&str; 6] = [
@@ -320,6 +464,15 @@ impl<'a> Gen<'a> {
             entry_params: vec![],
             entry_ret: 0,
             dbg_table: false,
+            trace_drops: false,
+            entry_ast: None,
+            check_index: HashMap::new(),
+            entry_param_checks: vec![],
+            entry_check_descs: vec![],
+            entry_check_idx: HashMap::new(),
+            drop_descs: vec!["{ k: \"leaf\" }".to_string()],
+            drop_idx: HashMap::new(),
+            entry_ret_drop: 0,
         }
     }
 
@@ -392,8 +545,49 @@ impl<'a> Gen<'a> {
             }
             self.entry_params = params;
             for b in bad {
-                self.unsupported(entry, None, format!("{b}は段 5 の対応集合の外"));
+                self.unsupported(entry, None, format!("{b}は段 6 の対応集合の外"));
             }
+        }
+        // 入口の引数の篩型検査: `check` 関数を生成対象に入れ、引数ごとの検査の記述子を作る。
+        if let Some(ea) = &self.entry_ast {
+            let names = ea.check_names.clone();
+            for name in &names {
+                // `check` 関数は型名と同じ名前で、引数は `self` 1 個、戻りは `Option<基底型>`。
+                let found = self.p.funcs.iter().rposition(|f| {
+                    f.name == *name && f.params.len() == 1 && f.locals[f.params[0]].name == "self"
+                });
+                match found {
+                    Some(fid) => {
+                        let gi = self.enqueue(fid, Some(entry));
+                        self.check_index.insert(name.clone(), gi);
+                    }
+                    None => {
+                        self.unsupported(
+                            entry,
+                            None,
+                            format!("篩型 {name} の check 関数が SIR にない"),
+                        );
+                    }
+                }
+            }
+            let p = self.p;
+            let f = &p.funcs[entry];
+            let param_tys: Vec<Ty> = f.params.iter().map(|&pa| f.locals[pa].ty.clone()).collect();
+            let ast_params = self.entry_ast.as_ref().unwrap().params.clone();
+            self.entry_param_checks = ast_params
+                .iter()
+                .enumerate()
+                .map(|(j, t)| {
+                    let sir = param_tys.get(j).cloned().unwrap_or(Ty::Unit);
+                    self.entry_check_desc(t, &sir)
+                        .map(|x| x as i64)
+                        .unwrap_or(-1)
+                })
+                .collect();
+        }
+        {
+            let ret = self.p.funcs[entry].ret.clone();
+            self.entry_ret_drop = self.drop_desc(&ret);
         }
         let mut i = 0;
         while i < self.order.len() {
@@ -738,7 +932,17 @@ impl<'a> Gen<'a> {
                     }
                 }
                 let owned_agg = sc == Sc::Agg && !matches!(r.ty, Ty::Ref(_) | Ty::MutRef(_));
-                let js = if owned_agg && matches!(op, Operand::Move(_)) {
+                let js = if sc == Sc::Fun
+                    && !view
+                    && matches!(r.ty, Ty::FnRef(..))
+                    && matches!(op, Operand::Move(_))
+                {
+                    // 関数値の移動は移動元を空にする（評価器の `Move` と同じ）。
+                    format!("mv({}, {})", r.cont, r.key)
+                } else if sc == Sc::Fun && !view && matches!(op, Operand::Copy(_)) {
+                    // 関数値の複写は環境を共有する（評価器の Rc と同じく、最後の所有者が破棄を記録する）。
+                    format!("copyFn({read})")
+                } else if owned_agg && matches!(op, Operand::Move(_)) {
                     format!("mv({}, {})", r.cont, r.key)
                 } else if owned_agg && !view {
                     let d = self.desc(&r.ty);
@@ -792,6 +996,16 @@ impl<'a> Gen<'a> {
             let t = self.local_ty(f, pl.base).clone();
             self.unsupported(f, None, format!("場所 {pl}（型 {}）への代入", ty_name(&t)));
             None
+        }
+    }
+
+    /// 呼び出しの結果の置き先の古い値の破棄の記述子（トレースなしでは葉）。
+    fn dest_drop(&mut self, f: FuncId, dest: &Place) -> usize {
+        if self.trace_drops {
+            let ty = self.local_ty(f, dest.base).clone();
+            self.drop_desc(&ty)
+        } else {
+            0
         }
     }
 
@@ -866,7 +1080,7 @@ impl<'a> Gen<'a> {
                         self.unsupported(
                             f,
                             None,
-                            format!("2 項演算 {op:?}（この型の組は段 5 の対応集合の外）"),
+                            format!("2 項演算 {op:?}（この型の組は段 6 の対応集合の外）"),
                         );
                         None
                     }
@@ -942,13 +1156,268 @@ impl<'a> Gen<'a> {
                 if !ok {
                     return None;
                 }
-                Some(format!("{{ f: {gi}, e: [{}] }}", xs.join(", ")))
+                Some(format!("{{ f: {gi}, e: mkEnv([{}]) }}", xs.join(", ")))
             }
             Rvalue::GlobalRef(_) => {
                 self.unsupported(f, None, "大域".into());
                 None
             }
         }
+    }
+
+    /// 破棄の走査の型記述子の番号。構造体だけが記録の対象で、欄・要素・腕の中身を宣言順にたどる。
+    /// 借用・関数値の環境・スカラーは葉（関数値の環境は生成物の `ENV_DROP` でたどる）。
+    fn drop_desc(&mut self, t: &Ty) -> usize {
+        match t {
+            Ty::Tuple(ts) => {
+                if let Some(&i) = self.drop_idx.get(t) {
+                    return i;
+                }
+                let i = self.drop_descs.len();
+                self.drop_idx.insert(t.clone(), i);
+                self.drop_descs.push(String::new());
+                let es: Vec<String> = ts.iter().map(|x| self.drop_desc(x).to_string()).collect();
+                self.drop_descs[i] = format!("{{ k: \"tuple\", e: [{}] }}", es.join(", "));
+                i
+            }
+            Ty::List(e) => {
+                if let Some(&i) = self.drop_idx.get(t) {
+                    return i;
+                }
+                let i = self.drop_descs.len();
+                self.drop_idx.insert(t.clone(), i);
+                self.drop_descs.push(String::new());
+                let e = self.drop_desc(e);
+                self.drop_descs[i] = format!("{{ k: \"list\", e: {e} }}");
+                i
+            }
+            Ty::Adt(id) => {
+                if let Some(&i) = self.drop_idx.get(t) {
+                    return i;
+                }
+                let i = self.drop_descs.len();
+                self.drop_idx.insert(t.clone(), i);
+                self.drop_descs.push(String::new());
+                let p = self.p;
+                let js = match &p.types[*id].kind {
+                    TypeKind::Struct { fields } => {
+                        if self.has_str(t, &mut HashSet::new()) {
+                            self.dbg_table = true;
+                        }
+                        let show = self.desc(t);
+                        let es: Vec<String> = fields
+                            .iter()
+                            .map(|(_, x)| self.drop_desc(x).to_string())
+                            .collect();
+                        format!("{{ k: \"struct\", s: {show}, e: [{}] }}", es.join(", "))
+                    }
+                    TypeKind::Enum { variants } => {
+                        let vs: Vec<String> = variants
+                            .iter()
+                            .map(|v| {
+                                let es: Vec<String> = v
+                                    .fields
+                                    .iter()
+                                    .map(|x| self.drop_desc(x).to_string())
+                                    .collect();
+                                format!("[{}]", es.join(", "))
+                            })
+                            .collect();
+                        format!("{{ k: \"enum\", v: [{}] }}", vs.join(", "))
+                    }
+                };
+                self.drop_descs[i] = js;
+                i
+            }
+            Ty::FnRef(..) => {
+                if let Some(&i) = self.drop_idx.get(t) {
+                    return i;
+                }
+                let i = self.drop_descs.len();
+                self.drop_idx.insert(t.clone(), i);
+                self.drop_descs.push("{ k: \"fn\" }".to_string());
+                i
+            }
+            _ => 0,
+        }
+    }
+
+    /// 入口の引数の篩型検査の記述子の番号（篩型を含まなければ `None`）。
+    /// `t` は元の宣言の型、`sir` は対応する SIR の型（篩型は基底型に消えている）。
+    fn entry_check_desc(&mut self, t: &crate::ast::Type, sir: &Ty) -> Option<usize> {
+        use crate::ast::Type;
+        let ea = self.entry_ast.as_ref()?;
+        let mut names = vec![];
+        collect_refined(ea, t, &mut HashSet::new(), &mut names);
+        if names.is_empty() {
+            return None;
+        }
+        let key = format!("{t:?}|{sir:?}");
+        if let Some(&i) = self.entry_check_idx.get(&key) {
+            return Some(i);
+        }
+        let i = self.entry_check_descs.len();
+        self.entry_check_idx.insert(key, i);
+        self.entry_check_descs.push(String::new());
+        let js = match t {
+            Type::Path { path, args } => {
+                let last = path.last().map(|x| x.as_str()).unwrap_or("");
+                let ea = self.entry_ast.as_ref().unwrap();
+                if let Some((name, base)) = decl_match(&ea.refined, last, |(n, _)| n) {
+                    let (name, base) = (name.clone(), base.clone());
+                    let inner = self
+                        .entry_check_desc(&base, sir)
+                        .map(|x| x.to_string())
+                        .unwrap_or_else(|| "-1".into());
+                    let f = self.check_index.get(&name).copied().unwrap_or(usize::MAX);
+                    let d = self.desc(sir);
+                    format!(
+                        "{{ k: \"refined\", f: {f}, e: {inner}, d: {d}, n: {} }}",
+                        js_str(&name)
+                    )
+                } else if last == "List" {
+                    let elem = match sir {
+                        Ty::List(e) => (**e).clone(),
+                        _ => Ty::Unit,
+                    };
+                    let e = args
+                        .first()
+                        .and_then(|a| self.entry_check_desc(a, &elem))
+                        .map(|x| x.to_string())
+                        .unwrap_or_else(|| "-1".into());
+                    format!("{{ k: \"list\", e: {e} }}")
+                } else if let Some(sd) = decl_match(&ea.structs, last, |d| &d.name).cloned() {
+                    let subst: HashMap<String, Type> = sd
+                        .generics
+                        .iter()
+                        .map(|g| g.name.clone())
+                        .zip(args.iter().cloned())
+                        .collect();
+                    let sir_fields: Vec<Ty> = match sir {
+                        Ty::Adt(id) => match &self.p.types[*id].kind {
+                            TypeKind::Struct { fields } => {
+                                fields.iter().map(|(_, x)| x.clone()).collect()
+                            }
+                            _ => vec![],
+                        },
+                        _ => vec![],
+                    };
+                    let es: Vec<String> = sd
+                        .fields
+                        .iter()
+                        .enumerate()
+                        .map(|(j, f)| {
+                            let ft = subst_ty(&f.ty, &subst);
+                            let st = sir_fields.get(j).cloned().unwrap_or(Ty::Unit);
+                            self.entry_check_desc(&ft, &st)
+                                .map(|x| x.to_string())
+                                .unwrap_or_else(|| "-1".into())
+                        })
+                        .collect();
+                    format!("{{ k: \"struct\", e: [{}] }}", es.join(", "))
+                } else if let Some(ed) = decl_match(&ea.enums, last, |d| &d.name).cloned() {
+                    let subst: HashMap<String, Type> = ed
+                        .generics
+                        .iter()
+                        .map(|g| g.name.clone())
+                        .zip(args.iter().cloned())
+                        .collect();
+                    let sir_variants: Vec<Vec<Ty>> = match sir {
+                        Ty::Adt(id) => match &self.p.types[*id].kind {
+                            TypeKind::Enum { variants } => {
+                                variants.iter().map(|v| v.fields.clone()).collect()
+                            }
+                            _ => vec![],
+                        },
+                        _ => vec![],
+                    };
+                    let vs: Vec<String> = ed
+                        .variants
+                        .iter()
+                        .enumerate()
+                        .map(|(j, v)| {
+                            let es: Vec<String> = v
+                                .fields
+                                .iter()
+                                .enumerate()
+                                .map(|(k, f)| {
+                                    let ft = subst_ty(f, &subst);
+                                    let st = sir_variants
+                                        .get(j)
+                                        .and_then(|x| x.get(k))
+                                        .cloned()
+                                        .unwrap_or(Ty::Unit);
+                                    self.entry_check_desc(&ft, &st)
+                                        .map(|x| x.to_string())
+                                        .unwrap_or_else(|| "-1".into())
+                                })
+                                .collect();
+                            format!("[{}]", es.join(", "))
+                        })
+                        .collect();
+                    format!("{{ k: \"enum\", v: [{}] }}", vs.join(", "))
+                } else if last == "Option" || last == "Result" {
+                    // 腕は SIR の列挙型の順（Option: Some, None。Result: Ok, Err）。
+                    let sir_variants: Vec<Vec<Ty>> = match sir {
+                        Ty::Adt(id) => match &self.p.types[*id].kind {
+                            TypeKind::Enum { variants } => {
+                                variants.iter().map(|v| v.fields.clone()).collect()
+                            }
+                            _ => vec![],
+                        },
+                        _ => vec![],
+                    };
+                    let vs: Vec<String> = sir_variants
+                        .iter()
+                        .enumerate()
+                        .map(|(j, fields)| {
+                            let es: Vec<String> = fields
+                                .iter()
+                                .enumerate()
+                                .map(|(k, st)| {
+                                    // Option の中身は型引数 0、Result は腕ごとに型引数 0・1。
+                                    let ai = if last == "Result" { j } else { 0 };
+                                    let _ = k;
+                                    match args.get(ai) {
+                                        Some(a) => self
+                                            .entry_check_desc(a, st)
+                                            .map(|x| x.to_string())
+                                            .unwrap_or_else(|| "-1".into()),
+                                        None => "-1".into(),
+                                    }
+                                })
+                                .collect();
+                            format!("[{}]", es.join(", "))
+                        })
+                        .collect();
+                    format!("{{ k: \"enum\", v: [{}] }}", vs.join(", "))
+                } else {
+                    // 型引数の中だけに篩型がある形（境界の型としては通常現れない）。
+                    "{ k: \"leaf\" }".to_string()
+                }
+            }
+            Type::Tuple(ts) => {
+                let sir_ts: Vec<Ty> = match sir {
+                    Ty::Tuple(xs) => xs.clone(),
+                    _ => vec![],
+                };
+                let es: Vec<String> = ts
+                    .iter()
+                    .enumerate()
+                    .map(|(j, a)| {
+                        let st = sir_ts.get(j).cloned().unwrap_or(Ty::Unit);
+                        self.entry_check_desc(a, &st)
+                            .map(|x| x.to_string())
+                            .unwrap_or_else(|| "-1".into())
+                    })
+                    .collect();
+                format!("{{ k: \"tuple\", e: [{}] }}", es.join(", "))
+            }
+            // 借用・関数値を含む入口は境界の型の走査で拒否される。
+            _ => "{ k: \"leaf\" }".to_string(),
+        };
+        self.entry_check_descs[i] = js;
+        Some(i)
     }
 
     fn gen_func(&mut self, fid: FuncId, idx: usize) -> String {
@@ -958,7 +1427,7 @@ impl<'a> Gen<'a> {
         for (i, l) in func.locals.iter().enumerate() {
             if self.sc(&l.ty).is_none() {
                 let m = format!(
-                    "局所 `{}`（_{i}）の型 {} は段 5 の対応集合の外",
+                    "局所 `{}`（_{i}）の型 {} は段 6 の対応集合の外",
                     l.name,
                     ty_name(&l.ty)
                 );
@@ -968,14 +1437,14 @@ impl<'a> Gen<'a> {
         for &pa in &func.params {
             if matches!(func.locals[pa].ty, Ty::MutRef(_)) {
                 let m = format!(
-                    "引数 `{}` の排他借用（&mut）は段 5 の対応集合の外（借用の一般形は後続段）",
+                    "引数 `{}` の排他借用（&mut）は段 6 の対応集合の外（借用の一般形は後続段）",
                     func.locals[pa].name
                 );
                 self.unsupported(fid, None, m);
             }
         }
         if self.sc(&func.ret).is_none() {
-            let m = format!("戻り値の型 {} は段 5 の対応集合の外", ty_name(&func.ret));
+            let m = format!("戻り値の型 {} は段 6 の対応集合の外", ty_name(&func.ret));
             self.unsupported(fid, None, m);
         }
         let nblocks = func.blocks.len();
@@ -1010,19 +1479,41 @@ impl<'a> Gen<'a> {
                                     None,
                                     format!("場所 {pl}（型 {}）への代入", ty_name(&d.ty)),
                                 );
+                            } else if self.trace_drops {
+                                // 評価器の `write` と同じく、古い値を破棄してから置き換える。
+                                let dd = self.drop_desc(&d.ty);
+                                if dd == 0 {
+                                    s.push_str(&format!("        {}[{}] = {v};\n", d.cont, d.key));
+                                } else {
+                                    s.push_str(&format!(
+                                        "        {{ const nv = {v}; dropVal({dd}, {}[{}]); {}[{}] = nv; }}\n",
+                                        d.cont, d.key, d.cont, d.key
+                                    ));
+                                }
                             } else {
                                 s.push_str(&format!("        {}[{}] = {v};\n", d.cont, d.key));
                             }
                         }
                     }
                     Stmt::Drop(pl) => {
-                        // 破棄は利用者のコードを呼ばず、`--trace-drops` は対応集合の外なので、観測できる作用は空の印だけ。
-                        // 局所そのものの集成値は空にする。欄の破棄は親の破棄に含まれる（二重に破棄しない）。
-                        if pl.proj.is_empty()
-                            && self.sc(self.local_ty(fid, pl.base)) == Some(Sc::Agg)
-                            && !matches!(self.local_ty(fid, pl.base), Ty::Ref(_) | Ty::MutRef(_))
-                        {
-                            s.push_str(&format!("        l[{}] = undefined;\n", pl.base));
+                        // 破棄は利用者のコードを呼ばない。局所そのものの集成値は空にする。
+                        // 欄の破棄は親の破棄に含まれる（二重に破棄しない）。
+                        // `--trace-drops` では、空にする前に評価器と同じ破棄の記録を `host.traceDrop` へ渡す。
+                        if pl.proj.is_empty() {
+                            let ty = self.local_ty(fid, pl.base).clone();
+                            if self.trace_drops {
+                                let dd = self.drop_desc(&ty);
+                                if dd != 0 {
+                                    s.push_str(&format!(
+                                        "        dropVal({dd}, l[{}]); l[{}] = undefined;\n",
+                                        pl.base, pl.base
+                                    ));
+                                }
+                            } else if self.sc(&ty) == Some(Sc::Agg)
+                                && !matches!(ty, Ty::Ref(_) | Ty::MutRef(_))
+                            {
+                                s.push_str(&format!("        l[{}] = undefined;\n", pl.base));
+                            }
                         }
                     }
                 }
@@ -1048,7 +1539,9 @@ impl<'a> Gen<'a> {
         match t {
             Term::Goto(b) => format!("        fr.bb = {b}; continue;\n"),
             Term::Branch(c, a, b) => match self.operand(f, c) {
-                Some((x, Sc::Bool)) => format!("        fr.bb = {x} ? {a} : {b}; continue;\n"),
+                Some((x, Sc::Bool)) => format!(
+                    "        if (S.hostFail !== null) return 2;\n        fr.bb = {x} ? {a} : {b}; continue;\n"
+                ),
                 Some(_) => {
                     self.unsupported(f, None, "Bool 以外の条件分岐".into());
                     String::new()
@@ -1057,7 +1550,8 @@ impl<'a> Gen<'a> {
             },
             Term::Switch(o, arms, d) => match self.operand(f, o) {
                 Some((x, Sc::Int)) => {
-                    let mut s = format!("        {{ const v = {x};\n");
+                    let mut s =
+                        format!("        if (S.hostFail !== null) return 2;\n        {{ const v = {x};\n");
                     for (n, b) in arms {
                         s.push_str(&format!(
                             "        if (v === ({n}n)) {{ fr.bb = {b}; continue; }}\n"
@@ -1097,8 +1591,9 @@ impl<'a> Gen<'a> {
                             return String::new();
                         };
                         let k = self.stop_idx(*stop);
+                        let dd = self.dest_drop(f, dest);
                         format!(
-                            "        fr.cs = [{gi}, [{}], {d}, {next}, {cleanup}, {k}];\n        return 1;\n",
+                            "        fr.cs = [{gi}, [{}], {d}, {next}, {cleanup}, {k}, {dd}];\n        return 1;\n",
                             xs.join(", ")
                         )
                     }
@@ -1255,9 +1750,9 @@ impl<'a> Gen<'a> {
                         let mut xs = vec![];
                         for a in args {
                             let r = if by_ref {
-                                self.view(f, a)
+                                self.operand_full(f, a, true)
                             } else {
-                                self.operand(f, a)
+                                self.operand_full(f, a, false)
                             };
                             match r {
                                 Some(x) => xs.push(x),
@@ -1276,17 +1771,37 @@ impl<'a> Gen<'a> {
                             self.unsupported(f, line, format!("標準操作 {b:?} の引数の型"));
                             return String::new();
                         }
-                        let x = &xs[0].0;
+                        let x = xs[0].0.clone();
+                        // 使われなかった既定値・エラー値は、評価器と同じくその場で破棄する。
                         let e = match b {
                             Builtin::ToInt => format!("toInt({x})"),
                             Builtin::StrParseInt => format!("parseInt64({x})"),
                             Builtin::OptIsSome | Builtin::ResIsOk => format!("({x}.a === 0)"),
                             Builtin::OptIsNone | Builtin::ResIsErr => format!("({x}.a === 1)"),
                             Builtin::OptUnwrapOr | Builtin::ResUnwrapOr => {
-                                format!("unwrapOr({x}, {})", xs[1].0)
+                                let dd = self.drop_desc(&xs[1].2.clone());
+                                format!("unwrapOr({x}, {}, {dd})", xs[1].0)
                             }
-                            Builtin::OptOkOr => format!("okOr({x}, {})", xs[1].0),
-                            _ => format!("resOk({x})"),
+                            Builtin::OptOkOr => {
+                                let dd = self.drop_desc(&xs[1].2.clone());
+                                format!("okOr({x}, {}, {dd})", xs[1].0)
+                            }
+                            _ => {
+                                // Result.ok: Err の中身は捨てられる。
+                                let err_ty = match &xs[0].2 {
+                                    Ty::Adt(id) => match &self.p.types[*id].kind {
+                                        TypeKind::Enum { variants } => variants
+                                            .get(1)
+                                            .and_then(|v| v.fields.first())
+                                            .cloned()
+                                            .unwrap_or(Ty::Unit),
+                                        _ => Ty::Unit,
+                                    },
+                                    _ => Ty::Unit,
+                                };
+                                let dd = self.drop_desc(&err_ty);
+                                format!("resOk({x}, {dd})")
+                            }
                         };
                         format!("        l[{d}] = {e}; fr.bb = {next}; continue;\n")
                     }
@@ -1388,7 +1903,21 @@ impl<'a> Gen<'a> {
                                     return String::new();
                                 };
                                 match b {
-                                    Builtin::ListMap => ("map", format!(", {}", self.desc(&e))),
+                                    Builtin::ListMap => {
+                                        let Ty::FnRef(_, rt) = &fty else {
+                                            self.unsupported(
+                                                f,
+                                                line,
+                                                format!("標準操作 {b:?} の関数の型"),
+                                            );
+                                            return String::new();
+                                        };
+                                        let rd = self.drop_desc(&Ty::List(rt.clone()));
+                                        (
+                                            "map",
+                                            format!(", {}, {rd}", self.desc(&e)),
+                                        )
+                                    }
                                     Builtin::ListFind => ("find", String::new()),
                                     _ => {
                                         let Ty::FnRef(_, kt) = &fty else {
@@ -1400,8 +1929,9 @@ impl<'a> Gen<'a> {
                                             return String::new();
                                         };
                                         let kd = self.desc(kt);
+                                        let kdd = self.drop_desc(kt);
                                         let is_max = *b == Builtin::ListMaxBy;
-                                        ("by", format!(", {kd}, {is_max}"))
+                                        ("by", format!(", {kd}, {is_max}, {kdd}"))
                                     }
                                 }
                             }
@@ -1410,8 +1940,9 @@ impl<'a> Gen<'a> {
                             _ => ("resMapErr", String::new()),
                         };
                         self.hof.insert(name);
+                        let dd = self.dest_drop(f, dest);
                         format!(
-                            "        fr.cs = [HOF_{}, [{rx}, {fx}{extra}, {k}], {d}, {next}, {cleanup}, {k}];\n        return 1;\n",
+                            "        fr.cs = [HOF_{}, [{rx}, {fx}{extra}, {k}], {d}, {next}, {cleanup}, {k}, {dd}];\n        return 1;\n",
                             name.to_uppercase()
                         )
                     }
@@ -1419,7 +1950,7 @@ impl<'a> Gen<'a> {
                         self.unsupported(
                             f,
                             line,
-                            format!("標準操作 {b:?}（効果・型とも段 5 の対応集合の外）"),
+                            format!("標準操作 {b:?}（効果・型とも段 6 の対応集合の外）"),
                         );
                         String::new()
                     }
@@ -1439,10 +1970,11 @@ impl<'a> Gen<'a> {
                             return String::new();
                         };
                         let k = self.stop_idx(*stop);
+                        let dd = self.dest_drop(f, dest);
                         let a = xs.join(", ");
                         let sep = if xs.is_empty() { "" } else { ", " };
                         format!(
-                            "        {{ const fv = {fx};\n        fr.cs = [fv.f, fv.e === null ? [{a}] : [fv.e{sep}{a}], {d}, {next}, {cleanup}, {k}];\n        return 1; }}\n"
+                            "        {{ const fv = {fx};\n        fr.cs = [fv.f, fv.e === null ? [{a}] : [fv.e{sep}{a}], {d}, {next}, {cleanup}, {k}, {dd}];\n        return 1; }}\n"
                         )
                     }
                 }
@@ -1514,9 +2046,25 @@ impl<'a> Gen<'a> {
         }
     }
 
-    fn finish(self) -> String {
+    fn finish(mut self) -> String {
         let p = self.p;
         let nfn = self.order.len();
+        let fn_drop = self.drop_desc(&Ty::FnRef(vec![], Box::new(Ty::Unit)));
+        // クロージャの環境の破棄の記述子（関数ごとの表。環境が無ければ -1）。
+        let mut env_drop: Vec<String> = vec![];
+        for &fid in &self.order.clone() {
+            let f = &p.funcs[fid];
+            let d = match f.params.first() {
+                Some(&pa) if f.locals[pa].name == "_env" => match &f.locals[pa].ty {
+                    Ty::Ref(inner) if matches!(**inner, Ty::Tuple(_)) => {
+                        self.drop_desc(inner).to_string()
+                    }
+                    _ => "-1".into(),
+                },
+                _ => "-1".into(),
+            };
+            env_drop.push(d);
+        }
         let mut out = String::new();
         out.push_str(
             "// sigil build --emit js が生成した ES module（ADR 0039）。手で編集しない。\n",
@@ -1573,9 +2121,9 @@ impl<'a> Gen<'a> {
             .collect();
         for (j, (_, params, _)) in used_hof.iter().enumerate() {
             let _ = j;
-            nl.push("10".into());
+            nl.push("11".into());
             pl.push((*params).to_string());
-            cost.push("144".into());
+            cost.push("152".into());
         }
         out.push_str(&format!("const NLOCALS = [{}];\n", nl.join(", ")));
         out.push_str(&format!("const PARAMS = [{}];\n", pl.join(", ")));
@@ -1598,6 +2146,42 @@ impl<'a> Gen<'a> {
         };
         out.push_str(&format!("const DBG_ESC = [{}];\n", esc.join(",")));
         out.push_str(&format!("const NEEDS_LOG = {};\n", self.uses_log));
+        out.push_str(&format!("const TRACE_DROPS = {};\n", self.trace_drops));
+        out.push_str(&format!("const NFN = {nfn};\n"));
+        let hof_map_idx = used_hof
+            .iter()
+            .position(|(n, _, _)| *n == "map")
+            .map(|j| (nfn + j) as i64)
+            .unwrap_or(-1);
+        out.push_str(&format!("const HOF_MAP_IDX = {hof_map_idx};\n"));
+        out.push_str("const DROP_TYS = [\n");
+        for d in &self.drop_descs {
+            out.push_str(&format!("  {d},\n"));
+        }
+        out.push_str("];\n");
+        for _ in &used_hof {
+            env_drop.push("-1".into());
+        }
+        out.push_str(&format!("const ENV_DROP = [{}];\n", env_drop.join(", ")));
+        out.push_str("const ENTRY_CHECK_TYS = [\n");
+        for d in &self.entry_check_descs {
+            out.push_str(&format!("  {d},\n"));
+        }
+        out.push_str("];\n");
+        let epc: Vec<String> = self
+            .entry_param_checks
+            .iter()
+            .map(|x| x.to_string())
+            .collect();
+        out.push_str(&format!(
+            "const ENTRY_PARAM_CHECKS = [{}];\n",
+            epc.join(", ")
+        ));
+        out.push_str(&format!(
+            "const ENTRY_RET_DROP = {};\n",
+            self.entry_ret_drop
+        ));
+        out.push_str(&format!("const FN_DROP = {fn_drop};\n"));
         out.push_str("let S = null;\n\n");
         for b in &self.bodies {
             out.push_str(b);
@@ -1667,7 +2251,7 @@ fn float_lit(x: f64) -> String {
 const HOF_FRAMES: &[(&str, &str, &str)] = &[
     (
         "map",
-        "[1, 2, 3, 7]",
+        "[1, 2, 3, 8, 7]",
         r#"function hofMap(fr) {
   const l = fr.l;
   for (;;) {
@@ -1703,24 +2287,32 @@ const HOF_FRAMES: &[(&str, &str, &str)] = &[
     ),
     (
         "by",
-        "[1, 2, 3, 4, 7]",
+        "[1, 2, 3, 4, 10, 7]",
         r#"function hofBy(fr) {
   const l = fr.l;
   for (;;) {
     switch (fr.bb) {
       case 0: l[5] = 0; l[8] = -1; fr.bb = 1; continue;
       case 1:
-        if (l[5] >= l[1].length) { l[0] = l[8] < 0 ? { a: 1, f: [] } : { a: 0, f: [l[1][l[8]]] }; return 0; }
+        if (l[5] >= l[1].length) {
+          l[0] = l[8] < 0 ? { a: 1, f: [] } : { a: 0, f: [l[1][l[8]]] };
+          if (l[8] >= 0) dropVal(l[10], l[9]);
+          return 0;
+        }
         return hofCall(fr, l[1][l[5]], 6, 2, 3);
       case 2: {
         if (l[8] < 0) {
           l[8] = l[5]; l[9] = l[6];
         } else {
           const o = cmpv(l[3], l[6], l[9]);
-          if (l[4] ? o === 1 : o === -1) { l[8] = l[5]; l[9] = l[6]; }
+          if (l[4] ? o === 1 : o === -1) { dropVal(l[10], l[9]); l[8] = l[5]; l[9] = l[6]; }
+          else dropVal(l[10], l[6]);
         }
         l[5]++; fr.bb = 1; continue;
       }
+      case 3:
+        if (l[8] >= 0) dropVal(l[10], l[9]);
+        return 2;
       default: return 2;
     }
   }
@@ -1772,7 +2364,7 @@ const HOF_FRAMES: &[(&str, &str, &str)] = &[
 
 const HOF_PRELUDE: &str = r#"function hofCall(fr, a, dest, next, cleanup) {
   const fv = fr.l[2];
-  fr.cs = [fv.f, fv.e === null ? [a] : [fv.e, a], dest, next, cleanup, fr.l[7]];
+  fr.cs = [fv.f, fv.e === null ? [a] : [fv.e, a], dest, next, cleanup, fr.l[7], 0];
   return 1;
 }
 "#;
@@ -1868,18 +2460,102 @@ function wellFormed(s) {
 }
 
 function hostLog(text) {
+  if (S.hostFail !== null) return false;
   try {
     const r = S.log.call(S.host, text);
     if (r !== undefined && r !== null && typeof r.then === "function") {
       try { r.then(undefined, () => {}); } catch (_) {}
-      S.hostFail = "host.log が Promise を返した";
+      if (S.hostFail === null) S.hostFail = "host.log が Promise を返した";
     }
   } catch (e) {
     let m;
     try { m = String(e); } catch (_) { m = "（文字列にできない例外値）"; }
-    S.hostFail = "host.log が例外を投げた: " + m;
+    if (S.hostFail === null) S.hostFail = "host.log が例外を投げた: " + m;
   }
   return S.hostFail === null;
+}
+
+// 破棄の記録をホストへ渡す（--trace-drops の生成物だけ）。失敗は log と同じくホスト境界の失敗とし、
+// 以後の記録は渡さない（cleanup の破棄自体は続ける）。言語上の停止が先に立っている場合はそちらを保つ。
+function hostTrace(text) {
+  if (S.traceDead) return;
+  try {
+    const r = S.traceDrop.call(S.host, text);
+    if (r !== undefined && r !== null && typeof r.then === "function") {
+      try { r.then(undefined, () => {}); } catch (_) {}
+      S.traceDead = true;
+      if (S.hostFail === null && S.stop < 0) S.hostFail = "host.traceDrop が Promise を返した";
+    }
+  } catch (e) {
+    S.traceDead = true;
+    let m;
+    try { m = String(e); } catch (_) { m = "（文字列にできない例外値）"; }
+    if (S.hostFail === null && S.stop < 0) S.hostFail = "host.traceDrop が例外を投げた: " + m;
+  }
+}
+
+const SIL = Symbol("sil");
+const RC = Symbol("rc");
+
+function mkEnv(e) {
+  e[RC] = 1;
+  return e;
+}
+
+function copyFn(v) {
+  if (v.e === null) return v;
+  v.e[RC] = (v.e[RC] || 1) + 1;
+  return { f: v.f, e: v.e };
+}
+
+function silFn(v) {
+  if (v.e === null) return v;
+  const c = { f: v.f, e: v.e };
+  c[SIL] = 1;
+  return c;
+}
+
+// 値の破棄を評価器の `trace_drops` と同じ順で記録する（構造体だけが記録の対象で、
+// 移動済みの欄を持つ構造体は自分を記録せず、欄・要素を宣言順にたどる。影写しは記録しない）。
+function dropVal(ty0, v0) {
+  if (!TRACE_DROPS || ty0 === 0) return;
+  const st = [[ty0, v0]];
+  while (st.length > 0) {
+    const t = st.pop();
+    const v = t[1];
+    if (v === undefined || v === null) continue;
+    if (typeof v === "object" && v[SIL] === 1) continue;
+    const d = DROP_TYS[t[0]];
+    switch (d.k) {
+      case "struct": {
+        let moved = false;
+        for (let i = 0; i < d.e.length; i++) if (v[i] === undefined) moved = true;
+        if (!moved) hostTrace(show(d.s, v, true));
+        for (let i = d.e.length - 1; i >= 0; i--) st.push([d.e[i], v[i]]);
+        break;
+      }
+      case "tuple":
+        for (let i = d.e.length - 1; i >= 0; i--) st.push([d.e[i], v[i]]);
+        break;
+      case "list":
+        for (let i = v.length - 1; i >= 0; i--) st.push([d.e, v[i]]);
+        break;
+      case "enum": {
+        const es = d.v[v.a];
+        for (let i = es.length - 1; i >= 0; i--) st.push([es[i], v.f[i]]);
+        break;
+      }
+      case "fn":
+        if (v.e !== null) {
+          const rc = (v.e[RC] || 1) - 1;
+          v.e[RC] = rc;
+          if (rc === 0 && ENV_DROP[v.f] >= 0) st.push([ENV_DROP[v.f], v.e]);
+        }
+        break;
+      default:
+        break;
+    }
+  }
 }
 
 function entryFail(message) {
@@ -1887,7 +2563,8 @@ function entryFail(message) {
 }
 
 function finishFail() {
-  if (S.hostFail !== null) return { ok: false, failure: { kind: "host", message: S.hostFail } };
+  // 最初の言語上の停止を、cleanup 中のホスト側の例外で上書きしない。
+  if (S.hostFail !== null && S.stop < 0) return { ok: false, failure: { kind: "host", message: S.hostFail } };
   const s = STOPS[S.stop];
   return { ok: false, failure: { kind: "stop", stop: { kind: s.kind, func: s.func, line: s.line, during: s.during } } };
 }
@@ -1907,28 +2584,36 @@ function run(g0, args) {
     const fr = frames[frames.length - 1];
     const r = FUNCS[fr.g](fr);
     if (r === 1) {
-      const [g, a, dest, next, cleanup, stop] = fr.cs;
+      const [g, a, dest, next, cleanup, stop, dd] = fr.cs;
+      if (S.hostFail !== null && S.stop < 0) {
+        fr.bb = cleanup;
+        continue;
+      }
       if (S.used + COST[g] > LIMIT) {
         S.stop = stop;
         fr.bb = cleanup;
         continue;
       }
-      fr.dest = dest; fr.next = next; fr.cleanup = cleanup;
+      fr.dest = dest; fr.next = next; fr.cleanup = cleanup; fr.dd = dd;
       push(g, a);
-    } else if (r === 0) {
+    } else if (r === 0 || r === 2) {
       const v = fr.l[0];
+      // 高階操作の枠が持つ関数値（と、停止時の map の途中結果）は、枠を畳むときに破棄する。
+      if (fr.g >= NFN) {
+        if (r === 2 && fr.g === HOF_MAP_IDX) dropVal(fr.l[8], fr.l[4]);
+        dropVal(FN_DROP, fr.l[2]);
+      }
       frames.pop();
       S.used -= COST[fr.g];
-      if (frames.length === 0) return { ok: true, value: v };
+      if (frames.length === 0) return r === 0 ? { ok: true, value: v } : { ok: false };
       const c = frames[frames.length - 1];
-      c.l[c.dest] = v;
-      c.bb = c.next;
-    } else if (r === 2) {
-      frames.pop();
-      S.used -= COST[fr.g];
-      if (frames.length === 0) return { ok: false };
-      const c = frames[frames.length - 1];
-      c.bb = c.cleanup;
+      if (r === 0 && S.hostFail === null) {
+        dropVal(c.dd, c.l[c.dest]);
+        c.l[c.dest] = v;
+        c.bb = c.next;
+      } else {
+        c.bb = c.cleanup;
+      }
     } else {
       throw new InternalError("到達しないはずの基本ブロックに来た");
     }
@@ -1980,16 +2665,20 @@ function parseInt64(s) {
   return { a: 1, f: [null] };
 }
 
-function unwrapOr(v, d) {
-  return v.a === 0 ? v.f[0] : d;
+function unwrapOr(v, d, dd) {
+  if (v.a === 0) { dropVal(dd, d); return v.f[0]; }
+  return d;
 }
 
-function okOr(v, e) {
-  return v.a === 0 ? { a: 0, f: [v.f[0]] } : { a: 1, f: [e] };
+function okOr(v, e, dd) {
+  if (v.a === 0) { dropVal(dd, e); return { a: 0, f: [v.f[0]] }; }
+  return { a: 1, f: [e] };
 }
 
-function resOk(v) {
-  return v.a === 0 ? { a: 0, f: [v.f[0]] } : { a: 1, f: [] };
+function resOk(v, dd) {
+  if (v.a === 0) return { a: 0, f: [v.f[0]] };
+  dropVal(dd, v.f[0]);
+  return { a: 1, f: [] };
 }
 
 function dbgEsc(cp) {
@@ -2067,7 +2756,7 @@ function conv(ty0, v0, mode) {
         break;
       case "fn":
         if (mode < 2) bad("関数値は境界を渡れない");
-        c[k] = v;
+        c[k] = mode === 3 ? silFn(v) : copyFn(v);
         break;
       case "tuple":
       case "struct": {
@@ -2085,6 +2774,7 @@ function conv(ty0, v0, mode) {
           stack.push([v]);
         }
         const dst = new Array(n);
+        if (mode === 3) dst[SIL] = 1;
         c[k] = mode === 1 && d.k === "struct" ? { fields: dst } : dst;
         for (let i = n - 1; i >= 0; i--) stack.push([d.e[i], src[i], dst, i]);
         break;
@@ -2097,6 +2787,7 @@ function conv(ty0, v0, mode) {
           stack.push([v]);
         }
         const dst = new Array(v.length);
+        if (mode === 3) dst[SIL] = 1;
         c[k] = dst;
         for (let i = v.length - 1; i >= 0; i--) stack.push([d.e, v[i], dst, i]);
         break;
@@ -2134,7 +2825,9 @@ function conv(ty0, v0, mode) {
         }
         const es = d.v[arm].e;
         const dst = new Array(es.length);
+        if (mode === 3) dst[SIL] = 1;
         c[k] = mode === 1 ? { tag: arm, fields: dst } : { a: arm, f: dst };
+        if (mode === 3 && mode !== 1) c[k][SIL] = 1;
         for (let i = es.length - 1; i >= 0; i--) stack.push([es[i], fs[i], dst, i]);
         break;
       }
@@ -2460,7 +3153,59 @@ function prepare(args, host) {
     if (host !== null && typeof host === "object") log = host.log;
     if (typeof log !== "function") return { fail: entryFail("この生成物には host.log（関数）が必要") };
   }
-  return { vals, log };
+  let traceDrop = null;
+  if (TRACE_DROPS) {
+    if (host !== null && typeof host === "object") traceDrop = host.traceDrop;
+    if (typeof traceDrop !== "function") {
+      return { fail: { ok: false, failure: { kind: "host", message: "この生成物には host.traceDrop（関数）が必要" } } };
+    }
+  }
+  return { vals, log, traceDrop };
+}
+
+// 入口の引数の篩型条件を、入口を実行する前に検査する（ADR 0039 決定 4）。
+// 戻りは null（合格）、または失敗の応答。条件式の中の停止は言語上の停止として返す。
+function checkEntryRefined(vals) {
+  const st = [];
+  for (let i = ENTRY_PARAM_CHECKS.length - 1; i >= 0; i--) {
+    if (ENTRY_PARAM_CHECKS[i] >= 0) st.push([ENTRY_PARAM_CHECKS[i], vals[i], 0]);
+  }
+  while (st.length > 0) {
+    const t = st.pop();
+    const d = ENTRY_CHECK_TYS[t[0]];
+    const v = t[1];
+    if (t[2] === 1) {
+      const r = run(d.f, [conv(d.d, v, 3)]);
+      if (!r.ok) return finishFail();
+      if (r.value.a !== 0) return entryFail("篩型 " + d.n + " の条件を満たしていない");
+      continue;
+    }
+    switch (d.k) {
+      case "refined":
+        st.push([t[0], v, 1]);
+        if (d.e >= 0) st.push([d.e, v, 0]);
+        break;
+      case "list":
+        if (d.e >= 0) for (let i = v.length - 1; i >= 0; i--) st.push([d.e, v[i], 0]);
+        break;
+      case "tuple":
+      case "struct":
+        for (let i = d.e.length - 1; i >= 0; i--) {
+          if (d.e[i] >= 0) st.push([d.e[i], v[i], 0]);
+        }
+        break;
+      case "enum": {
+        const es = d.v[v.a];
+        for (let i = es.length - 1; i >= 0; i--) {
+          if (es[i] >= 0) st.push([es[i], v.f[i], 0]);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return null;
 }
 
 export function invoke(args, host) {
@@ -2477,10 +3222,19 @@ export function invoke(args, host) {
   if (prep.fail) return prep.fail;
   const vals = prep.vals;
   const log = prep.log;
-  S = { host, log, hostFail: null, stop: -1, used: 0 };
+  S = { host, log, traceDrop: prep.traceDrop, traceDead: false, hostFail: null, stop: -1, used: 0 };
   try {
+    const bad = checkEntryRefined(vals);
+    if (bad !== null) return bad;
+    if (S.hostFail !== null) return finishFail();
     const r = exec(vals);
-    if (r.ok) r.value = conv(ENTRY_RET, r.value, 1);
+    if (r.ok) {
+      const inner = r.value;
+      r.value = conv(ENTRY_RET, inner, 1);
+      // 戻り値を取り出した後、Sigil 内の所有値を規則どおり破棄する（ADR 0039 決定 4）。
+      dropVal(ENTRY_RET_DROP, inner);
+      if (S.hostFail !== null) return finishFail();
+    }
     return r;
   } catch (e) {
     return { ok: false, failure: { kind: "internal", message: e instanceof InternalError ? e.message : String(e) } };

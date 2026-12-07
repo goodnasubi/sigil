@@ -166,6 +166,8 @@ struct L<'a> {
     instances: HashMap<(usize, Vec<ir::Ty>), usize>,
     queue: Vec<Job<'a>>,
     checks: HashMap<String, usize>,
+    /// 入口から辿れなくても SIR に含める篩型の `check`（型名。JS 出力の入口検査用）。
+    extra_checks: Vec<String>,
     core_only: bool,
     /// 大域の宣言（`GlobalId` の順。宣言の順）と名前 -> `GlobalId`。
     global_decls: Vec<&'a a::GlobalDecl>,
@@ -182,6 +184,18 @@ const MAX_TYPE_DEPTH: usize = 32;
 
 pub fn lower(typed: &Typed, entry: &str) -> Result<ir::Program, LowerError> {
     let mut l = L::new(typed);
+    l.run(entry)
+}
+
+/// `lower` に、入口から辿れなくても篩型の `check` 関数を SIR に含める指定を足した版。
+/// JS 出力（ADR 0039 決定 4）が入口の引数の篩型条件を、入口を実行する前に検査するために使う。
+pub fn lower_with_checks(
+    typed: &Typed,
+    entry: &str,
+    checks: &[String],
+) -> Result<ir::Program, LowerError> {
+    let mut l = L::new(typed);
+    l.extra_checks = checks.to_vec();
     l.run(entry)
 }
 
@@ -228,6 +242,7 @@ impl<'a> L<'a> {
             instances: HashMap::new(),
             queue: vec![],
             checks: HashMap::new(),
+            extra_checks: vec![],
             core_only: true,
             global_decls: vec![],
             global_ids: HashMap::new(),
@@ -405,6 +420,15 @@ impl<'a> L<'a> {
             let fid = job.fid;
             let f = self.lower_fn(job)?;
             self.funcs[fid] = Some(f);
+        }
+        // JS 出力の入口検査用に、入口から辿れない篩型の `check` も SIR に含める。
+        for name in std::mem::take(&mut self.extra_checks) {
+            self.check_fn(&name)?;
+            while let Some(job) = self.queue.pop() {
+                let fid = job.fid;
+                let f = self.lower_fn(job)?;
+                self.funcs[fid] = Some(f);
+            }
         }
         // fd を所有する型（`TcpListener`・`TcpStream`）を持つプログラムには、破棄で呼ぶ `std.os.net.close_fd` を SIR に入れる
         // （ADR 0031 決定 3-1、PR 6-3e）。ネイティブの破棄の関数がシムから呼び、評価器は値の破棄で閉じる。

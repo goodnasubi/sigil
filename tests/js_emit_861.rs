@@ -37,6 +37,7 @@ switch (mode) {
   case "nolog": host = {}; break;
   case "notfn": host = { log: 1 }; break;
   case "throws": host = { log: (t) => { logs.push(t); throw new Error("boom"); } }; break;
+  case "throws_opaque": host = { log: (t) => { logs.push(t); throw Object.create(null); } }; break;
   case "promise": host = { log: (t) => { logs.push(t); return Promise.resolve(); } }; break;
   case "reenter": host = { log: (t) => { logs.push(t); rerun = mod.invoke(args, host); } }; break;
   default: throw new Error("bad mode " + mode);
@@ -713,6 +714,23 @@ fn unsupported_entry_signature_is_rejected() {
 }
 
 #[test]
+fn refined_entry_signature_is_rejected() {
+    let head = "pub type Positive = Int where self > 0;\n\n";
+    let f = |sig: &str| {
+        format!("{head}pub fn main{sig}\n  intent \"篩型の入口\"\n  requires none\n  ensures none\n  effects none\n{{\n  return 1;\n}}\n")
+    };
+    let msg = reject(
+        "refined_param",
+        &f("(n: Positive) -> Int"),
+        "browser",
+        "main",
+    );
+    assert!(msg.contains("篩型"), "{msg}");
+    let msg = reject("refined_ret", &f("(n: Int) -> Positive"), "browser", "main");
+    assert!(msg.contains("篩型"), "{msg}");
+}
+
+#[test]
 fn entry_without_browser_target_is_rejected() {
     let s = "pub fn main(n: Int) -> Int\n  intent \"サーバー専用\"\n  requires none\n  ensures none\n  effects none\n{\n  return n;\n}\n";
     let msg = reject("server_only", s, "server", "main");
@@ -910,7 +928,7 @@ fn missing_or_invalid_host_log_is_rejected_before_running() {
 #[test]
 fn host_log_that_throws_returns_promise_or_reenters_is_a_host_failure() {
     let (dir, mjs) = built("host_fail", LOOP_SRC, "main");
-    for mode in ["throws", "promise", "reenter"] {
+    for mode in ["throws", "throws_opaque", "promise", "reenter"] {
         let j = run_js(&dir, &mjs, mode, &["i:5"]);
         let f = json_field(&j, "failure").unwrap_or_else(|| panic!("{mode}: {j}"));
         assert_eq!(

@@ -62,6 +62,42 @@ pub fn build_project(
             "入口のモジュールの `targets` に `browser` が必要（ADR 0039 決定 1）".into(),
         ]));
     }
+    // 篩型は lowering で基底型に消えるため、入口の署名は元の宣言で調べる（入口で条件を検査する実装は後続段）。
+    let refined: Vec<&str> = file
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            crate::ast::Item::Type(t) => Some(t.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    let is_refined = |t: &crate::ast::Type| match t {
+        crate::ast::Type::Path { path, .. } => {
+            path.last().is_some_and(|n| refined.contains(&n.as_str()))
+        }
+        _ => false,
+    };
+    let mut diags = vec![];
+    for i in &file.items {
+        if let crate::ast::Item::Fn(d) = i {
+            if d.name == func {
+                for pa in &d.params {
+                    if is_refined(&pa.ty) {
+                        diags.push(format!(
+                            "入口の引数 `{}` が篩型: 入口での条件検査は段 1 の対応集合の外",
+                            pa.name
+                        ));
+                    }
+                }
+                if d.ret.as_ref().is_some_and(is_refined) {
+                    diags.push("入口の戻り値が篩型は段 1 の対応集合の外".into());
+                }
+            }
+        }
+    }
+    if !diags.is_empty() {
+        return Err(JsBuildError::Unsupported(diags));
+    }
     let p = crate::ir_eval::lower_project(root, entry, func, &[]).map_err(JsBuildError::Run)?;
     if let Err(errs) = crate::verify::verify(&p) {
         return Err(JsBuildError::Internal(format!(
@@ -690,7 +726,9 @@ const RUNTIME: &str = r#"function hostLog(text) {
       S.hostFail = "host.log が Promise を返した";
     }
   } catch (e) {
-    S.hostFail = "host.log が例外を投げた: " + String(e);
+    let m;
+    try { m = String(e); } catch (_) { m = "（文字列にできない例外値）"; }
+    S.hostFail = "host.log が例外を投げた: " + m;
   }
   return S.hostFail === null;
 }

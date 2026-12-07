@@ -973,7 +973,7 @@ const INT_SRC: &str = r#"pub fn int_ops(x: Int, n: Int, w: Int) -> (Int, Int, In
 }
 
 pub fn ashr_raw(x: Int, n: Int) -> Int
-  intent "ashr（量の範囲外は評価器が止まるので JS だけで試す）"
+  intent "ashr（量の範囲外は算術停止）"
   requires none
   ensures none
   effects none
@@ -1028,22 +1028,20 @@ fn int_rotations_and_arithmetic_shift_match_evaluator() {
 }
 
 #[test]
-fn arithmetic_shift_masks_the_amount_like_native() {
-    // 評価器は 0..=63 の外で内部エラーになるため比べない。ネイティブ（Cranelift の sshr）と同じく量を下位 6 ビットに丸める。
-    let (dir, mjs) = built("ashr_raw", INT_SRC, "ashr_raw");
+fn arithmetic_shift_out_of_range_stops_like_the_evaluator() {
+    // 量が 0..=63 の外なら `<<`／`>>` と同じ算術停止（Issue #872、ADR 0023 決定 4）。評価器と生成 JS が一致する。
     let mut cases = vec![];
-    let mut want = vec![];
     for x in [0_i64, 1, -1, i64::MIN, i64::MAX, -12345] {
         for n in [-64_i64, -1, 0, 1, 63, 64, 65, 127, i64::MIN, i64::MAX] {
-            cases.push(vec![format!("i:{x}"), format!("i:{n}")]);
-            want.push(format!("ok={}", x >> (n & 63)));
+            cases.push(vec![i(x), i(n)]);
         }
     }
-    let got = run_js_many(&dir, &mjs, "ok", "I", &cases);
-    for (g, w) in got.iter().zip(&want) {
-        assert_eq!(&g.1, w);
-    }
-    let _ = std::fs::remove_dir_all(&dir);
+    let out = check("ashr_raw", INT_SRC, "ashr_raw", "I", &cases);
+    assert!(
+        out.iter().any(|o| o.starts_with("stop Overflow")),
+        "{out:?}"
+    );
+    assert!(out.iter().any(|o| o.starts_with("ok ")), "{out:?}");
 }
 
 // ---- 深い入れ子と論理スタック ----

@@ -785,36 +785,45 @@ function exec(args) {
   }
 }
 
-export function invoke(args, host) {
-  if (S !== null) {
-    S.hostFail = "実行中の invoke への再入";
-    return { ok: false, failure: { kind: "host", message: "実行中の invoke への再入" } };
-  }
+function prepare(args, host) {
   if (!Array.isArray(args) || args.length !== ENTRY_PARAMS.length) {
-    return entryFail("引数の個数が入口と違う");
+    return { fail: entryFail("引数の個数が入口と違う") };
   }
   const vals = [];
-  for (let i = 0; i < args.length; i++) {
+  for (let i = 0; i < ENTRY_PARAMS.length; i++) {
     const a = args[i];
     const k = ENTRY_PARAMS[i];
     if (k === "Int") {
-      if (typeof a !== "bigint" || a < INT_MIN || a > INT_MAX) return entryFail("引数 " + i + " は i64 の範囲の bigint でなければならない");
+      if (typeof a !== "bigint" || a < INT_MIN || a > INT_MAX) return { fail: entryFail("引数 " + i + " は i64 の範囲の bigint でなければならない") };
     } else if (k === "Bool") {
-      if (typeof a !== "boolean") return entryFail("引数 " + i + " は boolean でなければならない");
+      if (typeof a !== "boolean") return { fail: entryFail("引数 " + i + " は boolean でなければならない") };
     } else if (a !== null) {
-      return entryFail("引数 " + i + " は null（Unit）でなければならない");
+      return { fail: entryFail("引数 " + i + " は null（Unit）でなければならない") };
     }
     vals.push(a);
   }
   let log = null;
   if (NEEDS_LOG) {
-    try {
-      if (host !== null && typeof host === "object") log = host.log;
-    } catch (e) {
-      return entryFail("host.log の取得で例外");
-    }
-    if (typeof log !== "function") return entryFail("この生成物には host.log（関数）が必要");
+    if (host !== null && typeof host === "object") log = host.log;
+    if (typeof log !== "function") return { fail: entryFail("この生成物には host.log（関数）が必要") };
   }
+  return { vals, log };
+}
+
+export function invoke(args, host) {
+  if (S !== null) {
+    S.hostFail = "実行中の invoke への再入";
+    return { ok: false, failure: { kind: "host", message: "実行中の invoke への再入" } };
+  }
+  let prep;
+  try {
+    prep = prepare(args, host);
+  } catch (e) {
+    return entryFail("引数または host の読み取りで例外");
+  }
+  if (prep.fail) return prep.fail;
+  const vals = prep.vals;
+  const log = prep.log;
   S = { host, log, hostFail: null, stop: -1 };
   try {
     return exec(vals);

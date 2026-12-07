@@ -22,7 +22,7 @@ import { pathToFileURL } from "node:url";
 const [mjs, mode, ...rest] = process.argv.slice(2);
 const mod = await import(pathToFileURL(mjs).href);
 const logs = [];
-const args = rest.map((a) => {
+let args = rest.map((a) => {
   if (a.startsWith("i:")) return BigInt(a.slice(2));
   if (a.startsWith("b:")) return a.slice(2) === "true";
   if (a === "u") return null;
@@ -33,6 +33,8 @@ let host;
 let rerun = null;
 switch (mode) {
   case "ok": host = { log: (t) => { logs.push(t); } }; break;
+  case "argget": host = { log: (t) => { logs.push(t); } }; args = Object.defineProperty([1n], "0", { get() { throw new Error("boom"); } }); break;
+  case "argproxy": host = { log: (t) => { logs.push(t); } }; args = new Proxy([], { get() { throw new Error("boom"); } }); break;
   case "nohost": host = undefined; break;
   case "nolog": host = {}; break;
   case "getter": host = { get log() { throw new Error("boom"); } }; break;
@@ -913,7 +915,7 @@ fn built(tag: &str, src: &str, func: &str) -> (PathBuf, PathBuf) {
 #[test]
 fn missing_or_invalid_host_log_is_rejected_before_running() {
     let (dir, mjs) = built("host_missing", LOOP_SRC, "main");
-    for mode in ["nohost", "nolog", "notfn", "getter"] {
+    for mode in ["nohost", "nolog", "notfn", "getter", "argget", "argproxy"] {
         let j = run_js(&dir, &mjs, mode, &["i:5"]);
         assert_eq!(json_field(&j, "logs").as_deref(), Some("[]"), "{mode}: {j}");
         let f = json_field(&j, "failure").unwrap();

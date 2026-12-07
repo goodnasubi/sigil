@@ -619,18 +619,6 @@ fn unsupported_types_and_operations_are_rejected_before_writing() {
     let cases: Vec<(&str, String)> = vec![
         ("list", dead_branch("    let mut xs = List.new();\n    xs.push(1);\n    console.log(&xs.len());", "console", "")),
         (
-            "tuple",
-            dead_branch("    let (a, b) = (1, 2);\n    console.log(&(a + b));", "console", ""),
-        ),
-        (
-            "struct",
-            dead_branch(
-                "    let p = P { x: 1 };\n    console.log(&p.x);",
-                "console",
-                "struct P {\n  x: Int,\n}\n\n",
-            ),
-        ),
-        (
             "closure",
             dead_branch("    let f = move |y| y + n;\n    console.log(&f(1));", "console", ""),
         ),

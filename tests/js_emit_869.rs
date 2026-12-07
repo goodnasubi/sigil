@@ -1197,3 +1197,130 @@ fn generated_module_stays_self_contained() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---- 要素の写し（影写し）と `.clone()` の複製（PR #871 レビュー）----
+// 評価器の `shadow`・ネイティブの `copy_val` は `Bytes` を共有する。`List.map` の要素の写しへの更新は元の要素に届く。
+// `.clone()` は深い複製なので届かない。構造体・組・入れ子の `List` の欄にある `Bytes` も同じ。
+
+const SHADOW_SRC: &str = r#"
+pub struct Pack {
+  data: Bytes,
+  tag: Int,
+}
+
+pub fn bytes_elem(n: Int) -> Int
+  intent "List<Bytes> の map で要素の写しへ push すると元に届く"
+  requires none
+  ensures none
+  effects none
+{
+  let mut bs = List.new();
+  let mut b = Bytes.new();
+  b.push(65);
+  bs.push(b);
+  let ys = bs.map(|e| { let mut c = e; c.push(66); return c.byte_len(); });
+  match bs.get(0) {
+    Some(v) => { return v.byte_len() * 100 + ys.sum(); }
+    None => { return 0 - 1; }
+  }
+}
+
+pub fn bytes_elem_clone(n: Int) -> Int
+  intent "要素の .clone() への push は元に届かない"
+  requires none
+  ensures none
+  effects none
+{
+  let mut bs = List.new();
+  let mut b = Bytes.new();
+  b.push(65);
+  bs.push(b);
+  let ys = bs.map(|e| { let mut c = e.clone(); c.push(66); return c.byte_len(); });
+  match bs.get(0) {
+    Some(v) => { return v.byte_len() * 100 + ys.sum(); }
+    None => { return 0 - 1; }
+  }
+}
+
+pub fn struct_elem(n: Int) -> Int
+  intent "Bytes を欄に持つ構造体の要素"
+  requires none
+  ensures none
+  effects none
+{
+  let mut ps = List.new();
+  let mut b = Bytes.new();
+  b.push(1);
+  ps.push(Pack { data: b, tag: n });
+  let ys = ps.map(|e| { let mut c = e; c.data.push(2); return c.data.byte_len() + c.tag; });
+  match ps.get(0) {
+    Some(v) => { return v.data.byte_len() * 100 + ys.sum(); }
+    None => { return 0 - 1; }
+  }
+}
+
+pub fn tuple_elem(n: Int) -> Int
+  intent "Bytes を持つ組の要素"
+  requires none
+  ensures none
+  effects none
+{
+  let mut ps = List.new();
+  let mut b = Bytes.new();
+  b.push(1);
+  ps.push((b, n));
+  let ys = ps.map(|e| { let (d0, k) = e; let mut d = d0; d.push(2); return d.byte_len() + k; });
+  match ps.get(0) {
+    Some((d, k)) => { return d.byte_len() * 100 + ys.sum() + k; }
+    None => { return 0 - 1; }
+  }
+}
+
+pub fn nested_list_elem(n: Int) -> Int
+  intent "入れ子の List<Bytes> の要素"
+  requires none
+  ensures none
+  effects none
+{
+  let mut inner = List.new();
+  let mut b = Bytes.new();
+  b.push(1);
+  inner.push(b);
+  let mut outer = List.new();
+  outer.push(inner);
+  let ys = outer.map(|e| { let mut c = e; match c.get_mut(0) { Some(x) => { x.push(2); } None => { } } return c.len(); });
+  match outer.get(0) {
+    Some(l) => {
+      match l.get(0) {
+        Some(x) => { return x.byte_len() * 100 + ys.sum() + n; }
+        None => { return 0 - 1; }
+      }
+    }
+    None => { return 0 - 2; }
+  }
+}
+"#;
+
+#[test]
+fn map_element_shadow_shares_bytes_like_evaluator() {
+    for f in [
+        "bytes_elem",
+        "bytes_elem_clone",
+        "struct_elem",
+        "tuple_elem",
+        "nested_list_elem",
+    ] {
+        check(f, SHADOW_SRC, f, "I", &ints(&[0, 3]));
+    }
+    // 値そのものも固定する（評価器との一致だけでなく、共有と複製の意味が逆転していないこと）。
+    let out = check("bytes_elem", SHADOW_SRC, "bytes_elem", "I", &ints(&[0]));
+    assert_eq!(out, vec!["ok 202".to_string()], "{out:?}");
+    let out = check(
+        "bytes_elem_clone",
+        SHADOW_SRC,
+        "bytes_elem_clone",
+        "I",
+        &ints(&[0]),
+    );
+    assert_eq!(out, vec!["ok 102".to_string()], "{out:?}");
+}

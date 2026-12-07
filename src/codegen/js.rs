@@ -742,7 +742,7 @@ impl<'a> Gen<'a> {
                     format!("mv({}, {})", r.cont, r.key)
                 } else if owned_agg && !view {
                     let d = self.desc(&r.ty);
-                    format!("conv({d}, {read}, 2)")
+                    format!("conv({d}, {read}, 3)")
                 } else {
                     read
                 };
@@ -1675,7 +1675,7 @@ const HOF_FRAMES: &[(&str, &str, &str)] = &[
       case 0: l[4] = []; l[5] = 0; fr.bb = 1; continue;
       case 1:
         if (l[5] >= l[1].length) { l[0] = l[4]; return 0; }
-        return hofCall(fr, conv(l[3], l[1][l[5]], 2), 6, 2, 3);
+        return hofCall(fr, conv(l[3], l[1][l[5]], 3), 6, 2, 3);
       case 2: l[4].push(l[6]); l[5]++; fr.bb = 1; continue;
       default: return 2;
     }
@@ -2022,7 +2022,9 @@ function debugStr(s) {
 }
 
 // 型記述子に従う値の変換（明示的な作業スタック。深い入れ子でも JS の呼び出しスタックを使わない）。
-// mode 0: ホストの値 -> 内部（検査して複製）、1: 内部 -> ホストの値（複製）、2: 内部 -> 内部（複製）。
+// mode 0: ホストの値 -> 内部（検査して複製）、1: 内部 -> ホストの値（複製）、2: 内部 -> 内部（深い複製。`.clone()`）、
+// 3: 内部 -> 内部の影写し（評価器の `shadow`・ネイティブの `copy_val` と同じく `Bytes` は共有し、それ以外は複製する。
+// `List.map` の要素と `Copy` の集成値の読み）。
 function conv(ty0, v0, mode) {
   const out = [undefined];
   const stack = [[ty0, v0, out, 0]];
@@ -2064,7 +2066,7 @@ function conv(ty0, v0, mode) {
         c[k] = v;
         break;
       case "fn":
-        if (mode !== 2) bad("関数値は境界を渡れない");
+        if (mode < 2) bad("関数値は境界を渡れない");
         c[k] = v;
         break;
       case "tuple":
@@ -2107,6 +2109,8 @@ function conv(ty0, v0, mode) {
           c[k] = { d: cp, n: cp.length };
         } else if (mode === 1) {
           c[k] = v.d.slice(0, v.n);
+        } else if (mode === 3) {
+          c[k] = v;
         } else {
           const cp = v.d.slice(0, v.n);
           c[k] = { d: cp, n: cp.length };

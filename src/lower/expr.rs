@@ -1314,6 +1314,20 @@ impl<'a> L<'a> {
                 None => ops.push(self.expr(x)?),
             }
         }
+        // `Int.ashr` の量は `<<`／`>>` と同じく 0..64（ADR 0023 決定 3）。範囲外は算術停止（`Overflow`）。
+        // 検査をここで入れるので、評価器・ネイティブ・生成 JS には範囲外の量が届かない。
+        if matches!(b, IntAshr) && ops.len() == 2 {
+            let n = ops[1].clone();
+            for (op, bound) in [(ir::BinOp::Ge, 0), (ir::BinOp::Lt, 64)] {
+                let c = self.tmp(ir::Ty::Bool);
+                self.assign(
+                    Place::local(c),
+                    Rvalue::Binary(op, n.clone(), Operand::Const(Const::Int(bound))),
+                );
+                let site = self.site(StopKind::Overflow, "ashr");
+                self.assert(Operand::Copy(Place::local(c)), site);
+            }
+        }
         Ok(self.emit_call(Callee::Builtin(b), ops, ret))
     }
 

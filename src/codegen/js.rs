@@ -720,7 +720,7 @@ fn js_str(s: &str) -> String {
 /// 生成物に同梱するランタイム（枠の積み山・境界の検査・ホスト呼び出し）。外部のコードも Node.js の API も要求しない。
 const RUNTIME: &str = r#"function hostLog(text) {
   try {
-    const r = S.host.log(text);
+    const r = S.log.call(S.host, text);
     if (r !== undefined && r !== null && typeof r.then === "function") {
       try { r.then(undefined, () => {}); } catch (_) {}
       S.hostFail = "host.log が Promise を返した";
@@ -806,10 +806,16 @@ export function invoke(args, host) {
     }
     vals.push(a);
   }
-  if (NEEDS_LOG && (host === null || typeof host !== "object" || typeof host.log !== "function")) {
-    return entryFail("この生成物には host.log（関数）が必要");
+  let log = null;
+  if (NEEDS_LOG) {
+    try {
+      if (host !== null && typeof host === "object") log = host.log;
+    } catch (e) {
+      return entryFail("host.log の取得で例外");
+    }
+    if (typeof log !== "function") return entryFail("この生成物には host.log（関数）が必要");
   }
-  S = { host, hostFail: null, stop: -1 };
+  S = { host, log, hostFail: null, stop: -1 };
   try {
     return exec(vals);
   } catch (e) {

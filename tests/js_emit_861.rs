@@ -35,6 +35,7 @@ switch (mode) {
   case "ok": host = { log: (t) => { logs.push(t); } }; break;
   case "nohost": host = undefined; break;
   case "nolog": host = {}; break;
+  case "getter": host = { get log() { throw new Error("boom"); } }; break;
   case "notfn": host = { log: 1 }; break;
   case "throws": host = { log: (t) => { logs.push(t); throw new Error("boom"); } }; break;
   case "throws_opaque": host = { log: (t) => { logs.push(t); throw Object.create(null); } }; break;
@@ -912,7 +913,7 @@ fn built(tag: &str, src: &str, func: &str) -> (PathBuf, PathBuf) {
 #[test]
 fn missing_or_invalid_host_log_is_rejected_before_running() {
     let (dir, mjs) = built("host_missing", LOOP_SRC, "main");
-    for mode in ["nohost", "nolog", "notfn"] {
+    for mode in ["nohost", "nolog", "notfn", "getter"] {
         let j = run_js(&dir, &mjs, mode, &["i:5"]);
         assert_eq!(json_field(&j, "logs").as_deref(), Some("[]"), "{mode}: {j}");
         let f = json_field(&j, "failure").unwrap();

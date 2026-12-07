@@ -216,6 +216,11 @@ impl<'a> L<'a> {
                     return Ok(Operand::Const(Const::Unit));
                 }
                 let ty = self.ety(e)?;
+                // 組の型の要素が参照でないのに、要素の式が参照（`Copyable` な値への参照）なら、ここで値へ実体化する。
+                // どの値位置（局所の関数値の引数・組み込みの引数・`Cell.new` など）を通っても組の型と中身が合う。
+                if matches!(&ty, ir::Ty::Tuple(ts) if ts.len() == es.len()) {
+                    return self.expr_as(e, &ty);
+                }
                 let mut ops = vec![];
                 for x in es {
                     ops.push(self.expr(x)?);
@@ -747,7 +752,17 @@ impl<'a> L<'a> {
                         "Ok" => ir::RESULT_OK,
                         _ => ir::RESULT_ERR,
                     };
-                    let ops = self.args_of(args)?;
+                    let fs = self
+                        .variant_of(&ir::Ty::Adt(tid), r.name.as_str())
+                        .map(|v| v.2)
+                        .unwrap_or_default();
+                    let mut ops = vec![];
+                    for (i, x) in args.iter().enumerate() {
+                        match fs.get(i) {
+                            Some(w) => ops.push(self.expr_as(x, w)?),
+                            None => ops.push(self.expr(x)?),
+                        }
+                    }
                     Ok(self.fresh(
                         Rvalue::Aggregate(AggKind::Variant(tid, idx), ops),
                         ir::Ty::Adt(tid),

@@ -196,6 +196,55 @@ pub fn variant_arg_tuple(n: Int) -> Wrap
   }
   return Wrap.None2;
 }
+pub fn local_call(n: Int) -> (Int, Int)
+  intent "局所の関数値の引数の組"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  xs.push(n);
+  let g = move |p| p;
+  match xs.get_mut(0) {
+    Some(r) => { return g((r, 3)); }
+    None => { }
+  }
+  return (0, 0);
+}
+
+pub fn cell_new(n: Int) -> (Int, Int)
+  intent "Cell.new の引数の組"
+  requires none
+  ensures none
+  effects state
+{
+  let mut xs = List.new();
+  xs.push(n);
+  match xs.get_mut(0) {
+    Some(r) => {
+      let c = Shared.new(Cell.new((r, 3)));
+      return c.get();
+    }
+    None => { }
+  }
+  return (0, 0);
+}
+
+pub fn cell_set(n: Int) -> (Int, Int)
+  intent "Cell.set の引数の組"
+  requires none
+  ensures none
+  effects state
+{
+  let mut xs = List.new();
+  xs.push(n);
+  let c = Shared.new(Cell.new((0, 0)));
+  match xs.get_mut(0) {
+    Some(r) => { c.set((r, 3)); }
+    None => { }
+  }
+  return c.get();
+}
 "#;
 
 const DRIVER: &str = r#"
@@ -323,6 +372,16 @@ fn other_value_positions_materialize_too() {
     assert_eq!(eval(&d, "variant_arg_tuple", "5"), "Wrap.Pair((5, 3))");
     let r = js(&d, "variant_arg_tuple", "5");
     assert!(r.starts_with("ok="), "{r}");
+}
+
+#[test]
+fn aggregate_literals_materialize_in_any_value_position() {
+    // 局所の関数値（クロージャ）の呼び出し引数と組み込みの引数（`Cell.new`・`Cell.set`）。
+    // この枝の JS 出力はクロージャ・`Shared` が対象外なので、評価器だけで確かめる（JS 側の検証は組リテラルの型が揃うことで通る）。
+    let d = base("cells");
+    assert_eq!(eval(&d, "local_call", "5"), "(5, 3)");
+    assert_eq!(eval(&d, "cell_new", "5"), "(5, 3)");
+    assert_eq!(eval(&d, "cell_set", "5"), "(5, 3)");
 }
 
 #[test]

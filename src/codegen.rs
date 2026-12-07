@@ -17,6 +17,7 @@
 
 mod freestanding;
 mod func;
+pub mod js;
 mod start;
 mod task;
 

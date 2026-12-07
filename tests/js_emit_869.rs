@@ -1029,7 +1029,7 @@ fn int_rotations_and_arithmetic_shift_match_evaluator() {
 
 #[test]
 fn arithmetic_shift_out_of_range_stops_like_the_evaluator() {
-    // 量が 0..=63 の外なら `<<`／`>>` と同じ算術停止（Issue #872、ADR 0023 決定 4）。評価器と生成 JS が一致する。
+    // 量が 0..=63 の外なら `<<`／`>>` と同じ算術停止（Issue #872、ADR 0023 決定 3）。評価器と生成 JS が一致する。
     let mut cases = vec![];
     for x in [0_i64, 1, -1, i64::MIN, i64::MAX, -12345] {
         for n in [-64_i64, -1, 0, 1, 63, 64, 65, 127, i64::MIN, i64::MAX] {

@@ -1314,7 +1314,7 @@ impl<'a> L<'a> {
                 None => ops.push(self.expr(x)?),
             }
         }
-        // `Int.ashr` の量は `<<`／`>>` と同じく 0..64（ADR 0023 決定 4）。範囲外は算術停止（`Overflow`）。
+        // `Int.ashr` の量は `<<`／`>>` と同じく 0..64（ADR 0023 決定 3）。範囲外は算術停止（`Overflow`）。
         // 検査をここで入れるので、評価器・ネイティブ・生成 JS には範囲外の量が届かない。
         if matches!(b, IntAshr) && ops.len() == 2 {
             let n = ops[1].clone();

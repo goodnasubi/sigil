@@ -1028,12 +1028,18 @@ fn cli_invalid_specifications_exit_1_and_preserve_output() {
     let before = "// 既存の出力\n";
     std::fs::write(&out, before).unwrap();
     let o = out.to_str().unwrap();
+    // Wasm 出力が未対応の入口（`console.log` の Float。Issue #955 以降、Int・Bool・String の `console.log` は Wasm でも生成できる）。
+    std::fs::write(
+        dir.join("app/unsupported.sigil"),
+        "module app.unsupported\n  targets browser\n  trust none\n\npub fn main(x: Float) -> Int\n  intent \"Wasm 未対応\"\n  requires none\n  ensures none\n  effects console\n{\n  console.log(&x);\n  return 0;\n}\n",
+    )
+    .unwrap();
     // ADR 0039 決定 5: 未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1。
     // 失敗時に部分的な .mjs を残さず、既存の出力も上書きしない。
     let cases: Vec<Vec<&str>> = vec![
         vec![],
         vec!["--emit"],
-        vec!["--emit", "wasm", "app/main.sigil", "main", "-o", o],
+        vec!["--emit", "wasm", "app/unsupported.sigil", "main", "-o", o],
         vec![
             "--emit",
             "js",

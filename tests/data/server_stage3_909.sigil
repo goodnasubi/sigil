@@ -1,0 +1,203 @@
+module app.server_stage3
+  targets server
+  trust none
+
+type Age = Int where self >= 0 && self <= 150;
+
+enum Kind {
+  Plain,
+  Tagged(String),
+  Pair(Int, Bool),
+}
+
+struct Inner {
+  flag: Bool,
+  kind: Kind,
+}
+
+struct EchoReq {
+  name: String,
+  age: Age,
+  tags: List<String>,
+  pos: (Int, Int),
+  maybe: Option<Int>,
+  inner: Inner,
+  nothing: Unit,
+}
+
+struct EchoResp {
+  name: String,
+  age: Age,
+  tags: List<String>,
+  pos: (Int, Int),
+  maybe: Option<Int>,
+  inner: Inner,
+  nothing: Unit,
+}
+
+struct WhoReq {
+  n: Int,
+}
+
+struct WhoResp {
+  who: String,
+}
+
+struct BigResp {
+  n: Int,
+}
+
+fn echo(r: EchoReq) -> Result<EchoResp, AppError>
+  intent "受けた値をそのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return Ok(EchoResp { name: r.name, age: r.age, tags: r.tags, pos: r.pos, maybe: r.maybe, inner: r.inner, nothing: r.nothing });
+}
+
+fn who(r: WhoReq, id: AuthIdentity) -> Result<WhoResp, AppError>
+  intent "検証済みの主体を返す"
+  requires none
+  ensures none
+  effects none
+{
+  return Ok(WhoResp { who: id.subject() });
+}
+
+fn conflict(r: WhoReq) -> Result<WhoResp, AppError>
+  intent "固定の誤りを返す"
+  requires none
+  ensures none
+  effects none
+{
+  return Err(AppError.Conflict);
+}
+
+fn big(r: WhoReq) -> Result<BigResp, AppError>
+  intent "JSON に表せない Int を返す"
+  requires none
+  ensures none
+  effects none
+{
+  return Ok(BigResp { n: r.n * 2 });
+}
+
+fn nothing(r: Unit) -> Result<Unit, AppError>
+  intent "Unit の往復"
+  requires none
+  ensures none
+  effects none
+{
+  return Ok(r);
+}
+
+fn verify(req: &AppRequest) -> Result<AuthIdentity, HttpResponse>
+  intent "固定のトークンだけを通す検証器"
+  requires none
+  ensures none
+  effects none
+{
+  let token = req.header(&"authorization").unwrap_or(Bytes.new());
+  if token.to_string_utf8().unwrap_or("") == "Bearer valid" {
+    return Ok(AuthIdentity.new("alice"));
+  }
+  return Err(HttpResponse.new(500, "sensitive verifier failure".as_bytes()));
+}
+
+fn setup() -> Router
+  intent "型付きの経路を登録する"
+  requires none
+  ensures none
+  effects none
+{
+  let mut router = server.router();
+  server.handle(&mut router, client.endpoint("/echo", HttpMethod.Post), echo);
+  server.handle(&mut router, client.endpoint("/echo-get", HttpMethod.Get), echo);
+  server.handle_auth(&mut router, client.endpoint("/who", HttpMethod.Post), who);
+  server.handle(&mut router, client.endpoint("/conflict", HttpMethod.Post), conflict);
+  server.handle(&mut router, client.endpoint("/big", HttpMethod.Post), big);
+  server.handle(&mut router, client.endpoint("/nothing", HttpMethod.Post), nothing);
+  return router.with_auth(AuthVerifier { verify: verify });
+}
+
+fn header_text(response: &HttpResponse, name: &String) -> String
+  intent "応答の見出しの値（なければ空）"
+  requires none
+  ensures none
+  effects none
+{
+  let headers = response.headers();
+  let mut i = 0;
+  while i < headers.len() {
+    match headers.get(i) {
+      Some(header) => {
+        if header.name() == name {
+          return header.value().to_string_utf8().unwrap_or("");
+        }
+      }
+      None => {}
+    }
+    i = i + 1;
+  }
+  return "";
+}
+
+fn summarize(response: &HttpResponse) -> String
+  intent "状態・主な見出し・本文を比較できる文字列にする"
+  requires none
+  ensures none
+  effects none
+{
+  let status = match response.status() {
+    200 => "200",
+    400 => "400",
+    401 => "401",
+    404 => "404",
+    405 => "405",
+    409 => "409",
+    413 => "413",
+    422 => "422",
+    500 => "500",
+    _ => "other",
+  };
+  let mut text = status.as_bytes();
+  text.extend(&"|".as_bytes());
+  text.extend(&header_text(&response, &"content-type").as_bytes());
+  text.extend(&"|".as_bytes());
+  text.extend(&header_text(&response, &"x-content-type-options").as_bytes());
+  text.extend(&"|".as_bytes());
+  text.extend(&header_text(&response, &"cache-control").as_bytes());
+  text.extend(&"|".as_bytes());
+  text.extend(&header_text(&response, &"www-authenticate").as_bytes());
+  text.extend(&"|".as_bytes());
+  text.extend(&response.body());
+  return text.to_string_utf8().unwrap_or("");
+}
+
+fn probe(request_text: String) -> String
+  intent "ソケットなしで要求をディスパッチして要約する"
+  requires none
+  ensures none
+  effects clock, console, db, env, random, task
+{
+  let router = setup();
+  let shared = SyncShared.new(router);
+  let router_ref = shared.borrow();
+  let limits = http.default_limits();
+  let mut parser = http.parser(&limits);
+  match parser.feed(&request_text.as_bytes(), 0) {
+    Ok(progress) => {
+      match progress {
+        HttpProgress.Done(req, _) => {
+          return summarize(&router_ref.dispatch(&req));
+        }
+        HttpProgress.NeedMore => {}
+      }
+    }
+    Err(_) => {
+      return "parse error";
+    }
+  }
+  return "incomplete";
+}

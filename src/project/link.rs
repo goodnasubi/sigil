@@ -58,11 +58,13 @@ impl Proj<'_> {
                 items.push(it);
             }
         }
-        let (_, ef) = &self.mods[entry];
-        Ok(File {
+        let (entry_path, ef) = &self.mods[entry];
+        let file = File {
             module: ef.module.clone(),
             uses: vec![],
             items,
-        })
+        };
+        // ADR 0041 決定 3・5: `server.*` を、型ごとの JSON 変換つきの登録へ書き換える（再検査は呼び出し側）。
+        super::server::desugar(file, entry_path)
     }
 }

@@ -16,6 +16,7 @@ mod embedded;
 mod link;
 mod load;
 mod resolve;
+mod server;
 mod trust_base;
 
 pub use decl::private_in_public;

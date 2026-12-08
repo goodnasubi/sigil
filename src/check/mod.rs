@@ -292,6 +292,8 @@ const PRELUDE_TYPES: &[&str] = &[
     "BeforeHook",
     "AfterHook",
     "AuthVerifier",
+    "AppError",
+    "ServerError",
     // PostgreSQL の接続型（ADR 0034 決定 1・3）。
     "PgConfig",
     "PgConnectLimits",

@@ -166,6 +166,8 @@ pub const OPAQUE_TYPES: &[(&str, usize, Layer)] = &[
     ("BeforeHook", 0, Layer::Os),
     ("AfterHook", 0, Layer::Os),
     ("AuthVerifier", 0, Layer::Os),
+    ("AppError", 0, Layer::Os),
+    ("ServerError", 0, Layer::Os),
 ];
 
 /// `std.web` の設定と安全な設定エラー（ADR 0033 E、Issue #460）。
@@ -182,6 +184,8 @@ pub const WEB_TYPES: &[&str] = &[
     "BeforeHook",
     "AfterHook",
     "AuthVerifier",
+    "AppError",
+    "ServerError",
 ];
 
 /// 効果付きの関数欄を利用者が構築できる箱（ADR 0033 C1）。実装との一致は単体テストで固定する。
@@ -358,6 +362,29 @@ pub const CLIENT_FNS: &[Entry] = &[
     (
         "mount<M, E>(root: UiRoot, model: M, program: ClientProgram<M, E>) -> Result<UiMount, UiError>",
         "dom",
+    ),
+];
+
+/// `server` の標準操作（名前空間は `server`。ADR 0041 決定 5 の表。Issue #909）。`targets server` を持つモジュールからだけ使える。
+/// 型付きハンドラの登録は、検査の後に結合したプログラムの上で、型ごとの JSON 変換つきの `web` 側の登録へ書き換える
+/// （`src/project/server.rs`）。`serve` の効果は、ADR の表の効果に、ハンドラ・静的配信・設定の読み込みが要する効果を足した上限。
+pub const SERVER_FNS: &[Entry] = &[
+    ("router() -> Router", "none"),
+    (
+        "handle<Req, Resp>(router: &mut Router, ep: Endpoint<Req, Resp>, handler: fn(Req) -> Result<Resp, AppError>) -> Unit",
+        "none",
+    ),
+    (
+        "handle_auth<Req, Resp>(router: &mut Router, ep: Endpoint<Req, Resp>, handler: fn(Req, AuthIdentity) -> Result<Resp, AppError>) -> Unit",
+        "none",
+    ),
+    (
+        "static_dir(router: &mut Router, url_prefix: String, fs_path: String) -> Unit",
+        "none",
+    ),
+    (
+        "serve(router: Router, port: Int) -> Result<Unit, ServerError>",
+        "clock, console, env, fs, net.server, task.spawn, task.suspend",
     ),
 ];
 
@@ -757,6 +784,15 @@ pub const NAMESPACED_FNS: &[(Layer, &str, &str, &str)] = &[
     (Layer::Os, "web", "load_config() -> Result<AppConfig, ConfigError>", "env"),
     (Layer::Os, "web", "error_response(status: Int) -> HttpResponse", "none"),
     (Layer::Os, "web", "validate<T>(value: Option<T>) -> Result<T, HttpResponse>", "none"),
+    (Layer::Os, "web", "app_error_response(e: AppError) -> HttpResponse", "none"),
+    (Layer::Os, "web", "json_input(req: &AppRequest, limit: Int) -> Result<JsonValue, HttpResponse>", "none"),
+    (Layer::Os, "web", "json_output(body: Bytes) -> HttpResponse", "none"),
+    (Layer::Os, "web", "json_find(fields: &List<JsonField>, name: &String) -> Option<Int>", "none"),
+    (Layer::Os, "web", "unit() -> Unit", "none"),
+    (Layer::Os, "web", "serve(router: Router, port: Int) -> Result<Unit, ServerError>", "clock, console, env, fs, net.server, task.spawn, task.suspend"),
+    (Layer::Os, "web", "json_int_ok(value: Int) -> Bool", "none"),
+    (Layer::Os, "web", "json_int_text(value: Int) -> Option<Bytes>", "none"),
+    (Layer::Os, "web", "json_quote(text: &String) -> Bytes", "none"),
     (Layer::Core, "json", "parse(data: &Bytes) -> Result<JsonValue, Int>", "none"),
     (Layer::Core, "json", "stringify(value: &JsonValue) -> Result<Bytes, Int>", "none"),
     (
@@ -1067,6 +1103,9 @@ pub const IMPLS: &[(Layer, &str, &[Entry])] = &[
         ("before(self: Router, hook: BeforeHook) -> Router", "none"),
         ("after(self: Router, hook: AfterHook) -> Router", "none"),
         ("with_auth(self: Router, verifier: AuthVerifier) -> Router", "none"),
+        ("register(self: &mut Router, method: String, path: String, handler: RouteHandler, public: Bool) -> Unit", "none"),
+        ("register_static(self: &mut Router, url_prefix: String, fs_path: String) -> Unit", "none"),
+        ("needs_auth(self: &Router) -> Bool", "none"),
         ("public_routes(self: &Router) -> List<String>", "none"),
         ("dispatch(self: &Router, req: &HttpRequest) -> HttpResponse", "db, console, clock, random, env, task.spawn, task.suspend, task.share"),
     ]),
@@ -1972,6 +2011,20 @@ mod tests {
             "BeforeHook",
             "AfterHook",
             "AuthVerifier",
+            "AppError",
+            "ServerError",
+            "web.app_error_response",
+            "web.json_input",
+            "web.json_output",
+            "web.json_find",
+            "web.unit",
+            "web.serve",
+            "Router.register_static",
+            "Router.needs_auth",
+            "web.json_int_ok",
+            "web.json_int_text",
+            "web.json_quote",
+            "Router.register",
             "AuthIdentity.new",
             "AuthIdentity.subject",
             "AppRequest.method",
@@ -2269,6 +2322,8 @@ mod tests {
                         | "BeforeHook"
                         | "AfterHook"
                         | "AuthVerifier"
+                        | "AppError"
+                        | "ServerError"
                         | "AppLimits"
                         | "ConfigError"
                         | "Path"

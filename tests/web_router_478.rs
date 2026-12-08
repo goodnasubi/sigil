@@ -308,14 +308,33 @@ fn web_is_trust_none_and_keeps_capability_boundary() {
     let source = include_str!("../src/stdlib/web.sigil");
     let file = sigil::parse(source).unwrap();
     assert_eq!(file.module.trust, sigil::ast::Trust::None);
+    // 経路・ハンドラの核（OS 境界の印より上）は権限を一切持たない。静的配信と待ち受け（Issue #909 段 3）だけが
+    // 印より下で fs／net を宣言する。`raw.`・`unchecked`・`foreign` はファイル全体で禁止。
+    let marker = "// ---- OS 境界";
+    let split = source.find(marker).expect("OS 境界の印がある");
     for line in source
         .lines()
         .map(str::trim)
         .filter(|line| !line.starts_with("//"))
     {
-        for forbidden in ["fs.", "net.", "raw.", "unchecked", "process", "foreign"] {
+        for forbidden in ["raw.", "unchecked", "foreign"] {
             assert!(!line.contains(forbidden), "{line}");
         }
+    }
+    for line in source[..split]
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with("//"))
+    {
+        for forbidden in ["fs.", "net."] {
+            assert!(!line.contains(forbidden), "{line}");
+        }
+        assert!(
+            !line
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .any(|w| w == "process"),
+            "{line}"
+        );
     }
     assert!(source.contains(sigil::stdlib::WEB_CALLBACKS.trim()));
     let source = "module app.bad\n targets server\n trust none\nfn dangerous(req: &AppRequest) -> HttpResponse\n intent \"権限を持つ\"\n requires none\n ensures none\n effects fs.read\n{ let data = fs.read(&Path.new(&\"x\")); return HttpResponse.new(200, Bytes.new()); }\nfn store() -> RouteHandler\n intent \"危険なハンドラを格納しようとする\"\n requires none\n ensures none\n effects none\n{ return RouteHandler { handle: dangerous }; }";

@@ -1312,6 +1312,118 @@ spec:
   事後条件: なし
   効果: なし
 
+=== tests/data/server_stage3_909.sigil
+check: ok
+spec:
+モジュール app.server_stage3
+  出力先: サーバー
+  信頼基盤: いいえ
+
+型 Age（非公開）
+  基にする型: Int
+  条件: self >= 0 && self <= 150
+
+列挙型 Kind（非公開）
+  バリアント: Plain、Tagged（String）、Pair（Int, Bool）
+
+構造体 Inner（非公開）
+  フィールド: flag（Bool）、kind（Kind）
+
+構造体 EchoReq（非公開）
+  フィールド: name（String）、age（Age）、tags（List<String>）、pos（(Int, Int)）、maybe（Option<Int>）、inner（Inner）、nothing（Unit）
+
+構造体 EchoResp（非公開）
+  フィールド: name（String）、age（Age）、tags（List<String>）、pos（(Int, Int)）、maybe（Option<Int>）、inner（Inner）、nothing（Unit）
+
+構造体 WhoReq（非公開）
+  フィールド: n（Int）
+
+構造体 WhoResp（非公開）
+  フィールド: who（String）
+
+構造体 BigResp（非公開）
+  フィールド: n（Int）
+
+関数 echo（非公開）
+  意図: 受けた値をそのまま返す
+  引数: r を受け取る（EchoReq）
+  戻り値: Result<EchoResp, AppError>
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 who（非公開）
+  意図: 検証済みの主体を返す
+  引数: r を受け取る（WhoReq）、id を受け取る（AuthIdentity）
+  戻り値: Result<WhoResp, AppError>
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 conflict（非公開）
+  意図: 固定の誤りを返す
+  引数: r を受け取る（WhoReq）
+  戻り値: Result<WhoResp, AppError>
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 big（非公開）
+  意図: JSON に表せない Int を返す
+  引数: r を受け取る（WhoReq）
+  戻り値: Result<BigResp, AppError>
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 nothing（非公開）
+  意図: Unit の往復
+  引数: r を受け取る（Unit）
+  戻り値: Result<Unit, AppError>
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 verify（非公開）
+  意図: 固定のトークンだけを通す検証器
+  引数: req を読む（AppRequest）
+  戻り値: Result<AuthIdentity, HttpResponse>
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 setup（非公開）
+  意図: 型付きの経路を登録する
+  引数: なし
+  戻り値: Router
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 header_text（非公開）
+  意図: 応答の見出しの値（なければ空）
+  引数: response を読む（HttpResponse）、name を読む（String）
+  戻り値: String
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 summarize（非公開）
+  意図: 状態・主な見出し・本文を比較できる文字列にする
+  引数: response を読む（HttpResponse）
+  戻り値: String
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 probe（非公開）
+  意図: ソケットなしで要求をディスパッチして要約する
+  引数: request_text を受け取る（String）
+  戻り値: String
+  事前条件: なし
+  事後条件: なし
+  効果: 現在時刻を読む・待つ、コンソールに出力する、データベースを読み書きする、環境変数・起動引数を読む、乱数を得る、タスクを起動する・中断しうる・値を共有する
+
 === tests/data/web_router_478.sigil
 check: ok
 spec:

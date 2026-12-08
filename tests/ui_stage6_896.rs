@@ -779,3 +779,95 @@ export default async ({ mod, d, host, out, byId, fire }) => {
     v.eq("emptyStart", "\"true:true\"");
     v.eq("status", "\"running\"");
 }
+
+// ---------------------------------------------------------------- PR #902 レビュー P2 のフォローアップ（Issue #903）
+
+#[test]
+fn stale_generation_compositionend_does_not_swallow_the_next_input() {
+    let dir = base("imestale");
+    let mjs = build_ui(&dir, FORM, &[]);
+    let v = run(
+        &dir,
+        &mjs,
+        r#"
+export default async ({ mod, d, host, out, byId, fire }) => {
+  const r = mod.mount(d.root, host);
+  const n = () => byId(d.root, "out").kids.map((k) => k.data).join("");
+  let el = byId(d.root, "name");
+  el.value = "ab"; fire(el, "input");
+  const old = byId(d.root, "name");
+  // composition を始めた後、別のイベント（チェック）で再描画され、要素が置き換わる。
+  fire(old, "compositionstart");
+  // 再描画で登録は解除されるが、ホストが保持していた旧要素の通知（関数）が後から届く場合を再現する。
+  const staleEnd = old.ls.compositionend[0];
+  const staleInput = old.ls.input[0];
+  const c = byId(d.root, "ok"); c.checked = true; fire(c, "change");
+  const fresh = byId(d.root, "name");
+  out.replaced = fresh !== old;
+  const before = n();
+  // 旧要素へ、値の変わらない compositionend と、続く input が届く（旧世代の通知）。
+  staleEnd({ type: "compositionend", data: "", preventDefault() {} });
+  staleInput({ type: "input", isComposing: false, preventDefault() {} });
+  out.staleIgnored = n() === before;
+  // 新要素への次の本物の入力は（値が同じでも）一回目から配送される。
+  fire(fresh, "input");
+  out.next = n();
+  out.status = r.controller.status().state;
+};
+"#,
+    );
+    v.eq("replaced", "true");
+    v.eq("staleIgnored", "true");
+    v.eq("next", "\"3|ab\"");
+    v.eq("status", "\"running\"");
+}
+
+#[test]
+fn composition_cancel_is_guarded_per_registration_even_without_an_id() {
+    let dir = base("imenoid");
+    let src = FORM.replace("  ia.push(ui.id(\"name\"));\n", "");
+    assert!(!src.contains("ui.id(\"name\")"));
+    let mjs = build_ui(&dir, &src, &[]);
+    let v = run(
+        &dir,
+        &mjs,
+        r#"
+export default async ({ mod, d, host, out, byId, all, fire }) => {
+  const r = mod.mount(d.root, host);
+  const n = () => byId(d.root, "out").kids.map((k) => k.data).join("");
+  const inp = () => all(d.root, "input")[0];
+  let el = inp();
+  el.value = "ab"; fire(el, "input");
+  out.typed = n();
+  // 取り消し（id の無い入力要素）: 配送されず、直後の同じ値の input も一回だけ無視される。
+  el = inp();
+  fire(el, "compositionstart");
+  el.value = "abx"; fire(el, "input", { isComposing: true });
+  el.value = "ab"; fire(el, "compositionend", { data: "" });
+  out.cancel = n();
+  fire(el, "input", { isComposing: false });
+  out.trailing = n();
+  // 次の本物の入力は配送される（一回だけ無視した後は通常どおり）。
+  el.value = "abc"; fire(el, "input");
+  out.next = n();
+  // 無視は一回だけ: 同じ値の input がもう一度届けば配送される（再描画で要素が置き換わるので取り直す）。
+  fire(inp(), "input");
+  out.again = n();
+  // 取り消しの後に値が変わった input は、無視されずに配送される。
+  el = inp();
+  fire(el, "compositionstart");
+  fire(el, "compositionend", { data: "" });
+  el.value = "abcd"; fire(el, "input");
+  out.changed = n();
+  out.status = r.controller.status().state;
+};
+"#,
+    );
+    v.eq("typed", "\"1|ab\"");
+    v.eq("cancel", "\"1|ab\"");
+    v.eq("trailing", "\"1|ab\"");
+    v.eq("next", "\"2|abc\"");
+    v.eq("again", "\"3|abc\"");
+    v.eq("changed", "\"4|abcd\"");
+    v.eq("status", "\"running\"");
+}

@@ -473,9 +473,13 @@ impl<'a> FnGen<'a> {
         }
     }
 
-    /// 呼び出しのあと: 停止中なら `cleanup`、でなければ `next`。
-    fn after_call(&mut self, next: BlockId, cleanup: BlockId) {
-        self.code.gget(G_STOP).if_(VOID);
+    /// 呼び出しのあと: 停止中なら `cleanup`、でなければ `next`。`memory.grow` が失敗していたら（`G_PRESSURE`）、この呼び出しの
+    /// 位置（関数・行）の資源枯渇の停止として `cleanup` へ入る（Issue #935）。
+    fn after_call(&mut self, next: BlockId, cleanup: BlockId, stop: StopId) {
+        self.code.gget(G_STOP).gget(G_PRESSURE).i32_or().if_(VOID);
+        if let Some(&ex) = self.pg.exhaust.get(&stop) {
+            self.set_stop(ex);
+        }
         self.jump(cleanup, 1);
         self.code.end();
         self.jump(next, 0);
@@ -752,7 +756,7 @@ impl<'a> FnGen<'a> {
                 }
                 self.code.call(self.pg.fidx[g]);
                 self.store_place(dest, true);
-                self.after_call(next, cleanup);
+                self.after_call(next, cleanup, stop);
             }
             Callee::Indirect(o) => {
                 let ty = self.operand_deref(o);
@@ -766,7 +770,7 @@ impl<'a> FnGen<'a> {
                 let tid = self.pg.tys.id(&ty);
                 self.code.call(self.pg.f_disp(tid));
                 self.store_place(dest, true);
-                self.after_call(next, cleanup);
+                self.after_call(next, cleanup, stop);
             }
             Callee::Builtin(b) => self.builtin(*b, args, dest, next, cleanup, stop),
         }
@@ -824,18 +828,33 @@ impl<'a> FnGen<'a> {
                     return;
                 };
                 self.code.i32c(8).call(ib + F_VEC_PUSH_SLOT).lset(self.a1);
+                // 0 は伸長の失敗（`memory.grow` の失敗）。要素は列に入らないので、ここで破棄する（所有は列へ移っていない）。
+                self.code.lget(self.a1).i32_eqz().if_(VOID);
+                self.operand(&args[1], true);
+                if let Some(sv) = self.spill(&et) {
+                    if is_heap(&et) {
+                        self.code
+                            .i32c(self.pg.tys.id(&et) as i32)
+                            .lget(sv)
+                            .call(self.pg.f_drop());
+                    }
+                }
+                self.code.else_();
                 self.operand(&args[1], true);
                 if let Some(sv) = self.spill(&et) {
                     self.code.lget(self.a1).lget(sv);
                     store_op(&mut self.code, &et, 0);
                 }
+                self.code.end();
             }
             BytesPush => {
                 self.operand_deref(&args[0]);
                 self.code.i32c(1).call(ib + F_VEC_PUSH_SLOT).lset(self.a1);
+                self.code.lget(self.a1).if_(VOID);
                 self.operand_deref(&args[1]);
                 self.code.i32_wrap_i64().lset(self.sv32);
                 self.code.lget(self.a1).lget(self.sv32).i32_store8(0);
+                self.code.end();
             }
             ListGet | ListGetMut | BytesGet => {
                 let Some(opt) = self.some_none(dest) else {
@@ -1442,8 +1461,8 @@ impl<'a> FnGen<'a> {
             }
         }
         self.store_place(dest, true);
-        if b == ListSumInt {
-            self.after_call(next, cleanup);
+        if b == ListSumInt || b == ListPush || b == BytesPush {
+            self.after_call(next, cleanup, stop);
         } else {
             self.jump(next, 0);
         }

@@ -37,6 +37,8 @@ pub enum StopKind {
     Overflow,
     DivisionByZero,
     StackExhausted,
+    /// 資源（線形メモリ）の枯渇（Wasm 出力の `memory.grow` の失敗。ADR 0042 の `memory.grow` 失敗の節、Issue #935）。
+    ResourceExhausted,
 }
 
 /// 異常停止の報告（種類と位置。ADR 0013 の決定 1）。

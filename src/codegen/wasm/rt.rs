@@ -15,7 +15,17 @@ pub const G_WS_BASE: u32 = 4;
 pub const G_WS_CAP: u32 = 5;
 pub const G_WS_LEN: u32 = 6;
 pub const G_STACK_LO: u32 = 7;
-pub const N_GLOBALS: u32 = 8;
+/// `memory.grow` が失敗した（資源枯渇。Issue #935）。立ったら、次の停止点（呼び出しの直後）で資源枯渇の停止として cleanup へ入る。
+pub const G_PRESSURE: u32 = 8;
+/// 1 のあいだ（列の伸長）、割り当てが `memory.grow` の失敗で満たせないとき、trap せず 0 を返す（呼び出し側が失敗を扱う）。
+/// 2 のあいだ（破棄の作業スタックの伸長）は、`memory.grow` の失敗のあとも予備の全体から取れる（cleanup が進められるように）。
+pub const G_SOFT: u32 = 9;
+pub const N_GLOBALS: u32 = 10;
+
+/// 割り当て器が常に空けておく末尾の予備（バイト）。通常の伸長は予備を除いた範囲で行い、`memory.grow` が失敗したときだけ
+/// 小さな割り当て（`RESERVE_SMALL` 以下）がこの予備から取れる。cleanup（破棄の作業スタック）と停止までの小さな割り当てのため。
+pub const RESERVE: u32 = 16 * 65536;
+pub const RESERVE_SMALL: u32 = 65536;
 
 pub const FREELIST: u32 = 16;
 pub const DATA_START: u32 = 256;
@@ -63,7 +73,7 @@ fn f(params: &[u8], results: &[u8], locals: &[u8], body: Asm) -> RtFn {
 
 pub fn build(ib: u32) -> Vec<RtFn> {
     let mut v = vec![];
-    // 0 alloc_raw(size) -> ptr    locals: 1 total, 2 c, 3 head, 4 b, 5 need, 6 cur, 7 pages
+    // 0 alloc_raw(size) -> ptr    locals: 1 total, 2 c, 3 head, 4 b, 5 need, 6 cur, 7 pages, 8 limit
     let mut a = Asm::new();
     a.lget(0).i32c(8).i32_add().lset(1);
     a.lget(1)
@@ -93,30 +103,54 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     a.end();
     a.i32c(1).lget(2).i32_shl().lset(5);
     a.gget(G_BUMP).lset(4);
+    // 8 limit = 現在のメモリの大きさ - 予備（通常の割り当てが使える上限）
     a.memory_size().i32c(16).i32_shl().lset(6);
-    a.lget(4).lget(5).i32_add().lget(6).i32_gt_u().if_(VOID);
+    a.lget(6).i32c(RESERVE as i32).i32_sub().lset(8);
+    a.lget(4).lget(5).i32_add().lget(8).i32_gt_u().if_(VOID);
     a.lget(4)
         .lget(5)
         .i32_add()
-        .lget(6)
+        .lget(8)
         .i32_sub()
         .i32c(65535)
         .i32_add()
         .i32c(16)
         .i32_shr_u()
         .lset(7);
-    a.lget(7)
-        .memory_grow()
-        .i32c(-1)
+    a.lget(7).memory_grow().i32c(-1).i32_eq().if_(VOID);
+    // `memory.grow` が失敗した: 資源枯渇を立てる。小さな割り当ては予備から取れる。それ以外は、列の伸長なら 0（呼び出し側が
+    // 停止として扱う）、そうでなければ内部 trap（従来どおり）。
+    a.i32c(1).gset(G_PRESSURE);
+    a.lget(5)
+        .i32c(RESERVE_SMALL as i32)
+        .i32_le_u()
+        .gget(G_SOFT)
+        .i32c(2)
+        .i32_eq()
+        .i32_or()
+        .lget(4)
+        .lget(5)
+        .i32_add()
+        .lget(6)
+        .i32_le_u()
+        .i32_and()
+        .i32_eqz()
+        .if_(VOID);
+    a.gget(G_SOFT)
+        .i32c(1)
         .i32_eq()
         .if_(VOID)
-        .unreachable()
+        .i32c(0)
+        .ret()
         .end();
+    a.unreachable();
+    a.end();
+    a.end();
     a.end();
     a.lget(4).lget(5).i32_add().gset(G_BUMP);
     a.lget(4).lget(2).i32_store(0);
     a.lget(4).i32c(8).i32_add();
-    v.push(f(&[I32], &[I32], &[I32; 7], a));
+    v.push(f(&[I32], &[I32], &[I32; 8], a));
     // 1 free_raw(p)   locals: 1 c
     let mut a = Asm::new();
     a.lget(0).i32c(8).i32_sub().i32_load(0).lset(1);
@@ -131,8 +165,13 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     // 2 alloc(size) -> ptr
     let mut a = Asm::new();
     a.gget(G_LIVE).i32c(1).i32_add().gset(G_LIVE);
-    a.lget(0).call(ib + F_ALLOC_RAW);
-    v.push(f(&[I32], &[I32], &[], a));
+    a.lget(0).call(ib + F_ALLOC_RAW).lset(1);
+    // 失敗（G_SOFT のとき 0）は数えない。
+    a.lget(1).i32_eqz().if_(VOID);
+    a.gget(G_LIVE).i32c(1).i32_sub().gset(G_LIVE);
+    a.end();
+    a.lget(1);
+    v.push(f(&[I32], &[I32], &[I32], a));
     // 3 free(p)
     let mut a = Asm::new();
     a.gget(G_LIVE).i32c(1).i32_sub().gset(G_LIVE);
@@ -151,7 +190,10 @@ pub fn build(ib: u32) -> Vec<RtFn> {
         .i32_shl()
         .end()
         .lset(2);
+    // 破棄の作業スタックの伸長は、`memory.grow` が失敗したあとでも予備から取れる（資源枯渇の cleanup のため）。
+    a.i32c(2).gset(G_SOFT);
     a.lget(2).i32c(3).i32_shl().call(ib + F_ALLOC_RAW).lset(3);
+    a.i32c(0).gset(G_SOFT);
     a.gget(G_WS_CAP).i32_eqz().i32_eqz().if_(VOID);
     a.lget(3)
         .gget(G_WS_BASE)
@@ -301,7 +343,11 @@ pub fn build(ib: u32) -> Vec<RtFn> {
         .i32_shl()
         .end()
         .lset(4);
+    // 伸長の割り当てだけは、`memory.grow` の失敗で trap せず 0 を返させ、列を変えずに 0（失敗）を返す。
+    a.i32c(1).gset(G_SOFT);
     a.lget(4).lget(1).i32_mul().call(ib + F_ALLOC).lset(5);
+    a.i32c(0).gset(G_SOFT);
+    a.lget(5).i32_eqz().if_(VOID).i32c(0).ret().end();
     a.lget(3).i32_eqz().i32_eqz().if_(VOID);
     a.lget(5)
         .lget(0)

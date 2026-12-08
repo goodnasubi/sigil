@@ -132,6 +132,33 @@ impl Ck {
                 ],
             },
         );
+        {
+            let e = || Ty::Param("E".into());
+            let m = || Ty::Param("M".into());
+            self.types.insert(
+                "ClientProgram".into(),
+                TypeDef::Struct {
+                    params: vec!["M".into(), "E".into()],
+                    fields: vec![
+                        (
+                            "program".into(),
+                            Ty::Named("UiProgram".into(), vec![m(), e()]),
+                        ),
+                        (
+                            "effect".into(),
+                            Ty::Fn(
+                                vec![Ty::Ref(false, Box::new(m())), e()],
+                                Box::new(Ty::Unit),
+                                Some(vec![
+                                    super::EffTerm::Cat("net.client".into()),
+                                    super::EffTerm::Cat("console".into()),
+                                ]),
+                            ),
+                        ),
+                    ],
+                },
+            );
+        }
         self.types.insert(
             "AuthPolicy".into(),
             TypeDef::Enum {
@@ -411,12 +438,15 @@ impl Ck {
         }
     }
 
-    /// 段 1 で実装しない `client` の項目を名指ししたときのエラー（黙って代替しない。ADR 0041 決定 5）。
-    pub(super) fn client_unsupported<T>(&self, name: &str) -> R<T> {
-        self.err(
-            ErrorKind::Unsupported,
-            format!("`{name}` は ADR 0041 決定 5 のクライアント通信の標準操作・型だが、この版（P2-3 段 1）では未対応（実行実装は後続の段。別の操作に置き換えない）"),
-        )
+    /// `fetch`・`fetch_auth`・`mount`・`ClientProgram` は `targets browser` を持つモジュールからだけ使える（ADR 0041 決定 1・5）。
+    pub(super) fn client_browser_only(&self, name: &str) -> R<()> {
+        if self.ui_gate && !self.targets.iter().any(|t| t == "browser") {
+            return self.err(
+                ErrorKind::TargetMismatch,
+                format!("`{name}` は ADR 0041 決定 5 のクライアント通信で、`targets browser` を持つモジュールからだけ使える"),
+            );
+        }
+        Ok(())
     }
 
     /// `targets` に `browser` を持つモジュールで、サーバー専用の型（秘密・鍵・OS 層の資源）を名指ししたときのエラー

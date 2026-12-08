@@ -340,14 +340,26 @@ pub fn is_client_type(n: &str) -> bool {
     matches!(n, "Endpoint" | "HttpMethod" | "ClientError")
 }
 
-/// 段 1 では実装せず、使うと明示的に拒否する `client` の標準操作・型（ADR 0041 決定 5。黙って代替しない）。
-pub const CLIENT_UNSUPPORTED_FNS: &[&str] = &["fetch", "fetch_auth", "mount"];
-
-/// `client` の標準操作（名前空間は `client`。シグネチャ, 効果）。段 1 は `endpoint` だけ（ADR 0041 決定 5 の表）。
-pub const CLIENT_FNS: &[Entry] = &[(
-    "endpoint<Req, Resp>(path: String, method: HttpMethod) -> Endpoint<Req, Resp>",
-    "none",
-)];
+/// `client` の標準操作（名前空間は `client`。シグネチャ, 効果。ADR 0041 決定 5 の表）。`fetch`・`fetch_auth`・`mount` は
+/// `ir::CLIENT_OPS` と同じ並びで、ブラウザ向けの出力（`--ui`）でだけ実行できる。
+pub const CLIENT_FNS: &[Entry] = &[
+    (
+        "endpoint<Req, Resp>(path: String, method: HttpMethod) -> Endpoint<Req, Resp>",
+        "none",
+    ),
+    (
+        "fetch<Req, Resp, E>(endpoint: &Endpoint<Req, Resp>, req: Req, to_event: fn(Result<Resp, ClientError>) -> E) -> Unit",
+        "net.client",
+    ),
+    (
+        "fetch_auth<Req, Resp, E>(endpoint: &Endpoint<Req, Resp>, token: &String, req: Req, to_event: fn(Result<Resp, ClientError>) -> E) -> Unit",
+        "net.client",
+    ),
+    (
+        "mount<M, E>(root: UiRoot, model: M, program: ClientProgram<M, E>) -> Result<UiMount, UiError>",
+        "dom",
+    ),
+];
 
 /// ブラウザ向け成果物に含めてはならない、サーバー専用の秘密の型（ADR 0041 決定 1 の秘密値の混入排除。
 /// `Secret<T>` と ADR 0024・0058・0064・0065 の鍵）。OS 層の型（`File`・`TcpStream`・`PgConfig` など）は

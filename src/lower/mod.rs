@@ -333,7 +333,7 @@ impl<'a> L<'a> {
         }
         // ADR 0041 決定 5 のクライアント通信（`Endpoint`・`client.endpoint` など）の生成・実行は後続段。
         // 段 1 は型・標準操作の検査まで。代替や空実装を作らずここで拒否する。
-        if let Some((line, name)) = self.t.client_uses.first() {
+        if let Some((line, name)) = self.t.client_uses.first().filter(|_| !self.ui_mode) {
             return bail(format!(
                 "クライアント通信（ADR 0041）は生成・実行にまだ対応していない（P2-3 段 1 は型・標準操作の検査まで）。{line} 行目の `{name}` ほか、使用 {} 件",
                 self.t.client_uses.len()
@@ -447,6 +447,13 @@ impl<'a> L<'a> {
             let f = self.lower_fn(job)?;
             self.funcs[fid] = Some(f);
         }
+        // `client.fetch` の応答の篩型検査（ADR 0041 決定 2）に使うので、`--ui` でクライアント通信を使うときは
+        // すべての篩型の `check` も SIR に含める。
+        if self.ui_mode && !self.t.client_uses.is_empty() {
+            let mut all: Vec<String> = self.refined.keys().map(|s| s.to_string()).collect();
+            all.sort();
+            self.extra_checks.extend(all);
+        }
         // JS 出力の入口検査用に、入口から辿れない篩型の `check` も SIR に含める。
         for name in std::mem::take(&mut self.extra_checks) {
             self.check_fn(&name)?;
@@ -507,7 +514,11 @@ impl<'a> L<'a> {
     /// （`NetError`。実体は `std.os.net.NetError`）も含める（型そのものの寄せは `adt` が行う）。
     pub(super) fn is_enum_name(&self, n: &str) -> bool {
         self.enums.contains_key(n)
-            || (self.ui_mode && matches!(n, "UiTag" | "UiInputKind" | "UiError"))
+            || (self.ui_mode
+                && matches!(
+                    n,
+                    "UiTag" | "UiInputKind" | "UiError" | "HttpMethod" | "ClientError"
+                ))
             || (crate::stdlib::OPAQUE_TYPES.iter().any(|(t, _, _)| *t == n)
                 && self
                     .enums
@@ -837,6 +848,49 @@ impl<'a> L<'a> {
                     ),
                 ],
             },
+            // クライアント通信の型（ADR 0041 決定 5）。腕・欄の並びは `stdlib` の表と同じ。
+            "HttpMethod" => ir::TypeKind::Enum {
+                variants: crate::stdlib::HTTP_METHOD_ARMS
+                    .iter()
+                    .map(|n| v(n, vec![]))
+                    .collect(),
+            },
+            "ClientError" => ir::TypeKind::Enum {
+                variants: crate::stdlib::CLIENT_ERROR_ARMS
+                    .iter()
+                    .map(|n| {
+                        if *n == crate::stdlib::CLIENT_ERROR_PAYLOAD_ARM {
+                            v(n, vec![ir::Ty::Int])
+                        } else {
+                            v(n, vec![])
+                        }
+                    })
+                    .collect(),
+            },
+            "Endpoint" => {
+                let m = self.adt("HttpMethod", vec![])?;
+                ir::TypeKind::Struct {
+                    fields: vec![
+                        ("path".into(), ir::Ty::Str),
+                        ("method".into(), ir::Ty::Adt(m)),
+                    ],
+                }
+            }
+            "ClientProgram" => {
+                let p = self.adt("UiProgram", vec![arg(0), arg(1)])?;
+                ir::TypeKind::Struct {
+                    fields: vec![
+                        ("program".into(), ir::Ty::Adt(p)),
+                        (
+                            "effect".into(),
+                            ir::Ty::FnRef(
+                                vec![ir::Ty::Ref(Box::new(arg(0))), arg(1)],
+                                Box::new(ir::Ty::Unit),
+                            ),
+                        ),
+                    ],
+                }
+            }
             "UiInputMap" => ir::TypeKind::Struct {
                 fields: vec![(
                     "event".into(),

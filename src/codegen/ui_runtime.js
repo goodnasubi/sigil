@@ -447,6 +447,8 @@ function uiStep(m, h) {
   m.tree = node;
   m.pendingTree = null;
   uiDropTree(m, old);
+  // 旧世代の破棄中のホスト境界の失敗（traceDrop の例外・Promise）も、update／view 中と同じく停止にする。
+  if (S.hostFail !== null) return { kind: "host", message: S.hostFail };
   if (m.pending !== null) return { kind: "host", message: m.pending };
   return null;
 }

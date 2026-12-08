@@ -2026,6 +2026,16 @@ impl<'a> Gen<'a> {
                     self.unsupported(f, line, "ui.mount の program 型".into());
                     return String::new();
                 };
+                if let Some(bad) = ui_event_ty_bad(self.p, &ety, &mut HashSet::new()) {
+                    self.unsupported(
+                        f,
+                        line,
+                        format!(
+                            "`ui.mount` のイベントの型 `E` に {bad} を含められない（`E` は借用・関数・ホスト資源・`std.ui` の型を含まない所有値。ADR 0040 決定 1・改訂 1）"
+                        ),
+                    );
+                    return String::new();
+                }
                 let ed = self.desc(&ety);
                 let edrop = self.drop_desc(&ety);
                 let k = self.stop_idx(stop);
@@ -2820,6 +2830,37 @@ fn float_lit(x: f64) -> String {
         format!("({x:?})")
     } else {
         format!("{x:?}")
+    }
+}
+
+/// `ui.mount` のイベントの型 `E` が含んではならないもの（借用・関数・共有／可変の入れ物・`std.ui` の型）を探す
+/// （ADR 0040 決定 1・改訂 1。複製を拒否される所有資源もここで拒否する）。見つかれば、その説明を返す。
+fn ui_event_ty_bad(p: &Program, t: &Ty, seen: &mut HashSet<TypeId>) -> Option<String> {
+    match t {
+        Ty::Ref(_) | Ty::MutRef(_) => Some(format!("借用 `{}`", ty_name(t))),
+        Ty::FnRef(..) => Some("関数値".to_string()),
+        Ty::Ui(..) => Some(format!("`std.ui` の型 `{}`", ty_name(t))),
+        Ty::Shared(_) | Ty::Cell(_) => Some(format!("共有・可変の入れ物 `{}`", ty_name(t))),
+        Ty::Addr | Ty::Path => Some(format!("ホスト資源 `{}`", ty_name(t))),
+        Ty::List(i) => ui_event_ty_bad(p, i, seen),
+        Ty::Tuple(ts) => ts.iter().find_map(|x| ui_event_ty_bad(p, x, seen)),
+        Ty::Adt(id) => {
+            if !seen.insert(*id) {
+                return None;
+            }
+            match &p.types[*id].kind {
+                TypeKind::Struct { fields } => {
+                    fields.iter().find_map(|(_, x)| ui_event_ty_bad(p, x, seen))
+                }
+                TypeKind::Enum { variants } => variants
+                    .iter()
+                    .flat_map(|v| v.fields.iter())
+                    .find_map(|x| ui_event_ty_bad(p, x, seen)),
+                #[allow(unreachable_patterns)]
+                _ => None,
+            }
+        }
+        _ => None,
     }
 }
 

@@ -60,14 +60,15 @@ import { makeDom, dump, find, live } from "./fakedom.mjs";
 const [mjs, scene, ev] = process.argv.slice(2);
 const mod = await import(pathToFileURL(mjs).href);
 const out = {};
-const host = { log() {}, traceDrop(t) { (out.drops ??= []).push(t); } };
+// throwDrops のとき、1 件目の記録は update が消費した複製、2 件目が旧世代の保存値で、2 件目から例外にする。
+const host = { log() {}, traceDrop(t) { if (globalThis.throwDrops && ++globalThis.dropN > 1) throw new Error("trace"); (out.drops ??= []).push(t); } };
 const d = makeDom();
 const r = mod.mount(d.root, host);
 out.ok = r.ok;
 out.failure = r.failure ?? null;
 const tag = ev ?? "button";
 const fire = (n, e) => { const ev = { pd: 0, preventDefault() { this.pd++; } }; n.ls[e ?? "click"][0](ev); return ev; };
-const snap = (k) => { out[k + ".dom"] = dump(d.root); out[k + ".status"] = r.controller.status(); out[k + ".live"] = live(d.root); };
+const snap = (k) => { out[k + ".dom"] = dump(d.root); out[k + ".status"] = r.controller.status(); out[k + ".live"] = live(d.root); out[k + ".added"] = d.st.added; out[k + ".removed"] = d.st.removed; };
 const E = ev === "form" ? "submit" : "click";
 switch (scene) {
   case "count": {
@@ -134,6 +135,13 @@ switch (scene) {
     snap("f1");
     out.kids = d.root.kids.length;
     out.dropCount = (out.drops ?? []).length;
+    break;
+  }
+  case "tracethrow": {
+    globalThis.throwDrops = true; globalThis.dropN = 0;
+    fire(find(d.root, tag), E);
+    snap("f1");
+    out.kids = d.root.kids.length;
     break;
   }
   case "domthrow": {
@@ -430,6 +438,12 @@ fn invalid_tree_after_update_stops_and_is_recorded() {
     v.eq("f1.status.failure.error", "\"InvalidTree\"");
     v.eq("f1.status.failure.kind", "\"stop\"");
     v.eq("f1.live", "0"); // 登録はすべて解除
+    assert_eq!(
+        v.raw("f1.added"),
+        v.raw("f1.removed"),
+        "登録した数だけ解除する: {:?}",
+        v.0
+    );
     v.eq("kids", "0"); // root は空
                        // 停止後のイベントは届かない（状態は変わらない）。
     v.eq("f2.status.failure.error", "\"InvalidTree\"");
@@ -460,6 +474,12 @@ fn update_overflow_stops_and_releases_everything_once() {
     // 言語上の停止は種類・関数・位置を持つ（算術の桁あふれ）。
     assert!(v.0.contains_key("f1.status.failure.stop.func"), "{:?}", v.0);
     v.eq("f1.live", "0");
+    assert_eq!(
+        v.raw("f1.added"),
+        v.raw("f1.removed"),
+        "登録した数だけ解除する: {:?}",
+        v.0
+    );
     v.eq("kids", "0");
     v.eq("dispose.ok", "true");
     v.eq("dropCount", "1"); // Model の破棄は一度だけ
@@ -481,6 +501,12 @@ fn view_contract_violation_stops_the_mount() {
     v.eq("f1.status.state", "\"failed\"");
     v.eq("f1.status.failure.kind", "\"stop\"");
     v.eq("f1.live", "0");
+    assert_eq!(
+        v.raw("f1.added"),
+        v.raw("f1.removed"),
+        "登録した数だけ解除する: {:?}",
+        v.0
+    );
     v.eq("kids", "0");
     v.eq("dropCount", "1");
 }
@@ -493,6 +519,12 @@ fn synchronous_reentry_is_a_host_failure() {
     v.eq("f1.status.state", "\"failed\"");
     v.eq("f1.status.failure.kind", "\"host\"");
     v.eq("f1.live", "0");
+    assert_eq!(
+        v.raw("f1.added"),
+        v.raw("f1.removed"),
+        "登録した数だけ解除する: {:?}",
+        v.0
+    );
     v.eq("kids", "0");
     v.eq("dropCount", "1");
 }
@@ -506,6 +538,12 @@ fn dom_exception_during_rerender_stops_and_clears() {
     v.eq("f1.status.state", "\"failed\"");
     v.eq("f1.status.failure.kind", "\"host\"");
     v.eq("f1.live", "0");
+    assert_eq!(
+        v.raw("f1.added"),
+        v.raw("f1.removed"),
+        "登録した数だけ解除する: {:?}",
+        v.0
+    );
     v.eq("kids", "0");
     v.eq("dropCount", "1");
 }
@@ -610,4 +648,87 @@ fn generated_code_has_no_html_or_eval_entry_points() {
     // 閉じたアダプター: イベント登録は addEventListener／removeEventListener だけで、dispatchEvent 等は使わない。
     assert!(code.contains("addEventListener") && code.contains("removeEventListener"));
     assert!(!code.contains("dispatchEvent"));
+}
+
+#[test]
+fn event_types_with_ui_values_or_functions_are_rejected() {
+    let dir = base("etype");
+    let helper = "fn dbl(x: Int) -> Int\n  intent \"二倍\"\n  requires none\n  ensures none\n  effects none\n{\n  return x + x;\n}";
+    let cases: [(&str, String, &str, &str); 3] = [
+        (
+            "UiNode",
+            "enum Event {\n  Go(UiNode<Int>)\n}".to_string(),
+            "ui.on_click(Event.Go(ui.text(\"x\")))",
+            "std.ui",
+        ),
+        (
+            "関数",
+            format!("{helper}\n\nenum Event {{\n  Go(fn(Int) -> Int effects none)\n}}"),
+            "ui.on_click(Event.Go(dbl))",
+            "関数値",
+        ),
+        (
+            "入れ子の組",
+            "struct Wrap {\n  items: List<UiNode<Int>>\n}\n\nenum Event {\n  Go(Wrap)\n}"
+                .to_string(),
+            "ui.on_click(Event.Go(Wrap { items: List.new() }))",
+            "std.ui",
+        ),
+    ];
+    for (name, types, attr, want) in cases {
+        let update = "  match e {\n    Event.Go(x) => {\n      m.n = m.n + 1;\n    }\n  }";
+        let src = prog(
+            types.as_str(),
+            "Model { n: 0 }",
+            "none",
+            &button_view(attr),
+            update,
+        );
+        std::fs::write(dir.join("app/main.sigil"), src).unwrap();
+        std::fs::write(dir.join("out.mjs"), "SENTINEL").unwrap();
+        let o = cli(
+            &dir,
+            &[
+                "build",
+                "--emit",
+                "js",
+                "--ui",
+                "--root",
+                ".",
+                "app/main.sigil",
+                "start",
+                "-o",
+                "out.mjs",
+            ],
+        );
+        let t = text(&o);
+        assert_eq!(o.status.code(), Some(1), "{name}: {t}");
+        assert!(t.contains("イベントの型"), "{name}: {t}");
+        assert!(t.contains(want), "{name}: {t}");
+        assert!(t.contains("行付近"), "{name}: 位置がない: {t}");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("out.mjs")).unwrap(),
+            "SENTINEL",
+            "{name}: 既存の出力を上書きした"
+        );
+    }
+}
+
+#[test]
+fn host_failure_while_dropping_the_old_generation_stops_the_mount() {
+    let dir = base("tracethrow");
+    let types = "struct Step {\n  by: Int\n}\n\nenum Event {\n  Add(Step)\n}";
+    let update = "  match e {\n    Event.Add(s) => {\n      m.n = m.n + s.by;\n    }\n  }";
+    let src = prog(
+        types,
+        "Model { n: 0 }",
+        "none",
+        &button_view("ui.on_click(Event.Add(Step { by: 1 }))"),
+        update,
+    );
+    let mjs = build_ui(&dir, &src, &["--trace-drops"]);
+    let v = run_scene(&dir, &mjs, "tracethrow", "button");
+    v.eq("f1.status.state", "\"failed\"");
+    v.eq("f1.status.failure.kind", "\"host\"");
+    v.eq("kids", "0");
 }

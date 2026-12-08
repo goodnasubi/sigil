@@ -478,7 +478,7 @@ pub(crate) fn generate_report_checked(
     }
     let stack_lo = (rt::DATA_START + data.len() as u32 + 7) & !7;
     let stack_hi = stack_lo + rt::STACK_BYTES;
-    let pages = stack_hi.div_ceil(65536) + 1;
+    let pages = stack_hi.div_ceil(65536) + 1 + rt::RESERVE / 65536;
 
     let trace_n: u32 = if opts.trace_drops { 2 } else { 0 };
     let order_ids: Vec<FuncId> = order.iter().map(|(f, _)| *f).collect();
@@ -717,6 +717,7 @@ pub(crate) fn generate_report_checked(
     );
     let mut w = Asm::new();
     w.i32c(0).gset(rt::G_STOP);
+    w.i32c(0).gset(rt::G_PRESSURE);
     for i in 0..entry_sig.0.len() as u32 {
         w.lget(i);
     }
@@ -771,6 +772,7 @@ pub(crate) fn generate_report_checked(
             let n = params.len() as u32;
             let mut w = Asm::new();
             w.i32c(0).gset(rt::G_STOP);
+            w.i32c(0).gset(rt::G_PRESSURE);
             for k in 0..n {
                 w.lget(k);
             }

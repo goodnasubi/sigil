@@ -96,7 +96,7 @@ fn outer(n: Int) -> Int
 
 const RUN: &str = r#"
 import { readFileSync } from "node:fs";
-const [file, n, maxPages] = process.argv.slice(2);
+const [file, n, maxPages, n2] = process.argv.slice(2);
 const bytes = readFileSync(file);
 const mod = new WebAssembly.Module(bytes);
 const mm = JSON.parse(new TextDecoder().decode(WebAssembly.Module.customSections(mod, "sigil.memory")[0]));
@@ -116,6 +116,13 @@ console.log("trap=" + trap);
 console.log("stop=" + (st === null ? "none" : st.kind + " " + st.func + " " + st.line));
 console.log("drops=" + drops.length + " " + drops.filter((d) => d.startsWith("Tracked")).length);
 console.log("live=" + x.live_blocks());
+if (n2 !== undefined) {
+  let r2 = null, t2 = null;
+  try { r2 = String(x.entry(BigInt(n2))); } catch (e) { t2 = String(e); }
+  console.log("res2=" + r2);
+  console.log("trap2=" + t2);
+  console.log("stop2=" + (x.stop.value === 0 ? "none" : "some"));
+}
 "#;
 
 struct Out {
@@ -161,13 +168,22 @@ fn build(d: &Path, func: &str) {
 }
 
 fn run(d: &Path, func: &str, n: i64, pages: u32) -> Out {
+    run_raw(d, func, n, pages, None).0
+}
+
+/// `again` を指定すると、同じインスタンスで入口をもう一度呼び、(res2, trap2, stop2) も返す。
+fn run_raw(d: &Path, func: &str, n: i64, pages: u32, again: Option<i64>) -> (Out, Vec<String>) {
+    let mut args = vec![
+        "run.mjs".to_string(),
+        format!("{func}.wasm"),
+        n.to_string(),
+        pages.to_string(),
+    ];
+    if let Some(a) = again {
+        args.push(a.to_string());
+    }
     let o = Command::new("node")
-        .args([
-            "run.mjs",
-            &format!("{func}.wasm"),
-            &n.to_string(),
-            &pages.to_string(),
-        ])
+        .args(&args)
         .current_dir(d)
         .output()
         .unwrap();
@@ -186,13 +202,21 @@ fn run(d: &Path, func: &str, n: i64, pages: u32) -> Out {
     };
     let dr = get("drops");
     let mut it = dr.split(' ').map(|x| x.parse::<usize>().unwrap());
-    Out {
-        res: get("res"),
-        trap: get("trap"),
-        stop: get("stop"),
-        drops: (it.next().unwrap(), it.next().unwrap()),
-        live: get("live").parse().unwrap(),
-    }
+    let second = if again.is_some() {
+        vec![get("res2"), get("trap2"), get("stop2")]
+    } else {
+        vec![]
+    };
+    (
+        Out {
+            res: get("res"),
+            trap: get("trap"),
+            stop: get("stop"),
+            drops: (it.next().unwrap(), it.next().unwrap()),
+            live: get("live").parse().unwrap(),
+        },
+        second,
+    )
 }
 
 /// 数ページしか使えないメモリでも、足りる入力は停止しない。
@@ -266,4 +290,35 @@ fn exhaustion_in_a_callee_unwinds_the_caller() {
     );
     assert_eq!(r.drops.1, 1, "呼び出し側の `Tracked` が破棄される");
     assert_eq!(r.live, 0);
+}
+
+/// 枯渇を経験したインスタンスでも、次の入口の呼び出しは前回の枯渇に引きずられない（`G_PRESSURE` は入口で戻る）。
+#[test]
+fn instance_is_reusable_after_exhaustion() {
+    let d = setup("reuse");
+    build(&d, "fill");
+    let (first, second) = run_raw(&d, "fill", 100_000_000, 64, Some(100));
+    assert_eq!(first.stop, "ResourceExhausted fill 20");
+    assert_eq!(second, vec!["107", "null", "none"], "{second:?}");
+}
+
+/// 初期メモリに収まる小さなプログラムは、最大ページ数が初期ページ数に近くても停止しない（予備は初期メモリに含まれる）。
+#[test]
+fn small_program_fits_in_initial_memory() {
+    let d = setup("initfit");
+    build(&d, "fill");
+    let init = {
+        let o = Command::new("node")
+            .args(["-e", "const m=require('fs').readFileSync('fill.wasm');const mod=new WebAssembly.Module(m);console.log(JSON.parse(new TextDecoder().decode(WebAssembly.Module.customSections(mod,'sigil.memory')[0])).initial)"])
+            .current_dir(&d)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&o.stdout)
+            .trim()
+            .parse::<u32>()
+            .unwrap()
+    };
+    let r = run(&d, "fill", 100, init + 1);
+    assert_eq!(r.stop, "none", "{}", r.stop);
+    assert_eq!(r.res, "107");
 }

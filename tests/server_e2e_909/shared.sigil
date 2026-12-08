@@ -1,0 +1,39 @@
+module app.shared_dto
+  targets bare, browser, server
+  trust none
+
+pub struct GreetReq {
+  name: String,
+}
+
+pub struct GreetResp {
+  greeting: String,
+  count: Int,
+}
+
+pub fn greet_endpoint() -> Endpoint<GreetReq, GreetResp>
+  intent "挨拶のエンドポイント（ブラウザとサーバーで共有する）"
+  requires none
+  ensures none
+  effects none
+{
+  return client.endpoint("/api/greet", HttpMethod.Post);
+}
+
+pub fn greet_name(r: &GreetReq) -> String
+  intent "要求の名前を読む"
+  requires none
+  ensures none
+  effects none
+{
+  return r.name.clone();
+}
+
+pub fn greet_resp(greeting: String, count: Int) -> GreetResp
+  intent "応答を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return GreetResp { greeting: greeting, count: count };
+}

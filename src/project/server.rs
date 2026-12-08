@@ -483,7 +483,7 @@ impl Cx<'_> {
             );
             return vec![];
         };
-        let (wrapper, req_ty, resp_ty) = match self.site(decl, hname, auth, span) {
+        let (wrapper, ep_fn) = match self.site(decl, hname, auth, span) {
             Ok(w) => w,
             Err(m) => {
                 self.fail(span, m);
@@ -496,11 +496,11 @@ impl Cx<'_> {
         let let_ep = mk(StmtKind::Let {
             mutable: false,
             pattern: Pattern::Bind(tmp.clone()),
-            ty: Some(Type::Path {
-                path: vec!["Endpoint".into()],
-                args: vec![req_ty, resp_ty],
-            }),
-            value: ep,
+            ty: None,
+            value: Expr::Call {
+                callee: Box::new(name_expr(&ep_fn)),
+                args: vec![ep],
+            },
         });
         let method = Expr::Match {
             scrutinee: Box::new(Expr::Field {
@@ -558,7 +558,7 @@ impl Cx<'_> {
         hname: &str,
         auth: bool,
         _span: Span,
-    ) -> Result<(String, Type, Type), String> {
+    ) -> Result<(String, String), String> {
         if !decl.generics.is_empty() {
             return Err(format!("ハンドラ `{hname}` は総称にできない"));
         }
@@ -621,6 +621,12 @@ impl Cx<'_> {
             effs.join(", ")
         };
         let wname = format!("{PREFIX}route{n}");
+        let epname = format!("{PREFIX}ep{n}");
+        let req_src = self.ty_src(&req_sh);
+        let resp_src = self.ty_src(&resp_sh);
+        self.gen.src.push_str(&format!(
+            "fn {epname}(ep: Endpoint<{req_src}, {resp_src}>) -> Endpoint<{req_src}, {resp_src}>\n  intent \"エンドポイントの型引数をハンドラの型に決める\"\n  requires none\n  ensures none\n  effects none\n{{\n  return ep;\n}}\n\n"
+        ));
         let hph = format!("{PREFIX}h{n}");
         self.gen.names.insert(hph.clone(), hname.to_string());
         let (ident_open, ident_arg, ident_close) = if auth {
@@ -663,7 +669,7 @@ impl Cx<'_> {
 
 "#
         ));
-        Ok((wname, req_ty, resp_ty))
+        Ok((wname, epname))
     }
 
     /// 型の形を求める。

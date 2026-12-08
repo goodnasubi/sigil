@@ -331,6 +331,19 @@ pub struct AppRequest {
   app_identity: Option<AuthIdentity>,
 }
 
+// ADR 0041 決定 4（Issue #909）。静的配信は起動時（`serve`）に、紐付けたディレクトリの通常のファイルだけを読み込み、
+// 要求の経路との完全一致でだけ返す。シンボリックリンク・`.` で始まる名前・上限を超えるものは配信しない（脱出の経路を作らない）。
+pub struct StaticMount {
+  mount_prefix: String,
+  mount_dir: String,
+}
+
+pub struct StaticFile {
+  file_url: String,
+  file_mime: String,
+  file_body: Bytes,
+}
+
 pub struct Router {
   router_routes: List<WebRoute>,
   router_before: List<BeforeHook>,
@@ -338,6 +351,279 @@ pub struct Router {
   router_verifier: Option<AuthVerifier>,
   router_query_max: Int,
   router_invalid: Bool,
+  router_mounts: List<StaticMount>,
+  router_files: List<StaticFile>,
+}
+
+pub struct StaticDir {
+  dir_url: String,
+  dir_path: String,
+}
+
+fn join_url(dir_url: &String, name: &String) -> String
+  intent "URL の接頭辞と名前を `/` でつなぐ（ルートは `/名前`）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut bytes = Bytes.new();
+  if dir_url.as_bytes().byte_len() > 1 {
+    bytes.extend(&dir_url.as_bytes());
+  }
+  bytes.push(47);
+  bytes.extend(&name.as_bytes());
+  return bytes.to_string_utf8().unwrap_or("");
+}
+
+fn static_name_ok(name: &String) -> Bool
+  intent "配信する名前: `.` で始まらず、経路の区切り・制御文字・空白・`%` を含まない"
+  requires none
+  ensures none
+  effects none
+{
+  let data = name.as_bytes();
+  if data.byte_len() == 0 || data.get(0).unwrap_or(0) == 46 {
+    return false;
+  }
+  let mut i = 0;
+  while i < data.byte_len() {
+    let b = data.get(i).unwrap_or(0);
+    if b <= 32 || b == 127 || b == 47 || b == 92 || b == 63 || b == 35 || b == 37 {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn static_has(files: &List<StaticFile>, url: &String) -> Bool
+  intent "同じ URL のファイルがすでにあるか"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < files.len() {
+    match files.get(i) {
+      Some(file) => {
+        if file.file_url == url {
+          return true;
+        }
+      }
+      None => {}
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn static_entries(path: &String) -> Option<List<DirEntry>>
+  intent "ディレクトリの一覧（上限 1024）。開けない・多すぎるときは None"
+  requires none
+  ensures none
+  effects fs
+{
+  let dir = fs.open_dir(&Path.new(&path.clone())).ok()?;
+  return dir.read_entries(1024).ok();
+}
+
+fn static_read(path: &Path) -> Option<Bytes>
+  intent "ファイルを上限（8 MiB）つきで読む"
+  requires none
+  ensures none
+  effects fs.read
+{
+  return fs.read_bytes(&path.clone(), 8388608).ok();
+}
+
+pub fn load_static(router: Router) -> Result<Router, ServerError>
+  intent "紐付けたディレクトリの通常のファイルを読み込む（起動時に 1 度）。上限超過・読めない・重複は起動を拒否する"
+  requires none
+  ensures none
+  effects fs
+{
+  match load_static_inner(router) {
+    Some(r) => {
+      return Ok(r);
+    }
+    None => {
+      return Err(ServerError.Static);
+    }
+  }
+}
+
+fn load_static_inner(router: Router) -> Option<Router>
+  intent "load_static の本体。失敗は None"
+  requires none
+  ensures none
+  effects fs
+{
+  let mut r = router;
+  let mut files = List.new();
+  let mut m = 0;
+  while m < r.router_mounts.len() {
+    let mut work = List.new();
+    let mount = r.router_mounts.get(m)?;
+    work.push(StaticDir { dir_url: mount.mount_prefix.clone(), dir_path: mount.mount_dir.clone() });
+    let mut w = 0;
+    while w < work.len() {
+      let item = work.get(w)?;
+      let item_url = item.dir_url.clone();
+      let item_path = item.dir_path.clone();
+      let entries = static_entries(&item_path)?;
+      let mut e = 0;
+      while e < entries.len() {
+        let entry = entries.get(e)?;
+        let name = entry.name();
+        if static_name_ok(&name) {
+          let url = join_url(&item_url, &name);
+          let child = Path.new(&item_path).join(&name);
+          if entry.is_dir() {
+            if work.len() >= 256 {
+              return None;
+            }
+            let child_text = child.as_bytes().to_string_utf8().unwrap_or("");
+            work.push(StaticDir { dir_url: url, dir_path: child_text });
+          } else if entry.is_file() {
+            if files.len() >= 1024 {
+              return None;
+            }
+            let body = static_read(&child)?;
+            if static_has(&files, &url) {
+              return None;
+            }
+            files.push(StaticFile { file_url: url, file_mime: static_mime(&name), file_body: body.clone() });
+            // ディレクトリの経路は index.html（ルートは `/`）。
+            if name == "index.html" {
+              let mut index_url = item_url.clone();
+              if item_url.as_bytes().byte_len() <= 1 {
+                index_url = "/";
+              }
+              if static_has(&files, &index_url) {
+                return None;
+              }
+              files.push(StaticFile { file_url: index_url, file_mime: static_mime(&name), file_body: body });
+            }
+          }
+        }
+        e = e + 1;
+      }
+      w = w + 1;
+    }
+    m = m + 1;
+  }
+  r.router_files = files;
+  return Some(r);
+}
+
+pub fn serve(router: Router, port: Int) -> Result<Unit, ServerError>
+  intent "ルーターを検証して待ち受ける。形の誤り・設定・認証鍵・静的配信の失敗は、待ち受ける前に起動を拒否する（fail-closed）"
+  requires none
+  ensures none
+  effects clock, console, env, fs, net.server, task.spawn, task.suspend
+{
+  if router.router_invalid {
+    return Err(ServerError.Config);
+  }
+  match load_config() {
+    Err(_) => {
+      return Err(ServerError.Config);
+    }
+    Ok(config) => {
+      let mut ready = router.with_limits(&config.app_limits());
+      if ready.router_verifier.is_none() && ready.needs_auth() {
+        match load_bearer_config() {
+          Err(_) => {
+            return Err(ServerError.Config);
+          }
+          Ok(bearer) => {
+            match bearer.into_verifier() {
+              Err(_) => {
+                return Err(ServerError.Config);
+              }
+              Ok(verifier) => {
+                ready = ready.with_auth(verifier);
+              }
+            }
+          }
+        }
+      }
+      match load_static(ready) {
+        Err(e) => {
+          return Err(e);
+        }
+        Ok(loaded) => {
+          return run_server(loaded, &config, port);
+        }
+      }
+    }
+  }
+}
+
+fn run_server(router: Router, config: &AppConfig, port: Int) -> Result<Unit, ServerError>
+  intent "待ち受けて接続ごとにルーターへ渡す。終了合図で新しい接続を止め、猶予の間に進行中の要求を終える"
+  requires none
+  ensures none
+  effects clock, console, net.server, task.spawn, task.suspend
+{
+  let limits = config.http_limits();
+  let grace = config.app_limits().shutdown_grace_ms();
+  match net.shutdown_signal() {
+    Err(_) => {
+      return Err(ServerError.Bind);
+    }
+    Ok(signal) => {
+      match net.listen(&config.host(), port, limits.backlog()) {
+        Err(_) => {
+          return Err(ServerError.Bind);
+        }
+        Ok(listener) => {
+          console.log(&listener.local_port());
+          let shared = SyncShared.new(router);
+          let code = task.roots_grace(limits.conns(), grace, |g| {
+            let mut waits = List.new();
+            waits.push(|| {
+              while true {
+                let slot = g.reserve();
+                match listener.accept() {
+                  Err(_) => {
+                    return 0;
+                  }
+                  Ok(stream) => {
+                    let conn = http.conn(stream);
+                    let router_ref = shared.clone();
+                    slot.start(conn, move |c| {
+                      let conn_limits = match load_config() {
+                        Ok(cfg) => cfg.http_limits(),
+                        Err(_) => http.default_limits(),
+                      };
+                      http.serve_conn(&c, &conn_limits, |req| {
+                        let r = router_ref.borrow();
+                        return r.dispatch(&req);
+                      });
+                    }, move |c| {
+                      http.abort_conn(c, &http.default_limits());
+                    });
+                  }
+                }
+              }
+              return 0;
+            });
+            waits.push(|| {
+              signal.wait();
+              return 0;
+            });
+            task.race(waits);
+            return 0;
+          });
+          if code != 0 {
+            return Err(ServerError.Bind);
+          }
+          return Ok(unit());
+        }
+      }
+    }
+  }
 }
 
 pub fn validate<T>(value: Option<T>) -> Result<T, HttpResponse>
@@ -490,6 +776,117 @@ pub fn json_quote(text: &String) -> Bytes
   }
   out.push(34);
   return out;
+}
+
+fn static_prefix_ok(segments: &List<String>) -> Bool
+  intent "静的配信の URL の接頭辞は固定の経路（パラメータ・ワイルドカード・符号化を含まない）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < segments.len() {
+    match segments.get(i) {
+      Some(segment) => {
+        let data = segment.as_bytes();
+        let mut j = 0;
+        while j < data.byte_len() {
+          let b = data.get(j).unwrap_or(0);
+          if b == 58 || b == 42 || b == 37 {
+            return false;
+          }
+          j = j + 1;
+        }
+      }
+      None => {
+        return false;
+      }
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn text_clean(text: &String) -> Bool
+  intent "NUL・制御文字を含まない"
+  requires none
+  ensures none
+  effects none
+{
+  let data = text.as_bytes();
+  let mut i = 0;
+  while i < data.byte_len() {
+    let b = data.get(i).unwrap_or(0);
+    if b < 32 || b == 127 {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn has_suffix(name: &String, suffix: &String) -> Bool
+  intent "大文字小文字を区別せず末尾が一致するか（ASCII）"
+  requires none
+  ensures none
+  effects none
+{
+  let a = name.as_bytes();
+  let b = suffix.as_bytes();
+  if a.byte_len() < b.byte_len() {
+    return false;
+  }
+  let offset = a.byte_len() - b.byte_len();
+  let mut i = 0;
+  while i < b.byte_len() {
+    if ascii_lower_byte(a.get(offset + i).unwrap_or(0)) != b.get(i).unwrap_or(1) {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn static_mime(name: &String) -> String
+  intent "拡張子から MIME タイプを決める。未知は application/octet-stream（nosniff と併せて実行されない）"
+  requires none
+  ensures none
+  effects none
+{
+  if has_suffix(&name, &".html") || has_suffix(&name, &".htm") {
+    return "text/html; charset=utf-8".clone();
+  }
+  if has_suffix(&name, &".mjs") || has_suffix(&name, &".js") {
+    return "text/javascript; charset=utf-8".clone();
+  }
+  if has_suffix(&name, &".css") {
+    return "text/css; charset=utf-8".clone();
+  }
+  if has_suffix(&name, &".svg") {
+    return "image/svg+xml".clone();
+  }
+  if has_suffix(&name, &".json") {
+    return "application/json; charset=utf-8".clone();
+  }
+  if has_suffix(&name, &".txt") {
+    return "text/plain; charset=utf-8".clone();
+  }
+  if has_suffix(&name, &".png") {
+    return "image/png".clone();
+  }
+  if has_suffix(&name, &".ico") {
+    return "image/x-icon".clone();
+  }
+  return "application/octet-stream".clone();
+}
+
+fn static_response(file: &StaticFile) -> HttpResponse
+  intent "静的応答: MIME・nosniff・CSP を必ず付ける（ADR 0041 決定 4）"
+  requires none
+  ensures none
+  effects none
+{
+  return HttpResponse.new(200, file.file_body.clone()).with_header(&"content-type", &file.file_mime.as_bytes()).with_header(&"x-content-type-options", &"nosniff".as_bytes()).with_header(&"content-security-policy", &"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none';".as_bytes());
 }
 
 fn hex_digit(b: Int) -> Int
@@ -967,7 +1364,7 @@ impl Router {
     ensures none
     effects none
   {
-    return Router { router_routes: List.new(), router_before: List.new(), router_after: List.new(), router_verifier: None, router_query_max: 100, router_invalid: false };
+    return Router { router_routes: List.new(), router_before: List.new(), router_after: List.new(), router_verifier: None, router_query_max: 100, router_invalid: false, router_mounts: List.new(), router_files: List.new() };
   }
 
   pub fn with_limits(self: Router, limits: &AppLimits) -> Router
@@ -1103,6 +1500,65 @@ impl Router {
         self.router_invalid = true;
       }
     }
+  }
+
+
+  pub fn register_static(self: &mut Router, url_prefix: String, fs_path: String) -> Unit
+    intent "静的配信のディレクトリを紐付ける。形の誤りはルーターを無効にし、serve が起動を拒否する"
+    requires none
+    ensures none
+    effects none
+  {
+    let prefix_ok = match path_segments(&url_prefix) {
+      Ok(segments) => static_prefix_ok(&segments),
+      Err(_) => false,
+    };
+    if !prefix_ok || fs_path == "" || !text_clean(&fs_path) {
+      self.router_invalid = true;
+      return;
+    }
+    self.router_mounts.push(StaticMount { mount_prefix: url_prefix, mount_dir: fs_path });
+  }
+
+  pub fn needs_auth(self: &Router) -> Bool
+    intent "認証が必要な経路があるか"
+    requires none
+    ensures none
+    effects none
+  {
+    let mut i = 0;
+    while i < self.router_routes.len() {
+      match self.router_routes.get(i) {
+        Some(route) => {
+          match route.route_auth {
+            AuthPolicy.Required => {
+              return true;
+            }
+            AuthPolicy.Public => {}
+          }
+        }
+        None => {}
+      }
+      i = i + 1;
+    }
+    return false;
+  }
+
+  fn static_lookup(self: &Router, path: &String) -> Option<HttpResponse>
+    intent "読み込み済みのファイルと経路の完全一致だけで応答する（ディレクトリの経路は index.html）"
+    requires none
+    ensures none
+    effects none
+  {
+    let mut i = 0;
+    while i < self.router_files.len() {
+      let file = self.router_files.get(i)?;
+      if file.file_url == path {
+        return Some(static_response(&file));
+      }
+      i = i + 1;
+    }
+    return None;
   }
 
   pub fn before(self: Router, hook: BeforeHook) -> Router
@@ -1274,6 +1730,20 @@ impl Router {
     }
     if path_found {
       return Some(error_response(405));
+    }
+    // 経路に当たらない GET は、読み込み済みの静的ファイルと完全一致するときだけ配信する（ADR 0041 決定 4）。
+    if req.method() == "GET" {
+      match decode_path(&req.path()) {
+        Ok(static_path) => {
+          match self.static_lookup(&static_path) {
+            Some(response) => {
+              return Some(response);
+            }
+            None => {}
+          }
+        }
+        Err(_) => {}
+      }
     }
     return Some(error_response(404));
   }

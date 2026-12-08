@@ -384,7 +384,7 @@ pub const SERVER_FNS: &[Entry] = &[
     ),
     (
         "serve(router: Router, port: Int) -> Result<Unit, ServerError>",
-        "net.server, clock, console, db, env, fs.read, random, task.spawn, task.suspend, task.share",
+        "clock, console, env, fs, net.server, task.spawn, task.suspend",
     ),
 ];
 
@@ -789,6 +789,7 @@ pub const NAMESPACED_FNS: &[(Layer, &str, &str, &str)] = &[
     (Layer::Os, "web", "json_output(body: Bytes) -> HttpResponse", "none"),
     (Layer::Os, "web", "json_find(fields: &List<JsonField>, name: &String) -> Option<Int>", "none"),
     (Layer::Os, "web", "unit() -> Unit", "none"),
+    (Layer::Os, "web", "serve(router: Router, port: Int) -> Result<Unit, ServerError>", "clock, console, env, fs, net.server, task.spawn, task.suspend"),
     (Layer::Os, "web", "json_int_ok(value: Int) -> Bool", "none"),
     (Layer::Os, "web", "json_int_text(value: Int) -> Option<Bytes>", "none"),
     (Layer::Os, "web", "json_quote(text: &String) -> Bytes", "none"),
@@ -1103,6 +1104,8 @@ pub const IMPLS: &[(Layer, &str, &[Entry])] = &[
         ("after(self: Router, hook: AfterHook) -> Router", "none"),
         ("with_auth(self: Router, verifier: AuthVerifier) -> Router", "none"),
         ("register(self: &mut Router, method: String, path: String, handler: RouteHandler, public: Bool) -> Unit", "none"),
+        ("register_static(self: &mut Router, url_prefix: String, fs_path: String) -> Unit", "none"),
+        ("needs_auth(self: &Router) -> Bool", "none"),
         ("public_routes(self: &Router) -> List<String>", "none"),
         ("dispatch(self: &Router, req: &HttpRequest) -> HttpResponse", "db, console, clock, random, env, task.spawn, task.suspend, task.share"),
     ]),
@@ -2015,6 +2018,9 @@ mod tests {
             "web.json_output",
             "web.json_find",
             "web.unit",
+            "web.serve",
+            "Router.register_static",
+            "Router.needs_auth",
             "web.json_int_ok",
             "web.json_int_text",
             "web.json_quote",

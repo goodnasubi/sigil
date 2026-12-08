@@ -30,8 +30,6 @@ const SIGIL: &str = env!("CARGO_BIN_EXE_sigil");
 
 // ---------------------------------------------------------------- 事例
 
-// ---------------------------------------------------------------- 事例
-
 struct CaseModule {
     tag: &'static str,
     src: &'static str,
@@ -747,8 +745,6 @@ fn run_browser(
     body
 }
 
-// ---------------------------------------------------------------- ブラウザ実行
-
 /// 試験ページ。各モジュールの JS 版と Wasm 版を import し、同じ引数で `invoke` して結果を /result へ POST する。
 /// 事例ごとに 5 行: `jl`（JS の host.log）・`jd`（JS の破棄列）・`jr`（JS の結果）・`wd`・`wr`（Wasm の破棄列・結果）。
 const HARNESS: &str = r#"<!doctype html>
@@ -973,11 +969,25 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
             HARNESS.replace("__MANIFEST__", &manifest).into_bytes(),
         ),
     );
-    // 事例の網羅の確認: 値の成功・契約や算術の停止・破棄の記録が評価器側に実際にあること。
-    let stops = expected.iter().filter(|e| e.1.starts_with("stop ")).count();
-    let drops = expected.iter().filter(|e| !e.2.is_empty()).count();
-    assert!(stops >= 6, "停止の事例が少ない: {stops}");
-    assert!(drops >= 6, "破棄の記録のある事例が少ない: {drops}");
+    // 事例の網羅の確認: Wasm 対象の事例について、停止・破棄の記録が評価器側に実際にあること（JS のみの事例は数えない）。
+    let wasm_expected: Vec<&(String, String, Vec<String>)> = modules
+        .iter()
+        .enumerate()
+        .flat_map(|(mi, m)| std::iter::repeat_n(has_wasm[mi], m.cases.len()))
+        .zip(expected.iter())
+        .filter(|(w, _)| *w)
+        .map(|(_, e)| e)
+        .collect();
+    let stops = wasm_expected
+        .iter()
+        .filter(|e| e.1.starts_with("stop "))
+        .count();
+    let drops = wasm_expected.iter().filter(|e| !e.2.is_empty()).count();
+    assert!(stops >= 5, "Wasm 対象の停止の事例が少ない: {stops}");
+    assert!(
+        drops >= 6,
+        "Wasm 対象の破棄の記録のある事例が少ない: {drops}"
+    );
 
     let required: Vec<String> = std::env::var("SIGIL_REQUIRE_BROWSERS")
         .unwrap_or_default()

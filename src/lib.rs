@@ -31,6 +31,7 @@ pub mod shared_path;
 pub mod shared_text;
 pub mod spec;
 pub mod stdlib;
+pub mod ui_check;
 pub mod verify;
 
 pub use error::{Error, ErrorKind, Phase, Span};

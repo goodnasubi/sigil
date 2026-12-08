@@ -1,33 +1,49 @@
-//! 共通 SIR から Wasm バイナリ（`Vec<u8>`）を直接作る出力器（ADR 0042、P2-4 段 1「出力器の核」）。
+//! 共通 SIR から Wasm バイナリ（`Vec<u8>`）を直接作る出力器（ADR 0042、P2-4 段 1「出力器の核」・段 2「値と破棄」）。
 //!
 //! 外部ツールチェーン・新しい crate は使わない。出力は Wasm 2.0 の core だけ（GC・例外・末尾呼び出し・SIMD・スレッド・
-//! 64 ビットメモリ・`externref`/`funcref` は使わない）。import・メモリ・表を持たず、`memory`/`table` は export しない。
+//! 64 ビットメモリ・`externref`/`funcref`・表は使わない。バルクメモリ命令と複数値は core に含まれる）。
 //!
-//! 対応集合（段 1）: `Int`（i64）・`Float`（f64）・`Bool`（i32）・`Unit`（Wasm の値を持たない）、定数、局所の代入と読み出し、
-//! 算術・比較・論理、基本ブロックの制御（`Goto`/`Branch`/`Switch`/`Return`）、モジュール内の直接呼び出し、検査算術（`CheckedOp`）と
-//! 表明（`Assert`）。それ以外（`String`・`Bytes`・`List`・組・構造体・列挙型・クロージャ・借用・組み込み・UI・通信…）は
-//! 生成前の走査で拒否し、`Vec<u8>` を返さない（黙って JS へ切り替えない）。
+//! # 対応集合
+//! - 段 1: `Int`（i64）・`Float`（f64）・`Bool`（i32）・`Unit`、定数、局所、算術・比較・論理、`Goto`/`Branch`/`Switch`/`Return`、
+//!   モジュール内の直接呼び出し、検査算術（`CheckedOp`）と表明（`Assert`）。
+//! - 段 2: 線形メモリ（自前の割り当て器・明示解放・生きているブロック数の計数）、`String`・`Bytes`・`List`・組・構造体・列挙型・
+//!   借用（`&`・`&mut`）・クロージャ（`move`・関数値の間接呼び出し）、SIR の `Drop`／`Move`／`cleanup` の明示的な実行、
+//!   停止の完全報告（種類・関数・行・`during` を持つ表）、検証用の破棄記録（`trace_drops`）。
+//!   標準操作は `List.new/len/is_empty/push/get/sum`、`String.len/byte_len/is_empty`、`Bytes.new/len/is_empty/push/get`、
+//!   `Option`／`Result` の判別、`Int.min_value`、`to_float`、`to_int`、集成値・文字列の比較。
+//! - 段 2 の外（UI・DOM・通信・OS 層・並行・`Path`・`Cell`・`Shared`・未列挙の標準操作・大域など）は、バイトを返す前の
+//!   走査・生成で拒否する（出力先 wasm・位置・呼び出し元の関数つき）。黙って JS へ切り替えない。
 //!
-//! # CFG から構造化制御への写像（実装の選択）
-//!
-//! 各関数を `loop { block…block { br_table pc } 基本ブロック 0 の本体 end … 基本ブロック n-1 の本体 end }` の形にする
-//! （`pc` は次に実行する基本ブロックの番号を持つ局所）。ジャンプは「`pc` を書いて外側の `loop` へ `br`」。
-//! 到達不能解析も CFG の再構成も要らず、後の段で基本ブロックの種類が増えても本体を足すだけでよい。
+//! # CFG から構造化制御への写像（段 1 の選択を維持）
+//! 各関数を `loop { block×n { br_table(pc) } 基本ブロック 0 の本体 end … 基本ブロック n-1 の本体 end }` の形にする。
 //!
 //! # 停止の経路
+//! 検査算術・表明・組み込みの失敗は engine の trap に頼らず、大域 `stop`（0 なら停止なし、それ以外は `停止地点の番号 + 1`）へ
+//! **最初の 1 つだけ**書いて `cleanup` へ進む。`Resume` は零値を返し、呼び出し元は呼び出しの直後に `stop` を見て自分の
+//! `cleanup` へ進む。停止地点の表（種類・関数・行・`during`）はカスタムセクション `sigil.stops`（JSON）に持つ。
+//! `unreachable`・範囲外アクセス・整数除算・スタックの枯渇などの engine の trap は停止に読み替えず、内部の失敗のまま区別できる。
+//! `memory.grow` の失敗は、文（`Stmt`）が停止地点を持たない SIR の形（契約）では cleanup へ入れないため、trap（内部の失敗）にする
+//! （ADR 0042 の確認事項 3。Issue #917 に記録）。決定は ADR 0042 の追記に記録した。停止化は `src/ir.rs` の契約変更を伴う後続段の課題。
 //!
-//! 検査算術の失敗・表明の失敗は engine の trap（`unreachable`・整数除算の trap）に頼らない。変更可能な大域 `stop`（i32、
-//! `0` なら停止なし、それ以外は `停止地点の番号 + 1`）に書き、SIR どおり `cleanup` へ進む。`Resume` は零値を返し、呼び出し元は
-//! 呼び出しの直後に `stop` を見て自分の `cleanup` へ進む。入口の export `entry` は呼び出しの前に `stop` を 0 に戻す。
-//! `stop` は export する（メモリ・表ではない）。停止の種類・位置の報告と破棄の完全な形は段 2。engine の trap（`unreachable` の
-//! 実行・スタックの枯渇）は停止と区別できる別の経路のまま。
+//! # メモリ
+//! 線形メモリは export しない（最大 16384 ページ＝1 GiB）。論理スタック（借用される局所の枠）は暫定 1 MiB（数値の確定は後続段）。
+use crate::exec::{Clause, StopKind};
 use crate::ir::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
+
+mod asm;
+mod gen;
+mod helpers;
+mod rt;
+mod types;
+
+use asm::*;
+use types::*;
 
 #[derive(Debug)]
 pub enum WasmBuildError {
-    /// 段 1 の対応集合の外（生成前に拒否。出力先 wasm、位置、呼び出し元の関数つき）。
+    /// 対応集合の外（生成前に拒否。出力先 wasm、位置、呼び出し元つき）。
     Unsupported(Vec<String>),
     Internal(String),
 }
@@ -49,55 +65,103 @@ impl fmt::Display for WasmBuildError {
 
 impl std::error::Error for WasmBuildError {}
 
-const I32: u8 = 0x7F;
-const I64: u8 = 0x7E;
-const F64: u8 = 0x7C;
+/// 生成のオプション。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Options {
+    /// 構造体の破棄を評価器の `trace_drops` と同じ記録で `sigil_debug.trace_byte`／`trace_end` へ渡す（検証用の窓口。ADR 0039 決定 4）。
+    /// 有効のときだけこの 2 つを import する（新しい Sigil の効果ではない）。
+    pub trace_drops: bool,
+    /// 検証用の窓口（`win_*` の関数）を export する。値の読み書きだけで、`memory` は export しない。試験用。
+    pub window: bool,
+}
 
-fn uleb(out: &mut Vec<u8>, mut v: u64) {
-    loop {
-        let b = (v & 0x7F) as u8;
-        v >>= 7;
-        if v == 0 {
-            out.push(b);
-            return;
+/// プログラム全体の文脈（関数の番号・型記述子・静的文字列）。
+pub struct Prog<'a> {
+    pub p: &'a Program,
+    pub opts: &'a Options,
+    /// import の数（`trace_drops` のとき 2）。
+    pub ib: u32,
+    pub tys: Tys,
+    pub str_addr: Vec<u32>,
+    pub fidx: BTreeMap<FuncId, u32>,
+    /// 関数値になりうる関数（`MakeClosure` の対象と `Const::Fn` の対象）。
+    pub fn_values: Vec<FuncId>,
+    pub closure_funcs: BTreeSet<FuncId>,
+    /// クロージャの本体 → 環境（組）の型番号。
+    pub env_tid: Vec<(FuncId, u32)>,
+    b_drop: u32,
+    b_eq: u32,
+    b_cmp: u32,
+    b_clone: u32,
+    b_show: u32,
+    disp: HashMap<u32, u32>,
+    i_show_i64: u32,
+    i_show_str: u32,
+}
+
+impl Prog<'_> {
+    pub fn f_drop(&self) -> u32 {
+        self.b_drop
+    }
+    pub fn f_eq(&self, tid: u32) -> u32 {
+        self.b_eq + tid
+    }
+    pub fn f_cmp(&self, tid: u32) -> u32 {
+        self.b_cmp + tid
+    }
+    pub fn f_clone(&self, tid: u32) -> u32 {
+        self.b_clone + tid
+    }
+    pub fn f_show(&self, tid: u32) -> u32 {
+        self.b_show + tid
+    }
+    pub fn f_show_i64(&self) -> u32 {
+        self.i_show_i64
+    }
+    pub fn f_show_str(&self) -> u32 {
+        self.i_show_str
+    }
+    pub fn f_disp(&self, tid: u32) -> u32 {
+        self.disp[&tid]
+    }
+}
+
+/// 関数の被演算子をすべて集める。
+fn operands(func: &Func) -> Vec<&Operand> {
+    let mut v: Vec<&Operand> = vec![];
+    for b in &func.blocks {
+        for s in &b.stmts {
+            if let Stmt::Assign(_, rv) = s {
+                match rv {
+                    Rvalue::Use(a)
+                    | Rvalue::Unary(_, a)
+                    | Rvalue::Clone(a, _)
+                    | Rvalue::Discriminant(a) => v.push(a),
+                    Rvalue::Binary(_, a, c) => {
+                        v.push(a);
+                        v.push(c);
+                    }
+                    Rvalue::Aggregate(_, xs) | Rvalue::MakeClosure(_, xs) => v.extend(xs.iter()),
+                    _ => {}
+                }
+            }
         }
-        out.push(b | 0x80);
-    }
-}
-
-fn sleb(out: &mut Vec<u8>, mut v: i64) {
-    loop {
-        let b = (v & 0x7F) as u8;
-        v >>= 7;
-        let done = (v == 0 && b & 0x40 == 0) || (v == -1 && b & 0x40 != 0);
-        if done {
-            out.push(b);
-            return;
+        match &b.term {
+            Term::Call { func, args, .. } => {
+                if let Callee::Indirect(o) = func {
+                    v.push(o);
+                }
+                v.extend(args.iter());
+            }
+            Term::CheckedOp { a, b, .. } => {
+                v.push(a);
+                v.push(b);
+            }
+            Term::Branch(o, ..) | Term::Switch(o, ..) | Term::Assert { cond: o, .. } => v.push(o),
+            _ => {}
         }
-        out.push(b | 0x80);
     }
-}
-
-fn section(out: &mut Vec<u8>, id: u8, body: &[u8]) {
-    out.push(id);
-    uleb(out, body.len() as u64);
-    out.extend_from_slice(body);
-}
-
-fn name(out: &mut Vec<u8>, s: &str) {
-    uleb(out, s.len() as u64);
-    out.extend_from_slice(s.as_bytes());
-}
-
-/// SIR の型の Wasm での表現。`Unit` は値を持たない（`None`）。段 1 の外の型は `Err`。
-fn val_ty(t: &Ty) -> Result<Option<u8>, String> {
-    match t {
-        Ty::Int => Ok(Some(I64)),
-        Ty::Float => Ok(Some(F64)),
-        Ty::Bool => Ok(Some(I32)),
-        Ty::Unit => Ok(None),
-        other => Err(format!("型 {other:?}")),
-    }
+    v
 }
 
 /// 入口から辿れる関数を、走査の順（入口が先頭、同じ関数からは番号の昇順）に並べる。`(関数, 呼び出し元)`。
@@ -110,7 +174,17 @@ fn closure(p: &Program) -> Vec<(FuncId, Option<FuncId>)> {
         let f = order[i].0;
         i += 1;
         let mut callees: Vec<FuncId> = vec![];
+        for o in operands(&p.funcs[f]) {
+            if let Operand::Const(Const::Fn(g)) = o {
+                callees.push(*g);
+            }
+        }
         for b in &p.funcs[f].blocks {
+            for s in &b.stmts {
+                if let Stmt::Assign(_, Rvalue::MakeClosure(g, _)) = s {
+                    callees.push(*g);
+                }
+            }
             if let Term::Call {
                 func: Callee::Func(g),
                 ..
@@ -130,643 +204,308 @@ fn closure(p: &Program) -> Vec<(FuncId, Option<FuncId>)> {
     order
 }
 
-fn term_line(p: &Program, t: &Term) -> Option<u32> {
-    match t {
-        Term::Call { stop, .. } | Term::CheckedOp { stop, .. } | Term::Assert { stop, .. } => {
-            p.stop_sites.get(*stop).map(|s| s.line)
-        }
-        _ => None,
+fn who(p: &Program, order: &[(FuncId, Option<FuncId>)], fid: FuncId) -> String {
+    let parent = order.iter().find(|(f, _)| *f == fid).and_then(|(_, c)| *c);
+    match parent {
+        Some(c) => format!(
+            "関数 `{}`（`{}` から呼ばれる）",
+            p.funcs[fid].name, p.funcs[c].name
+        ),
+        None => format!("関数 `{}`（入口）", p.funcs[fid].name),
     }
 }
 
-/// 生成前の走査。段 1 の外のものを、位置と呼び出し元の関数つきで集める。
-fn scan(p: &Program, order: &[(FuncId, Option<FuncId>)]) -> Vec<String> {
-    let mut out = vec![];
-    let plain = |pl: &Place| pl.proj.is_empty();
-    for &(fi, parent) in order {
-        let f = &p.funcs[fi];
-        let who = match parent {
-            Some(c) => format!("関数 `{}`（`{}` から呼ばれる）", f.name, p.funcs[c].name),
-            None => format!("関数 `{}`（入口）", f.name),
-        };
-        let mut bad = |at: String, what: String| {
-            out.push(format!(
-                "{who} {at}: {what} は段 1 の対象外（出力先 wasm。JS へは切り替えない）"
-            ));
-        };
-        if let Err(e) = val_ty(&f.ret) {
-            bad("戻り値".into(), e);
-        }
-        for (i, l) in f.locals.iter().enumerate() {
-            if let Err(e) = val_ty(&l.ty) {
-                bad(format!("局所 _{i} `{}`", l.name), e);
-            }
-        }
-        let opnd = |o: &Operand| -> Option<String> {
-            match o {
-                Operand::Copy(pl) | Operand::Move(pl) => {
-                    (!plain(pl)).then(|| format!("場所の射影 {pl}"))
-                }
-                Operand::Const(Const::Str(_)) => Some("文字列定数".into()),
-                Operand::Const(Const::Fn(_)) => Some("関数値".into()),
-                Operand::Const(_) => None,
-            }
-        };
-        for (bi, b) in f.blocks.iter().enumerate() {
-            let line = b.term_line(p);
-            let at = |s: &str| match line {
-                Some(l) => format!("基本ブロック b{bi}{s}（行 {l}）"),
-                None => format!("基本ブロック b{bi}{s}"),
-            };
-            for (si, s) in b.stmts.iter().enumerate() {
-                let here = at(&format!(" 文 {si}"));
-                match s {
-                    Stmt::Drop(pl) => {
-                        if !plain(pl) {
-                            bad(here, format!("場所の射影 {pl} の破棄"));
-                        }
-                    }
-                    Stmt::Assign(pl, rv) => {
-                        if !plain(pl) {
-                            bad(here.clone(), format!("場所の射影 {pl} への代入"));
-                        }
-                        let ops: Vec<&Operand> = match rv {
-                            Rvalue::Use(a) | Rvalue::Unary(_, a) => vec![a],
-                            Rvalue::Binary(_, a, c) => vec![a, c],
-                            Rvalue::Aggregate(..) => {
-                                bad(here, "集成値（組・構造体・列挙型）".into());
-                                continue;
-                            }
-                            Rvalue::Ref(_) | Rvalue::RefMut(_) => {
-                                bad(here, "借用".into());
-                                continue;
-                            }
-                            Rvalue::Clone(..) => {
-                                bad(here, "clone".into());
-                                continue;
-                            }
-                            Rvalue::Discriminant(_) => {
-                                bad(here, "列挙型の腕の番号".into());
-                                continue;
-                            }
-                            Rvalue::MakeClosure(..) => {
-                                bad(here, "クロージャ".into());
-                                continue;
-                            }
-                            Rvalue::GlobalRef(_) => {
-                                bad(here, "大域への参照".into());
-                                continue;
-                            }
-                        };
-                        for o in ops {
-                            if let Some(w) = opnd(o) {
-                                bad(here.clone(), w);
-                            }
-                        }
-                        if let Rvalue::Binary(op, a, _) = rv {
-                            let t = op_ty(f, a);
-                            let ok = match (op, &t) {
-                                (
-                                    BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div,
-                                    Some(Ty::Float),
-                                ) => true,
-                                (BinOp::Rem, Some(Ty::Float)) => {
-                                    bad(here.clone(), "Float の剰余（Wasm に命令がない）".into());
-                                    true
-                                }
-                                (BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor, Some(Ty::Int)) => {
-                                    true
-                                }
-                                (
-                                    BinOp::Eq
-                                    | BinOp::Ne
-                                    | BinOp::Lt
-                                    | BinOp::Le
-                                    | BinOp::Gt
-                                    | BinOp::Ge,
-                                    Some(Ty::Int | Ty::Float | Ty::Unit),
-                                ) => true,
-                                (BinOp::Eq | BinOp::Ne, Some(Ty::Bool)) => true,
-                                _ => false,
-                            };
-                            if !ok {
-                                bad(here, format!("{op:?} の {t:?} への適用"));
-                            }
-                        }
-                    }
-                }
-            }
-            let here = at(" 終端");
-            match &b.term {
-                Term::Call {
-                    func, args, dest, ..
-                } => {
-                    match func {
-                        Callee::Func(_) => {}
-                        Callee::Indirect(_) => bad(here.clone(), "関数値の間接呼び出し".into()),
-                        Callee::Builtin(bi) => bad(here.clone(), format!("組み込み {bi:?}")),
-                    }
-                    if !plain(dest) {
-                        bad(here.clone(), "射影つきの戻り先".into());
-                    }
-                    for a in args {
-                        if let Some(w) = opnd(a) {
-                            bad(here.clone(), w);
-                        }
-                    }
-                }
-                Term::CheckedOp { a, b: c, dest, .. } => {
-                    for o in [a, c] {
-                        if let Some(w) = opnd(o) {
-                            bad(here.clone(), w);
-                        }
-                    }
-                    if !plain(dest) {
-                        bad(here, "射影つきの戻り先".into());
-                    }
-                }
-                Term::Branch(o, ..) | Term::Switch(o, ..) | Term::Assert { cond: o, .. } => {
-                    if let Some(w) = opnd(o) {
-                        bad(here, w);
-                    }
-                }
-                Term::Goto(_) | Term::Return | Term::Resume | Term::Unreachable => {}
+fn collect_strings(p: &Program, order: &[(FuncId, Option<FuncId>)]) -> Vec<usize> {
+    let mut ids = BTreeSet::new();
+    for &(f, _) in order {
+        for o in operands(&p.funcs[f]) {
+            if let Operand::Const(Const::Str(k)) = o {
+                ids.insert(*k);
             }
         }
     }
-    out
+    ids.into_iter().collect()
 }
 
-impl Block {
-    fn term_line(&self, p: &Program) -> Option<u32> {
-        term_line(p, &self.term)
-    }
-}
-
-fn op_ty(f: &Func, o: &Operand) -> Option<Ty> {
-    match o {
-        Operand::Copy(pl) | Operand::Move(pl) => f.locals.get(pl.base).map(|l| l.ty.clone()),
-        Operand::Const(Const::Int(_)) => Some(Ty::Int),
-        Operand::Const(Const::Float(_)) => Some(Ty::Float),
-        Operand::Const(Const::Bool(_)) => Some(Ty::Bool),
-        Operand::Const(Const::Unit) => Some(Ty::Unit),
-        Operand::Const(_) => None,
-    }
-}
-
-/// 関数の型（引数の並び、結果）。`Unit` は含めない。
-type Sig = (Vec<u8>, Vec<u8>);
-
-struct FnGen<'a> {
-    p: &'a Program,
-    f: &'a Func,
-    /// SIR の局所 → Wasm の局所の番号（`Unit` は `None`）。
-    map: Vec<Option<u32>>,
-    t0: u32,
-    t1: u32,
-    t2: u32,
-    pc: u32,
-    /// 入口の関数番号 → Wasm の関数番号。
-    index: &'a BTreeMap<FuncId, u32>,
-    code: Vec<u8>,
-    /// 今いる基本ブロックから外側の `loop` までの `br` の深さ。
-    depth: u32,
-}
-
-impl FnGen<'_> {
-    fn op(&mut self, o: &Operand) {
-        match o {
-            Operand::Copy(pl) | Operand::Move(pl) => {
-                if let Some(i) = self.map[pl.base] {
-                    self.code.push(0x20);
-                    uleb(&mut self.code, i as u64);
-                }
-            }
-            Operand::Const(Const::Int(n)) => {
-                self.code.push(0x42);
-                sleb(&mut self.code, *n);
-            }
-            Operand::Const(Const::Float(x)) => {
-                self.code.push(0x44);
-                self.code.extend_from_slice(&x.to_bits().to_le_bytes());
-            }
-            Operand::Const(Const::Bool(b)) => {
-                self.code.push(0x41);
-                sleb(&mut self.code, *b as i64);
-            }
-            _ => {}
-        }
-    }
-
-    fn set_local(&mut self, i: u32) {
-        self.code.push(0x21);
-        uleb(&mut self.code, i as u64);
-    }
-
-    fn get_local(&mut self, i: u32) {
-        self.code.push(0x20);
-        uleb(&mut self.code, i as u64);
-    }
-
-    fn i64c(&mut self, n: i64) {
-        self.code.push(0x42);
-        sleb(&mut self.code, n);
-    }
-
-    fn store(&mut self, pl: &Place) {
-        if let Some(i) = self.map[pl.base] {
-            self.set_local(i);
-        }
-    }
-
-    /// 次の基本ブロックへ進む（`extra` は途中にある `if` などの入れ子の数）。
-    fn jump(&mut self, to: BlockId, extra: u32) {
-        self.code.push(0x41);
-        sleb(&mut self.code, to as i64);
-        self.set_local(self.pc);
-        self.code.push(0x0C);
-        uleb(&mut self.code, (self.depth + extra) as u64);
-    }
-
-    /// 停止を記録して `cleanup` へ進む。
-    fn stop_to(&mut self, stop: StopId, cleanup: BlockId, extra: u32) {
-        self.code.push(0x41);
-        sleb(&mut self.code, stop as i64 + 1);
-        self.code.push(0x24);
-        uleb(&mut self.code, 0);
-        self.jump(cleanup, extra);
-    }
-
-    fn rvalue(&mut self, rv: &Rvalue) {
-        match rv {
-            Rvalue::Use(a) => self.op(a),
-            Rvalue::Unary(op, a) => {
-                self.op(a);
-                match op {
-                    UnOp::Not => self.code.push(0x45),
-                    UnOp::NegFloat => self.code.push(0x9A),
-                    UnOp::BitNot => {
-                        self.i64c(-1);
-                        self.code.push(0x85);
-                    }
-                }
-            }
-            Rvalue::Binary(op, a, b) => {
-                let t = op_ty(self.f, a);
-                if t == Some(Ty::Unit) {
-                    let eq = matches!(op, BinOp::Eq | BinOp::Le | BinOp::Ge);
-                    self.code.push(0x41);
-                    sleb(&mut self.code, eq as i64);
-                    return;
-                }
-                self.op(a);
-                self.op(b);
-                let byte = match (t, op) {
-                    (Some(Ty::Int), BinOp::BitAnd) => 0x83,
-                    (Some(Ty::Int), BinOp::BitOr) => 0x84,
-                    (Some(Ty::Int), BinOp::BitXor) => 0x85,
-                    (Some(Ty::Int), BinOp::Eq) => 0x51,
-                    (Some(Ty::Int), BinOp::Ne) => 0x52,
-                    (Some(Ty::Int), BinOp::Lt) => 0x53,
-                    (Some(Ty::Int), BinOp::Gt) => 0x55,
-                    (Some(Ty::Int), BinOp::Le) => 0x57,
-                    (Some(Ty::Int), BinOp::Ge) => 0x59,
-                    (Some(Ty::Float), BinOp::Eq) => 0x61,
-                    (Some(Ty::Float), BinOp::Ne) => 0x62,
-                    (Some(Ty::Float), BinOp::Lt) => 0x63,
-                    (Some(Ty::Float), BinOp::Gt) => 0x64,
-                    (Some(Ty::Float), BinOp::Le) => 0x65,
-                    (Some(Ty::Float), BinOp::Ge) => 0x66,
-                    (Some(Ty::Float), BinOp::Add) => 0xA0,
-                    (Some(Ty::Float), BinOp::Sub) => 0xA1,
-                    (Some(Ty::Float), BinOp::Mul) => 0xA2,
-                    (Some(Ty::Float), BinOp::Div) => 0xA3,
-                    (Some(Ty::Bool), BinOp::Eq) => 0x46,
-                    (Some(Ty::Bool), BinOp::Ne) => 0x47,
-                    _ => unreachable!("走査で拒否済み"),
-                };
-                self.code.push(byte);
-            }
-            _ => unreachable!("走査で拒否済み"),
-        }
-    }
-
-    fn zero(&mut self) {
-        match val_ty(&self.f.ret) {
-            Ok(Some(I64)) => self.i64c(0),
-            Ok(Some(F64)) => {
-                self.code.push(0x44);
-                self.code.extend_from_slice(&0f64.to_bits().to_le_bytes());
-            }
-            Ok(Some(_)) => {
-                self.code.push(0x41);
-                self.code.push(0);
-            }
-            _ => {}
-        }
-    }
-
-    fn checked(&mut self, t: &Term) {
-        let Term::CheckedOp {
-            op,
-            a,
-            b,
-            dest,
-            next,
-            stop,
-            cleanup,
-        } = t
-        else {
-            unreachable!("CheckedOp だけ")
-        };
-        let (op, next, stop, cleanup) = (*op, *next, *stop, *cleanup);
-        let (t0, t1, t2) = (self.t0, self.t1, self.t2);
-        self.op(a);
-        self.set_local(t0);
-        self.op(b);
-        self.set_local(t1);
-        let bin = |g: &mut Self, byte: u8, x: u32, y: u32| {
-            g.get_local(x);
-            g.get_local(y);
-            g.code.push(byte);
-        };
-        // 失敗の条件（i32）を積む。
-        match op {
-            ArithOp::Add | ArithOp::Sub | ArithOp::Mul => {
-                bin(self, [0x7C, 0x7D, 0x7E][op as usize % 3], t0, t1);
-                self.set_local(t2);
-            }
-            _ => {}
-        }
-        match op {
-            ArithOp::Add => {
-                // ((a ^ r) & (b ^ r)) < 0
-                bin(self, 0x85, t0, t2);
-                bin(self, 0x85, t1, t2);
-                self.code.push(0x83);
-                self.i64c(0);
-                self.code.push(0x53);
-            }
-            ArithOp::Sub => {
-                // ((a ^ b) & (a ^ r)) < 0
-                bin(self, 0x85, t0, t1);
-                bin(self, 0x85, t0, t2);
-                self.code.push(0x83);
-                self.i64c(0);
-                self.code.push(0x53);
-            }
-            ArithOp::Mul => {
-                // a == -1 ? b == MIN : (a != 0 && r / a != b)
-                self.get_local(t0);
-                self.i64c(-1);
-                self.code.push(0x51);
-                self.code.extend_from_slice(&[0x04, I32]);
-                self.get_local(t1);
-                self.i64c(i64::MIN);
-                self.code.push(0x51);
-                self.code.push(0x05);
-                self.get_local(t0);
-                self.i64c(0);
-                self.code.push(0x52);
-                self.code.extend_from_slice(&[0x04, I32]);
-                bin(self, 0x7F, t2, t0);
-                self.get_local(t1);
-                self.code.push(0x52);
-                self.code.push(0x05);
-                self.code.extend_from_slice(&[0x41, 0]);
-                self.code.push(0x0B);
-                self.code.push(0x0B);
-            }
-            ArithOp::Div | ArithOp::Rem => {
-                // b == 0 || (a == MIN && b == -1)
-                self.get_local(t1);
-                self.code.push(0x50);
-                self.get_local(t0);
-                self.i64c(i64::MIN);
-                self.code.push(0x51);
-                self.get_local(t1);
-                self.i64c(-1);
-                self.code.push(0x51);
-                self.code.push(0x71);
-                self.code.push(0x72);
-            }
-            ArithOp::Shl | ArithOp::Shr => {
-                // b >u 63
-                self.get_local(t1);
-                self.i64c(63);
-                self.code.push(0x56);
-            }
-        }
-        self.code.extend_from_slice(&[0x04, 0x40]);
-        self.stop_to(stop, cleanup, 1);
-        self.code.push(0x05);
-        match op {
-            ArithOp::Div => bin(self, 0x7F, t0, t1),
-            ArithOp::Rem => bin(self, 0x81, t0, t1),
-            ArithOp::Shl => bin(self, 0x86, t0, t1),
-            ArithOp::Shr => bin(self, 0x88, t0, t1),
-            _ => self.get_local(t2),
-        }
-        self.store(dest);
-        self.jump(next, 1);
-        self.code.push(0x0B);
-        self.code.push(0x00);
-    }
-
-    fn term(&mut self, t: &Term) {
-        match t {
-            Term::Goto(b) => self.jump(*b, 0),
-            Term::Branch(c, a, b) => {
-                self.op(c);
-                self.code.extend_from_slice(&[0x04, 0x40]);
-                self.jump(*a, 1);
-                self.code.push(0x05);
-                self.jump(*b, 1);
-                self.code.push(0x0B);
-                self.code.push(0x00);
-            }
-            Term::Switch(c, arms, d) => {
-                for (k, to) in arms {
-                    self.op(c);
-                    self.i64c(*k);
-                    self.code.push(0x51);
-                    self.code.extend_from_slice(&[0x04, 0x40]);
-                    self.jump(*to, 1);
-                    self.code.push(0x0B);
-                }
-                self.jump(*d, 0);
-            }
-            Term::Call {
-                func,
-                args,
-                dest,
-                next,
-                cleanup,
-                ..
-            } => {
-                let Callee::Func(g) = func else {
-                    unreachable!("走査で拒否済み")
-                };
-                for a in args {
-                    self.op(a);
-                }
-                self.code.push(0x10);
-                uleb(&mut self.code, self.index[g] as u64);
-                self.store(dest);
-                self.code.extend_from_slice(&[0x23, 0, 0x04, 0x40]);
-                self.jump(*cleanup, 1);
-                self.code.push(0x0B);
-                self.jump(*next, 0);
-            }
-            Term::CheckedOp { .. } => self.checked(t),
-            Term::Assert {
-                cond,
-                stop,
-                next,
-                cleanup,
-            } => {
-                self.op(cond);
-                self.code.extend_from_slice(&[0x04, 0x40]);
-                self.jump(*next, 1);
-                self.code.push(0x05);
-                self.stop_to(*stop, *cleanup, 1);
-                self.code.push(0x0B);
-                self.code.push(0x00);
-            }
-            Term::Return => {
-                if let Some(i) = self.map[0] {
-                    self.get_local(i);
-                }
-                self.code.push(0x0F);
-            }
-            Term::Resume => {
-                self.zero();
-                self.code.push(0x0F);
-            }
-            Term::Unreachable => self.code.push(0x00),
-        }
-        // どの終端も制御を外へ出す。fall-through しないことを型の上でも保つ。
-        if !matches!(t, Term::Unreachable | Term::Return | Term::Resume) {
-            self.code.push(0x00);
-        }
-    }
-}
-
-fn sig_of(f: &Func) -> Sig {
-    let params = f
-        .params
-        .iter()
-        .filter_map(|&l| val_ty(&f.locals[l].ty).ok().flatten())
-        .collect();
-    let results = val_ty(&f.ret).ok().flatten().into_iter().collect();
-    (params, results)
-}
-
-fn gen_func(p: &Program, fid: FuncId, index: &BTreeMap<FuncId, u32>) -> Vec<u8> {
-    let f = &p.funcs[fid];
-    let mut map = vec![None; f.locals.len()];
-    let mut next = 0u32;
-    let mut decl: Vec<u8> = vec![];
-    for &l in &f.params {
-        if val_ty(&f.locals[l].ty).ok().flatten().is_some() {
-            map[l] = Some(next);
-            next += 1;
-        }
-    }
-    for (i, l) in f.locals.iter().enumerate() {
-        if map[i].is_none() && !f.params.contains(&i) {
-            if let Some(t) = val_ty(&l.ty).ok().flatten() {
-                map[i] = Some(next);
-                next += 1;
-                decl.push(t);
-            }
-        }
-    }
-    let t0 = next;
-    let (t1, t2, pc) = (next + 1, next + 2, next + 3);
-    decl.extend([I64, I64, I64, I32]);
-    let mut g = FnGen {
-        p,
-        f,
-        map,
-        t0,
-        t1,
-        t2,
-        pc,
-        index,
-        code: vec![],
-        depth: 0,
-    };
-    let _ = g.p;
-    let n = f.blocks.len();
-    // loop { block×n { br_table } 本体… }
-    g.code.extend_from_slice(&[0x03, 0x40]);
-    for _ in 0..n {
-        g.code.extend_from_slice(&[0x02, 0x40]);
-    }
-    g.get_local(pc);
-    g.code.push(0x0E);
-    uleb(&mut g.code, (n - 1) as u64);
-    for i in 0..n - 1 {
-        uleb(&mut g.code, i as u64);
-    }
-    uleb(&mut g.code, (n - 1) as u64);
-    for (k, b) in f.blocks.iter().enumerate() {
-        g.code.push(0x0B);
-        g.depth = (n - 1 - k) as u32;
-        for s in &b.stmts {
-            if let Stmt::Assign(pl, rv) = s {
-                g.rvalue(rv);
-                g.store(pl);
-            }
-        }
-        g.term(&b.term);
-    }
-    g.code.push(0x0B);
-    g.code.push(0x00);
-    g.code.push(0x0B);
-    // 局所の宣言は型ごとの連長に圧縮する。
-    let mut body = vec![];
-    let mut runs: Vec<(u32, u8)> = vec![];
-    for t in decl {
-        match runs.last_mut() {
-            Some((c, ty)) if *ty == t => *c += 1,
-            _ => runs.push((1, t)),
-        }
-    }
-    uleb(&mut body, runs.len() as u64);
-    for (c, t) in runs {
-        uleb(&mut body, c as u64);
-        body.push(t);
-    }
-    body.extend(g.code);
-    body
-}
-
-/// SIR から Wasm バイナリを作る。段 1 の対応集合の外は、バイトを返す前に `Unsupported` で拒否する。
-/// 出力は入力だけで決まる（同じ SIR なら同じバイト列）。
+/// SIR から Wasm バイナリを作る（既定のオプション）。段 2 の対応集合の外は、バイトを返す前に `Unsupported` で拒否する。
+/// 入力は検証済みの SIR（`verify::verify` を通ったもの）であること。同じ SIR なら同じバイト列になる。
 pub fn generate(p: &Program) -> Result<Vec<u8>, WasmBuildError> {
+    generate_with(p, &Options::default())
+}
+
+pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildError> {
     if p.entry >= p.funcs.len() {
         return Err(WasmBuildError::Internal("入口の関数がない".into()));
     }
-    let order = closure(p);
-    let diags = scan(p, &order);
-    if !diags.is_empty() {
-        return Err(WasmBuildError::Unsupported(diags));
+    if !p.globals.is_empty() {
+        // 大域は入口から参照されるときだけ問題になるが、段 2 は大域を扱わない（参照は生成時に拒否する）。
     }
+    let order = closure(p);
+    // 型の走査。
+    let mut diags: Vec<String> = vec![];
     for &(f, _) in &order {
         let func = &p.funcs[f];
         if func.blocks.is_empty() || func.locals.is_empty() {
             return Err(WasmBuildError::Internal(format!("関数 {} が空", func.name)));
         }
+        if let Err(e) = check_ty(p, &func.ret, &mut vec![]) {
+            diags.push(format!(
+                "{} 戻り値: {e} は段 2 の対象外（出力先 wasm。JS へは切り替えない）",
+                who(p, &order, f)
+            ));
+        }
+        for (i, l) in func.locals.iter().enumerate() {
+            if let Err(e) = check_ty(p, &l.ty, &mut vec![]) {
+                diags.push(format!(
+                    "{} 局所 _{i} `{}`: {e} は段 2 の対象外（出力先 wasm。JS へは切り替えない）",
+                    who(p, &order, f),
+                    l.name
+                ));
+            }
+        }
     }
-    let index: BTreeMap<FuncId, u32> = order
-        .iter()
-        .enumerate()
-        .map(|(i, &(f, _))| (f, i as u32))
-        .collect();
-    let mut sigs: Vec<Sig> = vec![];
-    let sig_ix = |s: Sig, sigs: &mut Vec<Sig>| -> u32 {
+    if !diags.is_empty() {
+        return Err(WasmBuildError::Unsupported(diags));
+    }
+    let mut tys = Tys::default();
+    for &(f, _) in &order {
+        let func = &p.funcs[f];
+        tys.add(p, &func.ret);
+        for l in &func.locals {
+            tys.add(p, &l.ty);
+        }
+        for b in &func.blocks {
+            for s in &b.stmts {
+                if let Stmt::Assign(_, Rvalue::Clone(_, t)) = s {
+                    tys.add(p, t);
+                }
+            }
+        }
+    }
+    let mut closure_funcs = BTreeSet::new();
+    let mut named = BTreeSet::new();
+    for &(f, _) in &order {
+        for b in &p.funcs[f].blocks {
+            for s in &b.stmts {
+                if let Stmt::Assign(_, Rvalue::MakeClosure(g, _)) = s {
+                    closure_funcs.insert(*g);
+                }
+            }
+        }
+    }
+    for &(f, _) in &order {
+        for o in operands(&p.funcs[f]) {
+            if let Operand::Const(Const::Fn(g)) = o {
+                named.insert(*g);
+            }
+        }
+    }
+    let mut fn_values: Vec<FuncId> = closure_funcs.iter().chain(named.iter()).copied().collect();
+    fn_values.sort_unstable();
+    fn_values.dedup();
+    let mut env_tid = vec![];
+    for &g in &closure_funcs {
+        let gf = &p.funcs[g];
+        if let Some(Ty::Ref(t) | Ty::MutRef(t)) = gf.locals.get(gf.params[0]).map(|l| &l.ty) {
+            tys.add(p, t);
+            env_tid.push((g, tys.id(t)));
+        }
+    }
+    // 静的文字列（`[長さ i32][pad][バイト]`、8 バイト境界）。
+    let ids = collect_strings(p, &order);
+    let mut str_addr = vec![0u32; p.strings.len()];
+    let mut data: Vec<u8> = vec![];
+    for k in ids {
+        let s = &p.strings[k];
+        str_addr[k] = rt::DATA_START + data.len() as u32;
+        data.extend_from_slice(&(s.len() as u32).to_le_bytes());
+        data.extend_from_slice(&[0; 4]);
+        data.extend_from_slice(s.as_bytes());
+        while !data.len().is_multiple_of(8) {
+            data.push(0);
+        }
+    }
+    let stack_lo = (rt::DATA_START + data.len() as u32 + 7) & !7;
+    let stack_hi = stack_lo + rt::STACK_BYTES;
+    let pages = stack_hi.div_ceil(65536) + 1;
+
+    let ib: u32 = if opts.trace_drops { 2 } else { 0 };
+    if opts.trace_drops {
+        // Float の文字列化は後続段（ADR 0042 確認事項 4）。記録する構造体に Float・Addr 等があれば拒否する。
+        for t in &tys.list {
+            if let Ty::Adt(id) = t {
+                if let TypeKind::Struct { fields } = &p.types[*id].kind {
+                    if fields.iter().any(|(_, ft)| matches!(ft, Ty::Float)) {
+                        diags.push(format!(
+                            "型 {}: trace_drops の記録に Float の文字列化が要る（後続段。出力先 wasm）",
+                            p.types[*id].name
+                        ));
+                    }
+                }
+            }
+            if let Ty::List(e) = t {
+                if matches!(**e, Ty::Float) {
+                    diags.push("List<Float> の trace_drops の記録は Float の文字列化が要る（後続段。出力先 wasm）".into());
+                }
+            }
+        }
+        if !diags.is_empty() {
+            return Err(WasmBuildError::Unsupported(diags));
+        }
+    }
+    let nt = tys.len();
+    let user_base = ib + rt::N_RT;
+    let mut fidx = BTreeMap::new();
+    for (i, &(f, _)) in order.iter().enumerate() {
+        fidx.insert(f, user_base + i as u32);
+    }
+    let b_drop = user_base + order.len() as u32;
+    let b_eq = b_drop + 1;
+    let b_cmp = b_eq + nt;
+    let b_clone = b_cmp + nt;
+    let b_show = b_clone + nt;
+    let after_show = if opts.trace_drops {
+        b_show + nt + 2
+    } else {
+        b_show
+    };
+    let i_show_i64 = b_show + nt;
+    let i_show_str = i_show_i64 + 1;
+    let mut disp = HashMap::new();
+    let mut next = after_show;
+    for (tid, t) in tys.list.iter().enumerate() {
+        if matches!(t, Ty::FnRef(..)) {
+            disp.insert(tid as u32, next);
+            next += 1;
+        }
+    }
+    let pg = Prog {
+        p,
+        opts,
+        ib,
+        tys,
+        str_addr,
+        fidx,
+        fn_values,
+        closure_funcs,
+        env_tid,
+        b_drop,
+        b_eq,
+        b_cmp,
+        b_clone,
+        b_show,
+        disp,
+        i_show_i64,
+        i_show_str,
+    };
+    let _ = after_show;
+
+    // ---- 関数の本体 ----
+    struct F {
+        params: Vec<u8>,
+        results: Vec<u8>,
+        body: Vec<u8>,
+    }
+    let mut fns: Vec<F> = vec![];
+    let mk = |fx: helpers::Fx| -> F {
+        let mut body = vec![];
+        let mut runs: Vec<(u32, u8)> = vec![];
+        for t in &fx.locals {
+            match runs.last_mut() {
+                Some((c, ty)) if ty == t => *c += 1,
+                _ => runs.push((1, *t)),
+            }
+        }
+        uleb(&mut body, runs.len() as u64);
+        for (c, t) in runs {
+            uleb(&mut body, c as u64);
+            body.push(t);
+        }
+        body.extend(&fx.body.b);
+        body.push(0x0B);
+        F {
+            params: fx.params,
+            results: fx.results,
+            body,
+        }
+    };
+    for r in rt::build(ib) {
+        fns.push(mk(helpers::Fx {
+            params: r.params,
+            results: r.results,
+            locals: r.locals,
+            body: r.body,
+        }));
+    }
+    let mut errs: Vec<String> = vec![];
+    for &(f, _) in &order {
+        let g = gen::FnGen::new(&pg, f, who(p, &order, f));
+        let (out, e) = g.run();
+        errs.extend(e);
+        fns.push(F {
+            params: out.params,
+            results: out.results,
+            body: out.body,
+        });
+    }
+    if !errs.is_empty() {
+        return Err(WasmBuildError::Unsupported(errs));
+    }
+    fns.push(mk(helpers::drop_all(&pg)));
+    for t in &pg.tys.list {
+        fns.push(mk(helpers::eq_fn(&pg, t)));
+    }
+    for t in &pg.tys.list {
+        fns.push(mk(helpers::cmp_fn(&pg, t)));
+    }
+    for t in &pg.tys.list {
+        fns.push(mk(helpers::clone_fn(&pg, t)));
+    }
+    if opts.trace_drops {
+        for t in &pg.tys.list {
+            fns.push(mk(helpers::show_fn(&pg, t)));
+        }
+        fns.push(mk(helpers::show_i64()));
+        fns.push(mk(helpers::show_str()));
+    }
+    for t in &pg.tys.list {
+        if matches!(t, Ty::FnRef(..)) {
+            fns.push(mk(helpers::disp_fn(&pg, t)));
+        }
+    }
+    // 入口の包み: `stop` を 0 に戻してから入口を呼ぶ。
+    let entry_sig = (
+        fns[(pg.fidx[&p.entry] - ib) as usize].params.clone(),
+        fns[(pg.fidx[&p.entry] - ib) as usize].results.clone(),
+    );
+    let mut w = Asm::new();
+    w.i32c(0).gset(rt::G_STOP);
+    for i in 0..entry_sig.0.len() as u32 {
+        w.lget(i);
+    }
+    w.call(pg.fidx[&p.entry]);
+    fns.push(mk(helpers::Fx {
+        params: entry_sig.0.clone(),
+        results: entry_sig.1.clone(),
+        locals: vec![],
+        body: w,
+    }));
+    let entry_wrapper = ib + (fns.len() as u32 - 1);
+    let mut exports: Vec<(String, u8, u32)> = vec![
+        ("entry".into(), 0, entry_wrapper),
+        ("stop".into(), 3, rt::G_STOP),
+        ("live_blocks".into(), 0, ib + rt::F_LIVE),
+    ];
+    if opts.window {
+        for (n, fx) in helpers::window(&pg) {
+            fns.push(mk(fx));
+            exports.push((n.into(), 0, ib + fns.len() as u32 - 1));
+        }
+    }
+
+    // ---- バイナリ ----
+    let mut sigs: Vec<(Vec<u8>, Vec<u8>)> = vec![];
+    let sig_ix = |s: (Vec<u8>, Vec<u8>), sigs: &mut Vec<(Vec<u8>, Vec<u8>)>| -> u32 {
         match sigs.iter().position(|x| *x == s) {
             Some(i) => i as u32,
             None => {
@@ -775,12 +514,15 @@ pub fn generate(p: &Program) -> Result<Vec<u8>, WasmBuildError> {
             }
         }
     };
-    let mut fn_sigs = vec![];
-    for &(f, _) in &order {
-        fn_sigs.push(sig_ix(sig_of(&p.funcs[f]), &mut sigs));
+    let mut imp_sigs = vec![];
+    if opts.trace_drops {
+        imp_sigs.push(sig_ix((vec![I32], vec![]), &mut sigs));
+        imp_sigs.push(sig_ix((vec![], vec![]), &mut sigs));
     }
-    // 入口の包み: `stop` を 0 に戻してから入口を呼ぶ（型は入口と同じ）。
-    fn_sigs.push(fn_sigs[0]);
+    let fn_sigs: Vec<u32> = fns
+        .iter()
+        .map(|f| sig_ix((f.params.clone(), f.results.clone()), &mut sigs))
+        .collect();
     let mut out = b"\0asm\x01\0\0\0".to_vec();
     let mut b = vec![];
     uleb(&mut b, sigs.len() as u64);
@@ -792,41 +534,139 @@ pub fn generate(p: &Program) -> Result<Vec<u8>, WasmBuildError> {
         b.extend(rs);
     }
     section(&mut out, 1, &b);
+    if opts.trace_drops {
+        let mut b = vec![];
+        uleb(&mut b, 2);
+        for (n, s) in [("trace_byte", imp_sigs[0]), ("trace_end", imp_sigs[1])] {
+            name(&mut b, "sigil_debug");
+            name(&mut b, n);
+            b.push(0);
+            uleb(&mut b, s as u64);
+        }
+        section(&mut out, 2, &b);
+    }
     let mut b = vec![];
     uleb(&mut b, fn_sigs.len() as u64);
     for s in &fn_sigs {
         uleb(&mut b, *s as u64);
     }
     section(&mut out, 3, &b);
-    // 大域 `stop`: 変更可能な i32、初期値 0。
-    section(&mut out, 6, &[1, I32, 1, 0x41, 0, 0x0B]);
-    let wrapper = order.len() as u32;
+    // メモリ（export しない）。最大 16384 ページ。
     let mut b = vec![];
-    uleb(&mut b, 2);
-    name(&mut b, "entry");
-    b.push(0);
-    uleb(&mut b, wrapper as u64);
-    name(&mut b, "stop");
-    b.push(3);
-    uleb(&mut b, 0);
-    section(&mut out, 7, &b);
-    let mut bodies: Vec<Vec<u8>> = order.iter().map(|&(f, _)| gen_func(p, f, &index)).collect();
-    let nparams = sigs[fn_sigs[0] as usize].0.len();
-    let mut w = vec![0, 0x41, 0, 0x24, 0];
-    for i in 0..nparams {
-        w.push(0x20);
-        uleb(&mut w, i as u64);
+    uleb(&mut b, 1);
+    b.push(1);
+    uleb(&mut b, pages as u64);
+    uleb(&mut b, 16384);
+    section(&mut out, 5, &b);
+    // 大域。
+    let mut b = vec![];
+    uleb(&mut b, rt::N_GLOBALS as u64);
+    let inits: [u32; 8] = [0, stack_hi, 0, stack_hi, 0, 0, 0, stack_lo];
+    for v in inits {
+        b.push(I32);
+        b.push(1);
+        b.push(0x41);
+        sleb(&mut b, v as i64);
+        b.push(0x0B);
     }
-    w.push(0x10);
-    uleb(&mut w, 0);
-    w.push(0x0B);
-    bodies.push(w);
+    section(&mut out, 6, &b);
     let mut b = vec![];
-    uleb(&mut b, bodies.len() as u64);
-    for body in &bodies {
-        uleb(&mut b, body.len() as u64);
-        b.extend(body);
+    uleb(&mut b, exports.len() as u64);
+    for (n, k, i) in &exports {
+        name(&mut b, n);
+        b.push(*k);
+        uleb(&mut b, *i as u64);
+    }
+    section(&mut out, 7, &b);
+    let mut b = vec![];
+    uleb(&mut b, fns.len() as u64);
+    for f in &fns {
+        uleb(&mut b, f.body.len() as u64);
+        b.extend(&f.body);
     }
     section(&mut out, 10, &b);
+    if !data.is_empty() {
+        let mut b = vec![];
+        uleb(&mut b, 1);
+        b.push(0);
+        b.push(0x41);
+        sleb(&mut b, rt::DATA_START as i64);
+        b.push(0x0B);
+        uleb(&mut b, data.len() as u64);
+        b.extend(&data);
+        section(&mut out, 11, &b);
+    }
+    // 停止地点の表（カスタムセクション）。
+    let mut b = vec![];
+    name(&mut b, "sigil.stops");
+    b.extend(stops_json(p, &order).as_bytes());
+    section(&mut out, 0, &b);
     Ok(out)
+}
+
+fn json_str(s: &str) -> String {
+    let mut o = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+/// 入口から辿れる関数が参照する停止地点だけを、番号つきで JSON にする（番号は `Program::stop_sites` の添字）。
+fn stops_json(p: &Program, order: &[(FuncId, Option<FuncId>)]) -> String {
+    let mut ids = BTreeSet::new();
+    for &(f, _) in order {
+        for b in &p.funcs[f].blocks {
+            match &b.term {
+                Term::Call { stop, .. }
+                | Term::CheckedOp { stop, .. }
+                | Term::Assert { stop, .. } => {
+                    ids.insert(*stop);
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut s = String::from("[");
+    for (n, id) in ids.iter().enumerate() {
+        let Some(site) = p.stop_sites.get(*id) else {
+            continue;
+        };
+        if n > 0 {
+            s.push(',');
+        }
+        let kind = match site.kind {
+            StopKind::RequiresViolated => "RequiresViolated",
+            StopKind::EnsuresViolated => "EnsuresViolated",
+            StopKind::StdRequiresViolated => "StdRequiresViolated",
+            StopKind::Overflow => "Overflow",
+            StopKind::DivisionByZero => "DivisionByZero",
+            StopKind::StackExhausted => "StackExhausted",
+        };
+        let during = match &site.during {
+            Some((f, c)) => format!(
+                "[{},{}]",
+                json_str(f),
+                json_str(match c {
+                    Clause::Requires => "Requires",
+                    Clause::Ensures => "Ensures",
+                })
+            ),
+            None => "null".into(),
+        };
+        s.push_str(&format!(
+            "{{\"id\":{id},\"kind\":\"{kind}\",\"func\":{},\"line\":{},\"during\":{during}}}",
+            json_str(&site.func),
+            site.line
+        ));
+    }
+    s.push(']');
+    s
 }

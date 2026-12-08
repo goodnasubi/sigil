@@ -1,0 +1,1273 @@
+//! 関数本体の生成（SIR の基本ブロック → Wasm）。構造は `loop { block×n { br_table(pc) } 本体… }`。
+//!
+//! 所有値の規則（ADR 0042 決定 4）: `Move` は読んで元を空（0）にし、`Drop` は空の値には何もしない。
+//! 上書きは古い値を破棄してから書く。停止（検査算術・表明・組み込みの失敗）は大域 `stop` に最初の 1 つだけ書き、
+//! `cleanup` へ進む。呼び出しの直後は `stop` を見て自分の `cleanup` へ進む。
+
+use super::asm::*;
+use super::rt::*;
+use super::types::*;
+use super::Prog;
+use crate::ir::*;
+
+const NONE: u32 = u32::MAX;
+
+#[derive(Clone, Copy)]
+enum Loc {
+    /// `Unit`（値を持たない）。
+    No,
+    W(u32),
+    Frame(u32),
+}
+
+enum Where {
+    Local(u32),
+    Frame(u32),
+    /// slot の番地が積んである。
+    Mem,
+    /// 値（ブロックの番地）が積んである（`Downcast` で終わる場所）。
+    Val,
+}
+
+pub struct FnOut {
+    pub params: Vec<u8>,
+    pub results: Vec<u8>,
+    pub body: Vec<u8>,
+}
+
+pub struct FnGen<'a> {
+    pg: &'a Prog<'a>,
+    f: &'a Func,
+    name: String,
+    loc: Vec<Loc>,
+    fp: u32,
+    frame: u32,
+    t0: u32,
+    t1: u32,
+    t2: u32,
+    pc: u32,
+    sa: u32,
+    a0: u32,
+    a1: u32,
+    sv32: u32,
+    sv64: u32,
+    svf: u32,
+    code: Asm,
+    depth: u32,
+    bb: usize,
+    pub errs: Vec<String>,
+}
+
+fn zero(a: &mut Asm, t: &Ty) {
+    match vt(t) {
+        Some(I64) => {
+            a.i64c(0);
+        }
+        Some(F64) => {
+            a.f64c(0.0);
+        }
+        Some(_) => {
+            a.i32c(0);
+        }
+        None => {}
+    }
+}
+
+impl<'a> FnGen<'a> {
+    pub fn new(pg: &'a Prog<'a>, fid: FuncId, who: String) -> FnGen<'a> {
+        let f = &pg.p.funcs[fid];
+        FnGen {
+            pg,
+            f,
+            name: who,
+            loc: vec![],
+            fp: NONE,
+            frame: 0,
+            t0: 0,
+            t1: 0,
+            t2: 0,
+            pc: 0,
+            sa: 0,
+            a0: 0,
+            a1: 0,
+            sv32: 0,
+            sv64: 0,
+            svf: 0,
+            code: Asm::new(),
+            depth: 0,
+            bb: 0,
+            errs: vec![],
+        }
+    }
+
+    fn bad(&mut self, what: String) {
+        let at = format!("基本ブロック b{}", self.bb);
+        self.errs.push(format!(
+            "{} {at}: {what} は段 2 の対象外（出力先 wasm。JS へは切り替えない）",
+            self.name
+        ));
+    }
+
+    fn ty_of(&self, l: usize) -> &Ty {
+        &self.f.locals[l].ty
+    }
+
+    /// 場所の型（コードは出さない）。
+    fn place_ty(&self, pl: &Place) -> Ty {
+        let mut ty = self.ty_of(pl.base).clone();
+        let mut arm: Option<usize> = None;
+        for pr in &pl.proj {
+            match pr {
+                Proj::Deref => {
+                    ty = match &ty {
+                        Ty::Ref(i) | Ty::MutRef(i) => (**i).clone(),
+                        t => t.clone(),
+                    };
+                    arm = None;
+                }
+                Proj::Downcast(v) => {
+                    while let Ty::Ref(i) | Ty::MutRef(i) = ty.clone() {
+                        ty = *i;
+                    }
+                    arm = Some(*v)
+                }
+                Proj::Field(i) => {
+                    while let Ty::Ref(i) | Ty::MutRef(i) = ty.clone() {
+                        ty = *i;
+                    }
+                    ty = match &ty {
+                        Ty::List(t) => (**t).clone(),
+                        t => field_tys(self.pg.p, t, arm)
+                            .get(*i)
+                            .cloned()
+                            .unwrap_or(Ty::Unit),
+                    };
+                    arm = None;
+                }
+            }
+        }
+        ty
+    }
+
+    fn op_ty(&self, o: &Operand) -> Ty {
+        match o {
+            Operand::Copy(p) | Operand::Move(p) => self.place_ty(p),
+            Operand::Const(Const::Int(_)) => Ty::Int,
+            Operand::Const(Const::Float(_)) => Ty::Float,
+            Operand::Const(Const::Bool(_)) => Ty::Bool,
+            Operand::Const(Const::Unit) => Ty::Unit,
+            Operand::Const(Const::Str(_)) => Ty::Str,
+            Operand::Const(Const::Fn(f)) => {
+                let g = &self.pg.p.funcs[*f];
+                Ty::FnRef(
+                    g.params.iter().map(|&l| g.locals[l].ty.clone()).collect(),
+                    Box::new(g.ret.clone()),
+                )
+            }
+        }
+    }
+
+    // ---- 場所 ----
+
+    /// 局所（または枠）の値を積む。
+    fn load_local(&mut self, l: usize) {
+        match self.loc[l] {
+            Loc::No => {}
+            Loc::W(i) => {
+                self.code.lget(i);
+            }
+            Loc::Frame(o) => {
+                let t = self.ty_of(l).clone();
+                self.code.lget(self.fp);
+                self.load_addr(&t, o);
+            }
+        }
+    }
+
+    /// 番地が積んである。その slot の値に置き換える。
+    fn load_addr(&mut self, t: &Ty, off: u32) {
+        match t {
+            Ty::Int => {
+                self.code.i64_load(off);
+            }
+            Ty::Float => {
+                self.code.f64_load(off);
+            }
+            Ty::Unit => {
+                self.code.drop_();
+            }
+            _ => {
+                self.code.i32_load(off);
+            }
+        }
+    }
+
+    fn resolve(&mut self, pl: &Place) -> (Where, Ty) {
+        let b = pl.base;
+        let mut ty = self.ty_of(b).clone();
+        if pl.proj.is_empty() {
+            let w = match self.loc[b] {
+                Loc::No => Where::Local(NONE),
+                Loc::W(i) => Where::Local(i),
+                Loc::Frame(o) => Where::Frame(o),
+            };
+            return (w, ty);
+        }
+        self.load_local(b);
+        let mut slot = false;
+        let mut arm: Option<usize> = None;
+        for pr in &pl.proj {
+            if !matches!(pr, Proj::Deref) {
+                // 借用の上の欄・腕の参照は、借用を暗黙にたどる。
+                while let Ty::Ref(i) | Ty::MutRef(i) = ty.clone() {
+                    if slot {
+                        self.code.i32_load(0);
+                    }
+                    ty = *i;
+                    slot = true;
+                }
+            }
+            if slot {
+                // slot の番地から値を読む（次の射影の入力）。
+                let t = ty.clone();
+                self.load_addr(&t, 0);
+                slot = false;
+            }
+            match pr {
+                Proj::Deref => {
+                    ty = match &ty {
+                        Ty::Ref(i) | Ty::MutRef(i) => (**i).clone(),
+                        t => {
+                            self.bad(format!("Deref の対象 {t:?}"));
+                            t.clone()
+                        }
+                    };
+                    slot = true;
+                    arm = None;
+                }
+                Proj::Downcast(v) => arm = Some(*v),
+                Proj::Field(i) => {
+                    match &ty {
+                        Ty::List(t) => {
+                            let t = (**t).clone();
+                            self.code.i32_load(8).i32c(8 * *i as i32).i32_add();
+                            ty = t;
+                        }
+                        t => {
+                            let ft = field_tys(self.pg.p, t, arm);
+                            self.code.i32c(8 * (1 + *i as i32)).i32_add();
+                            ty = ft.get(*i).cloned().unwrap_or(Ty::Unit);
+                        }
+                    }
+                    slot = true;
+                    arm = None;
+                }
+            }
+        }
+        if slot {
+            (Where::Mem, ty)
+        } else {
+            (Where::Val, ty)
+        }
+    }
+
+    fn read_place(&mut self, pl: &Place, mv: bool) {
+        let (w, ty) = self.resolve(pl);
+        let clear = mv && is_heap(&ty);
+        match w {
+            Where::Local(NONE) => {}
+            Where::Local(i) => {
+                self.code.lget(i);
+                if clear {
+                    self.code.i32c(0).lset(i);
+                }
+            }
+            Where::Frame(o) => {
+                self.code.lget(self.fp);
+                self.load_addr(&ty, o);
+                if clear {
+                    self.code.lget(self.fp).i32c(0).i32_store(o);
+                }
+            }
+            Where::Mem => {
+                if clear {
+                    self.code.lset(self.sa).lget(self.sa);
+                    self.load_addr(&ty, 0);
+                    self.code.lget(self.sa).i32c(0).i32_store(0);
+                } else {
+                    self.load_addr(&ty, 0);
+                }
+            }
+            Where::Val => {}
+        }
+    }
+
+    fn drop_call(&mut self, ty: &Ty) {
+        // 値は積んである。型番号を下に入れるため、いったん局所へ。
+        let tid = self.pg.tys.id(ty);
+        self.code
+            .lset(self.a0)
+            .i32c(tid as i32)
+            .lget(self.a0)
+            .call(self.pg.f_drop());
+    }
+
+    /// 積んである値を型ごとの作業用の局所へ移す（値を持たない型は何もしない）。
+    fn spill(&mut self, ty: &Ty) -> Option<u32> {
+        let l = match vt(ty)? {
+            I64 => self.sv64,
+            F64 => self.svf,
+            _ => self.sv32,
+        };
+        self.code.lset(l);
+        Some(l)
+    }
+
+    /// 積んである値を場所へ書く。古い値は先に破棄する。
+    fn store_place(&mut self, pl: &Place, drop_old: bool) {
+        let ty = self.place_ty(pl);
+        let sv = self.spill(&ty).unwrap_or(self.sv32);
+        if vt(&ty).is_none() {
+            return;
+        }
+        let dropping = drop_old && is_heap(&ty);
+        let (w, _) = self.resolve(pl);
+        match w {
+            Where::Local(NONE) => {}
+            Where::Local(i) => {
+                if dropping {
+                    self.code.lget(i);
+                    self.drop_call(&ty);
+                }
+                self.code.lget(sv).lset(i);
+            }
+            Where::Frame(o) => {
+                if dropping {
+                    self.code.lget(self.fp).i32_load(o);
+                    self.drop_call(&ty);
+                }
+                self.code.lget(self.fp).lget(sv);
+                store_op(&mut self.code, &ty, o);
+            }
+            Where::Mem => {
+                self.code.lset(self.sa);
+                if dropping {
+                    self.code.lget(self.sa).i32_load(0);
+                    self.drop_call(&ty);
+                }
+                self.code.lget(self.sa).lget(sv);
+                store_op(&mut self.code, &ty, 0);
+            }
+            Where::Val => self.bad("値そのものへの代入".into()),
+        }
+    }
+
+    // ---- 被演算子 ----
+
+    /// 被演算子の値を積む。`own` は所有する文脈（`Const(Str)` を複製し、`Copy` した関数値の参照数を増やす）。
+    fn operand(&mut self, o: &Operand, own: bool) {
+        match o {
+            Operand::Copy(pl) => {
+                self.read_place(pl, false);
+                if own && matches!(self.place_ty(pl), Ty::FnRef(..)) {
+                    self.code
+                        .lset(self.a0)
+                        .lget(self.a0)
+                        .call(self.pg.ib + F_CLOSURE_INC)
+                        .lget(self.a0);
+                }
+            }
+            Operand::Move(pl) => self.read_place(pl, true),
+            Operand::Const(Const::Int(n)) => {
+                self.code.i64c(*n);
+            }
+            Operand::Const(Const::Float(x)) => {
+                self.code.f64c(*x);
+            }
+            Operand::Const(Const::Bool(b)) => {
+                self.code.i32c(*b as i32);
+            }
+            Operand::Const(Const::Unit) => {}
+            Operand::Const(Const::Str(k)) => {
+                self.code.i32c(self.pg.str_addr[*k] as i32);
+                if own {
+                    self.code.call(self.pg.ib + F_STR_CLONE);
+                }
+            }
+            Operand::Const(Const::Fn(f)) => {
+                self.code
+                    .i32c(*f as i32)
+                    .i32c(0)
+                    .call(self.pg.ib + F_CLOSURE_NEW);
+            }
+        }
+    }
+
+    /// 借用をすべてたどった先の値を積む（組み込み・演算の「見る」被演算子）。たどり着いた型を返す。
+    fn operand_deref(&mut self, o: &Operand) -> Ty {
+        let mut ty = self.op_ty(o);
+        self.operand(o, false);
+        while let Ty::Ref(i) | Ty::MutRef(i) = ty.clone() {
+            self.load_addr(&i, 0);
+            ty = *i;
+        }
+        ty
+    }
+
+    // ---- 制御 ----
+
+    fn jump(&mut self, to: BlockId, extra: u32) {
+        self.code
+            .i32c(to as i32)
+            .lset(self.pc)
+            .br(self.depth + extra);
+    }
+
+    fn set_stop(&mut self, stop: StopId) {
+        self.code
+            .gget(G_STOP)
+            .i32_eqz()
+            .if_(VOID)
+            .i32c(stop as i32 + 1)
+            .gset(G_STOP)
+            .end();
+    }
+
+    fn stop_to(&mut self, stop: StopId, cleanup: BlockId, extra: u32) {
+        self.set_stop(stop);
+        self.jump(cleanup, extra);
+    }
+
+    fn epilogue(&mut self) {
+        if self.frame > 0 {
+            self.code
+                .lget(self.fp)
+                .i32c(self.frame as i32)
+                .i32_add()
+                .gset(G_SP);
+        }
+    }
+
+    /// 呼び出しのあと: 停止中なら `cleanup`、でなければ `next`。
+    fn after_call(&mut self, next: BlockId, cleanup: BlockId) {
+        self.code.gget(G_STOP).if_(VOID);
+        self.jump(cleanup, 1);
+        self.code.end();
+        self.jump(next, 0);
+    }
+
+    // ---- 文 ----
+
+    fn stmt(&mut self, s: &Stmt) {
+        match s {
+            Stmt::Drop(pl) => {
+                let ty = self.place_ty(pl);
+                if is_heap(&ty) {
+                    self.read_place(pl, true);
+                    self.drop_call(&ty);
+                }
+            }
+            Stmt::Assign(pl, rv) => {
+                let ty = self.place_ty(pl);
+                self.rvalue(rv, &ty);
+                self.store_place(pl, true);
+            }
+        }
+    }
+
+    fn agg_block(&mut self, tag: i32, ops: &[Operand], ftys: &[Ty]) {
+        // 集成値のブロックを作って番地を積む。
+        let size = 8 * (1 + ops.len() as i32);
+        let s = self.a1;
+        self.code.i32c(size).call(self.pg.ib + F_ALLOC).lset(s);
+        self.code.lget(s).i32c(tag).i32_store(0);
+        for (i, o) in ops.iter().enumerate() {
+            let ft = ftys.get(i).cloned().unwrap_or(Ty::Unit);
+            if vt(&ft).is_none() {
+                self.operand(o, true);
+                continue;
+            }
+            // 値を先に作ってから番地へ書くため、局所経由にする。
+            self.operand(o, true);
+            let sv = self.spill(&ft).unwrap();
+            self.code.lget(s).lget(sv);
+            store_op(&mut self.code, &ft, 8 * (1 + i as u32));
+        }
+        self.code.lget(s);
+    }
+
+    fn rvalue(&mut self, rv: &Rvalue, dt: &Ty) {
+        match rv {
+            Rvalue::Use(o) => {
+                let ot = self.op_ty(o);
+                if is_ref(&ot) && !is_ref(dt) {
+                    // 借用から値の写しを取る（スカラーのみ）。
+                    self.operand(o, false);
+                    let mut ty = ot;
+                    while let Ty::Ref(i) | Ty::MutRef(i) = ty.clone() {
+                        self.load_addr(&i, 0);
+                        ty = *i;
+                    }
+                    if is_heap(&ty) {
+                        self.bad("借用から所有値への Use".into());
+                    }
+                } else {
+                    self.operand(o, true);
+                }
+            }
+            Rvalue::Unary(op, a) => {
+                self.operand_deref(a);
+                match op {
+                    UnOp::Not => {
+                        self.code.i32_eqz();
+                    }
+                    UnOp::NegFloat => {
+                        self.code.f64_neg();
+                    }
+                    UnOp::BitNot => {
+                        self.code.i64c(-1).i64_xor();
+                    }
+                }
+            }
+            Rvalue::Binary(op, a, b) => self.binary(*op, a, b),
+            Rvalue::Aggregate(k, ops) => {
+                let (tag, ftys) = match k {
+                    AggKind::Tuple => (0, field_tys(self.pg.p, dt, None)),
+                    AggKind::Struct(_) => (0, field_tys(self.pg.p, dt, None)),
+                    AggKind::Variant(_, i) => (*i as i32, field_tys(self.pg.p, dt, Some(*i))),
+                };
+                self.agg_block(tag, ops, &ftys);
+            }
+            Rvalue::Ref(pl) | Rvalue::RefMut(pl) => {
+                let (w, _) = self.resolve(pl);
+                match w {
+                    Where::Frame(o) => {
+                        self.code.lget(self.fp).i32c(o as i32).i32_add();
+                    }
+                    Where::Mem => {}
+                    _ => self.bad("借用の対象".into()),
+                }
+            }
+            Rvalue::Clone(o, ty) => {
+                self.operand_deref(o);
+                if is_heap(ty) {
+                    let tid = self.pg.tys.id(ty);
+                    self.code.call(self.pg.f_clone(tid));
+                }
+            }
+            Rvalue::Discriminant(o) => {
+                self.operand_deref(o);
+                self.code.i32_load(0).i64_extend_i32_u();
+            }
+            Rvalue::MakeClosure(f, caps) => {
+                let g = &self.pg.p.funcs[*f];
+                let env_tys = match g.locals.get(g.params[0]).map(|l| &l.ty) {
+                    Some(Ty::Ref(t)) | Some(Ty::MutRef(t)) => field_tys(self.pg.p, t, None),
+                    _ => vec![],
+                };
+                self.agg_block(0, caps, &env_tys);
+                self.code
+                    .lset(self.a1)
+                    .i32c(*f as i32)
+                    .lget(self.a1)
+                    .call(self.pg.ib + F_CLOSURE_NEW);
+            }
+            Rvalue::GlobalRef(_) => self.bad("大域への参照".into()),
+        }
+    }
+
+    fn binary(&mut self, op: BinOp, a: &Operand, b: &Operand) {
+        let t = self.operand_deref(a);
+        let tb = self.operand_deref(b);
+        if t != tb {
+            self.bad(format!("型の違う被演算子 {t:?} と {tb:?}"));
+        }
+        match (&t, op) {
+            (Ty::Str, BinOp::Eq) => {
+                self.code.call(self.pg.ib + F_STR_EQ);
+            }
+            (Ty::Str, BinOp::Ne) => {
+                self.code.call(self.pg.ib + F_STR_EQ).i32_eqz();
+            }
+            (Ty::Str, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge) => {
+                self.code.call(self.pg.ib + F_STR_CMP).i32c(0);
+                match op {
+                    BinOp::Lt => self.code.i32_lt_s(),
+                    BinOp::Le => self.code.i32_le_s(),
+                    BinOp::Gt => self.code.i32_gt_s(),
+                    _ => self.code.i32_ge_s(),
+                };
+            }
+            (Ty::Unit, _) => {
+                // 値を持たない比較（先に積んだ値はない）。
+                let eq = matches!(op, BinOp::Eq | BinOp::Le | BinOp::Ge);
+                self.code.i32c(eq as i32);
+            }
+            _ => {
+                let byte = match (&t, op) {
+                    (Ty::Int, BinOp::BitAnd) => 0x83,
+                    (Ty::Int, BinOp::BitOr) => 0x84,
+                    (Ty::Int, BinOp::BitXor) => 0x85,
+                    (Ty::Int, BinOp::Eq) => 0x51,
+                    (Ty::Int, BinOp::Ne) => 0x52,
+                    (Ty::Int, BinOp::Lt) => 0x53,
+                    (Ty::Int, BinOp::Gt) => 0x55,
+                    (Ty::Int, BinOp::Le) => 0x57,
+                    (Ty::Int, BinOp::Ge) => 0x59,
+                    (Ty::Float, BinOp::Eq) => 0x61,
+                    (Ty::Float, BinOp::Ne) => 0x62,
+                    (Ty::Float, BinOp::Lt) => 0x63,
+                    (Ty::Float, BinOp::Gt) => 0x64,
+                    (Ty::Float, BinOp::Le) => 0x65,
+                    (Ty::Float, BinOp::Ge) => 0x66,
+                    (Ty::Float, BinOp::Add) => 0xA0,
+                    (Ty::Float, BinOp::Sub) => 0xA1,
+                    (Ty::Float, BinOp::Mul) => 0xA2,
+                    (Ty::Float, BinOp::Div) => 0xA3,
+                    (Ty::Bool, BinOp::Eq) => 0x46,
+                    (Ty::Bool, BinOp::Ne) => 0x47,
+                    (Ty::Bool, BinOp::Lt) => 0x49,
+                    (Ty::Bool, BinOp::Gt) => 0x4B,
+                    (Ty::Bool, BinOp::Le) => 0x4D,
+                    (Ty::Bool, BinOp::Ge) => 0x4F,
+                    _ => {
+                        self.bad(format!("{op:?} の {t:?} への適用"));
+                        0x01
+                    }
+                };
+                self.code.raw(&[byte]);
+            }
+        }
+    }
+
+    // ---- 終端 ----
+
+    fn term(&mut self, t: &Term) {
+        match t {
+            Term::Goto(b) => self.jump(*b, 0),
+            Term::Branch(c, a, b) => {
+                self.operand_deref(c);
+                self.code.if_(VOID);
+                self.jump(*a, 1);
+                self.code.else_();
+                self.jump(*b, 1);
+                self.code.end();
+            }
+            Term::Switch(c, arms, d) => {
+                for (k, to) in arms {
+                    self.operand_deref(c);
+                    self.code.i64c(*k).i64_eq().if_(VOID);
+                    self.jump(*to, 1);
+                    self.code.end();
+                }
+                self.jump(*d, 0);
+            }
+            Term::Call {
+                func,
+                args,
+                dest,
+                next,
+                cleanup,
+                stop,
+            } => self.call(func, args, dest, *next, *cleanup, *stop),
+            Term::CheckedOp {
+                op,
+                a,
+                b,
+                dest,
+                next,
+                stop,
+                cleanup,
+            } => self.checked(*op, a, b, dest, *next, *stop, *cleanup),
+            Term::Assert {
+                cond,
+                stop,
+                next,
+                cleanup,
+            } => {
+                self.operand_deref(cond);
+                self.code.if_(VOID);
+                self.jump(*next, 1);
+                self.code.else_();
+                self.stop_to(*stop, *cleanup, 1);
+                self.code.end();
+            }
+            Term::Return => {
+                self.epilogue();
+                self.load_local(0);
+                self.code.ret();
+            }
+            Term::Resume => {
+                self.epilogue();
+                zero(&mut self.code, &self.f.ret.clone());
+                self.code.ret();
+            }
+            Term::Unreachable => {
+                self.code.unreachable();
+            }
+        }
+        if !matches!(t, Term::Unreachable | Term::Return | Term::Resume) {
+            self.code.unreachable();
+        }
+    }
+
+    fn call(
+        &mut self,
+        func: &Callee,
+        args: &[Operand],
+        dest: &Place,
+        next: BlockId,
+        cleanup: BlockId,
+        stop: StopId,
+    ) {
+        match func {
+            Callee::Func(g) => {
+                for a in args {
+                    self.operand(a, true);
+                }
+                self.code.call(self.pg.fidx[g]);
+                self.store_place(dest, true);
+                self.after_call(next, cleanup);
+            }
+            Callee::Indirect(o) => {
+                let ty = self.operand_deref(o);
+                let Ty::FnRef(..) = &ty else {
+                    self.bad(format!("関数値でない間接呼び出し {ty:?}"));
+                    return;
+                };
+                for a in args {
+                    self.operand(a, true);
+                }
+                let tid = self.pg.tys.id(&ty);
+                self.code.call(self.pg.f_disp(tid));
+                self.store_place(dest, true);
+                self.after_call(next, cleanup);
+            }
+            Callee::Builtin(b) => self.builtin(*b, args, dest, next, cleanup, stop),
+        }
+    }
+
+    fn some_none(&mut self, dest: &Place) -> Option<TypeId> {
+        match self.place_ty(dest) {
+            Ty::Adt(t) => Some(t),
+            _ => {
+                self.bad("Option を返す組み込みの戻り先".into());
+                None
+            }
+        }
+    }
+
+    fn builtin(
+        &mut self,
+        b: Builtin,
+        args: &[Operand],
+        dest: &Place,
+        next: BlockId,
+        cleanup: BlockId,
+        stop: StopId,
+    ) {
+        use Builtin::*;
+        let ib = self.pg.ib;
+        match b {
+            ListNew | BytesNew => {
+                self.code.call(ib + F_VEC_NEW);
+            }
+            ListLen | BytesLen => {
+                self.operand_deref(&args[0]);
+                self.code.i32_load(0).i64_extend_i32_u();
+            }
+            ListIsEmpty | BytesIsEmpty => {
+                self.operand_deref(&args[0]);
+                self.code.i32_load(0).i32_eqz();
+            }
+            StrLen => {
+                self.operand_deref(&args[0]);
+                self.code.call(ib + F_STR_CHARS);
+            }
+            StrByteLen => {
+                self.operand_deref(&args[0]);
+                self.code.i32_load(0).i64_extend_i32_u();
+            }
+            StrIsEmpty => {
+                self.operand_deref(&args[0]);
+                self.code.i32_load(0).i32_eqz();
+            }
+            ListPush => {
+                let lt = self.operand_deref(&args[0]);
+                let Ty::List(et) = lt else {
+                    self.bad("List でない ListPush".into());
+                    return;
+                };
+                self.code.i32c(8).call(ib + F_VEC_PUSH_SLOT).lset(self.a1);
+                self.operand(&args[1], true);
+                if let Some(sv) = self.spill(&et) {
+                    self.code.lget(self.a1).lget(sv);
+                    store_op(&mut self.code, &et, 0);
+                }
+            }
+            BytesPush => {
+                self.operand_deref(&args[0]);
+                self.code.i32c(1).call(ib + F_VEC_PUSH_SLOT).lset(self.a1);
+                self.operand_deref(&args[1]);
+                self.code.i32_wrap_i64().lset(self.sv32);
+                self.code.lget(self.a1).lget(self.sv32).i32_store8(0);
+            }
+            ListGet | ListGetMut | BytesGet => {
+                let Some(opt) = self.some_none(dest) else {
+                    return;
+                };
+                let _ = opt;
+                let lt = self.operand_deref(&args[0]);
+                self.code.lset(self.a0);
+                self.operand_deref(&args[1]);
+                self.code.lset(self.t0);
+                // 0 <= i < len（符号なしの比較で負も弾く）
+                self.code
+                    .lget(self.t0)
+                    .lget(self.a0)
+                    .i32_load(0)
+                    .i64_extend_i32_u()
+                    .i64_lt_u()
+                    .if_(I32);
+                if b == BytesGet {
+                    self.code.i32c(16).call(ib + F_ALLOC).lset(self.a1);
+                    self.code
+                        .lget(self.a1)
+                        .i32c(OPTION_SOME as i32)
+                        .i32_store(0);
+                    self.code
+                        .lget(self.a1)
+                        .lget(self.a0)
+                        .i32_load(8)
+                        .lget(self.t0)
+                        .i32_wrap_i64()
+                        .i32_add()
+                        .i32_load8_u(0)
+                        .i64_extend_i32_u()
+                        .i64_store(8);
+                } else {
+                    let _ = lt;
+                    self.code.i32c(16).call(ib + F_ALLOC).lset(self.a1);
+                    self.code
+                        .lget(self.a1)
+                        .i32c(OPTION_SOME as i32)
+                        .i32_store(0);
+                    self.code
+                        .lget(self.a1)
+                        .lget(self.a0)
+                        .i32_load(8)
+                        .lget(self.t0)
+                        .i32_wrap_i64()
+                        .i32c(3)
+                        .i32_shl()
+                        .i32_add()
+                        .i32_store(8);
+                }
+                self.code.lget(self.a1);
+                self.code.else_();
+                self.code.i32c(8).call(ib + F_ALLOC).lset(self.a1);
+                self.code
+                    .lget(self.a1)
+                    .i32c(OPTION_NONE as i32)
+                    .i32_store(0);
+                self.code.lget(self.a1);
+                self.code.end();
+            }
+            OptIsSome | OptIsNone | ResIsOk | ResIsErr => {
+                self.operand_deref(&args[0]);
+                let idx = match b {
+                    OptIsSome => OPTION_SOME,
+                    OptIsNone => OPTION_NONE,
+                    ResIsOk => RESULT_OK,
+                    _ => RESULT_ERR,
+                };
+                self.code.i32_load(0).i32c(idx as i32).i32_eq();
+            }
+            IntMinValue => {
+                self.code.i64c(i64::MIN);
+            }
+            ToFloat => {
+                self.operand_deref(&args[0]);
+                self.code.f64_convert_i64_s();
+            }
+            ToInt => {
+                if self.some_none(dest).is_none() {
+                    return;
+                }
+                self.operand_deref(&args[0]);
+                self.code.f64_trunc().lset(self.svf);
+                self.code
+                    .lget(self.svf)
+                    .f64c(-9_223_372_036_854_775_808.0)
+                    .f64_ge();
+                self.code
+                    .lget(self.svf)
+                    .f64c(9_223_372_036_854_775_808.0)
+                    .f64_lt()
+                    .i32_and();
+                self.code.if_(I32);
+                self.code.i32c(16).call(ib + F_ALLOC).lset(self.a1);
+                self.code
+                    .lget(self.a1)
+                    .i32c(OPTION_SOME as i32)
+                    .i32_store(0);
+                self.code
+                    .lget(self.a1)
+                    .lget(self.svf)
+                    .raw(&[0xB0])
+                    .i64_store(8);
+                self.code.lget(self.a1);
+                self.code.else_();
+                self.code.i32c(8).call(ib + F_ALLOC).lset(self.a1);
+                self.code
+                    .lget(self.a1)
+                    .i32c(OPTION_NONE as i32)
+                    .i32_store(0);
+                self.code.lget(self.a1);
+                self.code.end();
+            }
+            ListSumInt => {
+                // 評価器と同じ: 先頭から順に検査つきで足し、あふれたら停止。
+                self.operand_deref(&args[0]);
+                self.code.lset(self.a0);
+                self.code.i64c(0).lset(self.t0).i32c(0).lset(self.a1);
+                self.code.block(VOID).loop_(VOID);
+                self.code
+                    .lget(self.a1)
+                    .lget(self.a0)
+                    .i32_load(0)
+                    .i32_ge_u()
+                    .br_if(1);
+                self.code
+                    .lget(self.a0)
+                    .i32_load(8)
+                    .lget(self.a1)
+                    .i32c(3)
+                    .i32_shl()
+                    .i32_add()
+                    .i64_load(0)
+                    .lset(self.t1);
+                self.code
+                    .lget(self.t0)
+                    .lget(self.t1)
+                    .i64_add()
+                    .lset(self.t2);
+                self.code
+                    .lget(self.t0)
+                    .lget(self.t2)
+                    .i64_xor()
+                    .lget(self.t1)
+                    .lget(self.t2)
+                    .i64_xor()
+                    .i64_and()
+                    .i64c(0)
+                    .i64_lt_s();
+                self.code.if_(VOID);
+                self.stop_to(stop, cleanup, 3);
+                self.code.end();
+                self.code.lget(self.t2).lset(self.t0);
+                self.code
+                    .lget(self.a1)
+                    .i32c(1)
+                    .i32_add()
+                    .lset(self.a1)
+                    .br(0);
+                self.code.end().end();
+                self.code.lget(self.t0);
+            }
+            Compare(op) => {
+                let t = self.operand_deref(&args[0]);
+                self.code.lset(self.a0);
+                self.operand_deref(&args[1]);
+                self.code.lset(self.a1);
+                if !is_heap(&t) {
+                    self.bad(format!("Compare の {t:?}"));
+                    return;
+                }
+                let tid = self.pg.tys.id(&t);
+                match op {
+                    BinOp::Eq | BinOp::Ne => {
+                        self.code
+                            .lget(self.a0)
+                            .lget(self.a1)
+                            .call(self.pg.f_eq(tid));
+                        if op == BinOp::Ne {
+                            self.code.i32_eqz();
+                        }
+                    }
+                    _ => {
+                        self.code
+                            .lget(self.a0)
+                            .lget(self.a1)
+                            .call(self.pg.f_cmp(tid))
+                            .lset(self.sv32);
+                        let c = self.sv32;
+                        match op {
+                            BinOp::Lt => {
+                                self.code.lget(c).i32c(-1).i32_eq();
+                            }
+                            BinOp::Gt => {
+                                self.code.lget(c).i32c(1).i32_eq();
+                            }
+                            BinOp::Le => {
+                                self.code
+                                    .lget(c)
+                                    .i32c(-1)
+                                    .i32_eq()
+                                    .lget(c)
+                                    .i32_eqz()
+                                    .i32_or();
+                            }
+                            _ => {
+                                self.code
+                                    .lget(c)
+                                    .i32c(1)
+                                    .i32_eq()
+                                    .lget(c)
+                                    .i32_eqz()
+                                    .i32_or();
+                            }
+                        }
+                    }
+                }
+            }
+            other => {
+                self.bad(format!("組み込み {other:?}"));
+                return;
+            }
+        }
+        self.store_place(dest, true);
+        if b == ListSumInt {
+            self.after_call(next, cleanup);
+        } else {
+            self.jump(next, 0);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn checked(
+        &mut self,
+        op: ArithOp,
+        a: &Operand,
+        b: &Operand,
+        dest: &Place,
+        next: BlockId,
+        stop: StopId,
+        cleanup: BlockId,
+    ) {
+        let (t0, t1, t2) = (self.t0, self.t1, self.t2);
+        self.operand_deref(a);
+        self.code.lset(t0);
+        self.operand_deref(b);
+        self.code.lset(t1);
+        let bin = |g: &mut Self, byte: u8, x: u32, y: u32| {
+            g.code.lget(x).lget(y).raw(&[byte]);
+        };
+        if matches!(op, ArithOp::Add | ArithOp::Sub | ArithOp::Mul) {
+            bin(self, [0x7C, 0x7D, 0x7E][op as usize], t0, t1);
+            self.code.lset(t2);
+        }
+        match op {
+            ArithOp::Add => {
+                bin(self, 0x85, t0, t2);
+                bin(self, 0x85, t1, t2);
+                self.code.i64_and().i64c(0).i64_lt_s();
+            }
+            ArithOp::Sub => {
+                bin(self, 0x85, t0, t1);
+                bin(self, 0x85, t0, t2);
+                self.code.i64_and().i64c(0).i64_lt_s();
+            }
+            ArithOp::Mul => {
+                self.code.lget(t0).i64c(-1).i64_eq().if_(I32);
+                self.code.lget(t1).i64c(i64::MIN).i64_eq();
+                self.code.else_();
+                self.code.lget(t0).i64c(0).i64_ne().if_(I32);
+                bin(self, 0x7F, t2, t0);
+                self.code.lget(t1).i64_ne();
+                self.code.else_().i32c(0).end();
+                self.code.end();
+            }
+            ArithOp::Div | ArithOp::Rem => {
+                self.code.lget(t1).i64_eqz();
+                self.code
+                    .lget(t0)
+                    .i64c(i64::MIN)
+                    .i64_eq()
+                    .lget(t1)
+                    .i64c(-1)
+                    .i64_eq()
+                    .i32_and()
+                    .i32_or();
+            }
+            ArithOp::Shl | ArithOp::Shr => {
+                self.code.lget(t1).i64c(63).i64_gt_u();
+            }
+        }
+        self.code.if_(VOID);
+        self.stop_to(stop, cleanup, 1);
+        self.code.else_();
+        match op {
+            ArithOp::Div => bin(self, 0x7F, t0, t1),
+            ArithOp::Rem => bin(self, 0x81, t0, t1),
+            ArithOp::Shl => bin(self, 0x86, t0, t1),
+            ArithOp::Shr => bin(self, 0x88, t0, t1),
+            _ => {
+                self.code.lget(t2);
+            }
+        }
+        self.store_place(dest, false);
+        self.jump(next, 1);
+        self.code.end();
+    }
+
+    // ---- 関数全体 ----
+
+    pub fn run(mut self) -> (FnOut, Vec<String>) {
+        let f = self.f;
+        // 値の型を持つ引数、その後ろに非引数の局所、その後ろに作業用の局所。
+        let mut addressed = vec![false; f.locals.len()];
+        for b in &f.blocks {
+            for s in &b.stmts {
+                if let Stmt::Assign(_, Rvalue::Ref(p) | Rvalue::RefMut(p)) = s {
+                    if p.proj.is_empty() {
+                        addressed[p.base] = true;
+                    }
+                }
+            }
+        }
+        let mut params = vec![];
+        let mut next = 0u32;
+        let mut loc = vec![Loc::No; f.locals.len()];
+        let mut frame = 0u32;
+        let mut param_locs = vec![];
+        for &l in &f.params {
+            if let Err(e) = check_ty(self.pg.p, &f.locals[l].ty, &mut vec![]) {
+                self.errs.push(format!(
+                    "{} 引数 _{l}: {e} は段 2 の対象外（出力先 wasm）",
+                    self.name
+                ));
+            }
+            if let Some(t) = vt(&f.locals[l].ty) {
+                params.push(t);
+                param_locs.push((l, next));
+                if !addressed[l] {
+                    loc[l] = Loc::W(next);
+                }
+                next += 1;
+            }
+        }
+        for (l, a) in addressed.iter().enumerate() {
+            if *a && vt(&f.locals[l].ty).is_some() {
+                loc[l] = Loc::Frame(frame);
+                frame += 8;
+            }
+        }
+        let mut decl: Vec<u8> = vec![];
+        for (l, lc) in f.locals.iter().enumerate() {
+            if let Err(e) = check_ty(self.pg.p, &lc.ty, &mut vec![]) {
+                self.errs.push(format!(
+                    "{} 局所 _{l} `{}`: {e} は段 2 の対象外（出力先 wasm）",
+                    self.name, lc.name
+                ));
+                continue;
+            }
+            if matches!(loc[l], Loc::No) && !f.params.contains(&l) && !addressed[l] {
+                if let Some(t) = vt(&lc.ty) {
+                    loc[l] = Loc::W(next);
+                    next += 1;
+                    decl.push(t);
+                }
+            }
+        }
+        let mut alloc = |t: u8, decl: &mut Vec<u8>| {
+            let i = next;
+            next += 1;
+            decl.push(t);
+            i
+        };
+        self.t0 = alloc(I64, &mut decl);
+        self.t1 = alloc(I64, &mut decl);
+        self.t2 = alloc(I64, &mut decl);
+        self.pc = alloc(I32, &mut decl);
+        self.sa = alloc(I32, &mut decl);
+        self.a0 = alloc(I32, &mut decl);
+        self.a1 = alloc(I32, &mut decl);
+        self.sv32 = alloc(I32, &mut decl);
+        self.sv64 = alloc(I64, &mut decl);
+        self.svf = alloc(F64, &mut decl);
+        self.fp = alloc(I32, &mut decl);
+        self.loc = loc;
+        self.frame = frame;
+        let results: Vec<u8> = vt(&f.ret).into_iter().collect();
+        let n = f.blocks.len();
+        // 前置き: 枠の確保。
+        if frame > 0 {
+            self.code
+                .gget(G_SP)
+                .i32c(frame as i32)
+                .i32_sub()
+                .lset(self.fp);
+            self.code
+                .lget(self.fp)
+                .gget(G_STACK_LO)
+                .i32_lt_u()
+                .if_(VOID)
+                .unreachable()
+                .end();
+            self.code.lget(self.fp).gset(G_SP);
+            self.code
+                .lget(self.fp)
+                .i32c(0)
+                .i32c(frame as i32)
+                .memory_fill();
+            for (l, w) in &param_locs {
+                if let Loc::Frame(o) = self.loc[*l] {
+                    let t = f.locals[*l].ty.clone();
+                    self.code.lget(self.fp).lget(*w);
+                    store_op(&mut self.code, &t, o);
+                }
+            }
+        }
+        self.code.loop_(VOID);
+        for _ in 0..n {
+            self.code.block(VOID);
+        }
+        let targets: Vec<u32> = (0..n as u32).collect();
+        self.code.lget(self.pc).br_table(&targets, n as u32 - 1);
+        for (k, bl) in f.blocks.iter().enumerate() {
+            self.code.end();
+            self.bb = k;
+            self.depth = (n - 1 - k) as u32;
+            for s in &bl.stmts {
+                self.stmt(s);
+            }
+            self.term(&bl.term);
+        }
+        self.code.end();
+        self.code.unreachable();
+        let mut body = vec![];
+        let mut runs: Vec<(u32, u8)> = vec![];
+        for t in decl {
+            match runs.last_mut() {
+                Some((c, ty)) if *ty == t => *c += 1,
+                _ => runs.push((1, t)),
+            }
+        }
+        uleb(&mut body, runs.len() as u64);
+        for (c, t) in runs {
+            uleb(&mut body, c as u64);
+            body.push(t);
+        }
+        body.extend(&self.code.b);
+        body.push(0x0B);
+        (
+            FnOut {
+                params,
+                results,
+                body,
+            },
+            self.errs,
+        )
+    }
+}

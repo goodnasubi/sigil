@@ -359,22 +359,6 @@ fn rejected(tag: &str, body: &str) -> Vec<String> {
 fn unsupported_is_rejected_before_any_bytes() {
     let cases = [
         (
-            "string",
-            format!("pub fn main(n: Int) -> String\n{HDR}{{\n  return \"a\";\n}}\n"),
-        ),
-        (
-            "list",
-            format!("pub fn main(n: Int) -> Int\n{HDR}{{\n  let xs: List<Int> = List.new();\n  return n;\n}}\n"),
-        ),
-        (
-            "struct",
-            format!("struct P {{ x: Int }}\n\npub fn main(n: Int) -> Int\n{HDR}{{\n  let p = P {{ x: n }};\n  return p.x;\n}}\n"),
-        ),
-        (
-            "closure",
-            format!("pub fn main(n: Int) -> Int\n{HDR}{{\n  let f = move |x| x + n;\n  return f(1);\n}}\n"),
-        ),
-        (
             "builtin",
             "pub fn main(n: Int) -> Int\n  intent \"試験\"\n  requires none\n  ensures none\n  effects console\n{\n  console.log(&n);\n  return n;\n}\n".to_string(),
         ),
@@ -392,7 +376,7 @@ fn unsupported_is_rejected_before_any_bytes() {
     // 呼ばれる関数の中の未対応は、呼び出し元の関数名つきで拒否される。
     let d = rejected(
         "callee",
-        &format!("fn helper(n: Int) -> String\n{HDR}{{\n  return \"x\";\n}}\n\npub fn main(n: Int) -> Int\n{HDR}{{\n  let s = helper(n);\n  return n;\n}}\n"),
+        "fn helper(n: Int) -> Int\n  intent \"試験\"\n  requires none\n  ensures none\n  effects console\n{\n  console.log(&n);\n  return n;\n}\n\npub fn main(n: Int) -> Int\n  intent \"試験\"\n  requires none\n  ensures none\n  effects console\n{\n  let s = helper(n);\n  return n;\n}\n",
     )
     .join("\n");
     assert!(
@@ -425,7 +409,7 @@ fn deterministic_no_imports_no_memory_or_table_export() {
     );
     let ex = field(&j, "exports").unwrap();
     assert_eq!(
-        ex, "entry:function,stop:global",
+        ex, "entry:function,stop:global,live_blocks:function",
         "memory／table を export しない: {j}"
     );
     assert_eq!(field(&j, "ok").as_deref(), Some("10"));

@@ -271,8 +271,19 @@ pub fn bool_str(pg: &Prog) -> Fx {
 
 /// export `ui_call(tid, clos, a, b) -> i32`: 型番号 `tid` の関数値を 1〜2 個の引数（すべて i32）で呼ぶ。
 /// 関数値は借用で、引数は呼び先の所有になる。`Unit` を返す型は 0 を返す。
+///
+/// 入口（`entry`・篩型の `check` の包みと同じ）で `G_STOP` と `G_PRESSURE` を 0 に戻す（Issue #939）。呼び先の利用者の関数は、呼び出しの
+/// 直後に両方を見て cleanup へ入る（`after_call`）ので、前の呼び出しや host の割り当て（`ui_str_alloc` など）が残した古い値を
+/// 今回の停止にしないため。host が呼ぶ前に `stop` を 0 に戻す形（`wasm_host.js`）は、この戻しと二重になるが意味は変わらない
+/// （host は呼び出しのあとに `stop` を読む）。
+///
+/// 他の UI 経路の export（`ui_clone`・`ui_alloc`・`ui_str_alloc`・`ui_str_data`・`ui_drop`・`ui_result`）は戻さない: 利用者の関数を呼ばず、
+/// `G_STOP`／`G_PRESSURE` を見る停止判定（`after_call`）も持たないので、残った値の影響を受けない。割り当てで立った圧力は、次の
+/// `ui_call`／`entry` の入口で捨てる（枯渇が続くなら、次の `memory.grow` の失敗で立て直される）。
 pub fn ui_call(pg: &Prog) -> Fx {
     let mut a = Asm::new();
+    a.i32c(0).gset(G_STOP);
+    a.i32c(0).gset(G_PRESSURE);
     for (tid, t) in pg.tys.list.iter().enumerate() {
         let Ty::FnRef(ps, r) = t else { continue };
         if ps.is_empty() || ps.len() > 2 || ps.iter().any(|x| vt(x) != Some(I32)) {

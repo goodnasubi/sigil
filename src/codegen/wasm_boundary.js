@@ -252,6 +252,69 @@ function ldGet(mem, tys, di, raw) {
   return root[0];
 }
 
+// 停止中なら言語上の停止の失敗の応答、そうでなければ null。
+function ldStopFailure(module, x) {
+  const s = x.stop.value;
+  if (s === 0) return null;
+  const sites = ldCustom(module, "sigil.stops") || [];
+  const site = sites.find((t) => t.id === s - 1);
+  if (site === undefined) return { ok: false, failure: { kind: "internal", message: "未知の停止地点" } };
+  return { ok: false, failure: { kind: "stop", stop: { kind: site.kind, func: site.func, line: site.line, during: site.during } } };
+}
+
+// 入口の引数の篩型の条件を、入口を実行する前に検査する（Issue #926。ADR 0039 決定 4。JS 出力の `checkEntryRefined` と同じ順序）。
+// 篩型の値ごとに、基底型の値の新しい複製を線形メモリへ書き、`bd_check_N` を呼ぶ（検査の関数が値を消費する）。
+// 戻りは null（合格）、または失敗の応答。条件式の中の停止は言語上の停止として返す。
+function ldCheckEntry(module, x, mem, tys, chk, nargs) {
+  const st = [];
+  for (let i = chk.params.length - 1; i >= 0; i--) {
+    if (chk.params[i] >= 0) st.push([chk.params[i], nargs[i], 0]);
+  }
+  while (st.length > 0) {
+    const t = st.pop();
+    const d = chk.tys[t[0]];
+    const v = t[1];
+    if (t[2] === 1) {
+      const a = [];
+      ldPut(x, mem, tys, d.d, v, a);
+      const arm = x[d.f](...a);
+      const sf = ldStopFailure(module, x);
+      if (sf !== null) return sf;
+      if (arm !== 0) return ldEntryFail("篩型 " + d.n + " の条件を満たしていない");
+      continue;
+    }
+    switch (d.k) {
+      case "refined":
+        st.push([t[0], v, 1]);
+        if (d.e >= 0) st.push([d.e, v, 0]);
+        break;
+      case "list":
+        if (d.e >= 0) for (let i = v.length - 1; i >= 0; i--) st.push([d.e, v[i], 0]);
+        break;
+      case "tuple":
+        for (let i = d.e.length - 1; i >= 0; i--) {
+          if (d.e[i] >= 0) st.push([d.e[i], v[i], 0]);
+        }
+        break;
+      case "struct":
+        for (let i = d.e.length - 1; i >= 0; i--) {
+          if (d.e[i] >= 0) st.push([d.e[i], v.fields[i], 0]);
+        }
+        break;
+      case "enum": {
+        const es = d.v[v.tag];
+        for (let i = es.length - 1; i >= 0; i--) {
+          if (es[i] >= 0) st.push([es[i], v.fields[i], 0]);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return null;
+}
+
 function invokeWasm(module, args, host) {
   if (ldBusy) return ldHostFail("実行中の invoke への再入");
   const ent = ldCustom(module, "sigil.entry");
@@ -304,14 +367,14 @@ function invokeWasm(module, args, host) {
     const x = new WebAssembly.Instance(module, imports).exports;
     const wargs = [];
     for (let i = 0; i < ent.params.length; i++) ldPut(x, mem, tys, ent.params[i], nargs[i], wargs);
-    const raw = x.entry(...wargs);
-    const s = x.stop.value;
-    if (s !== 0) {
-      const sites = ldCustom(module, "sigil.stops") || [];
-      const site = sites.find((t) => t.id === s - 1);
-      if (site === undefined) return { ok: false, failure: { kind: "internal", message: "未知の停止地点" } };
-      return { ok: false, failure: { kind: "stop", stop: { kind: site.kind, func: site.func, line: site.line, during: site.during } } };
+    if (ent.chk !== undefined) {
+      const bad = ldCheckEntry(module, x, mem, tys, ent.chk, nargs);
+      if (bad !== null) return bad;
+      if (hostErr !== null) return ldHostFail(hostErr);
     }
+    const raw = x.entry(...wargs);
+    const sf = ldStopFailure(module, x);
+    if (sf !== null) return sf;
     const value = ldGet(mem, tys, ent.ret, raw);
     // 戻り値を取り出した後、Sigil 内の所有値を規則どおり破棄する（ADR 0039 決定 4）。
     if (ent.ret_tid >= 0) x.bd_drop(ent.ret_tid, raw);

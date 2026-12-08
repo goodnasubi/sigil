@@ -397,7 +397,6 @@ fn invalid_specs_exit_1_and_leave_no_output() {
         ("拡張子", wasm_args(&[], "add", "out/a.js")),
         ("入口なし", wasm_args(&[], "nope", "out/a.mjs")),
         ("関数値の引数", wasm_args(&[], "bad_struct", "out/a.mjs")),
-        ("篩型の引数", wasm_args(&[], "bad_refined", "out/a.mjs")),
         ("非 UI を --ui", wasm_args(&["--ui"], "add", "out/a.mjs")),
         (
             "emit 重複",

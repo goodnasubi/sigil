@@ -63,17 +63,45 @@ impl fmt::Display for JsBuildError {
 }
 
 /// 入口の署名の元の宣言（篩型は lowering で基底型に消えるため、入口検査にはこちらが要る）。
-struct EntryAst {
-    params: Vec<crate::ast::Type>,
+#[derive(Debug, Clone)]
+pub(crate) struct EntryAst {
+    pub(crate) params: Vec<crate::ast::Type>,
     /// 篩型の宣言（名前, 基底型）。
-    refined: Vec<(String, crate::ast::Type)>,
-    structs: Vec<crate::ast::StructDecl>,
-    enums: Vec<crate::ast::EnumDecl>,
+    pub(crate) refined: Vec<(String, crate::ast::Type)>,
+    pub(crate) structs: Vec<crate::ast::StructDecl>,
+    pub(crate) enums: Vec<crate::ast::EnumDecl>,
     /// 入口の引数の中に現れる篩型の名前（`check` 関数を SIR に含める対象）。
-    check_names: Vec<String>,
+    pub(crate) check_names: Vec<String>,
 }
 
-fn subst_ty(t: &crate::ast::Type, subst: &HashMap<String, crate::ast::Type>) -> crate::ast::Type {
+/// 入口 `func` の署名と宣言から `EntryAst` を作る（Wasm 出力の入口検査用）。末尾の一致で決められない型名も返す。
+pub(crate) fn build_entry_ast(file: &crate::ast::File, func: &str) -> (EntryAst, Vec<String>) {
+    let (names, amb) = entry_refined(file, func);
+    let mut ea = EntryAst {
+        params: vec![],
+        refined: vec![],
+        structs: vec![],
+        enums: vec![],
+        check_names: names,
+    };
+    for i in &file.items {
+        match i {
+            crate::ast::Item::Type(t) => ea.refined.push((t.name.clone(), t.base.clone())),
+            crate::ast::Item::Struct(d) => ea.structs.push(d.clone()),
+            crate::ast::Item::Enum(d) => ea.enums.push(d.clone()),
+            crate::ast::Item::Fn(d) if d.name == func => {
+                ea.params = d.params.iter().map(|pa| pa.ty.clone()).collect();
+            }
+            _ => {}
+        }
+    }
+    (ea, amb)
+}
+
+pub(crate) fn subst_ty(
+    t: &crate::ast::Type,
+    subst: &HashMap<String, crate::ast::Type>,
+) -> crate::ast::Type {
     use crate::ast::Type;
     match t {
         Type::Path { path, args } if args.is_empty() && path.len() == 1 => {
@@ -131,7 +159,11 @@ fn decl_find<'a, T>(decls: &'a [T], path: &[String], get: impl Fn(&T) -> &str) -
     }
 }
 
-fn decl_match<'a, T>(decls: &'a [T], path: &[String], get: impl Fn(&T) -> &str) -> Option<&'a T> {
+pub(crate) fn decl_match<'a, T>(
+    decls: &'a [T],
+    path: &[String],
+    get: impl Fn(&T) -> &str,
+) -> Option<&'a T> {
     match decl_find(decls, path, get) {
         DeclFind::Found(d) => Some(d),
         _ => None,
@@ -168,7 +200,7 @@ pub(crate) fn entry_refined(file: &crate::ast::File, func: &str) -> (Vec<String>
 }
 
 /// 型の中に現れる篩型の名前を集める（構造体・列挙型の欄、型引数の中も辿る）。
-fn collect_refined(
+pub(crate) fn collect_refined(
     ea: &EntryAst,
     t: &crate::ast::Type,
     visited: &mut HashSet<String>,

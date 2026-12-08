@@ -36,7 +36,7 @@ impl Client {
     }
 
     /// 型の記述子（host の `jsonEncode`／`jsonDecode` が読む形）の番号。再帰する型は先に番号を取る。
-    fn desc(&mut self, p: &Program, t: &Ty) -> usize {
+    pub(super) fn desc(&mut self, p: &Program, t: &Ty) -> usize {
         if let Some(&i) = self.map.get(t) {
             return i;
         }
@@ -122,12 +122,36 @@ impl Client {
 
 /// 入口の境界（引数の型・戻り値の型）の記述子の表（カスタムセクション `sigil.entry`）。`ret_tid` は戻り値を破棄するときの
 /// 型番号（所有ブロックでなければ -1）。
-pub fn boundary_json(p: &Program, params: &[Ty], ret: &Ty, ret_tid: i64) -> String {
+/// `chk` は入口の引数の篩型の検査（Issue #926）。篩型を含む引数があるときだけ `"chk"` を足す。
+pub fn boundary_json(
+    p: &Program,
+    params: &[Ty],
+    ret: &Ty,
+    ret_tid: i64,
+    chk: Option<super::entry_check::Chk<'_>>,
+) -> String {
     let mut c = Client::default();
     let ps: Vec<String> = params.iter().map(|t| c.desc(p, t).to_string()).collect();
     let r = c.desc(p, ret);
+    // 検査の記述子が境界の型記述子（`d`）を足すので、`tys` は検査の記述子を作った後に出す。
+    let chk_json = match chk {
+        Some(mut k) => {
+            let roots = k.params(&mut c, params);
+            if roots.iter().any(|&x| x >= 0) {
+                let rs: Vec<String> = roots.iter().map(|x| x.to_string()).collect();
+                format!(
+                    r#","chk":{{"tys":[{}],"params":[{}]}}"#,
+                    k.descs.join(","),
+                    rs.join(",")
+                )
+            } else {
+                String::new()
+            }
+        }
+        None => String::new(),
+    };
     format!(
-        r#"{{"tys":[{}],"params":[{}],"ret":{r},"ret_tid":{ret_tid}}}"#,
+        r#"{{"tys":[{}],"params":[{}],"ret":{r},"ret_tid":{ret_tid}{chk_json}}}"#,
         c.descs.join(","),
         ps.join(",")
     )

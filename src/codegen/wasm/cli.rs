@@ -4,7 +4,7 @@
 //! `.wasm` を取得して照合してからコンパイルする（不一致なら `failure.kind=host`）。生成前に依存閉包全体を診断し、
 //! 生成後に機械検査（import ⊆ 依存閉包の一覧・`memory`/`table` を export しない・決定論・秘密の走査）を行う。
 //! 検査のどれかが失敗したら、部分的な出力を残さず、既存の出力も上書きしない。
-use super::{generate_report, Options};
+use super::{generate_report_checked, Options};
 use crate::exec::RunError;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -96,18 +96,21 @@ pub fn generate_pair(
             "関数 {func} がない"
         ))));
     };
+    // 非 UI の入口の引数の篩型は、入口の実行前に `check` 関数で検査する（Issue #926。ADR 0039 決定 4）。
+    let mut entry_ast = None;
     if ui {
         crate::codegen::js::check_ui_entry(decl)
             .map_err(|m| WasmCliError::Run(RunError::Entry(m)))?;
     } else {
-        reject_refined(&file, decl)?;
+        entry_ast = Some(entry_ast_of(&file, decl)?);
     }
     let typed = crate::check::typed_with(&file, &opts)
         .map_err(|e| WasmCliError::Run(RunError::Check(e)))?;
     let p = if ui {
         crate::lower::lower_ui(&typed, func)
     } else {
-        crate::lower::lower(&typed, func)
+        let names = entry_ast.as_ref().map_or(&[][..], |e| &e.check_names[..]);
+        crate::lower::lower_with_checks(&typed, func, names)
     }
     .map_err(|e| WasmCliError::Run(RunError::Unsupported(e.0)))?;
     if let Err(errs) = crate::verify::verify(&p) {
@@ -121,13 +124,14 @@ pub fn generate_pair(
         window: false,
         boundary: !ui,
     };
-    let (bytes, hosts) = generate_report(&p, &gen_opts).map_err(|e| match e {
-        super::WasmBuildError::Unsupported(ds) => WasmCliError::Unsupported(ds),
-        super::WasmBuildError::Internal(m) => WasmCliError::Internal(m),
-    })?;
+    let (bytes, hosts) =
+        generate_report_checked(&p, &gen_opts, entry_ast.as_ref()).map_err(|e| match e {
+            super::WasmBuildError::Unsupported(ds) => WasmCliError::Unsupported(ds),
+            super::WasmBuildError::Internal(m) => WasmCliError::Internal(m),
+        })?;
     // 決定論: 同じ入力から同じバイト列。
-    let (again, _) =
-        generate_report(&p, &gen_opts).map_err(|e| WasmCliError::Internal(e.to_string()))?;
+    let (again, _) = generate_report_checked(&p, &gen_opts, entry_ast.as_ref())
+        .map_err(|e| WasmCliError::Internal(e.to_string()))?;
     if again != bytes {
         return Err(WasmCliError::Unsupported(vec![
             "生成後検査: 同じ入力から違うバイト列ができた（決定論の違反）".into(),
@@ -161,30 +165,30 @@ pub fn generate_pair(
     Ok((bytes, text))
 }
 
-/// 入口の引数に篩型（入口の検査が要る）が現れるなら、生成前に拒否する（後続）。
-fn reject_refined(file: &crate::ast::File, d: &crate::ast::FnDecl) -> Result<(), WasmCliError> {
+/// 入口の署名の元の宣言（篩型の入口検査用）。総称関数と、末尾の一致で型を決められない入口は生成前に拒否する。
+fn entry_ast_of(
+    file: &crate::ast::File,
+    d: &crate::ast::FnDecl,
+) -> Result<crate::codegen::js::EntryAst, WasmCliError> {
     let name = &d.name;
     if !d.generics.is_empty() {
         return Err(WasmCliError::Unsupported(vec![format!(
             "入口 {name} は総称関数にできない（出力先 wasm）"
         )]));
     }
-    let (names, amb) = crate::codegen::js::entry_refined(file, name);
-    let mut diags: Vec<String> = names
-        .iter()
-        .map(|n| {
-            format!(
-                "入口 {name} の引数に篩型 `{n}` がある。篩型の入口の検査は Wasm 出力では未対応（出力先 wasm。JS へは切り替えない）"
-            )
-        })
-        .collect();
-    diags.extend(amb.iter().map(|n| {
-        format!("入口 {name} の引数の型 `{n}` に対応する宣言が決められない（出力先 wasm）")
-    }));
-    if diags.is_empty() {
-        Ok(())
+    let (ea, amb) = crate::codegen::js::build_entry_ast(file, name);
+    if amb.is_empty() {
+        Ok(ea)
     } else {
-        Err(WasmCliError::Unsupported(diags))
+        Err(WasmCliError::Unsupported(
+            amb.iter()
+                .map(|n| {
+                    format!(
+                        "入口 {name} の引数の型 `{n}` に対応する宣言が決められない（出力先 wasm）"
+                    )
+                })
+                .collect(),
+        ))
     }
 }
 

@@ -2,7 +2,7 @@
 //! `Endpoint<Req, Resp>`・`HttpMethod`・`ClientError`・`client.endpoint` の型・標準操作の土台。
 //!
 //! 段 1 は検査まで。`client.fetch`／`client.fetch_auth`／`client.mount`・`ClientProgram` の実行実装、サーバー側の操作、
-//! `sigil build --target fullstack` は後段で、使うと未対応として明示的に拒否する（黙って代替しない）。
+//! `sigil build --target fullstack` は段 4（Issue #911）で実装した（試験は `tests/fullstack_911.rs`）。
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

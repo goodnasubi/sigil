@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-const USAGE: &str = "使い方:\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build [--emit js|native] [--ui] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops・--ui 以外の指定は不可。`--emit js --ui` は入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 dom）から `mount(rootElement, host)` を export する module を作る）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
+const USAGE: &str = "使い方:\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build --target fullstack [--root <根>] --client <ファイル> <関数> --server <ファイル> <関数> -o <出力ディレクトリ>  クライアント（`--emit js --ui` 相当）とサーバー（ネイティブ）を作り、生成後に秘密の混入を走査する（<出力>/client/app.mjs・boot.mjs・index.html と <出力>/server/app。全部成功したときだけ置き換える）\n  sigil build [--emit js|native] [--ui] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops・--ui 以外の指定は不可。`--emit js --ui` は入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 dom）から `mount(rootElement, host)` を export する module を作る）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
 
 fn read_text(path: &str) -> Result<String, String> {
     sigil::modpath::read_source(std::path::Path::new(path))
@@ -490,6 +490,9 @@ fn main() -> ExitCode {
             let mut root: Option<String> = None;
             let mut emit: Option<String> = None;
             let mut ui = false;
+            let mut target: Option<String> = None;
+            let mut client: Option<(String, String)> = None;
+            let mut server: Option<(String, String)> = None;
             let mut rest: Vec<&String> = args[1..].iter().collect();
             loop {
                 match rest.first().map(|s| s.as_str()) {
@@ -508,6 +511,40 @@ fn main() -> ExitCode {
                         }
                         emit = Some(v);
                         rest.drain(..2);
+                    }
+                    Some("--target") => {
+                        let Some(v) = rest.get(1).map(|s| s.to_string()) else {
+                            eprintln!("--target には fullstack が要る");
+                            return ExitCode::FAILURE;
+                        };
+                        if target.is_some() {
+                            eprintln!("--target が重複している");
+                            return ExitCode::FAILURE;
+                        }
+                        if v != "fullstack" {
+                            eprintln!("未知の --target {v}（fullstack）");
+                            return ExitCode::FAILURE;
+                        }
+                        target = Some(v);
+                        rest.drain(..2);
+                    }
+                    Some(which @ ("--client" | "--server")) => {
+                        let which = which.to_string();
+                        let (Some(f), Some(func)) = (rest.get(1), rest.get(2)) else {
+                            eprintln!("{which} には <ファイル> <関数> が要る");
+                            return ExitCode::FAILURE;
+                        };
+                        let slot = if which == "--client" {
+                            &mut client
+                        } else {
+                            &mut server
+                        };
+                        if slot.is_some() {
+                            eprintln!("{which} が重複している");
+                            return ExitCode::FAILURE;
+                        }
+                        *slot = Some((f.to_string(), func.to_string()));
+                        rest.drain(..3);
                     }
                     Some("--raw-argv") => {
                         raw_argv = true;
@@ -560,6 +597,40 @@ fn main() -> ExitCode {
                     }
                     _ => break,
                 }
+            }
+            if target.is_some() {
+                // `--target fullstack`（ADR 0041 決定 6）。入口は `--client`・`--server` で指す。
+                if emit.is_some() || ui || raw_argv || fs_double || trace || !trust_base.is_empty()
+                {
+                    eprintln!("--target fullstack は --emit・--ui・--raw-argv・--fs-double・--trace-drops・--trust-base と併用できない");
+                    return ExitCode::FAILURE;
+                }
+                let (Some(c), Some(s)) = (client, server) else {
+                    eprintln!("--target fullstack には --client <ファイル> <関数> と --server <ファイル> <関数> が要る");
+                    return ExitCode::FAILURE;
+                };
+                if rest.len() != 2 || rest[0].as_str() != "-o" {
+                    eprintln!("--target fullstack には -o <出力ディレクトリ> だけが要る");
+                    eprintln!("{USAGE}");
+                    return ExitCode::FAILURE;
+                }
+                let plan = sigil::fullstack::Plan {
+                    root: root_dir(root.as_deref()),
+                    client: (std::path::PathBuf::from(c.0), c.1),
+                    server: (std::path::PathBuf::from(s.0), s.1),
+                    dist: std::path::PathBuf::from(rest[1].as_str()),
+                };
+                return match sigil::fullstack::build(&plan) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
+            if client.is_some() || server.is_some() {
+                eprintln!("--client・--server は --target fullstack でだけ使える");
+                return ExitCode::FAILURE;
             }
             let n = rest.len();
             if n != 4 || rest[n - 2].as_str() != "-o" {

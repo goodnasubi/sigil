@@ -147,6 +147,13 @@ pub fn link_project(root: &Path, entry: &Path, opts: &Options) -> R<File> {
     p.link(&name)
 }
 
+/// `link_project` と同じだが、`server.*` の書き換えをしない（生成前診断が、登録とエンドポイントの要求を読むため）。
+pub fn link_project_raw(root: &Path, entry: &Path, opts: &Options) -> R<File> {
+    let mut nop = |_: &Path| {};
+    let (p, name) = run_fs(root, entry, opts, &mut nop)?;
+    p.link_with(&name, false)
+}
+
 /// ソースの並び（先頭が入口のモジュール、残りは入口から `use` で辿られるモジュール。
 /// ファイルの位置は見ず、`module` の宣言の名前で引く）を検査して、1 つのプログラムに結ぶ。
 /// 辿られないソース、同じモジュール名の宣言が 2 つ以上あるのはエラー。

@@ -241,6 +241,49 @@ fn startup_failures_are_fail_closed() {
     }
 }
 
+/// 静的配信の上限（Issue #911）: 1024 件を超えるディレクトリ・保持の総量の超過は、無言で切り捨てずに起動を拒否する。
+/// ちょうど 1024 件は起動できる。
+#[test]
+fn static_limits_fail_closed_instead_of_truncating() {
+    let (dir, exe) = build("server-e2e-909-static-limits", "serve_public");
+    let many = |n: usize| {
+        let d = dir.join(format!("many{n}"));
+        std::fs::create_dir_all(&d).unwrap();
+        for i in 0..n {
+            std::fs::write(d.join(format!("f{i:04}.txt")), "x").unwrap();
+        }
+        d
+    };
+    for (n, ok) in [(1024usize, true), (1025, false)] {
+        let d = many(n);
+        if ok {
+            let server = start(&exe, &d, &[]);
+            assert_eq!(http(server.port, "GET", "/f0000.txt", "", "").status, 200);
+            drop(server);
+        } else {
+            let out = Command::new(&exe)
+                .env("SIGIL_APP_HOST", "127.0.0.1")
+                .env("STATIC_DIR", &d)
+                .output()
+                .unwrap();
+            assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "7", "{n} 件");
+        }
+    }
+    // 総量: 8 MB のファイルを 9 つ（72 MB）は 64 MiB を超える。
+    let big = dir.join("big");
+    std::fs::create_dir_all(&big).unwrap();
+    for i in 0..9 {
+        std::fs::write(big.join(format!("b{i}.bin")), vec![0u8; 8_000_000]).unwrap();
+    }
+    let out = Command::new(&exe)
+        .env("SIGIL_APP_HOST", "127.0.0.1")
+        .env("STATIC_DIR", &big)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "7");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 const FAKE_DOM: &str = r#"
 export function makeDom(origin) {
   const win = {};

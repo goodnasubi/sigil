@@ -1,4 +1,4 @@
-//! P2-3 段 3（Issue #909）: `server.*` の拒否（出力先・書き方・型・効果）と、段 4 の fullstack CLI が未対応のままであること。
+//! P2-3 段 3（Issue #909）: `server.*` の拒否（出力先・書き方・型・効果）。
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -110,32 +110,26 @@ fn unsupported_handlers_and_types_are_rejected_with_reasons() {
     }
 }
 
+/// `server.serve` の効果は固定（ADR 0041 段 3 補足）: ハンドラの効果（clock/console/db/env/random/task の範囲）は
+/// ハンドラ側の宣言で上限が決まり、入口は余分な効果を宣言できない（過大な宣言は `EffectExtra`）。
 #[test]
-fn the_fullstack_cli_stays_unsupported() {
-    let dir = base("cli");
-    std::fs::write(
-        dir.join("app/main.sigil"),
+fn serve_effects_are_exact_and_handler_effects_are_bounded() {
+    let serve = |effects: &str| {
         format!(
-            "module app.main\n  targets server\n  trust none\n\nstruct Q {{ n: Int }}\nstruct A {{ n: Int }}\n\n{}{}",
-            handler("none", "Q", "A"),
-            start(REG)
-        ),
-    )
-    .unwrap();
-    let (c, m) = run_in(
-        &dir,
-        &[
-            "build",
-            "--emit",
-            "fullstack",
-            "--root",
-            ".",
-            "app/main.sigil",
-            "start",
-            "-o",
-            "out",
-        ],
+            "pub fn start() -> Int\n{HEAD}  effects {effects}\n{{\n  let r = server.router();\n  match server.serve(r, 0) {{\n    Ok(_) => {{\n      return 0;\n    }}\n    Err(_) => {{\n      return 7;\n    }}\n  }}\n}}\n"
+        )
+    };
+    let m = rejected(
+        "serve-extra",
+        "server",
+        &serve("clock, console, db, env, fs, net.server, random, task.spawn, task.suspend"),
     );
-    let _ = std::fs::remove_dir_all(&dir);
-    assert_ne!(c, 0, "{m}");
+    assert!(m.contains("`db`") || m.contains("db"), "{m}");
+    // ハンドラの効果が上限を超えるものは、登録の時点で拒否される（`fs.read` は上のテストで固定済み）。
+    let m = rejected(
+        "serve-handler-net",
+        "server",
+        &format!("{}{}", handler("net.server", "Q", "A"), start(REG)),
+    );
+    assert!(m.contains("効果") || m.contains("effect"), "{m}");
 }

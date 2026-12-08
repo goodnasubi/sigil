@@ -13,6 +13,11 @@ impl Proj<'_> {
     /// 入口でないモジュールの関数と型は `<モジュール名>.<名前>` に改め（`.` は利用者の名前に現れないので
     /// 衝突しない）、各モジュールの参照を検査時と同じ解決で、改めた名前に向ける。
     pub(super) fn link(&self, entry: &str) -> R<File> {
+        self.link_with(entry, true)
+    }
+
+    /// `rewrite` が偽なら `server.*` を書き換えずに結ぶ（`sigil build --target fullstack` の生成前診断が読む）。
+    pub(super) fn link_with(&self, entry: &str, rewrite: bool) -> R<File> {
         for m in &self.order {
             let (_, f) = &self.mods[m];
             if m != entry && f.module.trust == Trust::Base && !self.embedded.contains(m) {
@@ -65,6 +70,9 @@ impl Proj<'_> {
             items,
         };
         // ADR 0041 決定 3・5: `server.*` を、型ごとの JSON 変換つきの登録へ書き換える（再検査は呼び出し側）。
+        if !rewrite {
+            return Ok(file);
+        }
         super::server::desugar(file, entry_path)
     }
 }

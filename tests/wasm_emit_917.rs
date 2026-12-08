@@ -236,6 +236,7 @@ fn wasm_norms(
         &WOpts {
             trace_drops: trace,
             window: true,
+            ..Default::default()
         },
     )
     .expect("Wasm を生成できる");
@@ -631,6 +632,7 @@ fn imports_exports_and_determinism() {
         &WOpts {
             trace_drops: false,
             window: false,
+            ..Default::default()
         },
     )
     .unwrap();
@@ -640,7 +642,8 @@ fn imports_exports_and_determinism() {
             &p,
             &WOpts {
                 trace_drops: false,
-                window: false
+                window: false,
+                ..Default::default()
             }
         )
         .unwrap(),
@@ -651,6 +654,7 @@ fn imports_exports_and_determinism() {
         &WOpts {
             trace_drops: true,
             window: false,
+            ..Default::default()
         },
     )
     .unwrap();
@@ -667,6 +671,7 @@ fn imports_exports_and_determinism() {
         &WOpts {
             trace_drops: false,
             window: true,
+            ..Default::default()
         },
     )
     .unwrap();
@@ -688,6 +693,7 @@ fn out_of_scope_is_rejected_with_position() {
         &WOpts {
             trace_drops: false,
             window: true,
+            ..Default::default()
         },
     ) {
         Err(sigil::codegen::wasm::WasmBuildError::Unsupported(d)) => {

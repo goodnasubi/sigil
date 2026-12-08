@@ -96,13 +96,12 @@ pub fn generate_pair(
             "関数 {func} がない"
         ))));
     };
-    let (params, ret) = if ui {
+    if ui {
         crate::codegen::js::check_ui_entry(decl)
             .map_err(|m| WasmCliError::Run(RunError::Entry(m)))?;
-        (vec![], "u".to_string())
     } else {
-        entry_types(decl)?
-    };
+        reject_refined(&file, decl)?;
+    }
     let typed = crate::check::typed_with(&file, &opts)
         .map_err(|e| WasmCliError::Run(RunError::Check(e)))?;
     let p = if ui {
@@ -119,7 +118,8 @@ pub fn generate_pair(
     }
     let gen_opts = Options {
         trace_drops,
-        window: !ui,
+        window: false,
+        boundary: !ui,
     };
     let (bytes, hosts) = generate_report(&p, &gen_opts).map_err(|e| match e {
         super::WasmBuildError::Unsupported(ds) => WasmCliError::Unsupported(ds),
@@ -133,12 +133,12 @@ pub fn generate_pair(
             "生成後検査: 同じ入力から違うバイト列ができた（決定論の違反）".into(),
         ]));
     }
-    post_check(&bytes, &hosts, ui, trace_drops)?;
+    post_check(&bytes, &hosts, trace_drops)?;
     let name = wasm_out
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "out.wasm".into());
-    let text = loader_text(&name, &bytes, trace_drops, ui, &params, &ret);
+    let text = loader_text(&name, &bytes, trace_drops, ui);
     // 生成後走査（サーバー専用のモジュール名・環境変数名・秘密のパターン）。`.wasm` のデータ部も、`.mjs` も対象。
     let mut findings = crate::fullstack::scan_text(&name, &String::from_utf8_lossy(&bytes));
     findings.extend(crate::fullstack::scan_text(
@@ -161,58 +161,31 @@ pub fn generate_pair(
     Ok((bytes, text))
 }
 
-/// 入口の型（非 UI）。`Int`・`Float`・`Bool`・`Unit`・`String`・`Bytes`・`List<Int>` だけを境界に通す。
-fn entry_types(d: &crate::ast::FnDecl) -> Result<(Vec<String>, String), WasmCliError> {
-    use crate::ast::Type;
-    fn code(t: &Type) -> Result<&'static str, String> {
-        match t {
-            Type::Path { path, args } if path.len() == 1 => match (path[0].as_str(), args.len()) {
-                ("Int", 0) => Ok("i"),
-                ("Float", 0) => Ok("f"),
-                ("Bool", 0) => Ok("b"),
-                ("Unit", 0) => Ok("u"),
-                ("String", 0) => Ok("s"),
-                ("Bytes", 0) => Ok("y"),
-                ("List", 1) if matches!(&args[0], Type::Path { path, args } if path.len() == 1 && path[0] == "Int" && args.is_empty()) => {
-                    Ok("l")
-                }
-                _ => Err(format!("型 `{}`", path[0])),
-            },
-            _ => Err("この形の型".into()),
-        }
-    }
+/// 入口の引数に篩型（入口の検査が要る）が現れるなら、生成前に拒否する（後続）。
+fn reject_refined(file: &crate::ast::File, d: &crate::ast::FnDecl) -> Result<(), WasmCliError> {
     let name = &d.name;
     if !d.generics.is_empty() {
         return Err(WasmCliError::Unsupported(vec![format!(
             "入口 {name} は総称関数にできない（出力先 wasm）"
         )]));
     }
-    let mut diags = vec![];
-    let mut ps = vec![];
-    for (i, p) in d.params.iter().enumerate() {
-        match code(&p.ty) {
-            Ok(c) => ps.push(c.to_string()),
-            Err(e) => diags.push(format!(
-                "入口 {name} の引数 {i}: {e}は Wasm 出力の境界に出せない（Int・Float・Bool・Unit・String・Bytes・List<Int> と UI の入口だけ。篩型の引数も不可。JS へは切り替えない）"
-            )),
-        }
+    let (names, amb) = crate::codegen::js::entry_refined(file, name);
+    let mut diags: Vec<String> = names
+        .iter()
+        .map(|n| {
+            format!(
+                "入口 {name} の引数に篩型 `{n}` がある。篩型の入口の検査は Wasm 出力では未対応（出力先 wasm。JS へは切り替えない）"
+            )
+        })
+        .collect();
+    diags.extend(amb.iter().map(|n| {
+        format!("入口 {name} の引数の型 `{n}` に対応する宣言が決められない（出力先 wasm）")
+    }));
+    if diags.is_empty() {
+        Ok(())
+    } else {
+        Err(WasmCliError::Unsupported(diags))
     }
-    let ret = match &d.ret {
-        None => "u".to_string(),
-        Some(t) => match code(t) {
-            Ok(c) => c.to_string(),
-            Err(e) => {
-                diags.push(format!(
-                    "入口 {name} の戻り値: {e}は Wasm 出力の境界に出せない（Int・Float・Bool・Unit・String・Bytes・List<Int> と UI の入口だけ。JS へは切り替えない）"
-                ));
-                String::new()
-            }
-        },
-    };
-    if !diags.is_empty() {
-        return Err(WasmCliError::Unsupported(diags));
-    }
-    Ok((ps, ret))
 }
 
 // ---------------------------------------------------------------- 生成後検査
@@ -309,12 +282,7 @@ fn read_io(bytes: &[u8]) -> Option<(Imports, Exports)> {
     Some((imps, exps))
 }
 
-fn post_check(
-    bytes: &[u8],
-    hosts: &[String],
-    ui: bool,
-    trace_drops: bool,
-) -> Result<(), WasmCliError> {
+fn post_check(bytes: &[u8], hosts: &[String], trace_drops: bool) -> Result<(), WasmCliError> {
     let bad = |m: String| WasmCliError::Unsupported(vec![format!("生成後検査: {m}")]);
     let Some((imps, exps)) = read_io(bytes) else {
         return Err(WasmCliError::Internal(
@@ -324,7 +292,7 @@ fn post_check(
     let mut diags = vec![];
     for (m, f) in &imps {
         let ok = match m.as_str() {
-            "sigil_host" => (ui && f == "memory") || hosts.iter().any(|h| h == f),
+            "sigil_host" => f == "memory" || hosts.iter().any(|h| h == f),
             "sigil_debug" => trace_drops && (f == "trace_byte" || f == "trace_end"),
             _ => false,
         };
@@ -417,19 +385,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
 
 // ---------------------------------------------------------------- .mjs
 
-fn loader_text(
-    wasm_name: &str,
-    bytes: &[u8],
-    trace_drops: bool,
-    ui: bool,
-    params: &[String],
-    ret: &str,
-) -> String {
-    let ps = params
-        .iter()
-        .map(|p| format!("\"{p}\""))
-        .collect::<Vec<_>>()
-        .join(", ");
+fn loader_text(wasm_name: &str, bytes: &[u8], trace_drops: bool, ui: bool) -> String {
     let (host, body, ui_export) = if ui {
         let host = super::ui_host_module()
             .replace("export function mountWasm", "function mountWasm")
@@ -438,20 +394,17 @@ fn loader_text(
         let ex = "export async function mount(rootElement, host) {\n  const l = await load(host);\n  return l.mount(rootElement, host);\n}\n";
         (host, body, ex)
     } else {
-        let body = include_str!("../wasm_invoke.js").to_string();
+        let body = include_str!("../wasm_boundary.js").to_string();
         (String::new(), body, "")
     };
     let sha = sha256_hex(bytes);
     let url_name = percent_encode(wasm_name);
-    let params = format!("[{ps}]");
     let text = fill(
         include_str!("../wasm_loader.js"),
         &[
             ("SHA", &sha),
             ("WASM", &url_name),
             ("TRACE", if trace_drops { "true" } else { "false" }),
-            ("PARAMS", &params),
-            ("RET", ret),
             ("BODY", &body),
             ("UI_EXPORT", ui_export),
         ],

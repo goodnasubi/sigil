@@ -138,6 +138,35 @@ fn decl_match<'a, T>(decls: &'a [T], path: &[String], get: impl Fn(&T) -> &str) 
     }
 }
 
+/// 入口の引数の型に現れる篩型の名前と、末尾の一致で決められない型名（Wasm 出力が篩型の入口を拒否するのに使う）。
+pub(crate) fn entry_refined(file: &crate::ast::File, func: &str) -> (Vec<String>, Vec<String>) {
+    let mut ea = EntryAst {
+        params: vec![],
+        refined: vec![],
+        structs: vec![],
+        enums: vec![],
+        check_names: vec![],
+    };
+    for i in &file.items {
+        match i {
+            crate::ast::Item::Type(t) => ea.refined.push((t.name.clone(), t.base.clone())),
+            crate::ast::Item::Struct(d) => ea.structs.push(d.clone()),
+            crate::ast::Item::Enum(d) => ea.enums.push(d.clone()),
+            crate::ast::Item::Fn(d) if d.name == func => {
+                ea.params = d.params.iter().map(|pa| pa.ty.clone()).collect();
+            }
+            _ => {}
+        }
+    }
+    let mut visited = HashSet::new();
+    let mut names = vec![];
+    let mut ambiguous = vec![];
+    for t in &ea.params.clone() {
+        collect_refined(&ea, t, &mut visited, &mut names, &mut ambiguous);
+    }
+    (names, ambiguous)
+}
+
 /// 型の中に現れる篩型の名前を集める（構造体・列挙型の欄、型引数の中も辿る）。
 fn collect_refined(
     ea: &EntryAst,

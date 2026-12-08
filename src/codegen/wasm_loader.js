@@ -3,12 +3,10 @@
 const WASM_SHA256 = "@@SHA@@";
 const WASM_URL = new URL("./@@WASM@@", import.meta.url);
 const TRACE_DROPS = @@TRACE@@;
-const ENTRY_PARAMS = @@PARAMS@@;
-const ENTRY_RET = "@@RET@@";
 const INT_MIN = -(1n << 63n);
 const INT_MAX = (1n << 63n) - 1n;
 
-function hostFail(message) {
+function ldHostFail(message) {
   return { ok: false, failure: { kind: "host", message } };
 }
 
@@ -24,19 +22,19 @@ async function fetchModule() {
   let bytes;
   try {
     const r = await fetch(WASM_URL);
-    if (!r.ok) return { fail: hostFail(".wasm を取得できない（HTTP " + r.status + "）") };
+    if (!r.ok) return { fail: ldHostFail(".wasm を取得できない（HTTP " + r.status + "）") };
     bytes = new Uint8Array(await r.arrayBuffer());
   } catch (e) {
-    return { fail: hostFail(".wasm を取得できない: " + String(e)) };
+    return { fail: ldHostFail(".wasm を取得できない: " + String(e)) };
   }
   let digest;
   try {
     digest = toHex(await crypto.subtle.digest("SHA-256", bytes));
   } catch (e) {
-    return { fail: hostFail("SHA-256 を計算できない: " + String(e)) };
+    return { fail: ldHostFail("SHA-256 を計算できない: " + String(e)) };
   }
   if (digest !== WASM_SHA256) {
-    return { fail: hostFail(".wasm の SHA-256 が .mjs の値と一致しない（不整合のためコンパイルしない）") };
+    return { fail: ldHostFail(".wasm の SHA-256 が .mjs の値と一致しない（不整合のためコンパイルしない）") };
   }
   try {
     return { module: await WebAssembly.compile(bytes) };

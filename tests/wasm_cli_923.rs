@@ -51,17 +51,24 @@ fn flag(b: Bool) -> Bool
   return !b;
 }
 
-struct P {
-  x: Int
+fn bad_struct(f: fn(Int) -> Int) -> Int
+  intent "関数値の引数は境界に出せない"
+  requires none
+  ensures none
+  effects of(f)
+{
+  return f(1);
 }
 
-fn bad_struct(p: P) -> Int
-  intent "構造体の引数は境界に出せない"
+pub type Port = Int where 1 <= self && self <= 65535;
+
+fn bad_refined(p: Port) -> Int
+  intent "篩型の引数は後続"
   requires none
   ensures none
   effects none
 {
-  return p.x;
+  return p + 1;
 }
 "#;
 
@@ -389,7 +396,8 @@ fn invalid_specs_exit_1_and_leave_no_output() {
         ("raw-argv", wasm_args(&["--raw-argv"], "add", "out/a.mjs")),
         ("拡張子", wasm_args(&[], "add", "out/a.js")),
         ("入口なし", wasm_args(&[], "nope", "out/a.mjs")),
-        ("構造体の引数", wasm_args(&[], "bad_struct", "out/a.mjs")),
+        ("関数値の引数", wasm_args(&[], "bad_struct", "out/a.mjs")),
+        ("篩型の引数", wasm_args(&[], "bad_refined", "out/a.mjs")),
         ("非 UI を --ui", wasm_args(&["--ui"], "add", "out/a.mjs")),
         (
             "emit 重複",

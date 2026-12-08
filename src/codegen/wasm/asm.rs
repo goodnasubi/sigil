@@ -52,6 +52,7 @@ macro_rules! plain {
     ($($n:ident = $v:expr),* $(,)?) => { $(pub fn $n(&mut self) -> &mut Self { self.b.push($v); self })* };
 }
 
+#[allow(dead_code)]
 impl Asm {
     pub fn new() -> Asm {
         Asm::default()

@@ -125,8 +125,16 @@ impl<'a> FnGen<'a> {
                     };
                     arm = None;
                 }
-                Proj::Downcast(v) => arm = Some(*v),
+                Proj::Downcast(v) => {
+                    while let Ty::Ref(i) | Ty::MutRef(i) = ty.clone() {
+                        ty = *i;
+                    }
+                    arm = Some(*v)
+                }
                 Proj::Field(i) => {
+                    while let Ty::Ref(i) | Ty::MutRef(i) = ty.clone() {
+                        ty = *i;
+                    }
                     ty = match &ty {
                         Ty::List(t) => (**t).clone(),
                         t => field_tys(self.pg.p, t, arm)
@@ -209,6 +217,16 @@ impl<'a> FnGen<'a> {
         let mut slot = false;
         let mut arm: Option<usize> = None;
         for pr in &pl.proj {
+            if !matches!(pr, Proj::Deref) {
+                // 借用の上の欄・腕の参照は、借用を暗黙にたどる。
+                while let Ty::Ref(i) | Ty::MutRef(i) = ty.clone() {
+                    if slot {
+                        self.code.i32_load(0);
+                    }
+                    ty = *i;
+                    slot = true;
+                }
+            }
             if slot {
                 // slot の番地から値を読む（次の射影の入力）。
                 let t = ty.clone();
@@ -287,7 +305,11 @@ impl<'a> FnGen<'a> {
     fn drop_call(&mut self, ty: &Ty) {
         // 値は積んである。型番号を下に入れるため、いったん局所へ。
         let tid = self.pg.tys.id(ty);
-        self.code.lset(self.a0).i32c(tid as i32).lget(self.a0).call(self.pg.f_drop());
+        self.code
+            .lset(self.a0)
+            .i32c(tid as i32)
+            .lget(self.a0)
+            .call(self.pg.f_drop());
     }
 
     /// 積んである値を型ごとの作業用の局所へ移す（値を持たない型は何もしない）。
@@ -348,7 +370,11 @@ impl<'a> FnGen<'a> {
             Operand::Copy(pl) => {
                 self.read_place(pl, false);
                 if own && matches!(self.place_ty(pl), Ty::FnRef(..)) {
-                    self.code.lset(self.a0).lget(self.a0).call(self.pg.ib + F_CLOSURE_INC).lget(self.a0);
+                    self.code
+                        .lset(self.a0)
+                        .lget(self.a0)
+                        .call(self.pg.ib + F_CLOSURE_INC)
+                        .lget(self.a0);
                 }
             }
             Operand::Move(pl) => self.read_place(pl, true),
@@ -369,7 +395,10 @@ impl<'a> FnGen<'a> {
                 }
             }
             Operand::Const(Const::Fn(f)) => {
-                self.code.i32c(*f as i32).i32c(0).call(self.pg.ib + F_CLOSURE_NEW);
+                self.code
+                    .i32c(*f as i32)
+                    .i32c(0)
+                    .call(self.pg.ib + F_CLOSURE_NEW);
             }
         }
     }
@@ -388,7 +417,10 @@ impl<'a> FnGen<'a> {
     // ---- 制御 ----
 
     fn jump(&mut self, to: BlockId, extra: u32) {
-        self.code.i32c(to as i32).lset(self.pc).br(self.depth + extra);
+        self.code
+            .i32c(to as i32)
+            .lset(self.pc)
+            .br(self.depth + extra);
     }
 
     fn set_stop(&mut self, stop: StopId) {
@@ -408,7 +440,11 @@ impl<'a> FnGen<'a> {
 
     fn epilogue(&mut self) {
         if self.frame > 0 {
-            self.code.lget(self.fp).i32c(self.frame as i32).i32_add().gset(G_SP);
+            self.code
+                .lget(self.fp)
+                .i32c(self.frame as i32)
+                .i32_add()
+                .gset(G_SP);
         }
     }
 
@@ -530,7 +566,11 @@ impl<'a> FnGen<'a> {
                     _ => vec![],
                 };
                 self.agg_block(0, caps, &env_tys);
-                self.code.lset(self.a1).i32c(*f as i32).lget(self.a1).call(self.pg.ib + F_CLOSURE_NEW);
+                self.code
+                    .lset(self.a1)
+                    .i32c(*f as i32)
+                    .lget(self.a1)
+                    .call(self.pg.ib + F_CLOSURE_NEW);
             }
             Rvalue::GlobalRef(_) => self.bad("大域への参照".into()),
         }
@@ -671,7 +711,15 @@ impl<'a> FnGen<'a> {
         }
     }
 
-    fn call(&mut self, func: &Callee, args: &[Operand], dest: &Place, next: BlockId, cleanup: BlockId, stop: StopId) {
+    fn call(
+        &mut self,
+        func: &Callee,
+        args: &[Operand],
+        dest: &Place,
+        next: BlockId,
+        cleanup: BlockId,
+        stop: StopId,
+    ) {
         match func {
             Callee::Func(g) => {
                 for a in args {
@@ -709,7 +757,15 @@ impl<'a> FnGen<'a> {
         }
     }
 
-    fn builtin(&mut self, b: Builtin, args: &[Operand], dest: &Place, next: BlockId, cleanup: BlockId, stop: StopId) {
+    fn builtin(
+        &mut self,
+        b: Builtin,
+        args: &[Operand],
+        dest: &Place,
+        next: BlockId,
+        cleanup: BlockId,
+        stop: StopId,
+    ) {
         use Builtin::*;
         let ib = self.pg.ib;
         match b {
@@ -766,10 +822,19 @@ impl<'a> FnGen<'a> {
                 self.operand_deref(&args[1]);
                 self.code.lset(self.t0);
                 // 0 <= i < len（符号なしの比較で負も弾く）
-                self.code.lget(self.t0).lget(self.a0).i32_load(0).i64_extend_i32_u().i64_lt_u().if_(I32);
+                self.code
+                    .lget(self.t0)
+                    .lget(self.a0)
+                    .i32_load(0)
+                    .i64_extend_i32_u()
+                    .i64_lt_u()
+                    .if_(I32);
                 if b == BytesGet {
                     self.code.i32c(16).call(ib + F_ALLOC).lset(self.a1);
-                    self.code.lget(self.a1).i32c(OPTION_SOME as i32).i32_store(0);
+                    self.code
+                        .lget(self.a1)
+                        .i32c(OPTION_SOME as i32)
+                        .i32_store(0);
                     self.code
                         .lget(self.a1)
                         .lget(self.a0)
@@ -783,7 +848,10 @@ impl<'a> FnGen<'a> {
                 } else {
                     let _ = lt;
                     self.code.i32c(16).call(ib + F_ALLOC).lset(self.a1);
-                    self.code.lget(self.a1).i32c(OPTION_SOME as i32).i32_store(0);
+                    self.code
+                        .lget(self.a1)
+                        .i32c(OPTION_SOME as i32)
+                        .i32_store(0);
                     self.code
                         .lget(self.a1)
                         .lget(self.a0)
@@ -798,7 +866,10 @@ impl<'a> FnGen<'a> {
                 self.code.lget(self.a1);
                 self.code.else_();
                 self.code.i32c(8).call(ib + F_ALLOC).lset(self.a1);
-                self.code.lget(self.a1).i32c(OPTION_NONE as i32).i32_store(0);
+                self.code
+                    .lget(self.a1)
+                    .i32c(OPTION_NONE as i32)
+                    .i32_store(0);
                 self.code.lget(self.a1);
                 self.code.end();
             }
@@ -825,16 +896,33 @@ impl<'a> FnGen<'a> {
                 }
                 self.operand_deref(&args[0]);
                 self.code.f64_trunc().lset(self.svf);
-                self.code.lget(self.svf).f64c(-9_223_372_036_854_775_808.0).f64_ge();
-                self.code.lget(self.svf).f64c(9_223_372_036_854_775_808.0).f64_lt().i32_and();
+                self.code
+                    .lget(self.svf)
+                    .f64c(-9_223_372_036_854_775_808.0)
+                    .f64_ge();
+                self.code
+                    .lget(self.svf)
+                    .f64c(9_223_372_036_854_775_808.0)
+                    .f64_lt()
+                    .i32_and();
                 self.code.if_(I32);
                 self.code.i32c(16).call(ib + F_ALLOC).lset(self.a1);
-                self.code.lget(self.a1).i32c(OPTION_SOME as i32).i32_store(0);
-                self.code.lget(self.a1).lget(self.svf).raw(&[0xB0]).i64_store(8);
+                self.code
+                    .lget(self.a1)
+                    .i32c(OPTION_SOME as i32)
+                    .i32_store(0);
+                self.code
+                    .lget(self.a1)
+                    .lget(self.svf)
+                    .raw(&[0xB0])
+                    .i64_store(8);
                 self.code.lget(self.a1);
                 self.code.else_();
                 self.code.i32c(8).call(ib + F_ALLOC).lset(self.a1);
-                self.code.lget(self.a1).i32c(OPTION_NONE as i32).i32_store(0);
+                self.code
+                    .lget(self.a1)
+                    .i32c(OPTION_NONE as i32)
+                    .i32_store(0);
                 self.code.lget(self.a1);
                 self.code.end();
             }
@@ -844,15 +932,46 @@ impl<'a> FnGen<'a> {
                 self.code.lset(self.a0);
                 self.code.i64c(0).lset(self.t0).i32c(0).lset(self.a1);
                 self.code.block(VOID).loop_(VOID);
-                self.code.lget(self.a1).lget(self.a0).i32_load(0).i32_ge_u().br_if(1);
-                self.code.lget(self.a0).i32_load(8).lget(self.a1).i32c(3).i32_shl().i32_add().i64_load(0).lset(self.t1);
-                self.code.lget(self.t0).lget(self.t1).i64_add().lset(self.t2);
-                self.code.lget(self.t0).lget(self.t2).i64_xor().lget(self.t1).lget(self.t2).i64_xor().i64_and().i64c(0).i64_lt_s();
+                self.code
+                    .lget(self.a1)
+                    .lget(self.a0)
+                    .i32_load(0)
+                    .i32_ge_u()
+                    .br_if(1);
+                self.code
+                    .lget(self.a0)
+                    .i32_load(8)
+                    .lget(self.a1)
+                    .i32c(3)
+                    .i32_shl()
+                    .i32_add()
+                    .i64_load(0)
+                    .lset(self.t1);
+                self.code
+                    .lget(self.t0)
+                    .lget(self.t1)
+                    .i64_add()
+                    .lset(self.t2);
+                self.code
+                    .lget(self.t0)
+                    .lget(self.t2)
+                    .i64_xor()
+                    .lget(self.t1)
+                    .lget(self.t2)
+                    .i64_xor()
+                    .i64_and()
+                    .i64c(0)
+                    .i64_lt_s();
                 self.code.if_(VOID);
                 self.stop_to(stop, cleanup, 3);
                 self.code.end();
                 self.code.lget(self.t2).lset(self.t0);
-                self.code.lget(self.a1).i32c(1).i32_add().lset(self.a1).br(0);
+                self.code
+                    .lget(self.a1)
+                    .i32c(1)
+                    .i32_add()
+                    .lset(self.a1)
+                    .br(0);
                 self.code.end().end();
                 self.code.lget(self.t0);
             }
@@ -868,13 +987,20 @@ impl<'a> FnGen<'a> {
                 let tid = self.pg.tys.id(&t);
                 match op {
                     BinOp::Eq | BinOp::Ne => {
-                        self.code.lget(self.a0).lget(self.a1).call(self.pg.f_eq(tid));
+                        self.code
+                            .lget(self.a0)
+                            .lget(self.a1)
+                            .call(self.pg.f_eq(tid));
                         if op == BinOp::Ne {
                             self.code.i32_eqz();
                         }
                     }
                     _ => {
-                        self.code.lget(self.a0).lget(self.a1).call(self.pg.f_cmp(tid)).lset(self.sv32);
+                        self.code
+                            .lget(self.a0)
+                            .lget(self.a1)
+                            .call(self.pg.f_cmp(tid))
+                            .lset(self.sv32);
                         let c = self.sv32;
                         match op {
                             BinOp::Lt => {
@@ -884,10 +1010,22 @@ impl<'a> FnGen<'a> {
                                 self.code.lget(c).i32c(1).i32_eq();
                             }
                             BinOp::Le => {
-                                self.code.lget(c).i32c(-1).i32_eq().lget(c).i32_eqz().i32_or();
+                                self.code
+                                    .lget(c)
+                                    .i32c(-1)
+                                    .i32_eq()
+                                    .lget(c)
+                                    .i32_eqz()
+                                    .i32_or();
                             }
                             _ => {
-                                self.code.lget(c).i32c(1).i32_eq().lget(c).i32_eqz().i32_or();
+                                self.code
+                                    .lget(c)
+                                    .i32c(1)
+                                    .i32_eq()
+                                    .lget(c)
+                                    .i32_eqz()
+                                    .i32_or();
                             }
                         }
                     }
@@ -906,7 +1044,17 @@ impl<'a> FnGen<'a> {
         }
     }
 
-    fn checked(&mut self, op: ArithOp, a: &Operand, b: &Operand, dest: &Place, next: BlockId, stop: StopId, cleanup: BlockId) {
+    #[allow(clippy::too_many_arguments)]
+    fn checked(
+        &mut self,
+        op: ArithOp,
+        a: &Operand,
+        b: &Operand,
+        dest: &Place,
+        next: BlockId,
+        stop: StopId,
+        cleanup: BlockId,
+    ) {
         let (t0, t1, t2) = (self.t0, self.t1, self.t2);
         self.operand_deref(a);
         self.code.lset(t0);
@@ -942,7 +1090,15 @@ impl<'a> FnGen<'a> {
             }
             ArithOp::Div | ArithOp::Rem => {
                 self.code.lget(t1).i64_eqz();
-                self.code.lget(t0).i64c(i64::MIN).i64_eq().lget(t1).i64c(-1).i64_eq().i32_and().i32_or();
+                self.code
+                    .lget(t0)
+                    .i64c(i64::MIN)
+                    .i64_eq()
+                    .lget(t1)
+                    .i64c(-1)
+                    .i64_eq()
+                    .i32_and()
+                    .i32_or();
             }
             ArithOp::Shl | ArithOp::Shr => {
                 self.code.lget(t1).i64c(63).i64_gt_u();
@@ -987,7 +1143,10 @@ impl<'a> FnGen<'a> {
         let mut param_locs = vec![];
         for &l in &f.params {
             if let Err(e) = check_ty(self.pg.p, &f.locals[l].ty, &mut vec![]) {
-                self.errs.push(format!("{} 引数 _{l}: {e} は段 2 の対象外（出力先 wasm）", self.name));
+                self.errs.push(format!(
+                    "{} 引数 _{l}: {e} は段 2 の対象外（出力先 wasm）",
+                    self.name
+                ));
             }
             if let Some(t) = vt(&f.locals[l].ty) {
                 params.push(t);
@@ -1007,7 +1166,10 @@ impl<'a> FnGen<'a> {
         let mut decl: Vec<u8> = vec![];
         for (l, lc) in f.locals.iter().enumerate() {
             if let Err(e) = check_ty(self.pg.p, &lc.ty, &mut vec![]) {
-                self.errs.push(format!("{} 局所 _{l} `{}`: {e} は段 2 の対象外（出力先 wasm）", self.name, lc.name));
+                self.errs.push(format!(
+                    "{} 局所 _{l} `{}`: {e} は段 2 の対象外（出力先 wasm）",
+                    self.name, lc.name
+                ));
                 continue;
             }
             if matches!(loc[l], Loc::No) && !f.params.contains(&l) && !addressed[l] {
@@ -1041,10 +1203,24 @@ impl<'a> FnGen<'a> {
         let n = f.blocks.len();
         // 前置き: 枠の確保。
         if frame > 0 {
-            self.code.gget(G_SP).i32c(frame as i32).i32_sub().lset(self.fp);
-            self.code.lget(self.fp).gget(G_STACK_LO).i32_lt_u().if_(VOID).unreachable().end();
+            self.code
+                .gget(G_SP)
+                .i32c(frame as i32)
+                .i32_sub()
+                .lset(self.fp);
+            self.code
+                .lget(self.fp)
+                .gget(G_STACK_LO)
+                .i32_lt_u()
+                .if_(VOID)
+                .unreachable()
+                .end();
             self.code.lget(self.fp).gset(G_SP);
-            self.code.lget(self.fp).i32c(0).i32c(frame as i32).memory_fill();
+            self.code
+                .lget(self.fp)
+                .i32c(0)
+                .i32c(frame as i32)
+                .memory_fill();
             for (l, w) in &param_locs {
                 if let Loc::Frame(o) = self.loc[*l] {
                     let t = f.locals[*l].ty.clone();

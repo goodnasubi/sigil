@@ -27,6 +27,7 @@ pub const F_FREE_RAW: u32 = 1;
 pub const F_ALLOC: u32 = 2;
 pub const F_FREE: u32 = 3;
 pub const F_WS_PUSH: u32 = 4;
+#[allow(dead_code)]
 pub const F_STR_FROM_DATA: u32 = 5;
 pub const F_MEM_EQ: u32 = 6;
 pub const F_MEM_CMP: u32 = 7;
@@ -64,20 +65,52 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     // 0 alloc_raw(size) -> ptr    locals: 1 total, 2 c, 3 head, 4 b, 5 need, 6 cur, 7 pages
     let mut a = Asm::new();
     a.lget(0).i32c(8).i32_add().lset(1);
-    a.lget(1).i32c(16).i32_lt_u().if_(VOID).i32c(16).lset(1).end();
-    a.i32c(32).lget(1).i32c(1).i32_sub().i32_clz().i32_sub().lset(2);
+    a.lget(1)
+        .i32c(16)
+        .i32_lt_u()
+        .if_(VOID)
+        .i32c(16)
+        .lset(1)
+        .end();
+    a.i32c(32)
+        .lget(1)
+        .i32c(1)
+        .i32_sub()
+        .i32_clz()
+        .i32_sub()
+        .lset(2);
     a.lget(2).i32c(30).i32_gt_u().if_(VOID).unreachable().end();
     a.lget(2).i32c(2).i32_shl().i32_load(FREELIST).lset(3);
     a.lget(3).i32_eqz().i32_eqz().if_(VOID);
-    a.lget(2).i32c(2).i32_shl().lget(3).i32_load(0).i32_store(FREELIST);
+    a.lget(2)
+        .i32c(2)
+        .i32_shl()
+        .lget(3)
+        .i32_load(0)
+        .i32_store(FREELIST);
     a.lget(3).ret();
     a.end();
     a.i32c(1).lget(2).i32_shl().lset(5);
     a.gget(G_BUMP).lset(4);
     a.memory_size().i32c(16).i32_shl().lset(6);
     a.lget(4).lget(5).i32_add().lget(6).i32_gt_u().if_(VOID);
-    a.lget(4).lget(5).i32_add().lget(6).i32_sub().i32c(65535).i32_add().i32c(16).i32_shr_u().lset(7);
-    a.lget(7).memory_grow().i32c(-1).i32_eq().if_(VOID).unreachable().end();
+    a.lget(4)
+        .lget(5)
+        .i32_add()
+        .lget(6)
+        .i32_sub()
+        .i32c(65535)
+        .i32_add()
+        .i32c(16)
+        .i32_shr_u()
+        .lset(7);
+    a.lget(7)
+        .memory_grow()
+        .i32c(-1)
+        .i32_eq()
+        .if_(VOID)
+        .unreachable()
+        .end();
     a.end();
     a.lget(4).lget(5).i32_add().gset(G_BUMP);
     a.lget(4).lget(2).i32_store(0);
@@ -86,7 +119,12 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     // 1 free_raw(p)   locals: 1 c
     let mut a = Asm::new();
     a.lget(0).i32c(8).i32_sub().i32_load(0).lset(1);
-    a.lget(0).lget(1).i32c(2).i32_shl().i32_load(FREELIST).i32_store(0);
+    a.lget(0)
+        .lget(1)
+        .i32c(2)
+        .i32_shl()
+        .i32_load(FREELIST)
+        .i32_store(0);
     a.lget(1).i32c(2).i32_shl().lget(0).i32_store(FREELIST);
     v.push(f(&[I32], &[], &[I32], a));
     // 2 alloc(size) -> ptr
@@ -102,16 +140,42 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     // 4 ws_push(tid, ptr)   locals: 2 newcap, 3 nb
     let mut a = Asm::new();
     a.gget(G_WS_LEN).gget(G_WS_CAP).i32_eq().if_(VOID);
-    a.gget(G_WS_CAP).i32_eqz().if_(I32).i32c(256).else_().gget(G_WS_CAP).i32c(1).i32_shl().end().lset(2);
+    a.gget(G_WS_CAP)
+        .i32_eqz()
+        .if_(I32)
+        .i32c(256)
+        .else_()
+        .gget(G_WS_CAP)
+        .i32c(1)
+        .i32_shl()
+        .end()
+        .lset(2);
     a.lget(2).i32c(3).i32_shl().call(ib + F_ALLOC_RAW).lset(3);
     a.gget(G_WS_CAP).i32_eqz().i32_eqz().if_(VOID);
-    a.lget(3).gget(G_WS_BASE).gget(G_WS_LEN).i32c(3).i32_shl().memory_copy();
+    a.lget(3)
+        .gget(G_WS_BASE)
+        .gget(G_WS_LEN)
+        .i32c(3)
+        .i32_shl()
+        .memory_copy();
     a.gget(G_WS_BASE).call(ib + F_FREE_RAW);
     a.end();
     a.lget(3).gset(G_WS_BASE).lget(2).gset(G_WS_CAP);
     a.end();
-    a.gget(G_WS_BASE).gget(G_WS_LEN).i32c(3).i32_shl().i32_add().lget(0).i32_store(0);
-    a.gget(G_WS_BASE).gget(G_WS_LEN).i32c(3).i32_shl().i32_add().lget(1).i32_store(4);
+    a.gget(G_WS_BASE)
+        .gget(G_WS_LEN)
+        .i32c(3)
+        .i32_shl()
+        .i32_add()
+        .lget(0)
+        .i32_store(0);
+    a.gget(G_WS_BASE)
+        .gget(G_WS_LEN)
+        .i32c(3)
+        .i32_shl()
+        .i32_add()
+        .lget(1)
+        .i32_store(4);
     a.gget(G_WS_LEN).i32c(1).i32_add().gset(G_WS_LEN);
     v.push(f(&[I32, I32], &[], &[I32, I32], a));
     // 5 str_from_data(off, len) -> p   locals: 2 p
@@ -126,14 +190,34 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     a.lget(1).lget(3).i32_ne().if_(VOID).i32c(0).ret().end();
     a.block(VOID).loop_(VOID);
     a.lget(4).lget(1).i32_ge_u().br_if(1);
-    a.lget(0).lget(4).i32_add().i32_load8_u(0).lget(2).lget(4).i32_add().i32_load8_u(0).i32_ne().if_(VOID).i32c(0).ret().end();
+    a.lget(0)
+        .lget(4)
+        .i32_add()
+        .i32_load8_u(0)
+        .lget(2)
+        .lget(4)
+        .i32_add()
+        .i32_load8_u(0)
+        .i32_ne()
+        .if_(VOID)
+        .i32c(0)
+        .ret()
+        .end();
     a.lget(4).i32c(1).i32_add().lset(4).br(0);
     a.end().end();
     a.i32c(1);
     v.push(f(&[I32; 4], &[I32], &[I32], a));
     // 7 mem_cmp(pa, la, pb, lb) -> -1/0/1   locals: 4 i, 5 n, 6 x, 7 y
     let mut a = Asm::new();
-    a.lget(1).lget(3).i32_lt_u().if_(I32).lget(1).else_().lget(3).end().lset(5);
+    a.lget(1)
+        .lget(3)
+        .i32_lt_u()
+        .if_(I32)
+        .lget(1)
+        .else_()
+        .lget(3)
+        .end()
+        .lset(5);
     a.block(VOID).loop_(VOID);
     a.lget(4).lget(5).i32_ge_u().br_if(1);
     a.lget(0).lget(4).i32_add().i32_load8_u(0).lset(6);
@@ -147,18 +231,48 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     v.push(f(&[I32; 4], &[I32], &[I32; 4], a));
     // 8 str_eq(a, b)
     let mut a = Asm::new();
-    a.lget(0).i32c(8).i32_add().lget(0).i32_load(0).lget(1).i32c(8).i32_add().lget(1).i32_load(0).call(ib + F_MEM_EQ);
+    a.lget(0)
+        .i32c(8)
+        .i32_add()
+        .lget(0)
+        .i32_load(0)
+        .lget(1)
+        .i32c(8)
+        .i32_add()
+        .lget(1)
+        .i32_load(0)
+        .call(ib + F_MEM_EQ);
     v.push(f(&[I32, I32], &[I32], &[], a));
     // 9 str_cmp(a, b)
     let mut a = Asm::new();
-    a.lget(0).i32c(8).i32_add().lget(0).i32_load(0).lget(1).i32c(8).i32_add().lget(1).i32_load(0).call(ib + F_MEM_CMP);
+    a.lget(0)
+        .i32c(8)
+        .i32_add()
+        .lget(0)
+        .i32_load(0)
+        .lget(1)
+        .i32c(8)
+        .i32_add()
+        .lget(1)
+        .i32_load(0)
+        .call(ib + F_MEM_CMP);
     v.push(f(&[I32, I32], &[I32], &[], a));
     // 10 str_chars(s) -> i64   locals: 1 i, 2 n, 3 count
     let mut a = Asm::new();
     a.lget(0).i32_load(0).lset(2);
     a.block(VOID).loop_(VOID);
     a.lget(1).lget(2).i32_ge_u().br_if(1);
-    a.lget(0).i32c(8).i32_add().lget(1).i32_add().i32_load8_u(0).i32c(0xC0).i32_and().i32c(0x80).i32_ne().if_(VOID);
+    a.lget(0)
+        .i32c(8)
+        .i32_add()
+        .lget(1)
+        .i32_add()
+        .i32_load8_u(0)
+        .i32c(0xC0)
+        .i32_and()
+        .i32c(0x80)
+        .i32_ne()
+        .if_(VOID);
     a.lget(3).i32c(1).i32_add().lset(3).end();
     a.lget(1).i32c(1).i32_add().lset(1).br(0);
     a.end().end();
@@ -176,10 +290,25 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     let mut a = Asm::new();
     a.lget(0).i32_load(0).lset(2).lget(0).i32_load(4).lset(3);
     a.lget(2).lget(3).i32_eq().if_(VOID);
-    a.lget(3).i32_eqz().if_(I32).i32c(4).else_().lget(3).i32c(1).i32_shl().end().lset(4);
+    a.lget(3)
+        .i32_eqz()
+        .if_(I32)
+        .i32c(4)
+        .else_()
+        .lget(3)
+        .i32c(1)
+        .i32_shl()
+        .end()
+        .lset(4);
     a.lget(4).lget(1).i32_mul().call(ib + F_ALLOC).lset(5);
     a.lget(3).i32_eqz().i32_eqz().if_(VOID);
-    a.lget(5).lget(0).i32_load(8).lget(2).lget(1).i32_mul().memory_copy();
+    a.lget(5)
+        .lget(0)
+        .i32_load(8)
+        .lget(2)
+        .lget(1)
+        .i32_mul()
+        .memory_copy();
     a.lget(0).i32_load(8).call(ib + F_FREE);
     a.end();
     a.lget(0).lget(5).i32_store(8).lget(0).lget(4).i32_store(4);
@@ -189,11 +318,27 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     v.push(f(&[I32, I32], &[I32], &[I32; 4], a));
     // 13 bytes_eq(a, b)
     let mut a = Asm::new();
-    a.lget(0).i32_load(8).lget(0).i32_load(0).lget(1).i32_load(8).lget(1).i32_load(0).call(ib + F_MEM_EQ);
+    a.lget(0)
+        .i32_load(8)
+        .lget(0)
+        .i32_load(0)
+        .lget(1)
+        .i32_load(8)
+        .lget(1)
+        .i32_load(0)
+        .call(ib + F_MEM_EQ);
     v.push(f(&[I32, I32], &[I32], &[], a));
     // 14 bytes_cmp(a, b)
     let mut a = Asm::new();
-    a.lget(0).i32_load(8).lget(0).i32_load(0).lget(1).i32_load(8).lget(1).i32_load(0).call(ib + F_MEM_CMP);
+    a.lget(0)
+        .i32_load(8)
+        .lget(0)
+        .i32_load(0)
+        .lget(1)
+        .i32_load(8)
+        .lget(1)
+        .i32_load(0)
+        .call(ib + F_MEM_CMP);
     v.push(f(&[I32, I32], &[I32], &[], a));
     // 15 closure_new(func, env) -> p   locals: 2 p
     let mut a = Asm::new();
@@ -215,8 +360,19 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     v.push(f(&[], &[I32], &[], a));
     // 18 str_clone(s) -> p   locals: 1 p
     let mut a = Asm::new();
-    a.lget(0).i32_load(0).i32c(8).i32_add().call(ib + F_ALLOC).lset(1);
-    a.lget(1).lget(0).lget(0).i32_load(0).i32c(8).i32_add().memory_copy();
+    a.lget(0)
+        .i32_load(0)
+        .i32c(8)
+        .i32_add()
+        .call(ib + F_ALLOC)
+        .lset(1);
+    a.lget(1)
+        .lget(0)
+        .lget(0)
+        .i32_load(0)
+        .i32c(8)
+        .i32_add()
+        .memory_copy();
     a.lget(1);
     v.push(f(&[I32], &[I32], &[I32], a));
     assert_eq!(v.len() as u32, N_RT);

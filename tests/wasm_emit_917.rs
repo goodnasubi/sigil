@@ -10,7 +10,7 @@
 //! 実行環境の記録: Wasm の検証と実行には Node.js を使う。**Node.js の成功はブラウザ対応を意味しない**（ADR 0042 決定 7）。
 //! Chromium／Firefox／WebKit での確認は後続段の完了条件であり、本試験は行わない。Node.js が無い環境ではこの試験は失敗する。
 
-use sigil::codegen::wasm::{generate, generate_with, Options as WOpts, WasmBuildError};
+use sigil::codegen::wasm::{generate_with, Options as WOpts};
 use sigil::exec::{Arg, Options, RunError};
 use std::path::PathBuf;
 use std::process::Command;
@@ -126,8 +126,16 @@ fn run_node(dir: &std::path::Path, wasm: &[u8], ret: &str, cases: &[Vec<String>]
         .args(&args)
         .output()
         .expect("node（WebAssembly の実行環境）が必要");
-    assert!(o.status.success(), "node が失敗: {}", String::from_utf8_lossy(&o.stderr));
-    String::from_utf8(o.stdout).unwrap().lines().map(|l| l.to_string()).collect()
+    assert!(
+        o.status.success(),
+        "node が失敗: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    String::from_utf8(o.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| l.to_string())
+        .collect()
 }
 
 /// 最上位のキーの値（文字列は引用符を外す。オブジェクト・配列は JSON のまま）。
@@ -214,18 +222,37 @@ struct Got {
     live: String,
 }
 
-fn wasm_norms(dir: &std::path::Path, src: &str, ret: &str, cases: &[Vec<Arg>], trace: bool) -> Vec<Got> {
+fn wasm_norms(
+    dir: &std::path::Path,
+    src: &str,
+    ret: &str,
+    cases: &[Vec<Arg>],
+    trace: bool,
+) -> Vec<Got> {
     let p = sigil::ir_eval::lower_sources(&[src], "main").expect("SIR にできる");
     sigil::verify::verify(&p).expect("SIR の検証");
-    let bytes = generate_with(&p, &WOpts { trace_drops: trace, window: true }).expect("Wasm を生成できる");
-    let texts: Vec<Vec<String>> = cases.iter().map(|a| a.iter().map(arg_text).collect()).collect();
+    let bytes = generate_with(
+        &p,
+        &WOpts {
+            trace_drops: trace,
+            window: true,
+        },
+    )
+    .expect("Wasm を生成できる");
+    let texts: Vec<Vec<String>> = cases
+        .iter()
+        .map(|a| a.iter().map(arg_text).collect())
+        .collect();
     let lines = run_node(dir, &bytes, ret, &texts);
     assert_eq!(lines.len(), cases.len());
     lines
         .iter()
         .map(|j| {
             assert_eq!(field(j, "valid").as_deref(), Some("true"), "{j}");
-            assert!(field(j, "trap").is_none(), "trap（停止でも成功でもない）: {j}");
+            assert!(
+                field(j, "trap").is_none(),
+                "trap（停止でも成功でもない）: {j}"
+            );
             let drops: Vec<String> = {
                 let raw = field(j, "drops").unwrap();
                 parse_str_array(&raw)
@@ -304,12 +331,28 @@ fn norm_eval_value(want: &str, ret: &str) -> String {
         return want.to_string();
     };
     match ret {
-        "s" => format!("ok {}", hex(v)),
+        "s" => format!(
+            "ok {}",
+            hex(v
+                .strip_prefix('"')
+                .and_then(|x| x.strip_suffix('"'))
+                .unwrap_or(v))
+        ),
         "l" => format!("ok {}", v.trim_matches(['[', ']']).replace(' ', "")),
         "y" => {
-            let inner = v.trim_start_matches("Bytes(").trim_end_matches(')').trim_matches(['[', ']']);
-            let bs: Vec<u8> = inner.split(',').filter(|s| !s.trim().is_empty()).map(|s| s.trim().parse().unwrap()).collect();
-            format!("ok {}", bs.iter().map(|b| format!("{b:02x}")).collect::<String>())
+            let inner = v
+                .trim_start_matches("Bytes(")
+                .trim_end_matches(')')
+                .trim_matches(['[', ']']);
+            let bs: Vec<u8> = inner
+                .split(',')
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.trim().parse().unwrap())
+                .collect();
+            format!(
+                "ok {}",
+                bs.iter().map(|b| format!("{b:02x}")).collect::<String>()
+            )
         }
         _ => want.to_string(),
     }
@@ -330,6 +373,13 @@ fn same_value(want: &str, got: &str, ret: &str) -> bool {
 
 /// 1 つの適合例: 評価器と Wasm の値・停止・破棄記録が一致し、終了時の生きているブロック数が 0。返り値は評価器の正規形。
 fn check(tag: &str, body: &str, ret: &str, cases: &[Vec<Arg>]) -> Vec<String> {
+    check_drops(tag, body, ret, cases)
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect()
+}
+
+fn check_drops(tag: &str, body: &str, ret: &str, cases: &[Vec<Arg>]) -> Vec<(String, Vec<String>)> {
     let dir = base(tag);
     let src = module(body);
     let got = wasm_norms(&dir, &src, ret, cases, true);
@@ -343,8 +393,11 @@ fn check(tag: &str, body: &str, ret: &str, cases: &[Vec<Arg>]) -> Vec<String> {
             g.norm
         );
         assert_eq!(want_drops, g.drops, "{tag}: 引数 {a:?}: 破棄記録の列");
-        assert_eq!(g.live, "0", "{tag}: 引数 {a:?}: 終了時に生きているブロックが残っている");
-        all.push(want);
+        assert_eq!(
+            g.live, "0",
+            "{tag}: 引数 {a:?}: 終了時に生きているブロックが残っている"
+        );
+        all.push((want, want_drops));
     }
     let _ = std::fs::remove_dir_all(&dir);
     all
@@ -359,6 +412,288 @@ fn struct_string_and_drop_trace() {
     let body = format!(
         "struct P {{ name: String, n: Int }}\n\npub fn main(k: Int) -> Int\n{HDR}{{\n  let p = P {{ name: \"hi\", n: k }};\n  return p.n + p.name.char_count();\n}}\n"
     );
-    let r = check("struct", &body, "i", &[ints(&[3]), ints(&[0]), ints(&[-7])]);
-    assert_eq!(r[0], "ok 5");
+    let r = check_drops("struct", &body, "i", &[ints(&[3]), ints(&[0]), ints(&[-7])]);
+    assert_eq!(r[0].0, "ok 5");
+    assert_eq!(
+        r[0].1,
+        vec!["P { name: \"hi\", n: 3 }".to_string()],
+        "構造体の破棄が記録される"
+    );
+}
+
+#[test]
+fn enum_match_and_partial_move() {
+    let body = format!(
+        "struct P {{ name: String, n: Int }}\n\nenum Sh {{ A(String), B(Int), C }}\n\nfn mk(k: Int) -> Sh\n{HDR}{{\n  if k > 0 {{\n    return Sh.A(\"abc\");\n  }}\n  if k < 0 {{\n    return Sh.B(k);\n  }}\n  return Sh.C;\n}}\n\npub fn main(k: Int) -> Int\n{HDR}{{\n  let p = P {{ name: \"hi\", n: k }};\n  let e = Sh.A(p.name);\n  let f = mk(k);\n  match f {{\n    Sh.A(s) => {{ return s.char_count() + p.n; }}\n    Sh.B(v) => {{ return v; }}\n    Sh.C => {{ return 100; }}\n  }}\n}}\n"
+    );
+    check("enum", &body, "i", &[ints(&[3]), ints(&[0]), ints(&[-4])]);
+}
+
+#[test]
+fn list_bytes_and_nested() {
+    let body = format!(
+        "pub fn main(n: Int) -> Int\n{HDR}{{\n  let mut xs = List.new();\n  let mut i = 0;\n  while i < n {{\n    xs.push(i * 2);\n    i = i + 1;\n  }}\n  let mut names = List.new();\n  names.push(\"a\");\n  names.push(\"bc\");\n  let mut b = Bytes.new();\n  b.push(7);\n  b.push(n);\n  let g = match xs.get(1) {{\n    Some(v) => v,\n    None => 0 - 1,\n  }};\n  return xs.len() + xs.sum() + g + names.len() + b.byte_len();\n}}\n"
+    );
+    check(
+        "list",
+        &body,
+        "i",
+        &[ints(&[0]), ints(&[1]), ints(&[5]), ints(&[40])],
+    );
+}
+
+#[test]
+fn borrows_and_mutation() {
+    let body = format!(
+        "struct P {{ name: String, n: Int }}\n\nfn bump(p: &mut P) -> Unit\n{HDR}{{\n  p.n = p.n + 1;\n}}\n\nfn name_len(p: &P) -> Int\n{HDR}{{\n  return p.name.char_count();\n}}\n\nfn first(xs: &List<Int>) -> Int\n{HDR}{{\n  match xs.get(0) {{\n    Some(v) => {{ return v; }}\n    None => {{ return 0 - 1; }}\n  }}\n}}\n\npub fn main(k: Int) -> Int\n{HDR}{{\n  let mut p = P {{ name: \"héllo\", n: k }};\n  bump(&mut p);\n  bump(&mut p);\n  let mut xs = List.new();\n  xs.push(k);\n  xs.push(2);\n  return name_len(&p) + p.n + first(&xs);\n}}\n"
+    );
+    check("borrow", &body, "i", &[ints(&[3]), ints(&[-1])]);
+}
+
+#[test]
+fn closures_and_function_values() {
+    let body = format!(
+        "fn apply(f: fn(Int) -> Int, n: Int) -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects of(f)\n{{\n  return f(n);\n}}\n\nfn twice(n: Int) -> Int\n{HDR}{{\n  return n * 2;\n}}\n\npub fn main(k: Int) -> Int\n{HDR}{{\n  let s = \"capture\";\n  let f = move |x| x + k + s.char_count();\n  let a = apply(f, 1);\n  let b = apply(twice, k);\n  return a + b;\n}}\n"
+    );
+    check("closure", &body, "i", &[ints(&[3]), ints(&[0])]);
+}
+
+#[test]
+fn stops_unwind_through_cleanup_and_keep_info() {
+    // 所有値を持ったまま桁あふれ・ゼロ除算で停止しても、cleanup が解放して生きているブロックは 0 になる。
+    let body = format!(
+        "struct P {{ name: String, n: Int }}\n\nfn inner(p: &P, d: Int) -> Int\n{HDR}{{\n  return p.n / d;\n}}\n\nfn grow(p: &mut P) -> Unit\n{HDR}{{\n  p.n = p.n * 1000;\n}}\n\npub fn main(k: Int, d: Int) -> Int\n{HDR}{{\n  let mut p = P {{ name: \"owned\", n: k }};\n  let mut xs = List.new();\n  xs.push(\"x\");\n  grow(&mut p);\n  grow(&mut p);\n  return inner(&p, d) + xs.len();\n}}\n"
+    );
+    let r = check(
+        "stop",
+        &body,
+        "i",
+        &[
+            ints(&[3, 2]),
+            ints(&[3, 0]),
+            ints(&[i64::MAX / 1000 + 1, 1]),
+            ints(&[i64::MAX / 1000000, 1]),
+        ],
+    );
+    assert!(
+        r.iter().any(|s| s.starts_with("stop DivisionByZero")),
+        "{r:?}"
+    );
+    assert!(r.iter().any(|s| s.starts_with("stop Overflow")), "{r:?}");
+}
+
+#[test]
+fn contract_violation_keeps_during() {
+    let body = format!(
+        "fn pos(n: Int) -> Int\n  intent \"x\"\n  requires n > 0\n  ensures none\n  effects none\n{{\n  return n;\n}}\n\npub fn main(k: Int) -> Int\n{HDR}{{\n  let s = \"held\";\n  return pos(k) + s.char_count();\n}}\n"
+    );
+    let r = check("contract", &body, "i", &[ints(&[3]), ints(&[0])]);
+    assert!(
+        r.iter().any(|s| s.starts_with("stop RequiresViolated")),
+        "{r:?}"
+    );
+}
+
+#[test]
+fn drop_order_nested_and_collections() {
+    // 構造体の破棄は「値自身 → 欄を宣言順」。List の要素は順に、入れ子と空の集まりを含む。
+    let body = format!(
+        "struct In {{ tag: String, v: Int }}\n\nstruct Out {{ a: In, b: List<In>, c: String }}\n\npub fn main(n: Int) -> Int\n{HDR}{{\n  let mut items = List.new();\n  let mut i = 0;\n  while i < n {{\n    items.push(In {{ tag: \"t\", v: i }});\n    i = i + 1;\n  }}\n  let o = Out {{ a: In {{ tag: \"head\", v: 0 - 1 }}, b: items, c: \"tail\" }};\n  let empty = Out {{ a: In {{ tag: \"\", v: 0 }}, b: List.new(), c: \"\" }};\n  return o.b.len() + empty.b.len();\n}}\n"
+    );
+    let r = check_drops("order", &body, "i", &[ints(&[0]), ints(&[1]), ints(&[3])]);
+    assert!(r[2].1.len() >= 6, "記録がある: {:?}", r[2].1);
+}
+
+#[test]
+fn nested_lists_and_clone() {
+    let body = format!(
+        "pub fn main(n: Int) -> Int\n{HDR}{{\n  let mut rows = List.new();\n  let mut i = 0;\n  while i < n {{\n    let mut row = List.new();\n    row.push(i);\n    row.push(i + 1);\n    rows.push(row);\n    i = i + 1;\n  }}\n  let copy = rows.clone();\n  return rows.len() + copy.len();\n}}\n"
+    );
+    check("nested", &body, "i", &[ints(&[0]), ints(&[1]), ints(&[4])]);
+}
+
+#[test]
+fn result_option_and_try() {
+    let body = format!(
+        "fn parse(n: Int) -> Result<Int, String>\n{HDR}{{\n  if n < 0 {{\n    return Err(\"negative\");\n  }}\n  return Ok(n * 2);\n}}\n\nfn run(n: Int) -> Result<Int, String>\n{HDR}{{\n  let a = parse(n)?;\n  let b = parse(a - 5)?;\n  return Ok(a + b);\n}}\n\npub fn main(n: Int) -> Int\n{HDR}{{\n  match run(n) {{\n    Ok(v) => {{ return v; }}\n    Err(e) => {{ return e.char_count(); }}\n  }}\n}}\n"
+    );
+    check(
+        "try",
+        &body,
+        "i",
+        &[ints(&[1]), ints(&[3]), ints(&[-2]), ints(&[10])],
+    );
+}
+
+#[test]
+fn strings_unicode_order_and_length() {
+    // 長さはスカラー値の数、比較はスカラー列の辞書順（補助平面・U+E000〜U+FFFF・結合文字を含む）。
+    let body = format!(
+        "pub fn main(a: String, b: String) -> Int\n{HDR}{{\n  let mut r = 0;\n  if a < b {{ r = r + 1; }}\n  if a == b {{ r = r + 10; }}\n  if a > b {{ r = r + 100; }}\n  return r * 1000 + a.char_count() * 10 + b.char_count();\n}}\n"
+    );
+    let samples = [
+        "",
+        "a",
+        "ab",
+        "b",
+        "é",
+        "e\u{301}",
+        "\u{e000}",
+        "\u{ffff}",
+        "\u{1f600}",
+        "\u{10000}",
+        "日本語",
+        "\u{1F600}x",
+    ];
+    let mut cases = vec![];
+    for x in samples {
+        for y in samples {
+            cases.push(vec![Arg::Str(x.to_string()), Arg::Str(y.to_string())]);
+        }
+    }
+    check("unicode", &body, "i", &cases);
+}
+
+#[test]
+fn string_results_and_bytes_results_round_trip() {
+    let body = format!("pub fn main(s: String) -> String\n{HDR}{{\n  return s;\n}}\n");
+    check(
+        "strret",
+        &body,
+        "s",
+        &[vec![Arg::Str("日本語😀".into())], vec![Arg::Str("".into())]],
+    );
+    let body = format!(
+        "pub fn main(n: Int) -> Bytes\n{HDR}{{\n  let mut b = Bytes.new();\n  let mut i = 0;\n  while i < n {{\n    b.push(i);\n    i = i + 1;\n  }}\n  return b;\n}}\n"
+    );
+    check(
+        "bytesret",
+        &body,
+        "y",
+        &[ints(&[0]), ints(&[5]), ints(&[200])],
+    );
+    let body = format!(
+        "pub fn main(xs: List<Int>) -> List<Int>\n{HDR}{{\n  let mut ys = List.new();\n  ys.push(xs.sum());\n  ys.push(xs.len());\n  return ys;\n}}\n"
+    );
+    check(
+        "listret",
+        &body,
+        "l",
+        &[
+            vec![Arg::List(vec![])],
+            vec![Arg::List(vec![Arg::Int(1), Arg::Int(2), Arg::Int(3)])],
+        ],
+    );
+}
+
+#[test]
+fn float_edges_and_to_int() {
+    let body = format!(
+        "pub fn main(x: Float) -> Int\n{HDR}{{\n  match to_int(x) {{\n    Some(v) => {{ return v; }}\n    None => {{ return 0 - 1; }}\n  }}\n}}\n"
+    );
+    let xs = [
+        0.0,
+        -0.0,
+        1.9,
+        -1.9,
+        9.2e18,
+        -9.223_372_036_854_776e18,
+        9.223_372_036_854_776e18,
+        1e300,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NAN,
+        0.5,
+        2.0f64.powi(53),
+        2.0f64.powi(53) + 2.0,
+    ];
+    let cases: Vec<Vec<Arg>> = xs.iter().map(|x| vec![Arg::Float(*x)]).collect();
+    check("toint", &body, "i", &cases);
+    let body = format!(
+        "pub fn main(x: Float, y: Float) -> Bool\n{HDR}{{\n  return x < y || x == y;\n}}\n"
+    );
+    let mut cases = vec![];
+    for a in [f64::NAN, 0.0, -0.0, f64::INFINITY, 1.5] {
+        for b in [f64::NAN, 0.0, -0.0, f64::NEG_INFINITY, 1.5] {
+            cases.push(vec![Arg::Float(a), Arg::Float(b)]);
+        }
+    }
+    check("fcmp", &body, "b", &cases);
+}
+
+#[test]
+fn imports_exports_and_determinism() {
+    let body = format!("pub fn main(s: String) -> Int\n{HDR}{{\n  return s.char_count();\n}}\n");
+    let src = module(&body);
+    let p = sigil::ir_eval::lower_sources(&[&src], "main").unwrap();
+    let plain = generate_with(
+        &p,
+        &WOpts {
+            trace_drops: false,
+            window: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        plain,
+        generate_with(
+            &p,
+            &WOpts {
+                trace_drops: false,
+                window: false
+            }
+        )
+        .unwrap(),
+        "同じ入力は同じバイト列"
+    );
+    let traced = generate_with(
+        &p,
+        &WOpts {
+            trace_drops: true,
+            window: false,
+        },
+    )
+    .unwrap();
+    assert!(
+        !plain.windows(10).any(|w| w == b"sigil_debu"),
+        "既定では trace import がない"
+    );
+    assert!(
+        traced.windows(10).any(|w| w == b"sigil_debu"),
+        "trace_drops で import が現れる"
+    );
+    let win = generate_with(
+        &p,
+        &WOpts {
+            trace_drops: false,
+            window: true,
+        },
+    )
+    .unwrap();
+    for b in [&plain, &traced, &win] {
+        for bad in [&b"\"memory\""[..], &b"\"table\""[..]] {
+            assert!(!b.windows(bad.len()).any(|w| w == bad));
+        }
+    }
+}
+
+#[test]
+fn out_of_scope_is_rejected_with_position() {
+    let body = "pub fn main(n: Int) -> Int\n  intent \"試験\"\n  requires none\n  ensures none\n  effects console\n{\n  console.log(&n);\n  return n;\n}\n"
+    ;
+    let src = module(body);
+    let p = sigil::ir_eval::lower_sources(&[&src], "main").unwrap();
+    match generate_with(
+        &p,
+        &WOpts {
+            trace_drops: false,
+            window: true,
+        },
+    ) {
+        Err(sigil::codegen::wasm::WasmBuildError::Unsupported(d)) => {
+            let all = d.join("\n");
+            assert!(all.contains("wasm") && all.contains("main"), "{all}");
+        }
+        other => panic!("拒否されるはず: {other:?}"),
+    }
 }

@@ -133,7 +133,10 @@ fn operands(func: &Func) -> Vec<&Operand> {
         for s in &b.stmts {
             if let Stmt::Assign(_, rv) = s {
                 match rv {
-                    Rvalue::Use(a) | Rvalue::Unary(_, a) | Rvalue::Clone(a, _) | Rvalue::Discriminant(a) => v.push(a),
+                    Rvalue::Use(a)
+                    | Rvalue::Unary(_, a)
+                    | Rvalue::Clone(a, _)
+                    | Rvalue::Discriminant(a) => v.push(a),
                     Rvalue::Binary(_, a, c) => {
                         v.push(a);
                         v.push(c);
@@ -204,7 +207,10 @@ fn closure(p: &Program) -> Vec<(FuncId, Option<FuncId>)> {
 fn who(p: &Program, order: &[(FuncId, Option<FuncId>)], fid: FuncId) -> String {
     let parent = order.iter().find(|(f, _)| *f == fid).and_then(|(_, c)| *c);
     match parent {
-        Some(c) => format!("関数 `{}`（`{}` から呼ばれる）", p.funcs[fid].name, p.funcs[c].name),
+        Some(c) => format!(
+            "関数 `{}`（`{}` から呼ばれる）",
+            p.funcs[fid].name, p.funcs[c].name
+        ),
         None => format!("関数 `{}`（入口）", p.funcs[fid].name),
     }
 }
@@ -243,7 +249,10 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
             return Err(WasmBuildError::Internal(format!("関数 {} が空", func.name)));
         }
         if let Err(e) = check_ty(p, &func.ret, &mut vec![]) {
-            diags.push(format!("{} 戻り値: {e} は段 2 の対象外（出力先 wasm。JS へは切り替えない）", who(p, &order, f)));
+            diags.push(format!(
+                "{} 戻り値: {e} は段 2 の対象外（出力先 wasm。JS へは切り替えない）",
+                who(p, &order, f)
+            ));
         }
         for (i, l) in func.locals.iter().enumerate() {
             if let Err(e) = check_ty(p, &l.ty, &mut vec![]) {
@@ -312,7 +321,7 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
         data.extend_from_slice(&(s.len() as u32).to_le_bytes());
         data.extend_from_slice(&[0; 4]);
         data.extend_from_slice(s.as_bytes());
-        while data.len() % 8 != 0 {
+        while !data.len().is_multiple_of(8) {
             data.push(0);
         }
     }
@@ -355,7 +364,11 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
     let b_cmp = b_eq + nt;
     let b_clone = b_cmp + nt;
     let b_show = b_clone + nt;
-    let after_show = if opts.trace_drops { b_show + nt + 2 } else { b_show };
+    let after_show = if opts.trace_drops {
+        b_show + nt + 2
+    } else {
+        b_show
+    };
     let i_show_i64 = b_show + nt;
     let i_show_str = i_show_i64 + 1;
     let mut disp = HashMap::new();
@@ -612,7 +625,9 @@ fn stops_json(p: &Program, order: &[(FuncId, Option<FuncId>)]) -> String {
     for &(f, _) in order {
         for b in &p.funcs[f].blocks {
             match &b.term {
-                Term::Call { stop, .. } | Term::CheckedOp { stop, .. } | Term::Assert { stop, .. } => {
+                Term::Call { stop, .. }
+                | Term::CheckedOp { stop, .. }
+                | Term::Assert { stop, .. } => {
                     ids.insert(*stop);
                 }
                 _ => {}
@@ -621,7 +636,9 @@ fn stops_json(p: &Program, order: &[(FuncId, Option<FuncId>)]) -> String {
     }
     let mut s = String::from("[");
     for (n, id) in ids.iter().enumerate() {
-        let Some(site) = p.stop_sites.get(*id) else { continue };
+        let Some(site) = p.stop_sites.get(*id) else {
+            continue;
+        };
         if n > 0 {
             s.push(',');
         }

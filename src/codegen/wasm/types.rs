@@ -54,7 +54,9 @@ pub fn check_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), Strin
                 return Err(format!("型 {}（`Secret`）", d.name));
             }
             match &d.kind {
-                TypeKind::Struct { fields } => fields.iter().try_for_each(|(_, x)| check_ty(p, x, seen)),
+                TypeKind::Struct { fields } => {
+                    fields.iter().try_for_each(|(_, x)| check_ty(p, x, seen))
+                }
                 TypeKind::Enum { variants } => variants
                     .iter()
                     .flat_map(|v| &v.fields)
@@ -118,7 +120,9 @@ pub fn field_tys(p: &Program, t: &Ty, arm: Option<usize>) -> Vec<Ty> {
         Ty::Tuple(ts) => ts.clone(),
         Ty::Adt(id) => match &p.types[*id].kind {
             TypeKind::Struct { fields } => fields.iter().map(|(_, x)| x.clone()).collect(),
-            TypeKind::Enum { variants } => arm.map(|a| variants[a].fields.clone()).unwrap_or_default(),
+            TypeKind::Enum { variants } => {
+                arm.map(|a| variants[a].fields.clone()).unwrap_or_default()
+            }
         },
         _ => vec![],
     }

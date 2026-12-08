@@ -588,3 +588,7 @@ Chromium／Firefox／WebKit で最低対応版を記録し、同じ三例を Nod
 - 現行世代の `compositionstart` が `h.cancel` と `m.commit` を消す既存経路（取り消し後に確定へ進む経路）は変えない。取り消し・確定の方針も不変。
 - 試験 `stale_generation_compositionstart_does_not_clear_the_commit_guard`（偽 DOM）は修正前の実装で失敗し、修正後に成功する。
 - 未検証: 実ブラウザで旧要素へ `compositionstart` が届くか、Firefox / WebKit の実挙動、OS の IME 実測。
+
+## 補足: 最低対応版の記録
+
+決定 7が求めるブラウザの版の記録は [実ブラウザ試験の検証済み版の記録](../browser-verification.md)（Issue #945）を参照する。記録するのは CI で試験が通った版（検証実績）で、対応を約束する下限ではない。

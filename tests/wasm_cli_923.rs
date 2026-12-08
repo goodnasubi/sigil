@@ -680,3 +680,35 @@ console.log(J(l2.invoke([1n, 2n])));
     let mjs = std::fs::read_to_string(d.join("out/t.mjs")).unwrap();
     assert!(mjs.contains("traceDrop.call(host, s)") && mjs.contains("Promise を返した"));
 }
+
+#[test]
+fn existing_directory_at_an_output_path_fails_and_is_left_alone() {
+    let d = math("dirout");
+    std::fs::create_dir_all(d.join("out")).unwrap();
+    let (c, m) = emit_math(&d, "add", "out/x.mjs");
+    assert_eq!(c, 0, "{m}");
+    let old_mjs = std::fs::read(d.join("out/x.mjs")).unwrap();
+    // `.wasm` の場所がディレクトリ。
+    std::fs::remove_file(d.join("out/x.wasm")).unwrap();
+    std::fs::create_dir(d.join("out/x.wasm")).unwrap();
+    std::fs::write(d.join("out/x.wasm/keep"), "k").unwrap();
+    let (c, m) = emit_math(&d, "add", "out/x.mjs");
+    assert_eq!(c, 1, "{m}");
+    assert!(
+        d.join("out/x.wasm/keep").is_file(),
+        "ディレクトリはそのまま"
+    );
+    assert_eq!(old_mjs, std::fs::read(d.join("out/x.mjs")).unwrap());
+    let names: Vec<_> = std::fs::read_dir(d.join("out"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
+    assert_eq!(names.len(), 2, "一時ファイル・退避が残らない: {names:?}");
+    // `.mjs` の場所がディレクトリ。
+    std::fs::remove_dir_all(d.join("out/x.wasm")).unwrap();
+    std::fs::remove_file(d.join("out/x.mjs")).unwrap();
+    std::fs::create_dir(d.join("out/x.mjs")).unwrap();
+    let (c, _) = emit_math(&d, "add", "out/x.mjs");
+    assert_eq!(c, 1);
+    assert!(!d.join("out/x.wasm").exists());
+}

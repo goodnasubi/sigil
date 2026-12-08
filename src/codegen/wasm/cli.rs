@@ -535,6 +535,15 @@ fn write_pair(
             .unwrap_or_default();
         p.with_file_name(format!(".{n}.{pid}.{nonce}.{tag}"))
     };
+    // 出力先がディレクトリなら、何も書かずに止める（退避の rename で成功扱いにしない）。
+    for p in [wasm, mjs] {
+        if std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()) {
+            return Err(WasmCliError::Internal(format!(
+                "{} は既存のディレクトリ（出力先に使えない）",
+                p.display()
+            )));
+        }
+    }
     let (tm, tw, bw) = (tmp(mjs, "tmp"), tmp(wasm, "tmp"), tmp(wasm, "old"));
     let cleanup = || {
         let _ = std::fs::remove_file(&tm);

@@ -1,0 +1,49 @@
+module app.client_dto
+  targets bare, browser
+  trust none
+
+pub struct GreetReq {
+  name: String,
+  age: Int,
+}
+
+pub struct GreetResp {
+  greeting: String,
+  count: Int,
+}
+
+pub fn greet_endpoint() -> Endpoint<GreetReq, GreetResp>
+  intent "挨拶のエンドポイント（クライアント側の型。age は素の Int）"
+  requires none
+  ensures none
+  effects none
+{
+  return client.endpoint("/api/greet", HttpMethod.Post);
+}
+
+pub fn greet_req(name: String, age: Int) -> GreetReq
+  intent "要求を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return GreetReq { name: name, age: age };
+}
+
+pub fn greet_text(r: &GreetResp) -> String
+  intent "応答の挨拶を読む"
+  requires none
+  ensures none
+  effects none
+{
+  return r.greeting.clone();
+}
+
+pub fn greet_count(r: &GreetResp) -> Int
+  intent "応答の数を読む"
+  requires none
+  ensures none
+  effects none
+{
+  return r.count;
+}

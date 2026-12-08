@@ -1,0 +1,136 @@
+module app.main
+  targets browser
+  trust none
+
+type Age = Int where self >= 0 && self <= 150;
+
+struct Model {
+  text: String,
+  agreed: Bool,
+  age: Int,
+  error: String,
+  saved: Int
+}
+
+enum Event {
+  Typed(String),
+  Agreed(Bool),
+  Submit
+}
+
+fn on_text(s: String) -> Event
+  intent "入力文字列から Event を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Event.Typed(s);
+}
+
+fn on_flag(b: Bool) -> Event
+  intent "真偽から Event を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Event.Agreed(b);
+}
+
+fn check_age(s: &String) -> String
+  intent "年齢の入力を検証し、不正ならエラー文を返す（空なら空）"
+  requires none
+  ensures none
+  effects none
+{
+  match s.parse_int() {
+    Ok(n) => {
+      match Age.check(n) {
+        Some(a) => {
+          return "";
+        }
+        None => {
+          return "範囲外";
+        }
+      }
+    }
+    Err(e) => {
+      return "数値でない";
+    }
+  }
+}
+
+fn view(m: &Model) -> UiNode<Event>
+  intent "年齢の入力欄・同意・送信・エラーを表示する"
+  requires none
+  ensures none
+  effects none
+{
+  let mut ia = List.new();
+  ia.push(ui.id("age"));
+  ia.push(ui.value(m.text.clone()));
+  ia.push(ui.on_input(UiInputMap { event: on_text }));
+  let mut ca = List.new();
+  ca.push(ui.id("agree"));
+  ca.push(ui.input_kind(UiInputKind.Checkbox));
+  ca.push(ui.checked(m.agreed));
+  ca.push(ui.on_check(UiCheckMap { event: on_flag }));
+  let mut sa = List.new();
+  sa.push(ui.id("go"));
+  sa.push(ui.input_kind(UiInputKind.Submit));
+  let mut fa = List.new();
+  fa.push(ui.id("form"));
+  fa.push(ui.on_submit(Event.Submit));
+  let mut fk = List.new();
+  fk.push(ui.element(UiTag.Input, ia, List.new()));
+  fk.push(ui.element(UiTag.Input, ca, List.new()));
+  fk.push(ui.element(UiTag.Input, sa, List.new()));
+  let mut ea = List.new();
+  ea.push(ui.id("error"));
+  let mut ek = List.new();
+  ek.push(ui.text(m.error.clone()));
+  let mut ra = List.new();
+  ra.push(ui.id("saved"));
+  let mut rk = List.new();
+  rk.push(ui.text(ui.display(&m.saved)));
+  let mut top = List.new();
+  top.push(ui.element(UiTag.Form, fa, fk));
+  top.push(ui.element(UiTag.Span, ea, ek));
+  top.push(ui.element(UiTag.Span, ra, rk));
+  return ui.element(UiTag.Div, List.new(), top);
+}
+
+fn update(m: &mut Model, e: Event) -> Unit
+  intent "入力・同意・送信を処理し、不正入力はエラー欄に保存する"
+  requires none
+  ensures none
+  effects none
+{
+  match e {
+    Event.Typed(s) => {
+      m.error = check_age(&s);
+      m.text = s;
+    }
+    Event.Agreed(b) => {
+      m.agreed = b;
+    }
+    Event.Submit => {
+      m.error = check_age(&m.text);
+      if m.error.is_empty() {
+        if m.agreed {
+          m.saved = m.saved + 1;
+        } else {
+          m.error = "同意が必要";
+        }
+      }
+    }
+  }
+}
+
+fn start(root: UiRoot) -> Result<UiMount, UiError>
+  intent "検証つきの入力フォームを開始する"
+  requires none
+  ensures none
+  effects dom
+{
+  return ui.mount(root, Model { text: "", agreed: false, age: 0, error: "", saved: 0 }, UiProgram { view: view, update: update });
+}

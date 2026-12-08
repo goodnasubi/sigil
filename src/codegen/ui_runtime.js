@@ -1,5 +1,5 @@
 
-// ---- std.ui（ADR 0040 決定 2・3・4・6。Issue #889 段 3: 初期描画・cleanup、Issue #892 段 4: イベント配送・再描画、Issue #894 段 5: 入力取り込み・focus・IME）----
+// ---- std.ui（ADR 0040 決定 2・3・4・6。Issue #889 段 3: 初期描画・cleanup、Issue #892 段 4: イベント配送・再描画、Issue #894 段 5: 入力取り込み・focus・IME、Issue #896 段 6: origin 基準の URL 解決）----
 const UI_TAGS = ["div", "span", "p", "h1", "h2", "ul", "ol", "li", "button", "label", "input", "textarea", "form", "a"];
 const UI_KINDS = ["text", "password", "checkbox", "submit", "button"];
 const UI_ERRORS = ["InvalidTree", "InvalidUrl", "LimitExceeded", "HostFailure"];
@@ -126,9 +126,40 @@ function uiAttrAllowed(tag, kind, a) {
   }
 }
 
-// 木の検査（`src/ui_check.rs` の `check_tree` と同じ。明示スタック）。InvalidTree(0) を LimitExceeded(2) より優先する。
-function uiValidate(root) {
+// 検査の文脈（ADR 0040 決定 4）: host が渡す document の location の origin と URL。`<base href>` には依存しない。
+// 取れない・http／https でない（opaque origin 等）なら null（href は全て InvalidUrl になる）。
+function uiUrlCtx(doc) {
+  try {
+    const loc = doc.location;
+    const win = doc.defaultView;
+    const URLc = win && typeof win.URL === "function" ? win.URL : URL;
+    const origin = loc.origin;
+    const href = loc.href;
+    if (typeof origin !== "string" || typeof href !== "string" || !/^https?:\/\//.test(origin)) return null;
+    if (new URLc(href).origin !== origin) return null;
+    return { URLc, origin, href };
+  } catch (e) {
+    return null;
+  }
+}
+
+// `ui.url` の許可文字列を document の URL を基準に解決し、同一 origin の http／https のときだけ絶対 URL を返す。
+function uiResolve(ctx, v) {
+  if (ctx === null) return null;
+  try {
+    const u = new ctx.URLc(v, ctx.href);
+    if (u.origin !== ctx.origin || (u.protocol !== "http:" && u.protocol !== "https:")) return null;
+    return u.href;
+  } catch (e) {
+    return null;
+  }
+}
+
+// 木の検査（`src/ui_check.rs` の `check_tree` と同じ明示スタック。加えて href の解決）。
+// InvalidTree(0)、InvalidUrl(1)、LimitExceeded(2) の順に優先する。
+function uiValidate(root, ctx) {
   let invalid = false;
+  let badUrl = false;
   let exceeded = false;
   let nodes = 0;
   let total = 0;
@@ -161,6 +192,8 @@ function uiValidate(root) {
           if (n > UI_LIM.str) exceeded = true;
           total += n;
         }
+        // href は document の origin を基準に解決し、同一 origin（http／https）であることを描画前に再確認する。
+        if (a.k === "href" && uiResolve(ctx, a.v) === null) badUrl = true;
         if (a.k === "id") {
           if (ids.has(a.v)) invalid = true;
           else ids.add(a.v);
@@ -171,7 +204,7 @@ function uiValidate(root) {
     }
     if (total > UI_LIM.total) exceeded = true;
   }
-  return invalid ? 0 : exceeded ? 2 : null;
+  return invalid ? 0 : badUrl ? 1 : exceeded ? 2 : null;
 }
 
 // ---- 閉じた DOM アダプター（ADR 0040 決定 3・4）----
@@ -184,7 +217,7 @@ function uiSet(el, name, v) {
 // `addEventListener`／`removeEventListener` も閉じたアダプターの一部。DOM Event・target は Sigil に渡さない。
 // 登録 `h` は要素・世代・保存値（属性 `a`）と、実際に付けた (種類, 関数) の組 `ls` を持つ。
 function uiNewReg(m, el, a, kind, regs) {
-  const h = { gen: m.nextGen, kind, a, el, ls: [], composing: false, committed: null };
+  const h = { gen: m.nextGen, kind, a, el, id: null, ls: [], composing: false };
   regs.push(h); // 付ける途中で例外になっても、付けた分は teardown が外す
   return h;
 }
@@ -201,24 +234,36 @@ function uiListen(m, el, a, kind, regs) {
 
 // 入力の取り込み。text 系は `input`（IME の composition 中は配送せず、`compositionend` の確定値を一回だけ配送）、
 // checkbox は `change`。
-function uiListenInput(m, el, a, kind, regs) {
+function uiListenInput(m, el, a, kind, regs, id) {
   const h = uiNewReg(m, el, a, kind, regs);
+  h.id = id;
   if (kind === "check") {
     uiAdd(h, "change", (domEv) => uiEvent(m, h, domEv, false));
     return;
   }
   uiAdd(h, "input", (domEv) => uiEvent(m, h, domEv, false));
-  uiAdd(h, "compositionstart", () => { h.composing = true; });
+  uiAdd(h, "compositionstart", () => { h.composing = true; m.commit = null; });
   uiAdd(h, "compositionend", (domEv) => {
     h.composing = false;
-    h.committed = uiPeek(h.el);
+    const before = m.gen;
     uiEvent(m, h, domEv, true);
+    // 確定値の配送で再描画されたら、直後に届く同じ値の `input` を一回だけ無視する。Safari 系は確定の後の `input` が
+    // focus 復元先の新しい要素へ届き得るので、旧世代の通知として落ちるだけに頼らず、新しい要素の値で見張る。
+    if (m.state === "running" && h.gen === before && m.gen !== before && h.id !== null) {
+      const n = m.ids.get(h.id);
+      m.commit = n === undefined ? null : { id: h.id, value: uiPeek(n.el) };
+    }
   });
 }
 
 // 確定値の二重配送の判定用に値を読む（読めなければ null。失敗の扱いは配送の側が行う）。
 function uiPeek(el) {
   try { const v = el.value; return typeof v === "string" ? v : null; } catch (e) { return null; }
+}
+
+function uiIdOf(node) {
+  for (const a of node.at) if (a.k === "id") return a.v;
+  return null;
 }
 
 function uiBuild(m, node, out, regs) {
@@ -236,9 +281,15 @@ function uiBuild(m, node, out, regs) {
     else if (node.tag === 10) uiSet(el, "type", UI_KINDS[kind]);
     for (const a of node.at) {
       switch (a.k) {
-        case "id": case "class": case "title": case "for": case "name": case "placeholder": case "href":
+        case "id": case "class": case "title": case "for": case "name": case "placeholder":
           uiSet(el, a.k, a.v);
           break;
+        case "href": {
+          const u = uiResolve(m.ctx, a.v);
+          if (u === null) throw new InternalError("検査済みの href が解決できない");
+          uiSet(el, "href", u);
+          break;
+        }
         case "required": case "disabled":
           if (a.v) uiSet(el, a.k, "");
           break;
@@ -246,8 +297,8 @@ function uiBuild(m, node, out, regs) {
         case "checked": el.checked = a.v; break;
         case "click": uiListen(m, el, a, "click", regs); break;
         case "submit": uiListen(m, el, a, "submit", regs); break;
-        case "input": uiListenInput(m, el, a, "input", regs); break;
-        case "check": uiListenInput(m, el, a, "check", regs); break;
+        case "input": uiListenInput(m, el, a, "input", regs, uiIdOf(node)); break;
+        case "check": uiListenInput(m, el, a, "check", regs, uiIdOf(node)); break;
         default: break;
       }
     }
@@ -380,9 +431,9 @@ function uiInit(root, node, model, view, update, mdrop, ety) {
   const m = {
     el: root.el, doc: root.doc, state: "running", model, mdrop, view, update, failure: null,
     edesc: ety[0], edrop: ety[1], gen: 0, nextGen: 1, regs: [], pendingRegs: null, tree: null, pendingTree: node,
-    busy: false, pending: null, cleaned: false, prep: null, ids: new Map(), buildIds: null,
+    busy: false, pending: null, cleaned: false, prep: null, ids: new Map(), buildIds: null, ctx: uiUrlCtx(root.doc), commit: null,
   };
-  let code = uiValidate(node);
+  let code = uiValidate(node, m.ctx);
   if (code === null) {
     try {
       const r = uiRender(m, node);
@@ -442,11 +493,11 @@ function uiEvent(m, h, domEv, commit) {
     let composing = h.composing;
     try { if (domEv.isComposing === true) composing = true; } catch (e) { /* 読めなければ composition とは見なさない */ }
     if (composing) return;
-    if (h.committed !== null) {
-      const same = uiPeek(h.el) === h.committed;
-      h.committed = null;
-      if (same) return;
-    }
+    const c = m.commit;
+    m.commit = null;
+    if (c !== null && c.id === h.id && c.value !== null && uiPeek(h.el) === c.value) return;
+  } else {
+    m.commit = null;
   }
   if (m.busy) {
     // 処理中の同期的な再入は host failure として、実行中の処理の終わりに停止する。
@@ -480,7 +531,11 @@ function uiReadInput(h) {
   } catch (e) {
     return { fail: { kind: "host", message: "入力値の読み取りで例外" } };
   }
-  if (h.kind === "check") return { v: v === true };
+  if (h.kind === "check") {
+    // checkbox の値は Bool だけ（真偽値でない値を黙って false に丸めない）。
+    if (typeof v !== "boolean") return { fail: { kind: "host", message: "チェック状態が真偽値でない" } };
+    return { v };
+  }
   if (typeof v !== "string") return { fail: { kind: "host", message: "入力値が文字列でない" } };
   // UTF-16 の単位数が上限を超えれば UTF-8 でも超える（1 単位は 1 バイト以上）。数える前に拒否する。
   if (v.length > UI_LIM.str || utf8Len(v) > UI_LIM.str) {
@@ -538,7 +593,7 @@ function uiStep(m, h) {
   const node = r.value;
   m.pendingTree = node;
   if (m.pending !== null) return { kind: "host", message: m.pending };
-  const code = uiValidate(node);
+  const code = uiValidate(node, m.ctx);
   if (code !== null) {
     const name = UI_ERRORS[code];
     // 失敗の kind は P2-1 の四種のまま（ADR 0040 決定 6）。イベント中の木の失敗は「停止」として UiError の名前を添える。

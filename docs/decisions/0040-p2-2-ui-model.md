@@ -220,6 +220,16 @@ Chromium／Firefox／WebKit で最低対応版を記録し、同じ三例を Nod
 - IME: composition 中（`compositionstart` から `compositionend` まで、または `isComposing` が真）の `input` は配送しない。`compositionend` の確定値を一回配送し、続く同じ値の `input` は配送しない（再描画で要素が置き換わるため、古い世代の通知としても届かない）。
 - focus・選択範囲: 再描画の前に、現行の木の入力要素（一意な `id` を持つ Input／Textarea）のうち `document.activeElement` と一致するものと、text 系ならその選択範囲（`selectionStart`／`selectionEnd`／`selectionDirection`、UTF-16 添字の不透明な値）を読み、置換後に同じ `id`・同じ要素・同じ入力型の要素があるときだけ `focus({preventScroll: true})` と `setSelectionRange` で戻す。マウント外の focus、木にない要素の focus、不一致の場合は何も変えない。復元中の DOM 例外は停止にする。
 
+## 補足: 段 6（完了段）の実装メモ（Issue #896）
+
+仕様変更ではなく、決定 4・5・7 の実装と完了確認の記録。
+
+- **href の解決（決定 4）**: 実行時に `document.location` の origin・href を基準に絶対化する。`<base href>`・`baseURI` は使わない。解決結果の origin が document の origin と一致しない場合、および origin が不透明（`"null"`、`file://` 等）の場合は、描画の前に `InvalidUrl` で失敗する（DOM を一切作らない）。
+- **checkbox（PR #895 レビュー P2(1)）**: `checked` が真偽値でなければ、`false` に丸めず境界失敗（host）にする。
+- **composition 直後の `input`（P2(2)）**: `compositionend` で確定値を記録し、同じ要素 id への直後の `input` が同じ値なら一回だけ無視する（旧要素・focus 復元後の新要素のどちらへ届いても二重配送しない）。値が変わった `input` は通常どおり配送する。
+- **composition の取り消し（P2(3)）**: 取り消し（Esc 等）と確定は `compositionend` だけでは区別できず（`data` の扱いがブラウザごとに異なる）、ADR の文面から一意に決まらない。現状は「`compositionend` 時点の要素の値を確定値として配送する」。変更する場合は別 Issue で決める。
+- **完了確認（決定 7）**: カウンター（`ui_browser_892`）・入力検証・一覧更新（`ui_browser_896`）の三例を Chromium／Firefox／WebKit の実ブラウザで確認する（CI の browser ジョブ）。最低対応版（Chromium 67／Firefox 68／Safari 14）は机上見積りで、実測した版はジョブログの User-Agent に残る。古い版と OS レベルの IME は未確認。
+
 ## 影響
 
 標準 ui の型と効果付き資源破棄、JS の対応集合・閉じた DOM アダプター・ブラウザ適合試験が必要になる。新しい信頼基盤や依存の包括承認ではない。必要な AST／SIR 契約変更は別 PR とし、契約変更→ADR→実装→サンプル・テストの順を守る。本 Issue は ADR だけの PR 作成で完了し、この検証表の実装は含めない。P2-3 以降や既存 ADR の改訂、P1 の公開前課題 #547〜#552 は本 PR で変更・再起票しない。

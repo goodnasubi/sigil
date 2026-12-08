@@ -190,7 +190,7 @@ jobs:
           SIGIL_BROWSER_FIREFOX="$FIREFOX" \
           SIGIL_BROWSER_WEBKIT="$WEBKIT --headless" \
           SIGIL_REQUIRE_BROWSERS=chromium,firefox,webkit \
-            cargo test --test js_browser_879 --test ui_browser_892 --test ui_browser_894 -- --nocapture
+            cargo test --test js_browser_879 --test ui_browser_892 --test ui_browser_894 --test ui_browser_896 -- --nocapture
 
   # 全量ジョブ。マージキューと main への push で実行する（Pull Request ではスキップ＝必須チェックでは成功扱い）。
   # ジョブ名 test は、必須チェック名を変えずに済むよう現行のまま維持する。

@@ -1,0 +1,130 @@
+module app.main
+  targets browser
+  trust none
+
+struct Item {
+  id: Int
+}
+
+struct Model {
+  items: List<Item>,
+  next: Int
+}
+
+enum Event {
+  Add,
+  Remove(Int),
+  First(Int),
+  Reverse
+}
+
+fn button(label: String, ev: Event) -> UiNode<Event>
+  intent "ボタンを作る"
+  requires none
+  ensures none
+  effects none
+{
+  let mut a = List.new();
+  a.push(ui.on_click(ev));
+  let mut k = List.new();
+  k.push(ui.text(label));
+  return ui.element(UiTag.Button, a, k);
+}
+
+fn view(m: &Model) -> UiNode<Event>
+  intent "一覧と操作を表示する"
+  requires none
+  ensures none
+  effects none
+{
+  let mut rows = List.new();
+  let mut i = 0;
+  while i < m.items.len() {
+    match m.items.get(i) {
+      Some(it) => {
+        let mut k = List.new();
+        k.push(ui.text(ui.display(&it.id)));
+        k.push(button("削除", Event.Remove(it.id)));
+        k.push(button("先頭へ", Event.First(it.id)));
+        rows.push(ui.element(UiTag.Li, List.new(), k));
+      }
+      None => {}
+    }
+    i = i + 1;
+  }
+  let mut top = List.new();
+  top.push(button("追加", Event.Add));
+  top.push(button("逆順", Event.Reverse));
+  top.push(ui.element(UiTag.Ul, List.new(), rows));
+  return ui.element(UiTag.Div, List.new(), top);
+}
+
+fn update(m: &mut Model, e: Event) -> Unit
+  intent "一覧を更新する"
+  requires none
+  ensures none
+  effects none
+{
+  match e {
+    Event.Add => {
+      m.items.push(Item { id: m.next });
+      m.next = m.next + 1;
+    }
+    Event.Remove(id) => {
+      let mut out = List.new();
+      let mut i = 0;
+      while i < m.items.len() {
+        match m.items.get(i) {
+          Some(it) => {
+            if it.id != id {
+              out.push(Item { id: it.id });
+            }
+          }
+          None => {}
+        }
+        i = i + 1;
+      }
+      m.items = out;
+    }
+    Event.First(id) => {
+      let mut out = List.new();
+      out.push(Item { id: id });
+      let mut i = 0;
+      while i < m.items.len() {
+        match m.items.get(i) {
+          Some(it) => {
+            if it.id != id {
+              out.push(Item { id: it.id });
+            }
+          }
+          None => {}
+        }
+        i = i + 1;
+      }
+      m.items = out;
+    }
+    Event.Reverse => {
+      let mut out = List.new();
+      let mut i = m.items.len();
+      while i > 0 {
+        i = i - 1;
+        match m.items.get(i) {
+          Some(it) => {
+            out.push(Item { id: it.id });
+          }
+          None => {}
+        }
+      }
+      m.items = out;
+    }
+  }
+}
+
+fn start(root: UiRoot) -> Result<UiMount, UiError>
+  intent "一覧を開始する"
+  requires none
+  ensures none
+  effects dom
+{
+  return ui.mount(root, Model { items: List.new(), next: 1 }, UiProgram { view: view, update: update });
+}

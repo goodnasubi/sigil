@@ -1,0 +1,39 @@
+module app.server_main
+  targets server
+  trust none
+
+use app.shared_dto.GreetReq;
+use app.shared_dto.GreetResp;
+use app.shared_dto.greet_endpoint;
+use app.shared_dto.greet_name;
+use app.shared_dto.greet_resp;
+
+fn greet(r: GreetReq) -> Result<GreetResp, AppError>
+  intent "名前に挨拶し、文字数を数える"
+  requires none
+  ensures none
+  effects none
+{
+  let name = greet_name(&r);
+  let text = "hi ".as_bytes().concat(&name.as_bytes()).to_string_utf8().unwrap_or("");
+  return Ok(greet_resp(text, name.char_count()));
+}
+
+fn serve_container() -> Int
+  intent "P1 コンテナで待ち受ける（0.0.0.0:8080 は環境変数で、静的配信は STATIC_DIR）"
+  requires none
+  ensures none
+  effects clock, console, env, fs, net.server, task.spawn, task.suspend
+{
+  let mut router = server.router();
+  server.handle(&mut router, greet_endpoint(), greet);
+  server.static_dir(&mut router, "/", env.get(&"STATIC_DIR").unwrap_or("static"));
+  match server.serve(router, 8080) {
+    Ok(_) => {
+      return 0;
+    }
+    Err(_) => {
+      return 7;
+    }
+  }
+}

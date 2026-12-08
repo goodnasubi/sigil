@@ -242,7 +242,11 @@ function uiListenInput(m, el, a, kind, regs, id) {
     return;
   }
   uiAdd(h, "input", (domEv) => uiEvent(m, h, domEv, false));
-  uiAdd(h, "compositionstart", () => { h.composing = true; m.commit = null; h.cancel = null; h.start = uiPeek(h.el); });
+  uiAdd(h, "compositionstart", () => {
+    // 古い世代（再描画で置き換わった要素）の通知は model 側の状態（`m.commit`）に触れず捨てる（`compositionend` と同じ不変条件）。
+    if (m.state !== "running" || h.gen !== m.gen) return;
+    h.composing = true; m.commit = null; h.cancel = null; h.start = uiPeek(h.el);
+  });
   uiAdd(h, "compositionend", (domEv) => {
     h.composing = false;
     // 取り消し（Esc 等）と値を変えない composition は、要素の値が `compositionstart` 時点のままなので配送しない

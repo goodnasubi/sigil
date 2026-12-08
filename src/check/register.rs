@@ -94,6 +94,44 @@ impl Ck {
                 },
             );
         }
+        // クライアント通信の型（ADR 0041 決定 2・5）。共有コード（`targets bare`）にも置ける所有された値。
+        self.types.insert(
+            "HttpMethod".into(),
+            TypeDef::Enum {
+                params: vec![],
+                variants: crate::stdlib::HTTP_METHOD_ARMS
+                    .iter()
+                    .map(|a| ((*a).to_string(), vec![]))
+                    .collect(),
+            },
+        );
+        self.types.insert(
+            "ClientError".into(),
+            TypeDef::Enum {
+                params: vec![],
+                variants: crate::stdlib::CLIENT_ERROR_ARMS
+                    .iter()
+                    .map(|a| {
+                        let payload = if *a == crate::stdlib::CLIENT_ERROR_PAYLOAD_ARM {
+                            vec![Ty::Int]
+                        } else {
+                            vec![]
+                        };
+                        ((*a).to_string(), payload)
+                    })
+                    .collect(),
+            },
+        );
+        self.types.insert(
+            "Endpoint".into(),
+            TypeDef::Struct {
+                params: vec!["Req".into(), "Resp".into()],
+                fields: vec![
+                    ("path".into(), Ty::Str),
+                    ("method".into(), Ty::Named("HttpMethod".into(), vec![])),
+                ],
+            },
+        );
         self.types.insert(
             "AuthPolicy".into(),
             TypeDef::Enum {
@@ -362,6 +400,214 @@ impl Ck {
             );
         }
         Ok(())
+    }
+
+    /// ADR 0041 決定 5 のクライアント通信の型・標準操作を使った位置を記録する（生成・実行は後段まで拒否する）。
+    /// 標準ライブラリの表を読む間は記録しない。
+    pub(super) fn client_use(&self, name: &str) {
+        if self.ui_gate {
+            let line = self.span.line;
+            self.client_uses.borrow_mut().push((line, name.to_string()));
+        }
+    }
+
+    /// 段 1 で実装しない `client` の項目を名指ししたときのエラー（黙って代替しない。ADR 0041 決定 5）。
+    pub(super) fn client_unsupported<T>(&self, name: &str) -> R<T> {
+        self.err(
+            ErrorKind::Unsupported,
+            format!("`{name}` は ADR 0041 決定 5 のクライアント通信の標準操作・型だが、この版（P2-3 段 1）では未対応（実行実装は後続の段。別の操作に置き換えない）"),
+        )
+    }
+
+    /// `targets` に `browser` を持つモジュールで、サーバー専用の型（秘密・鍵・OS 層の資源）を名指ししたときのエラー
+    /// （ADR 0041 決定 1 の秘密値の混入排除・効果の隔離。ブラウザ成果物の生成前に拒否する）。
+    /// 標準ライブラリの表を読む間と、標準の埋め込みモジュールは検査しない。
+    pub(super) fn browser_server_only(&self, name: &str) -> R<()> {
+        if !self.ui_gate
+            || !self.own_gate
+            || !self.module_gate
+            || self.embedded
+            || !self.targets.iter().any(|t| t == "browser")
+        {
+            return Ok(());
+        }
+        let secret = crate::stdlib::SERVER_SECRET_TYPES.contains(&name);
+        if secret || self.os_items.types.contains(name) {
+            let what = if secret {
+                "サーバー専用の秘密・鍵の型"
+            } else {
+                "サーバー専用の OS 層の型（ファイル・ソケット・DB 接続など）"
+            };
+            return self.err(
+                ErrorKind::TargetMismatch,
+                format!("`{name}` は{what}で、`targets browser` を持つモジュール（出力先: ブラウザ成果物）には含められない（ADR 0041 決定 1。サーバー専用の型は `targets server` のモジュールに置き、共有コードには型を持ち込まない）"),
+            );
+        }
+        Ok(())
+    }
+
+    /// `Endpoint<Req, Resp>` の `Req`・`Resp` に使えない型（借用・関数型・ホスト資源・秘密）があれば拒否する
+    /// （ADR 0041 決定 2・6。型変数が決まっていない・型引数のままの部分は通す）。
+    pub(super) fn endpoint_wire_check(&self, args: &[Ty], span: crate::error::Span) -> R<()> {
+        for (i, a) in args.iter().enumerate() {
+            let which = if i == 0 { "Req" } else { "Resp" };
+            let mut seen: Vec<Ty> = Vec::new();
+            if let Some(why) = self.wire_problem(a, &mut seen, 0) {
+                return Err(crate::error::Error::new(
+                    ErrorKind::TypeMismatch,
+                    span,
+                    format!("`Endpoint` の `{which}` に指定した型 `{}` は送受信できない: {why}（`Req`・`Resp` は共有コードの所有された値の型に限る。ADR 0041 決定 2）", self.sh(a)),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// 型の中のどこかにある `Endpoint<Req, Resp>`（総称型の実体化・総称関数の呼び出しで具体化したものを含む）の
+    /// `Req`・`Resp` を調べる（ADR 0041 決定 2・6）。
+    pub(super) fn endpoint_deep_check(&self, t: &Ty, span: crate::error::Span) -> R<()> {
+        let mut seen: Vec<Ty> = Vec::new();
+        let mut done: Vec<Ty> = Vec::new();
+        self.endpoint_deep(t, span, &mut seen, &mut done, 0)
+    }
+
+    fn endpoint_deep(
+        &self,
+        t: &Ty,
+        span: crate::error::Span,
+        seen: &mut Vec<Ty>,
+        done: &mut Vec<Ty>,
+        depth: u32,
+    ) -> R<()> {
+        if depth > 32 {
+            // `wire_problem` と同じく、深すぎて辿り切れない型は黙って通さず拒否する。
+            return Err(crate::error::Error::new(
+                ErrorKind::TypeMismatch,
+                span,
+                "型の入れ子が深すぎて、中の `Endpoint<Req, Resp>` を検査し切れない（入れ子の深さの上限は 32。ADR 0041 決定 2）",
+            ));
+        }
+        match self.zonk(t) {
+            Ty::Tuple(ts) => {
+                for x in &ts {
+                    self.endpoint_deep(x, span, seen, done, depth + 1)?;
+                }
+                Ok(())
+            }
+            Ty::Ref(_, i) => self.endpoint_deep(&i, span, seen, done, depth + 1),
+            Ty::Fn(ps, r, _) => {
+                for x in ps.iter().chain(std::iter::once(&*r)) {
+                    self.endpoint_deep(x, span, seen, done, depth + 1)?;
+                }
+                Ok(())
+            }
+            Ty::Named(n, args) => {
+                let key = Ty::Named(n.clone(), args.clone());
+                // 輪（処理中の型）と、検査し終えて問題のなかった型（同じ部分木を指数的に辿り直さない）だけを跳ばす。
+                // 深さ超過は `Err` で全体が止まるので、打ち切られた型が「済み」になることはない。
+                if seen.contains(&key) || done.contains(&key) {
+                    return Ok(());
+                }
+                seen.push(key.clone());
+                let r = self.endpoint_deep_named(&n, &args, span, seen, done, depth);
+                seen.pop();
+                if r.is_ok() {
+                    done.push(key);
+                }
+                r
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn endpoint_deep_named(
+        &self,
+        n: &str,
+        args: &[Ty],
+        span: crate::error::Span,
+        seen: &mut Vec<Ty>,
+        done: &mut Vec<Ty>,
+        depth: u32,
+    ) -> R<()> {
+        if n == "Endpoint" {
+            self.endpoint_wire_check(args, span)?;
+        }
+        for x in args {
+            self.endpoint_deep(x, span, seen, done, depth + 1)?;
+        }
+        if !args.is_empty()
+            && matches!(
+                self.types.get(n),
+                Some(TypeDef::Struct { .. } | TypeDef::Enum { .. })
+            )
+        {
+            for x in self.component_types(n, args) {
+                self.endpoint_deep(&x, span, seen, done, depth + 1)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn wire_problem(&self, t: &Ty, seen: &mut Vec<Ty>, depth: u32) -> Option<String> {
+        if depth > 32 {
+            return Some("型の入れ子が深すぎる".into());
+        }
+        match self.zonk(t) {
+            Ty::Int | Ty::Float | Ty::Bool | Ty::Str | Ty::Unit | Ty::Var(_) | Ty::Param(_) => None,
+            Ty::Tuple(ts) => ts
+                .iter()
+                .find_map(|x| self.wire_problem(x, seen, depth + 1)),
+            Ty::Ref(..) => Some("借用 `&T`・`&mut T` を含む".into()),
+            Ty::Fn(..) => Some("関数型を含む".into()),
+            Ty::Named(n, args) => {
+                // 輪になった型だけを止める。型引数が違えば別の型として中身を見る（`Wrap<Wrap<Secret>>`）。
+                let key = Ty::Named(n.clone(), args.clone());
+                if seen.contains(&key) {
+                    return None;
+                }
+                match self.types.get(&n) {
+                    Some(TypeDef::Alias(b)) => {
+                        seen.push(key.clone());
+                        let r = self.wire_problem(b, seen, depth + 1);
+                        seen.pop();
+                        r
+                    }
+                    Some(TypeDef::Opaque(_)) => {
+                        if matches!(n.as_str(), "List" | "Shared" | "Cell") {
+                            // `List<T>` は要素で決まる。共有・内部可変の入れ物は送れない。
+                            if n == "List" {
+                                return args
+                                    .iter()
+                                    .find_map(|x| self.wire_problem(x, seen, depth + 1));
+                            }
+                            return Some(format!("`{n}` は共有・内部可変の資源"));
+                        }
+                        if matches!(n.as_str(), "JsonValue" | "JsonNode" | "JsonField") {
+                            return None;
+                        }
+                        if crate::stdlib::SERVER_SECRET_TYPES.contains(&n.as_str()) {
+                            return Some(format!("`{n}` はサーバー専用の秘密・鍵の型"));
+                        }
+                        Some(format!(
+                            "`{n}` はホスト資源・中身を見せない型で、JSON の値にできない"
+                        ))
+                    }
+                    Some(TypeDef::Struct { .. } | TypeDef::Enum { .. }) => {
+                        seen.push(key.clone());
+                        let r = self
+                            .component_types(&n, &args)
+                            .iter()
+                            .find_map(|x| self.wire_problem(x, seen, depth + 1));
+                        seen.pop();
+                        if n == "Endpoint" {
+                            return Some("`Endpoint` は通信の宣言で、値として送れない".into());
+                        }
+                        r.map(|m| format!("`{n}` の中身: {m}"))
+                    }
+                    None => None,
+                }
+            }
+        }
     }
 
     /// 核のモジュールで OS 層の項目を名指ししたときのエラー（ADR 0014 の決定 4）。
@@ -643,6 +889,17 @@ impl Ck {
                 effects,
             ))?;
             self.fns.insert(format!("ui.{name}"), s);
+        }
+        self.ui_gate = gate;
+        // `client` の標準操作（ADR 0041 決定 5）。段 1 は `endpoint` だけ。名前の使用は呼び出し側で記録する。
+        let gate = std::mem::replace(&mut self.ui_gate, false);
+        for (sig, effects) in crate::stdlib::CLIENT_FNS {
+            let (name, s) = self.std_sig(&crate::stdlib::free_source(
+                crate::stdlib::Layer::Core,
+                sig,
+                effects,
+            ))?;
+            self.fns.insert(format!("client.{name}"), s);
         }
         self.ui_gate = gate;
 

@@ -136,6 +136,7 @@ impl Ck {
         }
         // 2. 型の中身
         for item in &all {
+            self.own_gate = file.items.iter().any(|x| std::ptr::eq(x, *item));
             match item {
                 Item::Type(t) => {
                     self.span = t.span;
@@ -209,6 +210,7 @@ impl Ck {
                 _ => {}
             }
         }
+        self.own_gate = false;
         // 3. 再帰する型（ADR 0013 補遺。輪を通らない腕のある列挙型だけ書ける）
         let founded = self.well_founded();
         for item in &file.items {
@@ -233,6 +235,7 @@ impl Ck {
         self.register_primitives()?;
         let n_externs = self.externs.len();
         for (idx, item) in all.iter().enumerate() {
+            self.own_gate = idx >= n_externs;
             match item {
                 Item::Fn(f) => {
                     self.span = f.span;
@@ -330,13 +333,16 @@ impl Ck {
                 _ => {}
             }
         }
+        self.own_gate = false;
         // 4.5. トレイトと、その実装（ADR 0022 決定 2）。取り込んだ実装は登録だけをし、
         // 置き場所・適合の検査は、それを書いたモジュールの検査で済んでいるものとして扱う。
         for item in &all {
             if let Item::Trait(t) = item {
+                self.own_gate = file.items.iter().any(|x| std::ptr::eq(x, *item));
                 self.register_trait(t)?;
             }
         }
+        self.own_gate = false;
         for (idx, item) in all.iter().enumerate() {
             if let Item::ImplFor(i) = item {
                 // 同じ実装が複数の `use` の経路で届いても、登録は 1 回だけ（二重の実装ではない）。
@@ -346,22 +352,27 @@ impl Ck {
                 {
                     continue;
                 }
+                self.own_gate = idx >= n_externs;
                 self.register_impl_for(i, idx >= n_externs)?;
             }
         }
         self.build_scc(file);
         // 5. 篩型の条件と関数の本体
         for item in &file.items {
+            // 前の項目の値を引き継がない（利用者のコードにだけサーバー専用の型の検査をかける）。
+            self.own_gate = true;
             match item {
                 Item::Type(t) => self.check_refinement(t)?,
                 Item::Global(g) => self.check_global(g)?,
                 Item::Fn(f) => {
                     self.item_embedded = is_embedded_name(&f.name);
+                    self.own_gate = !self.item_embedded;
                     let sig = self.fns[&f.name].clone();
                     self.check_fn_origin(f, &sig)?;
                 }
                 Item::Impl(i) => {
                     self.item_embedded = matches!(&i.ty, Type::Path { path, .. } if is_embedded_name(&path.join(".")));
+                    self.own_gate = !self.item_embedded;
                     self.tparams = i.generics.iter().map(|g| g.name.clone()).collect();
                     let r = self.resolve(&i.ty, Pos::Other);
                     self.tparams.clear();
@@ -379,6 +390,7 @@ impl Ck {
                     let imp = self.trait_impls[idx].clone();
                     self.item_embedded = is_embedded_name(&i.trait_name)
                         || matches!(&i.ty, Type::Path { path, .. } if is_embedded_name(&path.join(".")));
+                    self.own_gate = !self.item_embedded;
                     for f in &i.fns {
                         let sig = imp
                             .fns
@@ -393,6 +405,7 @@ impl Ck {
             }
         }
         self.item_embedded = false;
+        self.own_gate = false;
         Ok(())
     }
 

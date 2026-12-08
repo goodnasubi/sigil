@@ -127,6 +127,9 @@ impl Ck {
                         if ns == "ui" {
                             self.ui_browser_only(&key)?;
                         }
+                        if ns == "client" {
+                            self.client_use(&key);
+                        }
                         let sig = self.fns[&key].clone();
                         let what = format!("`{key}`");
                         let ft = self.fn_type(&sig, &what)?;
@@ -137,7 +140,18 @@ impl Ck {
                             terms: sig.effects.clone(),
                             ..Eff::default()
                         };
-                        return self.apply(ft, args, &what, eff);
+                        let r = self.apply(ft, args, &what, eff)?;
+                        if key == "client.endpoint" {
+                            self.endpoint_pending.push((r.clone(), self.span));
+                        }
+                        return Ok(r);
+                    }
+                    // 段 1 で実装しない `client` の操作は、黙って代替せず明示的に拒否する（ADR 0041 決定 5）。
+                    if ns == "client"
+                        && self.lookup(ns).is_none()
+                        && crate::stdlib::CLIENT_UNSUPPORTED_FNS.contains(&name.as_str())
+                    {
+                        return self.client_unsupported(&key);
                     }
                 }
                 // 型引数に属する関数: `T.f(...)`（`T` はいまの関数の型引数で、制約のトレイトの

@@ -326,6 +326,44 @@ pub const UI_FNS: &[Entry] = &[
     ("unmount(mount: UiMount) -> Unit", "dom"),
 ];
 
+/// `HttpMethod` の腕（ADR 0041 決定 2・5）。
+pub const HTTP_METHOD_ARMS: &[&str] = &["Get", "Post"];
+/// `ClientError` の腕（ADR 0041 決定 5）。`StatusError` だけが `Int`（HTTP の状態コード）を 1 つ持つ。
+pub const CLIENT_ERROR_ARMS: &[&str] =
+    &["NetworkError", "StatusError", "DecodeError", "InvalidToken"];
+/// `StatusError` の腕の名前（`Int` を 1 つ持つ）。
+pub const CLIENT_ERROR_PAYLOAD_ARM: &str = "StatusError";
+
+/// ADR 0041 決定 5 のクライアント通信の型の名前か（`Endpoint<Req, Resp>`・`HttpMethod`・`ClientError`）。
+/// 検査だけが使え、生成・実行は後続段（段 1 は型・標準操作の土台）。
+pub fn is_client_type(n: &str) -> bool {
+    matches!(n, "Endpoint" | "HttpMethod" | "ClientError")
+}
+
+/// 段 1 では実装せず、使うと明示的に拒否する `client` の標準操作・型（ADR 0041 決定 5。黙って代替しない）。
+pub const CLIENT_UNSUPPORTED_FNS: &[&str] = &["fetch", "fetch_auth", "mount"];
+
+/// `client` の標準操作（名前空間は `client`。シグネチャ, 効果）。段 1 は `endpoint` だけ（ADR 0041 決定 5 の表）。
+pub const CLIENT_FNS: &[Entry] = &[(
+    "endpoint<Req, Resp>(path: String, method: HttpMethod) -> Endpoint<Req, Resp>",
+    "none",
+)];
+
+/// ブラウザ向け成果物に含めてはならない、サーバー専用の秘密の型（ADR 0041 決定 1 の秘密値の混入排除。
+/// `Secret<T>` と ADR 0024・0058・0064・0065 の鍵）。OS 層の型（`File`・`TcpStream`・`PgConfig` など）は
+/// 検査器が `os_items` から別に判定する。
+pub const SERVER_SECRET_TYPES: &[&str] = &[
+    "Secret",
+    "HkdfSha256Prk",
+    "HkdfSha384Prk",
+    "Aes128GcmKey",
+    "Aes256GcmKey",
+    "ChaCha20Poly1305Key",
+    "X25519PrivateKey",
+    "EcdsaP256PrivateKey",
+    "EcdhP256PrivateKey",
+];
+
 /// `NetError` の腕（ADR 0031 決定 3-3、判断点 B）。並びは `std.os.net` の宣言と同じ。
 pub const NET_ERROR_ARMS: &[&str] = &["AddrInUse", "PermissionDenied", "Closed", "Other"];
 /// `ClockAdjustError` の腕（ADR 0075 決定 2）。並びは `std.os.clock` の宣言と同じ。`Other` だけが `Int` を 1 つ持つ

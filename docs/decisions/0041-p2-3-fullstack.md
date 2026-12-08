@@ -118,6 +118,7 @@ struct Endpoint<Req, Resp> {
   - `.css`: `text/css; charset=utf-8`
   - `.svg`: `image/svg+xml`
   - 全静的応答に `X-Content-Type-Options: nosniff` および `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none';` を付与し、XSS や外部リソース読み込みを制限する。
+  - （追記。Issue #913）Wasm 出力（ADR 0042）を使うアプリに限る例外として、`.wasm` の MIME タイプと HTML 応答の CSP を、末尾の「補足: 静的配信の CSP と `.wasm`（P2-4 との接続）」で定める。上の規則は、Wasm を使わないアプリでは変わらない。
 
 ## 決定 5: 構文・型・標準操作・ABI・ホスト呼び出しの許可一覧
 
@@ -293,6 +294,42 @@ sigil build --target fullstack
 - PR #910 のレビュー所見への対応: `static_entries` は 1024 件を超えるディレクトリを無言で切り捨てず、起動を拒否する。静的配信の保持の総量は 64 MiB までとし、超えたら起動を拒否する（P3）。`serve` の効果は固定のままにする: 効果検査は宣言の過大（`EffectExtra`）を拒否するため、入口に `db`・`random` を足せない。ハンドラの効果（clock・console・db・env・random・task の範囲）はハンドラ側の宣言で上限を課し、上限を超える効果のハンドラは登録の時点で拒否する（試験で固定）。入口の効果宣言にハンドラの効果が現れない点は、この形の既知の限界として残す。生成名 `sigil_srv_epN` と同名の利用者のローカル名は、名前の隠蔽の拒否により拒否される（メッセージは生成コードの位置を指す。P3 として残す）。
 - 段 3 の報告事項のうち、残るもの: Float 未対応、JSON の深さ 64、本文上限 64 KiB 固定、`serve` の効果が `fs`。
 - 完了確認（決定 7）のうち自動化したもの: 疎通（静的配信・型付き API）、境界防御（400・405・404・413・422、認証失敗の 401）、秘密混入防止（走査の正例・負例）。**未確認**: 実ブラウザ（Chromium／Firefox／WebKit）での UI 操作、P1 コンテナ内での起動。クライアントの往復は、`tests/server_e2e_909.rs` が偽の DOM と実サーバーで確かめている。
+
+## 補足: 静的配信の CSP と `.wasm`（P2-4 との接続。Issue #913）
+
+決定 4 の規則への追記であり、決定の趣旨（外部オリジンの禁止、`nosniff`、`'unsafe-eval'` の禁止）は変えない。[ADR 0042](0042-p2-4-wasm-output.md) の「影響と実装前に確定すること」1 が求めた改訂である。実装は P2-4 の実装 Issue で行い、本補足はコードを変えない。
+
+### 規則
+
+1. **`.wasm` の MIME タイプ**: 静的配信の表へ `.wasm` → `application/wasm` を加える（`charset` は付けない）。`X-Content-Type-Options: nosniff` は、ほかの静的応答と同じく付ける。ブラウザの `WebAssembly.instantiateStreaming` は `application/wasm` でないと拒否するため、この MIME は必須である。
+2. **`'wasm-unsafe-eval'` を許す条件**: サーバーが起動時に読み込む静的資産の集合（段 3 の保持。決定論的に決まる）に、`.wasm` のファイルが 1 つ以上あるときだけ許す。`.wasm` が無いアプリ（JS 出力のみのアプリを含む）の CSP は、決定 4 のまま一切変えない。`sigil build --target fullstack` が `.wasm` を `dist/client/` に置くのは、Wasm 出力を明示して選んだときだけなので（ADR 0042 決定 2・6）、「Wasm を使う」の判定に、利用者の新しい設定・印・環境変数は要らない。利用者が手で `.wasm` を静的ディレクトリに置いた場合も、同じく Wasm を使う意思の表れとして扱う。
+3. **許す形と範囲**: 許すときの CSP は `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; object-src 'none';`（`script-src` に `'wasm-unsafe-eval'` を 1 つ足すだけ）とし、**`text/html` の応答にだけ**付ける。ページの CSP が、そのページから起こる `WebAssembly.compile`／`instantiate` を決めるためである。HTML 以外の静的応答（`.mjs`・`.wasm`・`.css`・`.svg` など）の CSP は決定 4 のままにする。`.wasm` の取得（`fetch`）は同一オリジンで、`connect-src` が `default-src 'self'` に従うため、追加の許可は要らない。
+4. **許さないもの**: `'unsafe-eval'`・`'unsafe-inline'`・外部オリジン・`'strict-dynamic'`・`worker-src` の追加は許さない。`Function`／`eval` を要求する生成物は、ADR 0042 決定 2 で既に禁止している。Web Worker からの Wasm 利用は ADR 0042 の初版の範囲外のため、Worker 用の CSP は定めない（Worker を足すときに改めて決める）。
+
+### 理由と検討した案
+
+- **採用（静的資産の集合に `.wasm` があるとき）**: 起動時の読み込みで決まり、設定の食い違い（印はあるが `.wasm` が無い、その逆）が起きない。fail-closed の既定（許さない）に沿い、Wasm を使わないアプリの攻撃面を増やさない。追加の API・環境変数・ビルドの印がなく、実装が小さい。
+- **不採用（ビルドが印のファイルを書き、サーバーが読む）**: 印と実体の食い違いを新たに作る。静的資産の集合が既に実体を表している。
+- **不採用（全アプリで常に許す）**: Wasm を使わないアプリにも `'wasm-unsafe-eval'` を開け、決定 4 の「制限する」趣旨に反する。
+- **不採用（利用者の設定・環境変数で切り替える）**: 利用者が設定を誤ると、許すべき場面で拒否され、不要な場面で許される。
+
+### 実装の置き場所
+
+ADR 0042 の実装は、出力器の核→値と破棄→UI のホスト層→通信→CLI とフルスタック接続の順に分ける想定である（実装 Issue が最終的に決める）。本補足のコードと試験は、**最後の段「CLI とフルスタック接続」の最初の PR** で変える。`sigil build --target fullstack` が `.wasm` を `dist/client/` に置けるようになる段で初めて、配信側の変更が使われるためである。`.wasm` を配信する別の経路がそれより前に要る場合は、その実装 Issue が前倒しする（変更が小さく、前の段と独立している）。変更の中身は次のとおり。
+
+- `src/stdlib/web.sigil` の `static_mime` に `.wasm` → `application/wasm` を足す。
+- 静的資産の集合の読み込み（`load_static`）で `.wasm` の有無を決め、`Router` に持たせる。`static_response` は、`text/html` の応答で、その値が真のときだけ上の CSP を付ける。
+- 試験: `.wasm` の MIME と `nosniff`。`.wasm` あり／なしで HTML の CSP が変わること、HTML 以外の CSP が変わらないこと、どの場合も `'unsafe-eval'` を含まないこと。実サーバーでの確認（`tests/server_e2e_909.rs` と `tests/fullstack_911.rs` の形）。
+- `sigil build --target fullstack` の生成後走査（段 4）は `.wasm` も走査する（バイナリを行ごとに非 UTF-8 の置換つきで読む現在の方式のままで、サーバー専用の名前が `.wasm` のデータ部に現れれば検知される。誤検知の有無は実装段の試験で確かめる）。
+- `sigil spec` の出力（`std.web` の項目）は、上の変更で増減しない見込みである（標準操作の署名を変えない）。
+
+### 判断の手順の記録
+
+- 理念（ADR 0001 の、人間は仕様だけをレビューする原則と、検査保証を弱めないこと）に照らすと、条件は静的に決まり、利用者の設定に依らないことが望ましい。
+- typesafe-ai による正式判定は、本 PR の起草セッションに `TYPESAFE_API_KEY` が無く、`api.typesafe.ai` へ通信できないため**未実施**（AGENTS.md の「キーが無い環境」。ADR 0042 の起草と同じ事情）。上の規則は「判定を経ていない起草者の案」であり、所有者または見張りの判定で覆せる。判定する場合の問い（`choice`）は次のとおり。
+  - Q1 `'wasm-unsafe-eval'` を許す条件: (a) 静的資産の集合に `.wasm` がある、(b) ビルドが書く印のファイル、(c) 常に許す、(d) 利用者の設定。
+  - Q2 CSP を付ける範囲: (a) `text/html` の応答だけ、(b) すべての静的応答。
+- 判定の入力・応答の JSON を得たら、他の ADR（0039〜0041）と同じ形で追記する（別 PR でよい）。
 
 ## 影響
 

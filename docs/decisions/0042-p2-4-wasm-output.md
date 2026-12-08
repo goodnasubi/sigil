@@ -144,7 +144,7 @@ Wasm の出力器、割り当て器と型記述子を含む小さいランタイ
 
 次は、実装前に別の決定または実測が要る。
 
-1. **静的配信の CSP（ADR 0041 との接続）**: ADR 0041 決定 4 の `Content-Security-Policy: default-src 'self'; script-src 'self'; …` では、ブラウザの `WebAssembly.compile`／`instantiate` が拒否される（Wasm のコンパイルには `'wasm-unsafe-eval'` が要る）。Wasm を使うページにだけ `script-src 'self' 'wasm-unsafe-eval'` を許す必要があるが、`'unsafe-eval'` は許さない。`.wasm` の MIME タイプ（`application/wasm`）の追加も要る。ADR 0041 の改訂は本 ADR の範囲外とし、**P2-4 の実装 Issue より前に、ADR 0041 の静的配信の規則を改訂する別 Issue を起こす**ことを提案する。
+1. **静的配信の CSP（ADR 0041 との接続）**: ADR 0041 決定 4 の `Content-Security-Policy: default-src 'self'; script-src 'self'; …` では、ブラウザの `WebAssembly.compile`／`instantiate` が拒否される（Wasm のコンパイルには `'wasm-unsafe-eval'` が要る）。Wasm を使うページにだけ `script-src 'self' 'wasm-unsafe-eval'` を許す必要があるが、`'unsafe-eval'` は許さない。`.wasm` の MIME タイプ（`application/wasm`）の追加も要る。ADR 0041 の改訂は本 ADR の範囲外とし、**P2-4 の実装 Issue より前に、ADR 0041 の静的配信の規則を改訂する別 Issue を起こす**ことを提案する。（追記。Issue #913）この改訂は ADR 0041 の「補足: 静的配信の CSP と `.wasm`（P2-4 との接続）」で行った（決定は変えない。実装は P2-4 の「CLI とフルスタック接続」の段）。
 2. **論理スタックと呼び出しの深さの数値**（決定 4）、**メモリ上限の数値**（決定 3）の 3 エンジンでの実測。
 3. **`memory.grow` 失敗の停止種別の対応**。現在の停止の種別（`RequiresViolated`・`EnsuresViolated`・`StdRequiresViolated`・`Overflow`・`DivisionByZero`・`StackExhausted`）に資源枯渇に当たるものがあるかを確認し、無ければ契約変更として扱う。
 4. **`Float` の文字列化（Displayable）の実装方法**。JS のホストに頼らず Wasm 内で、既存の表示（NaN／inf／-inf／-0.0 を含む）と一致する実装にする。正解の列を SIR 評価器から作って固定する。

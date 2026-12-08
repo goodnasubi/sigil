@@ -34,6 +34,7 @@ use std::fmt;
 
 mod asm;
 mod client;
+mod entry_check;
 mod gen;
 mod helpers;
 mod rt;
@@ -207,10 +208,17 @@ fn operands(func: &Func) -> Vec<&Operand> {
 }
 
 /// 入口から辿れる関数を、走査の順（入口が先頭、同じ関数からは番号の昇順）に並べる。`(関数, 呼び出し元)`。
-fn closure(p: &Program) -> Vec<(FuncId, Option<FuncId>)> {
+fn closure(p: &Program, extra_roots: &[FuncId]) -> Vec<(FuncId, Option<FuncId>)> {
     let mut seen = vec![false; p.funcs.len()];
     let mut order = vec![(p.entry, None)];
     seen[p.entry] = true;
+    // 入口から辿れなくても生成物に含める関数（入口の引数の篩型の `check`。Issue #926）。
+    for &r in extra_roots {
+        if r < seen.len() && !seen[r] {
+            seen[r] = true;
+            order.push((r, None));
+        }
+    }
     let mut i = 0;
     while i < order.len() {
         let f = order[i].0;
@@ -297,15 +305,38 @@ pub fn generate_report(
     p: &Program,
     opts: &Options,
 ) -> Result<(Vec<u8>, Vec<String>), WasmBuildError> {
+    generate_report_checked(p, opts, None)
+}
+
+/// `generate_report` に、入口の引数の篩型の検査（`ea`。`boundary` のときだけ）を足した版。篩型の `check` 関数を生成物に含め、
+/// host が入口の実行前に呼べる `bd_check_N` として export し、検査の記述子を `sigil.entry` の `chk` に持つ（Issue #926）。
+pub(crate) fn generate_report_checked(
+    p: &Program,
+    opts: &Options,
+    ea: Option<&crate::codegen::js::EntryAst>,
+) -> Result<(Vec<u8>, Vec<String>), WasmBuildError> {
     if p.entry >= p.funcs.len() {
         return Err(WasmBuildError::Internal("入口の関数がない".into()));
     }
     if !p.globals.is_empty() {
         // 大域は入口から参照されるときだけ問題になるが、段 2 は大域を扱わない（参照は生成時に拒否する）。
     }
-    let order = closure(p);
-    // 型の走査。
+    // 入口の引数の篩型の `check` 関数（型名と同じ名前で、引数は `self` 1 個）。
+    let mut check_fns: Vec<(String, FuncId)> = vec![];
     let mut diags: Vec<String> = vec![];
+    if let (Some(ea), true) = (ea, opts.boundary) {
+        for name in &ea.check_names {
+            match p.funcs.iter().rposition(|f| {
+                f.name == *name && f.params.len() == 1 && f.locals[f.params[0]].name == "self"
+            }) {
+                Some(fid) => check_fns.push((name.clone(), fid)),
+                None => diags.push(format!("篩型 {name} の check 関数が SIR にない")),
+            }
+        }
+    }
+    let roots: Vec<FuncId> = check_fns.iter().map(|c| c.1).collect();
+    let order = closure(p, &roots);
+    // 型の走査。
     for &(f, _) in &order {
         let func = &p.funcs[f];
         if func.blocks.is_empty() || func.locals.is_empty() {
@@ -683,6 +714,7 @@ pub fn generate_report(
         body: w,
     }));
     let entry_wrapper = ib + (fns.len() as u32 - 1);
+    let mut check_exports: HashMap<String, String> = HashMap::new();
     let mut exports: Vec<(String, u8, u32)> = vec![
         ("entry".into(), 0, entry_wrapper),
         ("stop".into(), 3, rt::G_STOP),
@@ -719,6 +751,28 @@ pub fn generate_report(
         }
         exports.push(("bd_alloc".into(), 0, ib + rt::F_ALLOC));
         exports.push(("bd_drop".into(), 0, pg.f_drop()));
+        // 篩型の検査: `check` を呼んで腕番号（Some=0 が合格）を返す。停止は `stop` に残る。
+        for (i, (tname, fid)) in check_fns.iter().enumerate() {
+            let params = fns[(pg.fidx[fid] - ib) as usize].params.clone();
+            let n = params.len() as u32;
+            let mut w = Asm::new();
+            w.i32c(0).gset(rt::G_STOP);
+            for k in 0..n {
+                w.lget(k);
+            }
+            w.call(pg.fidx[fid]).lset(n);
+            w.gget(rt::G_STOP).if_(VOID).i32c(0).ret().end();
+            w.lget(n).i32_load(0);
+            fns.push(mk(helpers::Fx {
+                params,
+                results: vec![I32],
+                locals: vec![I32],
+                body: w,
+            }));
+            let en = format!("bd_check_{i}");
+            exports.push((en.clone(), 0, ib + fns.len() as u32 - 1));
+            check_exports.insert(tname.clone(), en);
+        }
     }
     if opts.window {
         for (n, fx) in helpers::window(&pg) {
@@ -872,7 +926,8 @@ pub fn generate_report(
         };
         let mut b = vec![];
         name(&mut b, "sigil.entry");
-        b.extend(client::boundary_json(p, &params, &f.ret, ret_tid).as_bytes());
+        let chk = ea.map(|ea| entry_check::Chk::new(ea, p, &check_exports));
+        b.extend(client::boundary_json(p, &params, &f.ret, ret_tid, chk).as_bytes());
         section(&mut out, 0, &b);
     }
     // 通信の発行地点と型記述子（カスタムセクション）。

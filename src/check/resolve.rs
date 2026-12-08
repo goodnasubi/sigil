@@ -26,7 +26,8 @@ impl Ck {
                 }
                 if !self.tparams.iter().any(|p| p == n) {
                     if n == "ClientProgram" {
-                        return self.client_unsupported(n);
+                        self.client_browser_only(n)?;
+                        self.client_use(n);
                     }
                     if crate::stdlib::is_client_type(n) {
                         self.client_use(n);

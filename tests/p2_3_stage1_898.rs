@@ -378,18 +378,24 @@ fn endpoint_call_with_an_inferred_non_wire_type_is_rejected_after_inference() {
 // ---------------------------------------------------------------- 未実装操作の明示拒否
 
 #[test]
-fn unimplemented_client_operations_are_rejected_explicitly() {
+fn client_operations_are_browser_only() {
+    // 段 2（Issue #901）で `fetch`・`fetch_auth`・`mount`・`ClientProgram` は実装済み。使えるのは `targets browser` だけ。
     for (tag, call) in [
         ("fetch", "client.fetch(&e, 1, to_ev)"),
         ("fetch_auth", "client.fetch_auth(&e, &tok, 1, to_ev)"),
         ("mount", "client.mount(root, 1, prog)"),
     ] {
         let body = f("start", "", "Int", &format!("  let tok = \"t\";\n  let e = client.endpoint(\"/x\", HttpMethod.Get);\n  {call};\n  return 1;"));
-        let m = rej(&format!("unsup-{tag}"), "browser", &body, "未対応");
+        let m = rej(
+            &format!("browseronly-{tag}"),
+            "bare",
+            &body,
+            "targets browser",
+        );
         assert!(m.contains(&format!("client.{tag}")), "{tag}: {m}");
     }
     let body = f("start", "p: &ClientProgram<Int, Int>", "Int", "  return 1;");
-    let m = rej("unsup-program", "browser", &body, "未対応");
+    let m = rej("browseronly-program", "bare", &body, "targets browser");
     assert!(m.contains("ClientProgram"), "{m}");
 }
 

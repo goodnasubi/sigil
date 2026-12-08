@@ -328,6 +328,23 @@ fn build_inner(
         let mut g = Gen::new(&p);
         g.trace_drops = trace_drops;
         g.ui_mode = true;
+        // `client.fetch` の応答の篩型検査（ADR 0041 決定 2）に使う宣言。入口の引数は `UiRoot` だけなので検査の対象にならない。
+        let mut ea = EntryAst {
+            params: vec![],
+            refined: vec![],
+            structs: vec![],
+            enums: vec![],
+            check_names: vec![],
+        };
+        for i in &file.items {
+            match i {
+                crate::ast::Item::Type(t) => ea.refined.push((t.name.clone(), t.base.clone())),
+                crate::ast::Item::Struct(d) => ea.structs.push(d.clone()),
+                crate::ast::Item::Enum(d) => ea.enums.push(d.clone()),
+                _ => {}
+            }
+        }
+        g.entry_ast = Some(ea);
         g.run()?;
         let js = g.finish();
         return write_atomic(out, &js);
@@ -732,9 +749,9 @@ impl<'a> Gen<'a> {
     }
 
     fn run(&mut self) -> Result<(), JsBuildError> {
-        if let Some(m) = self.p.client_use() {
+        if let Some(m) = self.p.client_use().filter(|_| !self.ui_mode) {
             return Err(JsBuildError::Unsupported(vec![format!(
-                "`std.web.client` は JS 出力にできない（{m}。実装は P2-3 段 2 の後続 PR。ADR 0041）"
+                "`std.web.client` は `--ui` の出力でだけ JS にできる（{m}。`sigil build --emit js --ui`。ADR 0041 決定 5）"
             )]));
         }
         if let Some(m) = self.p.ui_use().filter(|_| !self.ui_mode) {
@@ -2052,6 +2069,258 @@ impl<'a> Gen<'a> {
         }
     }
 
+    /// SIR の型に対応する AST の型（応答の篩型検査の記述子を作るため）。総称の利用者の型は対象外（`None`）。
+    fn ast_of_sir(&self, t: &Ty) -> Option<crate::ast::Type> {
+        use crate::ast::Type;
+        let path = |n: &str, args: Vec<Type>| Type::Path {
+            path: n.split('.').map(String::from).collect(),
+            args,
+        };
+        let ea = self.entry_ast.as_ref()?;
+        Some(match t {
+            Ty::Int => path("Int", vec![]),
+            Ty::Float => path("Float", vec![]),
+            Ty::Bool => path("Bool", vec![]),
+            Ty::Str => path("String", vec![]),
+            Ty::Unit => path("Unit", vec![]),
+            Ty::List(e) => path("List", vec![self.ast_of_sir(e)?]),
+            Ty::Tuple(ts) => Type::Tuple(
+                ts.iter()
+                    .map(|x| self.ast_of_sir(x))
+                    .collect::<Option<Vec<_>>>()?,
+            ),
+            Ty::Adt(id) => {
+                let def = &self.p.types[*id];
+                let name = def.name.as_str();
+                let segs: Vec<String> = name.split('.').map(String::from).collect();
+                if let Some(sd) = decl_match(&ea.structs, &segs, |d| &d.name) {
+                    if !sd.generics.is_empty() {
+                        return None;
+                    }
+                    path(name, vec![])
+                } else if let Some(ed) = decl_match(&ea.enums, &segs, |d| &d.name) {
+                    if !ed.generics.is_empty() {
+                        return None;
+                    }
+                    path(name, vec![])
+                } else if name == "Option" || name == "Result" {
+                    let TypeKind::Enum { variants } = &def.kind else {
+                        return None;
+                    };
+                    let args = variants
+                        .iter()
+                        .filter(|v| v.name == "Some" || v.name == "Ok" || v.name == "Err")
+                        .map(|v| v.fields.first().and_then(|x| self.ast_of_sir(x)))
+                        .collect::<Option<Vec<_>>>()?;
+                    path(name, args)
+                } else {
+                    return None;
+                }
+            }
+            _ => return None,
+        })
+    }
+
+    /// `client.fetch` の応答 `Resp` の篩型検査の記述子の番号（検査が要らなければ -1）。検査に使う `check` 関数を生成対象に入れる。
+    /// 篩型の検査を付けられない型（総称の利用者の型）が篩型を持つプログラムに現れたら、黙って外さず拒否する。
+    fn client_check_desc(&mut self, f: FuncId, line: Option<u32>, resp: &Ty) -> Option<i64> {
+        let has_refined = self
+            .entry_ast
+            .as_ref()
+            .is_some_and(|ea| !ea.refined.is_empty());
+        if !has_refined {
+            return Some(-1);
+        }
+        let Some(ast) = self.ast_of_sir(resp) else {
+            self.unsupported(
+                f,
+                line,
+                "`client.fetch` の応答に総称の利用者の型を含められない（篩型を持つプログラムでは応答の篩型検査を付けられない。ADR 0041 決定 2）".into(),
+            );
+            return None;
+        };
+        let mut names = vec![];
+        let mut amb = vec![];
+        collect_refined(
+            self.entry_ast.as_ref().unwrap(),
+            &ast,
+            &mut HashSet::new(),
+            &mut names,
+            &mut amb,
+        );
+        if !amb.is_empty() {
+            self.unsupported(
+                f,
+                line,
+                format!(
+                    "応答の型 `{}` に対応する宣言が決められない（修飾した名前で書く）",
+                    amb.join(", ")
+                ),
+            );
+            return None;
+        }
+        for name in &names {
+            if self.check_index.contains_key(name) {
+                continue;
+            }
+            let found = self.p.funcs.iter().rposition(|g| {
+                g.name == *name && g.params.len() == 1 && g.locals[g.params[0]].name == "self"
+            });
+            match found {
+                Some(fid) => {
+                    let gi = self.enqueue(fid, Some(f));
+                    self.check_index.insert(name.clone(), gi);
+                }
+                None => {
+                    self.unsupported(f, line, format!("篩型 {name} の check 関数が SIR にない"));
+                    return None;
+                }
+            }
+        }
+        Some(
+            self.entry_check_desc(&ast, resp)
+                .map(|x| x as i64)
+                .unwrap_or(-1),
+        )
+    }
+
+    /// `UiProgram`（`ClientProgram` なら中の `program`）の `update` の第 2 引数（イベント型 `E`）。
+    fn program_event_ty(&self, pty: &Ty) -> Option<Ty> {
+        let Ty::Adt(id) = pty else { return None };
+        let TypeKind::Struct { fields } = &self.p.types[*id].kind else {
+            return None;
+        };
+        fields.iter().find_map(|(n, t)| match (n.as_str(), t) {
+            ("update", Ty::FnRef(ps, _)) if ps.len() == 2 => Some(ps[1].clone()),
+            ("program", inner @ Ty::Adt(_)) => self.program_event_ty(inner),
+            _ => None,
+        })
+    }
+
+    /// `std.web.client` の標準操作（ADR 0041 決定 5）。`client.mount` は `ui.mount` に効果フックを足したもの、
+    /// `client.fetch`／`client.fetch_auth` は現在のマウントのイベントキューへ完了を投入する非同期要求の発行。
+    #[allow(clippy::too_many_arguments)]
+    fn client_call(
+        &mut self,
+        f: FuncId,
+        b: Builtin,
+        args: &[Operand],
+        dest: &Place,
+        next: usize,
+        cleanup: usize,
+        stop: StopId,
+        line: Option<u32>,
+    ) -> String {
+        use Builtin::*;
+        let Some(d) = self.dest(f, dest) else {
+            return String::new();
+        };
+        let want = match b {
+            ClientMount | ClientFetch => 3,
+            ClientFetchAuth => 4,
+            _ => 0,
+        };
+        if args.len() != want {
+            self.unsupported(f, line, format!("標準操作 {b:?} の引数の個数"));
+            return String::new();
+        }
+        if b == ClientMount {
+            let root = self.operand(f, &args[0]);
+            let model = self.operand_full(f, &args[1], false);
+            let prog = self.operand_full(f, &args[2], false);
+            let (Some((rx, _)), Some((mx, _, mty)), Some((px, _, pty))) = (root, model, prog)
+            else {
+                return String::new();
+            };
+            let md = self.drop_desc(&mty);
+            let Some(ety) = self.program_event_ty(&pty) else {
+                self.unsupported(f, line, "client.mount の program 型".into());
+                return String::new();
+            };
+            if let Some(bad) = ui_event_ty_bad(self.p, &ety, &mut HashSet::new()) {
+                self.unsupported(
+                    f,
+                    line,
+                    format!(
+                        "`client.mount` のイベントの型 `E` に {bad} を含められない（`E` は借用・関数・ホスト資源・`std.ui` の型を含まない所有値。ADR 0040 決定 1・改訂 1）"
+                    ),
+                );
+                return String::new();
+            }
+            let ed = self.desc(&ety);
+            let edrop = self.drop_desc(&ety);
+            let k = self.stop_idx(stop);
+            let dd = self.dest_drop(f, dest);
+            self.hof.insert("clientMount");
+            return format!(
+                "        {{ const cp = {px}; const pg = cp[0];\n        fr.cs = [HOF_CLIENTMOUNT, [{rx}, {mx}, pg[0], pg[1], {md}, {k}, [{ed}, {edrop}], cp[1]], {d}, {next}, {cleanup}, {k}, {dd}];\n        return 1; }}\n"
+            );
+        }
+        // fetch / fetch_auth: (endpoint, [token], req, to_event)
+        let auth = b == ClientFetchAuth;
+        let ep = self.operand_full(f, &args[0], true);
+        let tok = if auth {
+            self.operand_full(f, &args[1], true)
+        } else {
+            None
+        };
+        let ri = if auth { 2 } else { 1 };
+        let req = self.operand_full(f, &args[ri], false);
+        let tev = self.operand_full(f, &args[ri + 1], false);
+        let (Some((ex, _, _)), Some((rq, _, rty)), Some((tx, _, tty))) = (ep, req, tev) else {
+            return String::new();
+        };
+        let tokx = if auth {
+            match tok {
+                Some((x, _, _)) => x,
+                None => return String::new(),
+            }
+        } else {
+            "null".to_string()
+        };
+        // `to_event: fn(Result<Resp, ClientError>) -> E`。`Resp` は `Result` の `Ok` の腕の型。
+        let Ty::FnRef(ps, eret) = &tty else {
+            self.unsupported(f, line, "client.fetch の to_event の型".into());
+            return String::new();
+        };
+        let resp = match ps.first() {
+            Some(Ty::Adt(id)) => match &self.p.types[*id].kind {
+                TypeKind::Enum { variants } if self.p.types[*id].name == "Result" => {
+                    variants.first().and_then(|v| v.fields.first()).cloned()
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(resp) = resp else {
+            self.unsupported(f, line, "client.fetch の to_event の引数の型".into());
+            return String::new();
+        };
+        let ety = (**eret).clone();
+        for (what, t) in [("要求 `Req`", &rty), ("応答 `Resp`", &resp)] {
+            if let Some(bad) = client_wire_ty_bad(self.p, t, &mut HashSet::new()) {
+                self.unsupported(
+                    f,
+                    line,
+                    format!("`client.fetch` の{what}に {bad} を含められない（JSON の表現が決まった所有値だけ。ADR 0041 決定 2）"),
+                );
+                return String::new();
+            }
+        }
+        let rd = self.desc(&rty);
+        let rdrop = self.drop_desc(&rty);
+        let pd = self.desc(&resp);
+        let ed = self.desc(&ety);
+        let ps0 = self.desc(&ps[0]);
+        let Some(ci) = self.client_check_desc(f, line, &resp) else {
+            return String::new();
+        };
+        let _ = (stop, cleanup);
+        format!(
+            "        clientFetch({ex}, {tokx}, {rq}, {tx}, [{rd}, {rdrop}, {pd}, {ed}, {ps0}, {ci}]);\n        l[{d}] = null; fr.bb = {next}; continue;\n"
+        )
+    }
+
     fn stop_js(&mut self, stop: StopId, cleanup: usize) -> String {
         self.stop_js_kind(stop, cleanup, "")
     }
@@ -2519,6 +2788,9 @@ impl<'a> Gen<'a> {
                     Callee::Builtin(b) if b.is_ui() => {
                         self.ui_call(f, *b, args, dest, *next, *cleanup, *stop, line)
                     }
+                    Callee::Builtin(b) if b.is_client() => {
+                        self.client_call(f, *b, args, dest, *next, *cleanup, *stop, line)
+                    }
                     Callee::Builtin(b) => {
                         self.unsupported(
                             f,
@@ -2835,6 +3107,32 @@ fn float_lit(x: f64) -> String {
 
 /// `ui.mount` のイベントの型 `E` が含んではならないもの（借用・関数・共有／可変の入れ物・`std.ui` の型）を探す
 /// （ADR 0040 決定 1・改訂 1。複製を拒否される所有資源もここで拒否する）。見つかれば、その説明を返す。
+/// `client.fetch` の `Req`／`Resp` にできない型（JSON の表現が決まっていないもの）を探す。見つけたら説明を返す。
+/// 許すのは `Int`・`Float`・`Bool`・`String`・`Unit`・一覧・組・構造体・列挙型（`Option`・`Result` を含む）の所有値。
+fn client_wire_ty_bad(p: &Program, t: &Ty, seen: &mut HashSet<TypeId>) -> Option<String> {
+    match t {
+        Ty::Int | Ty::Float | Ty::Bool | Ty::Str | Ty::Unit => None,
+        Ty::List(i) => client_wire_ty_bad(p, i, seen),
+        Ty::Tuple(ts) => ts.iter().find_map(|x| client_wire_ty_bad(p, x, seen)),
+        Ty::Adt(id) => {
+            if !seen.insert(*id) {
+                return None;
+            }
+            let def = &p.types[*id];
+            match &def.kind {
+                TypeKind::Struct { fields } => fields
+                    .iter()
+                    .find_map(|(_, x)| client_wire_ty_bad(p, x, seen)),
+                TypeKind::Enum { variants } => variants
+                    .iter()
+                    .flat_map(|v| &v.fields)
+                    .find_map(|x| client_wire_ty_bad(p, x, seen)),
+            }
+        }
+        other => Some(format!("型 {}", ty_name(other))),
+    }
+}
+
 fn ui_event_ty_bad(p: &Program, t: &Ty, seen: &mut HashSet<TypeId>) -> Option<String> {
     match t {
         Ty::Ref(_) | Ty::MutRef(_) => Some(format!("借用 `{}`", ty_name(t))),
@@ -2879,6 +3177,20 @@ const HOF_FRAMES: &[(&str, &str, &str)] = &[
     // `view` はマウントが所有する（枠を畳むときの汎用の破棄と二重にならないよう、局所を空にして渡す）。
     case 1: { const v = l[2]; l[2] = undefined; l[0] = uiInit(l[4], l[6], l[1], v, l[3], l[8], l[9]); return 0; }
     case 2: { const v = l[2]; l[2] = undefined; uiAbort(l[4], l[1], v, l[3], l[8]); return 2; }
+    default: return 2;
+  }
+}"#,
+    ),
+    // `client.mount(root, model, program)`: `ui.mount` と同じ初期描画に、効果フック（`l[10]`）を足す（ADR 0041 決定 5）。
+    (
+        "clientMount",
+        "[4, 1, 2, 3, 8, 7, 9, 10]",
+        r#"function hofClientMount(fr) {
+  const l = fr.l;
+  switch (fr.bb) {
+    case 0: return hofCall(fr, l[1], 6, 1, 2);
+    case 1: { const v = l[2]; l[2] = undefined; const e = l[10]; l[10] = undefined; l[0] = uiInit(l[4], l[6], l[1], v, l[3], l[8], l[9], e); return 0; }
+    case 2: { const v = l[2]; l[2] = undefined; const e = l[10]; l[10] = undefined; uiAbort(l[4], l[1], v, l[3], l[8], e); return 2; }
     default: return 2;
   }
 }"#,

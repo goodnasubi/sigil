@@ -257,6 +257,19 @@ sigil build --target fullstack
 - `client.endpoint` と `ClientProgram<M, E>` は通常の構造体の構築・型として表し、`Builtin` や `Ty` を足さない。
 - `Program::client_use` が上記の操作の呼び出しを検出し、評価器・ネイティブ・freestanding・JS 出力の入口が拒否する。`verify` は形として正しい SIR を受け入れる。
 
+## 補足: 段 2（クライアント側）の実装メモ（Issue #901）
+
+仕様変更ではなく、決定 2・5 のうち段 2 の範囲（`ClientProgram`・`client.mount`・`client.fetch`・`client.fetch_auth`）の実装の記録。サーバー側の操作・境界検証パイプライン・静的配信・`sigil build --target fullstack`・生成後走査は後段で、使うと未対応として拒否する（`server.*` は名前が見つからない、`--target` は未知の指定）。
+
+- **出力**: `ClientProgram`・`client.mount`・`client.fetch`・`client.fetch_auth` は `sigil build --emit js --ui` の出力でだけ生成・実行できる。`--ui` でない出力・ネイティブ・評価器は従来どおり未対応として拒否する。`client.mount` と `client.fetch*` と `ClientProgram` は `targets browser` のモジュールからだけ使える（`client.endpoint` は共有コードでも使える）。
+- **実行サイクル（決定 5）**: イベント → `update` → `view`・DOM 差分 → `effect(&model, event)`。`effect` へ渡す `event` は `update` が消費する前の複製。`update`・`view` が失敗した（停止・検査失敗）サイクルでは `effect` を呼ばない。通信の完了は `to_event` で `E` に変換してから同じサイクルを開始する。通信は常にマイクロタスク以降で完了し、Sigil の実行中には届かない。マウントが停止・dispose 済みなら完了は配送せず、発行済みで未完了の要求は `AbortController` で中止する。
+- **要求の前検査（この順）**: ① `fetch_auth` のトークンが空・4096 字超・`Authorization: Bearer` に載せられない形（RFC 6750 の b64token 以外）なら通信せず `ClientError.InvalidToken`。② `Req` の直列化に失敗（`Int` の絶対値が 2^53-1 超、非有限の `Float`、孤立サロゲート、深さ 128 超）なら `DecodeError`（要求を作れない）。③ パスが同一オリジンの絶対パス（`/` で始まり `//`・`\`・制御文字を含まない）でなければ `NetworkError`。要求は `credentials: "same-origin"`・`redirect: "error"`・`cache: "no-store"` で発行する。
+- **ワイヤ形式（決定 2）**: `Req`・`Resp` は `Int`・`Float`・`Bool`・`String`・`Unit`・`List`・組・構造体・列挙型（`Option`・`Result` を含む）の所有値。`Int` は JSON の数（絶対値 2^53-1 以下。超える値は文字列にせず範囲外として拒否する）、`Unit` は `null`、`List`・組は配列、構造体は欄名の object（欄の過不足を拒否）、列挙型は欄の無い腕が腕名の文字列、欄のある腕が `{ "腕名": [欄...] }`。`POST` は本文に JSON（`Content-Type: application/json`）、`GET` は JSON を `req` クエリ（`encodeURIComponent`、`Unit` なら付けない）で送る。
+- **応答の還元（決定 2・5）**: 状態コードが 200 以外は `StatusError(状態コード)`、通信の失敗（例外・拒否・応答の形の不正）は `NetworkError`、本文が 1 MiB 超・JSON として不正・ネスト 128 超・型不一致・未定義の欄や不足する欄・未知の腕・`Int` が 2^53-1 超または整数でない値・**篩型 `T.check` の違反**は `DecodeError`。篩型の検査は入口の引数と同じ `check` 関数を応答の復元の直後に実行し、`check` の中の停止はマウントの停止になる。篩型を持つプログラムで、応答の型が総称の利用者の型を含む場合は、検査を黙って外さず生成を拒否する。
+- **レビュー対応（PR #908）**: ① `client.fetch*` の `to_event` の戻り型は、`client.mount` の `ClientProgram<M, E>` の `E` と（篩型の区別も含めて）同じでなければならず、違えば生成前に拒否する。② 応答の型が篩型そのもの、または `List`・`Option`・`Result`・組に包まれた篩型のときは、検査を付けられない（SIR では基底型に消える）ので生成前に拒否する（構造体・列挙型の欄に入れる）。③ 要求は `<base href>` に依存させず、文書の origin を基準にした絶対 URL で発行する（`ui.url` と同じ。origin が決まらなければ `NetworkError`）。パスに `?`・`#` を含むものは `NetworkError`。④ 応答の `Float` は有限な数だけ（`1e999` は `DecodeError`）。⑤ 構造体の直列化は prototype を持たない object を使う（Sigil の識別子は `_` 始まりを書けないので現状は到達しない防御）。⑥ 本文の上限（1 MiB）は UTF-8 のバイト数で数える。応答は全文を読んでから判定するので、巨大な本文へのメモリ上限としては効かない（後段の課題）。⑦ JSON の重複キーは `JSON.parse` の後勝ちで、欄数の検査は通る（後段のサーバー側の解釈器と揃えるのは後段の課題）。⑧ dispose・停止後に完了した応答と、篩型違反で差し替えた元の応答の破棄記録は、`--trace-drops` の対応と合わせて後段に回す。
+- **再レビュー対応（PR #908）**: 結果イベントの配送先（どのマウントか）は実行時の文脈で決まり、型だけでは結べない。そこで 1 つのプログラムに `E` の違う `client.mount` が複数あるときは生成前に拒否し（`fetch` の `E` は唯一のマウントの `E` と一致させる）、`E` が総称の型引数のまま（`Param(..)`）の `client.*` も拒否する（別の総称関数の `Param("E")` 同士が偶然一致する穴を塞ぐ）。効果フックの文脈と結ぶ照合は後段の課題。
+- **未検証**: 実ブラウザの `fetch`（Chromium・Firefox・WebKit）での疎通、実サーバー（段 3 以降）との結合、`ClientError` の `to_event` へ渡した値の破棄の記録（`--trace-drops`）は本段では確認していない。
+
 ## 影響
 
 - P1 の `std.http`、`std.web`、および認証基盤をそのまま再利用するため、サーバー側の仕様追加を最小限に抑えられる。

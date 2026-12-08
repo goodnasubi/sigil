@@ -53,6 +53,7 @@ impl Ck {
     pub(super) fn begin(&mut self) {
         self.subst.clear();
         self.pending.clear();
+        self.endpoint_pending.clear();
         self.mount_inst.clear();
         self.trait_pending.clear();
         self.must_know.clear();
@@ -184,6 +185,12 @@ impl Ck {
                     span,
                     format!("{what}の型引数に参照を入れた結果が、参照の位置の規則に合わない: {m}"),
                 ));
+            }
+        }
+        for (t, span) in std::mem::take(&mut self.endpoint_pending) {
+            let z = self.zonk(&t);
+            if let Ty::Named(_, args) = &z {
+                self.endpoint_wire_check(&args.clone(), span)?;
             }
         }
         for (n, t, span) in std::mem::take(&mut self.let_pending) {

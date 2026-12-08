@@ -136,6 +136,7 @@ impl Ck {
         }
         // 2. 型の中身
         for item in &all {
+            self.own_gate = file.items.iter().any(|x| std::ptr::eq(x, *item));
             match item {
                 Item::Type(t) => {
                     self.span = t.span;
@@ -209,6 +210,7 @@ impl Ck {
                 _ => {}
             }
         }
+        self.own_gate = false;
         // 3. 再帰する型（ADR 0013 補遺。輪を通らない腕のある列挙型だけ書ける）
         let founded = self.well_founded();
         for item in &file.items {
@@ -233,6 +235,7 @@ impl Ck {
         self.register_primitives()?;
         let n_externs = self.externs.len();
         for (idx, item) in all.iter().enumerate() {
+            self.own_gate = idx >= n_externs;
             match item {
                 Item::Fn(f) => {
                     self.span = f.span;
@@ -330,6 +333,7 @@ impl Ck {
                 _ => {}
             }
         }
+        self.own_gate = false;
         // 4.5. トレイトと、その実装（ADR 0022 決定 2）。取り込んだ実装は登録だけをし、
         // 置き場所・適合の検査は、それを書いたモジュールの検査で済んでいるものとして扱う。
         for item in &all {
@@ -357,11 +361,13 @@ impl Ck {
                 Item::Global(g) => self.check_global(g)?,
                 Item::Fn(f) => {
                     self.item_embedded = is_embedded_name(&f.name);
+                    self.own_gate = !self.item_embedded;
                     let sig = self.fns[&f.name].clone();
                     self.check_fn_origin(f, &sig)?;
                 }
                 Item::Impl(i) => {
                     self.item_embedded = matches!(&i.ty, Type::Path { path, .. } if is_embedded_name(&path.join(".")));
+                    self.own_gate = !self.item_embedded;
                     self.tparams = i.generics.iter().map(|g| g.name.clone()).collect();
                     let r = self.resolve(&i.ty, Pos::Other);
                     self.tparams.clear();
@@ -393,6 +399,7 @@ impl Ck {
             }
         }
         self.item_embedded = false;
+        self.own_gate = false;
         Ok(())
     }
 

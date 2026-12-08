@@ -24,6 +24,15 @@ impl Ck {
                 if !self.tparams.iter().any(|p| p == n) && crate::stdlib::is_ui_type(n) {
                     self.ui_browser_only(n)?;
                 }
+                if !self.tparams.iter().any(|p| p == n) {
+                    if n == "ClientProgram" {
+                        return self.client_unsupported(n);
+                    }
+                    if crate::stdlib::is_client_type(n) {
+                        self.client_use(n);
+                    }
+                    self.browser_server_only(n)?;
+                }
                 let arity = if self.tparams.iter().any(|p| p == n) {
                     0
                 } else {
@@ -70,12 +79,14 @@ impl Ck {
                         } else {
                             Pos::Other
                         };
-                        Ty::Named(
-                            n.to_string(),
-                            args.iter()
-                                .map(|a| self.resolve(a, apos))
-                                .collect::<R<_>>()?,
-                        )
+                        let rargs: Vec<Ty> = args
+                            .iter()
+                            .map(|a| self.resolve(a, apos))
+                            .collect::<R<_>>()?;
+                        if n == "Endpoint" {
+                            self.endpoint_wire_check(&rargs, self.span)?;
+                        }
+                        Ty::Named(n.to_string(), rargs)
                     }
                 })
             }

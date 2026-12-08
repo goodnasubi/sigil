@@ -17,6 +17,9 @@ impl Ck {
             if crate::stdlib::is_ui_type(e) {
                 self.ui_browser_only(e)?;
             }
+            if crate::stdlib::is_client_type(e) {
+                self.client_use(e);
+            }
         }
         match path {
             [v] => match PRELUDE_VALUES.iter().find(|(n, _)| n == v) {

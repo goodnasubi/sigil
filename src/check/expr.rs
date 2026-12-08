@@ -277,6 +277,9 @@ impl Ck {
         if crate::stdlib::is_ui_type(tn) {
             self.ui_browser_only(tn)?;
         }
+        if crate::stdlib::is_client_type(tn) {
+            self.client_use(tn);
+        }
         let Some(TypeDef::Enum { variants, .. }) = self.types.get(tn).cloned() else {
             return self.err(
                 ErrorKind::UnknownType,
@@ -657,6 +660,12 @@ impl Ck {
         let name = path.join(".");
         if path.len() == 1 && crate::stdlib::is_ui_type(&path[0]) {
             self.ui_browser_only(&path[0])?;
+        }
+        if path.len() == 1 && crate::stdlib::is_client_type(&path[0]) {
+            self.client_use(&path[0]);
+        }
+        if path.len() == 1 {
+            self.browser_server_only(&path[0])?;
         }
         if path.len() == 1 && self.extern_types.contains(&path[0]) {
             return self.err(

@@ -217,7 +217,13 @@ impl Proj<'_> {
                     u.span,
                     ErrorKind::TargetMismatch,
                     format!(
-                        "`{name}` の `targets` に `{t}` があるが、取り込む先 `{mname}` の `targets` にはない（取り込む側の出力先のすべてで、取り込まれる側が使えなければならない）"
+                        "`{name}` の `targets` に `{t}` があるが、取り込む先 `{mname}` の `targets` にはない（取り込む側の出力先のすべてで、取り込まれる側が使えなければならない。依存元: `{name}`、出力先: `{t}`、依存の経路: {}）",
+                        self.stack
+                            .iter()
+                            .map(|m| format!("`{m}`"))
+                            .chain(std::iter::once(format!("`{mname}`")))
+                            .collect::<Vec<_>>()
+                            .join(" -> ")
                     ),
                 ));
             }

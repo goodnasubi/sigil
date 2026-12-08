@@ -331,6 +331,14 @@ impl<'a> L<'a> {
                 self.t.ui_uses.len()
             ));
         }
+        // ADR 0041 決定 5 のクライアント通信（`Endpoint`・`client.endpoint` など）の生成・実行は後続段。
+        // 段 1 は型・標準操作の検査まで。代替や空実装を作らずここで拒否する。
+        if let Some((line, name)) = self.t.client_uses.first() {
+            return bail(format!(
+                "クライアント通信（ADR 0041）は生成・実行にまだ対応していない（P2-3 段 1 は型・標準操作の検査まで）。{line} 行目の `{name}` ほか、使用 {} 件",
+                self.t.client_uses.len()
+            ));
+        }
         let Some(&decl) = self.fns.get(entry) else {
             return bail(format!("関数 {entry} がない"));
         };

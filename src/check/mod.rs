@@ -88,6 +88,8 @@ pub struct Typed<'a> {
     pub(crate) let_ty: HashMap<usize, Ty>,
     /// `std.ui` の型・標準操作・変種を使った位置（行, 名前）。生成・実行の拒否に使う（ADR 0040、段 1）。
     pub ui_uses: Vec<(u32, String)>,
+    /// ADR 0041 決定 5 のクライアント通信の型・標準操作を使った位置（行, 名前）。生成・実行の拒否に使う（P2-3 段 1）。
+    pub client_uses: Vec<(u32, String)>,
 }
 
 #[derive(Default)]
@@ -104,7 +106,7 @@ pub fn typed(file: &File) -> R<Typed<'_>> {
 }
 
 pub fn typed_with<'a>(file: &'a File, opts: &Options) -> R<Typed<'a>> {
-    let ck = analyze(file, &[], &[], opts, false)?;
+    let ck = analyze(file, &[], &[], opts, false, false)?;
     let t = ck.typed;
     Ok(Typed {
         file,
@@ -113,6 +115,7 @@ pub fn typed_with<'a>(file: &'a File, opts: &Options) -> R<Typed<'a>> {
         moves: t.moves,
         let_ty: t.let_ty,
         ui_uses: ck.ui_uses.into_inner(),
+        client_uses: ck.client_uses.into_inner(),
     })
 }
 
@@ -234,6 +237,11 @@ const PRELUDE_TYPES: &[&str] = &[
     "UiProgram",
     "UiInputMap",
     "UiCheckMap",
+    // クライアント通信の型（ADR 0041 決定 5）。`ClientProgram` は後段で実装し、段 1 は使うと拒否する。
+    "Endpoint",
+    "HttpMethod",
+    "ClientError",
+    "ClientProgram",
     // 並行処理の前置き型（ADR 0026 の決定 3）。
     "Scope",
     "TaskHandle",
@@ -396,6 +404,16 @@ struct Ck {
     ui_gate: bool,
     /// `std.ui` を使った位置（行, 名前）。型の解決は `&self` なので `RefCell`。
     ui_uses: std::cell::RefCell<Vec<(u32, String)>>,
+    /// ADR 0041 決定 5 のクライアント通信の型・標準操作を使った位置（行, 名前）。
+    client_uses: std::cell::RefCell<Vec<(u32, String)>>,
+    /// いま検査している宣言・本体が、このモジュールの利用者のコード（取り込んだ宣言・標準の埋め込みでない）か。
+    /// `targets browser` のサーバー専用の型の検査（ADR 0041 決定 1）は、利用者のコードにだけかける。
+    own_gate: bool,
+    /// 利用者のモジュール 1 つの検査（`check_module`）か。結合後のプログラム全体の再検査ではサーバー専用の型の検査をしない
+    /// （各モジュールは取り込み時に自分の `targets` で検査済み）。
+    module_gate: bool,
+    /// `client.endpoint` の結果の型（型変数が決まってから、送受信できる型か調べる）。
+    endpoint_pending: Vec<(Ty, Span)>,
     os_items: OsItems,
     types: HashMap<String, TypeDef>,
     fns: HashMap<String, Sig>,
@@ -572,7 +590,7 @@ pub fn fn_key(f: &FnDecl) -> usize {
 
 /// 検査して、関数ごとの記録を返す。`check_file_with` と同じ検査をする。
 pub fn fn_reports(file: &File, opts: &Options) -> R<HashMap<usize, FnReport>> {
-    analyze(file, &[], &[], opts, false).map(|ck| ck.reports)
+    analyze(file, &[], &[], opts, false, false).map(|ck| ck.reports)
 }
 
 /// 埋め込み標準モジュール（ADR 0025 補足 A-6）の関数ごとの記録（`sigil spec` が暗黙に結ぶモジュールを出すとき。
@@ -582,7 +600,7 @@ pub(crate) fn fn_reports_embedded(
     externs: &[Item],
     opts: &Options,
 ) -> R<HashMap<usize, FnReport>> {
-    analyze(file, externs, &[], opts, true).map(|ck| ck.reports)
+    analyze(file, externs, &[], opts, true, false).map(|ck| ck.reports)
 }
 
 /// 移動の状態。移動した場所（`a`・`a.owner`）とその位置、そして経路が早期の戻りで終わったか。
@@ -653,7 +671,7 @@ pub fn check_file_with(file: &File, opts: &Options) -> R<()> {
                 .to_string(),
         ));
     }
-    analyze(file, &[], &[], opts, false).map(|_| ())
+    analyze(file, &[], &[], opts, false, false).map(|_| ())
 }
 
 /// 他のモジュールから取り込んだ宣言（`externs`。シグネチャだけを使い、本体は検査しない）を
@@ -664,7 +682,7 @@ pub fn check_module(
     visible_traits: &[String],
     opts: &Options,
 ) -> R<()> {
-    analyze(file, externs, visible_traits, opts, false).map(|_| ())
+    analyze(file, externs, visible_traits, opts, false, true).map(|_| ())
 }
 
 /// 埋め込み標準モジュール（ADR 0025 補足 A-6）の検査。`std.*` の名前の予約と `trust base` の許可一覧の確認を
@@ -676,7 +694,7 @@ pub(crate) fn check_module_embedded(
     visible_traits: &[String],
     opts: &Options,
 ) -> R<()> {
-    analyze(file, externs, visible_traits, opts, true).map(|_| ())
+    analyze(file, externs, visible_traits, opts, true, false).map(|_| ())
 }
 
 /// 標準の名前空間の頭（`fs`・`console`・`raw`）と `std`。モジュール名の最初の部分には使えない（ADR 0021 の 2-2b の決め）。
@@ -706,6 +724,7 @@ fn analyze(
     visible_traits: &[String],
     opts: &Options,
     embedded: bool,
+    module_gate: bool,
 ) -> R<Ck> {
     let mut ck = Ck {
         externs: externs.to_vec(),
@@ -719,6 +738,10 @@ fn analyze(
         core: file.module.targets.iter().any(|t| t == "bare"),
         ui_gate: true,
         ui_uses: Default::default(),
+        client_uses: Default::default(),
+        endpoint_pending: vec![],
+        own_gate: false,
+        module_gate,
         os_items: OsItems::default(),
         types: HashMap::new(),
         fns: HashMap::new(),

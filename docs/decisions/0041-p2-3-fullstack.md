@@ -235,6 +235,18 @@ sigil build --target fullstack
 
 本 Issue の完了条件は ADR 起草 PR の作成までであり、上記の実装・コンテナ作成・テストは本 PR には含めず、マージ後の実装 Issue で行う。
 
+## 補足: 段 1（静的境界と型・標準操作の土台）の実装メモ（Issue #898）
+
+仕様変更ではなく、決定 1・2・5・6 のうち段 1 の範囲の実装の記録。`client.fetch`／`client.fetch_auth`／`client.mount`・`ClientProgram`・サーバー側の操作・`sigil build --target fullstack`・生成後走査は後段。
+
+- **依存閉包（決定 1）**: 既存の `targets` の包含検査（取り込む側の出力先のすべてで、取り込まれる側が使えること）が、直接・間接の依存を生成前に拒否する。診断に依存元・出力先・依存の経路（`a -> b -> c`）を加えた。
+- **効果の隔離（決定 1）**: サーバー専用効果（`fs.*`・`net.server`・`env`・`db`・`process` など）は、効果の表の出力先に従い、`targets` に `browser` または `bare` を持つモジュールで既に拒否される。段 1 では新たな規則を足していない（試験で固定した）。
+- **秘密・サーバー専用の型（決定 1）**: `targets` に `browser` を持つ利用者のモジュール（共有コードを含む）で、`Secret` と鍵の型（`HkdfSha*Prk`・`Aes*GcmKey`・`ChaCha20Poly1305Key`・`X25519PrivateKey`・`EcdsaP256PrivateKey`・`EcdhP256PrivateKey`）、および OS 層の型（`File`・`TcpStream`・`PgConfig` など）を名指しすると `TargetMismatch` で拒否する。サーバー専用モジュールでは使える。ビルド出力の走査（生成後走査）と、環境変数名・接続文字列の文字列の検査は後段。
+- **型（決定 2・5）**: `HttpMethod`（`Get`／`Post`）、`ClientError`（`NetworkError`／`StatusError(Int)`／`DecodeError`／`InvalidToken`）、`Endpoint<Req, Resp>`（`path: String`、`method: HttpMethod`）を前置きの型として登録した。共有コード（`bare`）にも置ける所有された値で、利用者は同名の型を宣言できない。
+- **標準操作（決定 5）**: `client.endpoint<Req, Resp>(path, method) -> Endpoint<Req, Resp>`（効果 `none`）だけを登録した。
+- **`Req`／`Resp` の制限（決定 2・6）**: 借用・関数型は型引数の位置に書けない既存の規則で拒否される。関数型・借用を持つ構造体、ホスト資源（`UiMount`・`TcpStream` など）、`Shared`／`Cell`、秘密・鍵の型、`Endpoint` 自身を含む型は `Endpoint` の型引数として拒否する。`client.endpoint` の型引数が推論で決まる場合は、本体の終わりに同じ検査をする。`Bytes` など JSON の表現が未定の中身を見せない型は、段 1 では保守的に拒否する（後段で必要になったら緩める）。
+- **未対応の明示拒否**: `client.fetch`／`client.fetch_auth`／`client.mount` と `ClientProgram` は検査の時点で「未対応」として拒否する。`Endpoint`・`client.endpoint` を含むプログラムも、検査は通るが生成・実行は拒否する（`std.ui` の段 1 と同じ。代替や空実装を作らない）。
+
 ## 影響
 
 - P1 の `std.http`、`std.web`、および認証基盤をそのまま再利用するため、サーバー側の仕様追加を最小限に抑えられる。

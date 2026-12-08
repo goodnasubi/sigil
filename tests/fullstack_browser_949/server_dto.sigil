@@ -1,0 +1,51 @@
+module app.server_dto
+  targets bare, server
+  trust none
+
+pub type Age = Int where self >= 0 && self <= 150;
+
+pub struct GreetReq {
+  name: String,
+  age: Age,
+}
+
+pub struct GreetResp {
+  greeting: String,
+  count: Int,
+}
+
+pub fn greet_endpoint() -> Endpoint<GreetReq, GreetResp>
+  intent "挨拶のエンドポイント（サーバー側の型。age は篩型で、範囲外は 422）"
+  requires none
+  ensures none
+  effects none
+{
+  return client.endpoint("/api/greet", HttpMethod.Post);
+}
+
+pub fn greet_name(r: &GreetReq) -> String
+  intent "要求の名前を読む"
+  requires none
+  ensures none
+  effects none
+{
+  return r.name.clone();
+}
+
+pub fn greet_age(r: &GreetReq) -> Int
+  intent "要求の年齢を読む"
+  requires none
+  ensures none
+  effects none
+{
+  return r.age + 0;
+}
+
+pub fn greet_resp(greeting: String, count: Int) -> GreetResp
+  intent "応答を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return GreetResp { greeting: greeting, count: count };
+}

@@ -527,3 +527,76 @@ fn unit_inside_aggregates_matches_js() {
     assert_eq!(r[2], r#"{"ok":true,"value":[null,"4n"]}"#);
     assert_eq!(r[9], r#"{"ok":true,"value":"10n"}"#);
 }
+
+/// Issue #929: getter／Proxy で読みのたびに値が変わる入力でも、検査した値だけを線形メモリへ書く（検査と書き込みの二重読みをしない）。
+#[test]
+fn getter_and_proxy_inputs_are_read_once() {
+    let d = dir("getter");
+    for (emit, n) in [
+        ("js", "id_pair"),
+        ("wasm", "id_pair"),
+        ("js", "id_shape"),
+        ("wasm", "id_shape"),
+        ("js", "id_strs"),
+        ("wasm", "id_strs"),
+    ] {
+        let (c, m) = build(&d, emit, n);
+        assert_eq!(c, 0, "{emit} {n}: {m}");
+    }
+    let script = r#"import "./prelude.mjs";
+const R = (f) => { try { return J(f()); } catch (e) { return "throw " + String(e && e.message); } };
+const both = async (n, mk) => {
+  const j = await imp("js/" + n + ".mjs");
+  const w = await (await imp("wasm/" + n + ".mjs")).load({});
+  return [R(() => j.invoke(mk(), {})), R(() => w.invoke(mk()))];
+};
+const out = {};
+// 1) String 欄の getter が 1 回目は文字列、以後は数値: どちらの出力も 1 回目の文字列で受理する。
+out.str = await both("id_pair", () => { let n = 0; const f = [3n]; Object.defineProperty(f, 1, { get() { return n++ === 0 ? "first" : 42; } }); return [{ fields: f }]; });
+// 2) 列挙型の tag が常に範囲外: どちらも入口の失敗（kind: entry）。
+out.tagbad = await both("id_shape", () => [{ get tag() { return 99; }, fields: [] }]);
+// 3) 列挙型の tag が 2 回目以降だけ範囲外: Wasm は内部失敗にならず、検査した値（1 回目の tag）で成功するか入口の失敗になる。
+out.tagflip = await both("id_shape", () => { let n = 0; return [{ get tag() { return n++ === 0 ? 3 : 99; }, fields: [] }]; });
+// 4) getter が例外を投げる: どちらも入口の失敗（kind: entry）に丸める。
+out.thrown = await both("id_pair", () => [{ get fields() { throw new Error("boom"); } }]);
+// 5) List の要素が読みのたびに違う文字列: 1 つの読みの値だけが入る。
+out.elem = await both("id_strs", () => { let n = 0; const a = ["x"]; Object.defineProperty(a, 0, { get() { return "v" + n++; } }); return [a]; });
+for (const k of Object.keys(out)) { console.log(k + " js " + out[k][0]); console.log(k + " wasm " + out[k][1]); }
+"#;
+    std::fs::write(d.join("getter.mjs"), script).unwrap();
+    let o = Command::new("node")
+        .arg("getter.mjs")
+        .current_dir(&d)
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "node: {}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let out = String::from_utf8_lossy(&o.stdout).to_string();
+    let pair = |k: &str| {
+        let get = |side: &str| {
+            out.lines()
+                .find_map(|l| l.strip_prefix(&format!("{k} {side} ")))
+                .unwrap_or_else(|| panic!("{k} {side}: {out}"))
+                .to_string()
+        };
+        (get("js"), get("wasm"))
+    };
+    for k in ["str", "tagbad", "thrown"] {
+        let (j, w) = pair(k);
+        assert_eq!(j, w, "{k}");
+    }
+    let (_, w) = pair("str");
+    assert!(w.contains("\"first\""), "{w}");
+    let (_, w) = pair("tagbad");
+    assert!(w.contains("\"kind\":\"entry\""), "{w}");
+    let (_, w) = pair("thrown");
+    assert!(w.contains("\"kind\":\"entry\""), "{w}");
+    let (_, w) = pair("tagflip");
+    assert!(!w.contains("\"kind\":\"internal\""), "{w}");
+    let (_, w) = pair("elem");
+    assert!(w.contains("\"ok\":true") && w.contains("\"v0\""), "{w}");
+}

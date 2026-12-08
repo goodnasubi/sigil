@@ -12,37 +12,50 @@ function ldIsHeap(d) {
   return d.k !== "int" && d.k !== "float" && d.k !== "bool" && d.k !== "unit";
 }
 
-// 入力値 `v0`（型記述子 `di0`）の検査。JS 出力の `conv(…, 0)` と同じ規則と文言（明示の積みで再帰しない）。
-function ldValidate(tys, di0, v0) {
+// 入力値 `v0`（型記述子 `di0`）の検査と正規化した複製の作成。JS 出力の `conv(…, 0)` と同じ規則と文言（明示の積みで再帰しない）。
+// host の値（getter／Proxy を含む）の各プロパティは 1 回だけ読み、検査に通った値だけを複製へ写す。線形メモリへはこの複製だけを
+// 書く（検査のあとに host の値を読み直さない。Issue #929）。getter が投げた例外は JS 出力と同じく入口の失敗に丸める。
+function ldNormalize(tys, di0, v0) {
   const bad = (m) => { throw new LdEntryError(m); };
   const path = new Set();
-  const st = [[di0, v0]];
+  const out = [undefined];
+  const st = [[di0, v0, out, 0]];
   while (st.length > 0) {
     const t = st.pop();
     if (t.length === 1) { path.delete(t[0]); continue; }
     const v = t[1];
+    const c = t[2];
+    const k = t[3];
     const d = tys[t[0]];
     switch (d.k) {
       case "int":
         if (typeof v !== "bigint" || v < INT_MIN || v > INT_MAX) bad("i64 の範囲の bigint でなければならない");
+        c[k] = v;
         break;
       case "float":
         if (typeof v !== "number") bad("number（Float）でなければならない");
+        c[k] = v;
         break;
       case "bool":
         if (typeof v !== "boolean") bad("boolean でなければならない");
+        c[k] = v;
         break;
       case "unit":
         if (v !== null) bad("null（Unit）でなければならない");
+        c[k] = v;
         break;
       case "str":
         if (typeof v !== "string") bad("string でなければならない");
         if (!ldWellFormed(v)) bad("孤立サロゲートを含まない UTF-16 でなければならない");
+        c[k] = v;
         break;
-      case "bytes":
+      case "bytes": {
         if (!(v instanceof Uint8Array)) bad("Bytes は Uint8Array でなければならない");
-        if (typeof SharedArrayBuffer !== "undefined" && v.buffer instanceof SharedArrayBuffer) bad("共有 ArrayBuffer は渡せない");
+        const buf = v.buffer;
+        if (typeof SharedArrayBuffer !== "undefined" && buf instanceof SharedArrayBuffer) bad("共有 ArrayBuffer は渡せない");
+        c[k] = new Uint8Array(v);
         break;
+      }
       case "tuple":
       case "struct": {
         const n = d.e.length;
@@ -50,37 +63,48 @@ function ldValidate(tys, di0, v0) {
         if (d.k === "tuple") {
           if (!Array.isArray(v) || v.length !== n) bad("組は要素数 " + n + " の array でなければならない");
         } else {
-          if (v === null || typeof v !== "object" || !Array.isArray(v.fields) || v.fields.length !== n) bad("構造体 " + d.n + " は fields が " + n + " 個の { fields } でなければならない");
-          src = v.fields;
+          const f = v === null || typeof v !== "object" ? undefined : v.fields;
+          if (!Array.isArray(f) || f.length !== n) bad("構造体 " + d.n + " は fields が " + n + " 個の { fields } でなければならない");
+          src = f;
         }
         if (path.has(v)) bad("循環した値は渡せない");
         path.add(v);
         st.push([v]);
-        for (let i = n - 1; i >= 0; i--) st.push([d.e[i], src[i]]);
+        const dst = new Array(n);
+        c[k] = d.k === "struct" ? { fields: dst } : dst;
+        for (let i = n - 1; i >= 0; i--) st.push([d.e[i], src[i], dst, i]);
         break;
       }
-      case "list":
+      case "list": {
         if (!Array.isArray(v)) bad("List は array でなければならない");
         if (path.has(v)) bad("循環した値は渡せない");
         path.add(v);
         st.push([v]);
-        for (let i = v.length - 1; i >= 0; i--) st.push([d.e, v[i]]);
+        const n = v.length;
+        const dst = new Array(n);
+        c[k] = dst;
+        for (let i = n - 1; i >= 0; i--) st.push([d.e, v[i], dst, i]);
         break;
+      }
       case "enum": {
-        if (v === null || typeof v !== "object" || typeof v.tag !== "number" || !Number.isInteger(v.tag) || v.tag < 0 || v.tag >= d.v.length) bad("列挙型 " + d.n + " は腕番号 tag を持つ { tag, fields } でなければならない");
-        const arm = d.v[v.tag];
+        const tag = v === null || typeof v !== "object" ? undefined : v.tag;
+        if (typeof tag !== "number" || !Number.isInteger(tag) || tag < 0 || tag >= d.v.length) bad("列挙型 " + d.n + " は腕番号 tag を持つ { tag, fields } でなければならない");
+        const arm = d.v[tag];
         const fs = v.fields;
         if (!Array.isArray(fs) || fs.length !== arm.e.length) bad("列挙型 " + d.n + " の腕 " + arm.n + " は fields が " + arm.e.length + " 個でなければならない");
         if (path.has(v)) bad("循環した値は渡せない");
         path.add(v);
         st.push([v]);
-        for (let i = arm.e.length - 1; i >= 0; i--) st.push([arm.e[i], fs[i]]);
+        const dst = new Array(arm.e.length);
+        c[k] = { tag, fields: dst };
+        for (let i = arm.e.length - 1; i >= 0; i--) st.push([arm.e[i], fs[i], dst, i]);
         break;
       }
       default:
         bad("未知の型");
     }
   }
+  return out[0];
 }
 
 class LdEntryError extends Error {}
@@ -234,9 +258,11 @@ function invokeWasm(module, args, host) {
   if (ent === null) return { ok: false, failure: { kind: "internal", message: "sigil.entry がない" } };
   const tys = ent.tys;
   if (!Array.isArray(args) || args.length !== ent.params.length) return ldEntryFail("引数の個数が入口と違う");
+  // 検査しながら正規化した複製を作る。以降は host の値を読まない。getter／Proxy の例外は JS 出力と同じく入口の失敗にする。
+  const nargs = [];
   for (let i = 0; i < ent.params.length; i++) {
     try {
-      ldValidate(tys, ent.params[i], args[i]);
+      nargs.push(ldNormalize(tys, ent.params[i], args[i]));
     } catch (e) {
       if (e instanceof LdEntryError) return ldEntryFail("引数 " + i + ": " + e.message);
       return ldEntryFail("引数または host の読み取りで例外");
@@ -277,7 +303,7 @@ function invokeWasm(module, args, host) {
     }
     const x = new WebAssembly.Instance(module, imports).exports;
     const wargs = [];
-    for (let i = 0; i < ent.params.length; i++) ldPut(x, mem, tys, ent.params[i], args[i], wargs);
+    for (let i = 0; i < ent.params.length; i++) ldPut(x, mem, tys, ent.params[i], nargs[i], wargs);
     const raw = x.entry(...wargs);
     const s = x.stop.value;
     if (s !== 0) {

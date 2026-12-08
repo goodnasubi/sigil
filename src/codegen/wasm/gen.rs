@@ -29,6 +29,59 @@ enum Where {
     Val,
 }
 
+/// 場所の型（コードは出さない）。
+pub fn place_ty_of(p: &Program, f: &Func, pl: &Place) -> Ty {
+    let mut ty = f.locals[pl.base].ty.clone();
+    let mut arm: Option<usize> = None;
+    for pr in &pl.proj {
+        match pr {
+            Proj::Deref => {
+                ty = match &ty {
+                    Ty::Ref(i) | Ty::MutRef(i) => (**i).clone(),
+                    t => t.clone(),
+                };
+                arm = None;
+            }
+            Proj::Downcast(v) => {
+                while let Ty::Ref(i) | Ty::MutRef(i) = ty.clone() {
+                    ty = *i;
+                }
+                arm = Some(*v)
+            }
+            Proj::Field(i) => {
+                while let Ty::Ref(i) | Ty::MutRef(i) = ty.clone() {
+                    ty = *i;
+                }
+                ty = match &ty {
+                    Ty::List(t) => (**t).clone(),
+                    t => field_tys(p, t, arm).get(*i).cloned().unwrap_or(Ty::Unit),
+                };
+                arm = None;
+            }
+        }
+    }
+    ty
+}
+
+/// 被演算子の型。
+pub fn operand_ty(p: &Program, f: &Func, o: &Operand) -> Ty {
+    match o {
+        Operand::Copy(pl) | Operand::Move(pl) => place_ty_of(p, f, pl),
+        Operand::Const(Const::Int(_)) => Ty::Int,
+        Operand::Const(Const::Float(_)) => Ty::Float,
+        Operand::Const(Const::Bool(_)) => Ty::Bool,
+        Operand::Const(Const::Unit) => Ty::Unit,
+        Operand::Const(Const::Str(_)) => Ty::Str,
+        Operand::Const(Const::Fn(g)) => {
+            let g = &p.funcs[*g];
+            Ty::FnRef(
+                g.params.iter().map(|&l| g.locals[l].ty.clone()).collect(),
+                Box::new(g.ret.clone()),
+            )
+        }
+    }
+}
+
 pub struct FnOut {
     pub params: Vec<u8>,
     pub results: Vec<u8>,
@@ -41,6 +94,11 @@ pub struct FnGen<'a> {
     name: String,
     loc: Vec<Loc>,
     fp: u32,
+    u0: u32,
+    u1: u32,
+    u2: u32,
+    u3: u32,
+    u4: u32,
     frame: u32,
     t0: u32,
     t1: u32,
@@ -82,6 +140,11 @@ impl<'a> FnGen<'a> {
             name: who,
             loc: vec![],
             fp: NONE,
+            u0: 0,
+            u1: 0,
+            u2: 0,
+            u3: 0,
+            u4: 0,
             frame: 0,
             t0: 0,
             t1: 0,
@@ -103,7 +166,7 @@ impl<'a> FnGen<'a> {
     fn bad(&mut self, what: String) {
         let at = format!("基本ブロック b{}", self.bb);
         self.errs.push(format!(
-            "{} {at}: {what} は段 2 の対象外（出力先 wasm。JS へは切り替えない）",
+            "{} {at}: {what} は段 3 の対象外（出力先 wasm。JS へは切り替えない）",
             self.name
         ));
     }
@@ -114,57 +177,11 @@ impl<'a> FnGen<'a> {
 
     /// 場所の型（コードは出さない）。
     fn place_ty(&self, pl: &Place) -> Ty {
-        let mut ty = self.ty_of(pl.base).clone();
-        let mut arm: Option<usize> = None;
-        for pr in &pl.proj {
-            match pr {
-                Proj::Deref => {
-                    ty = match &ty {
-                        Ty::Ref(i) | Ty::MutRef(i) => (**i).clone(),
-                        t => t.clone(),
-                    };
-                    arm = None;
-                }
-                Proj::Downcast(v) => {
-                    while let Ty::Ref(i) | Ty::MutRef(i) = ty.clone() {
-                        ty = *i;
-                    }
-                    arm = Some(*v)
-                }
-                Proj::Field(i) => {
-                    while let Ty::Ref(i) | Ty::MutRef(i) = ty.clone() {
-                        ty = *i;
-                    }
-                    ty = match &ty {
-                        Ty::List(t) => (**t).clone(),
-                        t => field_tys(self.pg.p, t, arm)
-                            .get(*i)
-                            .cloned()
-                            .unwrap_or(Ty::Unit),
-                    };
-                    arm = None;
-                }
-            }
-        }
-        ty
+        place_ty_of(self.pg.p, self.f, pl)
     }
 
     fn op_ty(&self, o: &Operand) -> Ty {
-        match o {
-            Operand::Copy(p) | Operand::Move(p) => self.place_ty(p),
-            Operand::Const(Const::Int(_)) => Ty::Int,
-            Operand::Const(Const::Float(_)) => Ty::Float,
-            Operand::Const(Const::Bool(_)) => Ty::Bool,
-            Operand::Const(Const::Unit) => Ty::Unit,
-            Operand::Const(Const::Str(_)) => Ty::Str,
-            Operand::Const(Const::Fn(f)) => {
-                let g = &self.pg.p.funcs[*f];
-                Ty::FnRef(
-                    g.params.iter().map(|&l| g.locals[l].ty.clone()).collect(),
-                    Box::new(g.ret.clone()),
-                )
-            }
-        }
+        operand_ty(self.pg.p, self.f, o)
     }
 
     // ---- 場所 ----
@@ -926,6 +943,31 @@ impl<'a> FnGen<'a> {
                 self.code.lget(self.a1);
                 self.code.end();
             }
+            StrParseInt => {
+                let rty = self.place_ty(dest);
+                let Ty::Adt(rid) = rty else {
+                    self.bad("parse_int の戻り先".into());
+                    return;
+                };
+                let TypeKind::Enum { variants } = &self.pg.p.types[rid].kind else {
+                    self.bad("parse_int の戻り先".into());
+                    return;
+                };
+                let ok = variants.iter().position(|v| v.name == "Ok").unwrap_or(0) as i32;
+                let err = variants.iter().position(|v| v.name == "Err").unwrap_or(1) as i32;
+                self.operand_deref(&args[0]);
+                self.code.call(ib + F_STR_PARSE_INT);
+                self.code.lset(self.t0).lset(self.a1);
+                self.code.i32c(16).call(ib + F_ALLOC).lset(self.a0);
+                self.code.lget(self.a1).if_(VOID);
+                self.code.lget(self.a0).i32c(ok).i32_store(0);
+                self.code.lget(self.a0).lget(self.t0).i64_store(8);
+                self.code.else_();
+                self.code.lget(self.a0).i32c(err).i32_store(0);
+                self.code.lget(self.a0).i32c(0).i32_store(8);
+                self.code.end();
+                self.code.lget(self.a0);
+            }
             ListSumInt => {
                 // 評価器と同じ: 先頭から順に検査つきで足し、あふれたら停止。
                 self.operand_deref(&args[0]);
@@ -1030,6 +1072,268 @@ impl<'a> FnGen<'a> {
                         }
                     }
                 }
+            }
+            UiText => {
+                self.operand(&args[0], true);
+                self.code.lset(self.a0);
+                self.code
+                    .lget(self.a0)
+                    .i32c(8)
+                    .i32_add()
+                    .lget(self.a0)
+                    .i32_load(0)
+                    .call(self.pg.hi("node_text"));
+                let tid = self.pg.tys.id(&Ty::Str);
+                self.code
+                    .i32c(tid as i32)
+                    .lget(self.a0)
+                    .call(self.pg.f_drop());
+            }
+            UiDisplay => {
+                let t = self.operand_deref(&args[0]);
+                match t {
+                    Ty::Int => {
+                        self.code.call(self.pg.f_int_str());
+                    }
+                    Ty::Bool => {
+                        self.code.call(self.pg.f_bool_str());
+                    }
+                    Ty::Str => {
+                        self.code.call(ib + F_STR_CLONE);
+                    }
+                    other => {
+                        self.bad(format!("ui.display の {other:?}（Int・Bool・String のみ。Float の文字列化は後続段）"));
+                        return;
+                    }
+                }
+            }
+            UiElement => {
+                let tag_ty = self.op_ty(&args[0]);
+                self.operand(&args[0], true);
+                self.code.lset(self.a1);
+                self.code.lget(self.a1).i32_load(0).lset(self.a0);
+                self.code
+                    .i32c(self.pg.tys.id(&tag_ty) as i32)
+                    .lget(self.a1)
+                    .call(self.pg.f_drop());
+                self.operand(&args[1], true);
+                self.code.call(self.pg.f_feed_attrs());
+                self.operand(&args[2], true);
+                self.code.call(self.pg.f_feed_kids());
+                self.code.lget(self.a0).call(self.pg.hi("el_end"));
+            }
+            UiFragment => {
+                self.operand(&args[0], true);
+                self.code.call(self.pg.f_feed_kids());
+                self.code.call(self.pg.hi("frag_end"));
+            }
+            UiAttrId | UiAttrClassName | UiAttrTitle | UiAttrLabelFor | UiAttrName
+            | UiAttrPlaceholder | UiAttrValue | UiAttrHref => {
+                let key = super::ui::str_key(b).unwrap();
+                let st = self.op_ty(&args[0]);
+                self.operand(&args[0], true);
+                self.code.lset(self.a0);
+                self.code
+                    .i32c(key)
+                    .lget(self.a0)
+                    .i32c(8)
+                    .i32_add()
+                    .lget(self.a0)
+                    .i32_load(0)
+                    .call(self.pg.hi("attr_str"));
+                self.code
+                    .i32c(self.pg.tys.id(&st) as i32)
+                    .lget(self.a0)
+                    .call(self.pg.f_drop());
+            }
+            UiAttrDisabled | UiAttrChecked | UiAttrRequired => {
+                let key = super::ui::bool_key(b).unwrap();
+                self.code.i32c(key);
+                self.operand_deref(&args[0]);
+                self.code.call(self.pg.hi("attr_bool"));
+            }
+            UiAttrInputKind => {
+                let kt = self.op_ty(&args[0]);
+                self.operand(&args[0], true);
+                self.code.lset(self.a1);
+                self.code.lget(self.a1).i32_load(0).lset(self.a0);
+                self.code
+                    .i32c(self.pg.tys.id(&kt) as i32)
+                    .lget(self.a1)
+                    .call(self.pg.f_drop());
+                self.code.lget(self.a0).call(self.pg.hi("attr_kind"));
+            }
+            UiOnClick | UiOnSubmit => {
+                let et = self.op_ty(&args[0]);
+                self.code
+                    .i32c(i32::from(b == UiOnSubmit))
+                    .i32c(self.pg.tys.id(&et) as i32);
+                self.operand(&args[0], true);
+                self.code.call(self.pg.hi("attr_event"));
+            }
+            UiOnInput | UiOnCheck => {
+                let mt = self.op_ty(&args[0]);
+                let ft = field_tys(self.pg.p, &mt, None);
+                let Some(fnty) = ft.first() else {
+                    self.bad("変換関数の入れ物".into());
+                    return;
+                };
+                self.operand(&args[0], true);
+                self.code.lset(self.a1);
+                self.code.lget(self.a1).i32_load(8).lset(self.a0);
+                self.code.lget(self.a1).i32c(0).i32_store(8);
+                self.code
+                    .i32c(self.pg.tys.id(&mt) as i32)
+                    .lget(self.a1)
+                    .call(self.pg.f_drop());
+                self.code
+                    .i32c(i32::from(b == UiOnCheck))
+                    .i32c(self.pg.tys.id(fnty) as i32)
+                    .lget(self.a0)
+                    .call(self.pg.hi("attr_fn"));
+            }
+            UiUrl => {
+                // 検査は host（JS 出力と同じ `uiUrlErr`）。合格した文字列はそのまま `Url` になる。
+                let rty = self.place_ty(dest);
+                let Ty::Adt(rid) = rty else {
+                    self.bad("ui.url の戻り先".into());
+                    return;
+                };
+                let TypeKind::Enum { variants } = &self.pg.p.types[rid].kind else {
+                    self.bad("ui.url の戻り先".into());
+                    return;
+                };
+                let ok = variants.iter().position(|v| v.name == "Ok").unwrap_or(0) as i32;
+                let err = variants.iter().position(|v| v.name == "Err").unwrap_or(1) as i32;
+                let st = self.op_ty(&args[0]);
+                self.operand(&args[0], true);
+                self.code.lset(self.a0);
+                self.code
+                    .lget(self.a0)
+                    .i32c(8)
+                    .i32_add()
+                    .lget(self.a0)
+                    .i32_load(0)
+                    .call(self.pg.hi("url_check"))
+                    .lset(self.a1);
+                self.code.lget(self.a1).i32c(0).i32_lt_s().if_(I32);
+                // 合格: Ok(Url)
+                self.code.i32c(16).call(ib + F_ALLOC).lset(self.sv32);
+                self.code.lget(self.sv32).i32c(ok).i32_store(0);
+                self.code.lget(self.sv32).lget(self.a0).i32_store(8);
+                self.code.lget(self.sv32);
+                self.code.else_();
+                // 不合格: 文字列を破棄して Err(UiError)
+                self.code
+                    .i32c(self.pg.tys.id(&st) as i32)
+                    .lget(self.a0)
+                    .call(self.pg.f_drop());
+                self.code.i32c(8).call(ib + F_ALLOC).lset(self.a0);
+                self.code.lget(self.a0).lget(self.a1).i32_store(0);
+                self.code.i32c(16).call(ib + F_ALLOC).lset(self.sv32);
+                self.code.lget(self.sv32).i32c(err).i32_store(0);
+                self.code.lget(self.sv32).lget(self.a0).i32_store(8);
+                self.code.lget(self.sv32);
+                self.code.end();
+            }
+            UiUnmount => {
+                self.operand(&args[0], true);
+                self.code.call(self.pg.hi("unmount"));
+                self.code.call(self.pg.f_drain());
+                self.jump(next, 0);
+                return;
+            }
+            UiMount => {
+                let mty = self.op_ty(&args[1]);
+                let pty = self.op_ty(&args[2]);
+                let slot_ty = Ty::Tuple(vec![mty.clone()]);
+                let ftys = field_tys(self.pg.p, &pty, None);
+                if ftys.len() != 2 || vt(&mty).is_none() {
+                    self.bad("ui.mount の model・program の型".into());
+                    return;
+                }
+                let (vtid, utid) = (
+                    self.pg.tys.id(&ftys[0]) as i32,
+                    self.pg.tys.id(&ftys[1]) as i32,
+                );
+                let (ptid, stid) = (self.pg.tys.id(&pty) as i32, self.pg.tys.id(&slot_ty) as i32);
+                let rty = self.place_ty(dest);
+                let Ty::Adt(rid) = rty else {
+                    self.bad("ui.mount の戻り先".into());
+                    return;
+                };
+                let TypeKind::Enum { variants } = &self.pg.p.types[rid].kind else {
+                    self.bad("ui.mount の戻り先".into());
+                    return;
+                };
+                let ok = variants.iter().position(|v| v.name == "Ok").unwrap_or(0) as i32;
+                let err = variants.iter().position(|v| v.name == "Err").unwrap_or(1) as i32;
+                // root は先に取り出す（view が停止したときも、成功した描画でも、host に一度だけ渡す）。
+                self.operand(&args[0], true);
+                self.code.lset(self.u4);
+                // model を入れる 1 組の入れ物（`&mut Model` は欄の番地）。
+                self.code.i32c(16).call(ib + F_ALLOC).lset(self.u0);
+                self.code.lget(self.u0).i32c(0).i32_store(0);
+                self.code.lget(self.u0);
+                self.operand(&args[1], true);
+                store_op(&mut self.code, &mty, 8);
+                // program から view・update を取り出し、入れ物（空の欄）は解放する。
+                self.operand(&args[2], true);
+                self.code.lset(self.u1);
+                self.code.lget(self.u1).i32_load(8).lset(self.u2);
+                self.code.lget(self.u1).i32_load(16).lset(self.u3);
+                self.code.lget(self.u1).i32c(0).i32_store(8);
+                self.code.lget(self.u1).i32c(0).i32_store(16);
+                self.code.i32c(ptid).lget(self.u1).call(self.pg.f_drop());
+                // 初回の view（`&model`）。
+                self.code
+                    .lget(self.u2)
+                    .lget(self.u0)
+                    .i32c(8)
+                    .i32_add()
+                    .call(self.pg.f_disp(vtid as u32))
+                    .lset(self.sv32);
+                self.code.gget(G_STOP).if_(VOID);
+                self.code.i32c(stid).lget(self.u0).call(self.pg.f_drop());
+                self.code.i32c(vtid).lget(self.u2).call(self.pg.f_drop());
+                self.code.i32c(utid).lget(self.u3).call(self.pg.f_drop());
+                self.code.lget(self.u4).call(self.pg.hi("abort"));
+                self.code.call(self.pg.f_drain());
+                self.jump(cleanup, 1);
+                self.code.end();
+                self.code
+                    .lget(self.u4)
+                    .lget(self.sv32)
+                    .lget(self.u0)
+                    .lget(self.u2)
+                    .lget(self.u3)
+                    .i32c(vtid)
+                    .i32c(utid)
+                    .i32c(stid)
+                    .call(self.pg.hi("mount"))
+                    .lset(self.a1);
+                self.code.call(self.pg.f_drain());
+                // Result を作る（失敗は `-(UiError の腕 + 1)`）。
+                self.code.lget(self.a1).i32c(0).i32_lt_s().if_(I32);
+                self.code.i32c(8).call(ib + F_ALLOC).lset(self.a0);
+                self.code
+                    .lget(self.a0)
+                    .i32c(0)
+                    .lget(self.a1)
+                    .i32_sub()
+                    .i32c(1)
+                    .i32_sub()
+                    .i32_store(0);
+                self.code.i32c(16).call(ib + F_ALLOC).lset(self.sv32);
+                self.code.lget(self.sv32).i32c(err).i32_store(0);
+                self.code.lget(self.sv32).lget(self.a0).i32_store(8);
+                self.code.lget(self.sv32);
+                self.code.else_();
+                self.code.i32c(16).call(ib + F_ALLOC).lset(self.sv32);
+                self.code.lget(self.sv32).i32c(ok).i32_store(0);
+                self.code.lget(self.sv32).lget(self.a1).i32_store(8);
+                self.code.lget(self.sv32);
+                self.code.end();
             }
             other => {
                 self.bad(format!("組み込み {other:?}"));
@@ -1144,7 +1448,7 @@ impl<'a> FnGen<'a> {
         for &l in &f.params {
             if let Err(e) = check_ty(self.pg.p, &f.locals[l].ty, &mut vec![]) {
                 self.errs.push(format!(
-                    "{} 引数 _{l}: {e} は段 2 の対象外（出力先 wasm）",
+                    "{} 引数 _{l}: {e} は段 3 の対象外（出力先 wasm）",
                     self.name
                 ));
             }
@@ -1167,7 +1471,7 @@ impl<'a> FnGen<'a> {
         for (l, lc) in f.locals.iter().enumerate() {
             if let Err(e) = check_ty(self.pg.p, &lc.ty, &mut vec![]) {
                 self.errs.push(format!(
-                    "{} 局所 _{l} `{}`: {e} は段 2 の対象外（出力先 wasm）",
+                    "{} 局所 _{l} `{}`: {e} は段 3 の対象外（出力先 wasm）",
                     self.name, lc.name
                 ));
                 continue;
@@ -1197,6 +1501,11 @@ impl<'a> FnGen<'a> {
         self.sv64 = alloc(I64, &mut decl);
         self.svf = alloc(F64, &mut decl);
         self.fp = alloc(I32, &mut decl);
+        self.u0 = alloc(I32, &mut decl);
+        self.u1 = alloc(I32, &mut decl);
+        self.u2 = alloc(I32, &mut decl);
+        self.u3 = alloc(I32, &mut decl);
+        self.u4 = alloc(I32, &mut decl);
         self.loc = loc;
         self.frame = frame;
         let results: Vec<u8> = vt(&f.ret).into_iter().collect();

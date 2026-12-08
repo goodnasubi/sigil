@@ -37,6 +37,7 @@ mod gen;
 mod helpers;
 mod rt;
 mod types;
+mod ui;
 
 use asm::*;
 use types::*;
@@ -97,9 +98,42 @@ pub struct Prog<'a> {
     disp: HashMap<u32, u32>,
     i_show_i64: u32,
     i_show_str: u32,
+    /// 段 3: 使う host import（`ui::IMPORTS` の順）と、trace import の数。
+    hosts: Vec<&'static str>,
+    trace_n: u32,
+    f_drain: u32,
+    f_feed_attrs: u32,
+    f_feed_kids: u32,
+    f_int_str: u32,
+    f_bool_str: u32,
 }
 
 impl Prog<'_> {
+    /// host import（`sigil_host.<name>`）の関数の番号。
+    pub fn hi(&self, name: &str) -> u32 {
+        match self.hosts.iter().position(|n| *n == name) {
+            Some(i) => self.trace_n + i as u32,
+            None => panic!("host import {name} が一覧にない"),
+        }
+    }
+    pub fn has_host(&self, name: &str) -> bool {
+        self.hosts.contains(&name)
+    }
+    pub fn f_drain(&self) -> u32 {
+        self.f_drain
+    }
+    pub fn f_feed_attrs(&self) -> u32 {
+        self.f_feed_attrs
+    }
+    pub fn f_feed_kids(&self) -> u32 {
+        self.f_feed_kids
+    }
+    pub fn f_int_str(&self) -> u32 {
+        self.f_int_str
+    }
+    pub fn f_bool_str(&self) -> u32 {
+        self.f_bool_str
+    }
     pub fn f_drop(&self) -> u32 {
         self.b_drop
     }
@@ -227,6 +261,17 @@ fn collect_strings(p: &Program, order: &[(FuncId, Option<FuncId>)]) -> Vec<usize
     ids.into_iter().collect()
 }
 
+/// UI の host 層（ES module のソース、P2-4 段 3）。共有部分（`ui_dom.js`）は JS 出力と同じ実装で、Wasm 用の接着部（`wasm_host.js`）
+/// を足したもの。`export function mountWasm(module, rootElement, host)` が、生成した `.wasm` の `WebAssembly.Module` を描画する。
+/// CLI 段の `.mjs` ローダー（`load(host)`／`mount(rootElement, host)`）は、これを包む形で後続段が作る。
+pub fn ui_host_module() -> String {
+    format!(
+        "{}\n{}",
+        include_str!("ui_dom.js"),
+        include_str!("wasm_host.js")
+    )
+}
+
 /// SIR から Wasm バイナリを作る（既定のオプション）。段 2 の対応集合の外は、バイトを返す前に `Unsupported` で拒否する。
 /// 入力は検証済みの SIR（`verify::verify` を通ったもの）であること。同じ SIR なら同じバイト列になる。
 pub fn generate(p: &Program) -> Result<Vec<u8>, WasmBuildError> {
@@ -250,14 +295,14 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
         }
         if let Err(e) = check_ty(p, &func.ret, &mut vec![]) {
             diags.push(format!(
-                "{} 戻り値: {e} は段 2 の対象外（出力先 wasm。JS へは切り替えない）",
+                "{} 戻り値: {e} は段 3 の対象外（出力先 wasm。JS へは切り替えない）",
                 who(p, &order, f)
             ));
         }
         for (i, l) in func.locals.iter().enumerate() {
             if let Err(e) = check_ty(p, &l.ty, &mut vec![]) {
                 diags.push(format!(
-                    "{} 局所 _{i} `{}`: {e} は段 2 の対象外（出力先 wasm。JS へは切り替えない）",
+                    "{} 局所 _{i} `{}`: {e} は段 3 の対象外（出力先 wasm。JS へは切り替えない）",
                     who(p, &order, f),
                     l.name
                 ));
@@ -278,6 +323,32 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
             for s in &b.stmts {
                 if let Stmt::Assign(_, Rvalue::Clone(_, t)) = s {
                     tys.add(p, t);
+                }
+            }
+        }
+    }
+    // 段 3: UI の組み込みが使う型（イベント値・マウントの model を入れる 1 組の入れ物）。
+    for &(f, _) in &order {
+        let func = &p.funcs[f];
+        for b in &func.blocks {
+            if let Term::Call {
+                func: Callee::Builtin(bi),
+                args,
+                ..
+            } = &b.term
+            {
+                match bi {
+                    Builtin::UiOnClick | Builtin::UiOnSubmit => {
+                        if let Some(a) = args.first() {
+                            tys.add(p, &gen::operand_ty(p, func, a));
+                        }
+                    }
+                    Builtin::UiMount => {
+                        if let Some(a) = args.get(1) {
+                            tys.add(p, &Ty::Tuple(vec![gen::operand_ty(p, func, a)]));
+                        }
+                    }
+                    _ => {}
                 }
             }
         }
@@ -329,7 +400,10 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
     let stack_hi = stack_lo + rt::STACK_BYTES;
     let pages = stack_hi.div_ceil(65536) + 1;
 
-    let ib: u32 = if opts.trace_drops { 2 } else { 0 };
+    let trace_n: u32 = if opts.trace_drops { 2 } else { 0 };
+    let order_ids: Vec<FuncId> = order.iter().map(|(f, _)| *f).collect();
+    let hosts = ui::needed(p, &order_ids, &tys.list);
+    let ib: u32 = trace_n + hosts.len() as u32;
     if opts.trace_drops {
         // Float の文字列化は後続段（ADR 0042 確認事項 4）。記録する構造体に Float・Addr 等があれば拒否する。
         for t in &tys.list {
@@ -379,6 +453,28 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
             next += 1;
         }
     }
+    let ui_on = !hosts.is_empty();
+    // `ui.display` は host を呼ばないが、Int・Bool の文字列化の補助関数が要る（host import は増やさない）。
+    let display_only = !ui_on
+        && order_ids.iter().any(|&f| {
+            p.funcs[f].blocks.iter().any(|b| {
+                matches!(
+                    &b.term,
+                    Term::Call {
+                        func: Callee::Builtin(Builtin::UiDisplay),
+                        ..
+                    }
+                )
+            })
+        });
+    let (f_drain, f_feed_attrs, f_feed_kids, f_int_str, f_bool_str) = if ui_on {
+        let base = next;
+        (base, base + 1, base + 2, base + 3, base + 4)
+    } else if display_only {
+        (u32::MAX, u32::MAX, u32::MAX, next, next + 1)
+    } else {
+        (u32::MAX, u32::MAX, u32::MAX, u32::MAX, u32::MAX)
+    };
     let pg = Prog {
         p,
         opts,
@@ -397,6 +493,13 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
         disp,
         i_show_i64,
         i_show_str,
+        hosts,
+        trace_n,
+        f_drain,
+        f_feed_attrs,
+        f_feed_kids,
+        f_int_str,
+        f_bool_str,
     };
     let _ = after_show;
 
@@ -473,6 +576,32 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
             fns.push(mk(helpers::disp_fn(&pg, t)));
         }
     }
+    if ui_on {
+        fns.push(mk(ui::drain(&pg)));
+        for (name, host) in [("attrs", "el_attr"), ("kids", "el_child")] {
+            let _ = name;
+            if pg.has_host(host) {
+                fns.push(mk(ui::feed(&pg, host)));
+            } else {
+                // 使わない補助は空の関数（番号を詰めるための体）にしない: 常に同じ形の関数を置く。
+                fns.push(mk(helpers::Fx {
+                    params: vec![I32],
+                    results: vec![],
+                    locals: vec![],
+                    body: {
+                        let mut a = Asm::new();
+                        a.unreachable();
+                        a
+                    },
+                }));
+            }
+        }
+        fns.push(mk(ui::int_str(&pg)));
+        fns.push(mk(ui::bool_str(&pg)));
+    } else if display_only {
+        fns.push(mk(ui::int_str(&pg)));
+        fns.push(mk(ui::bool_str(&pg)));
+    }
     // 入口の包み: `stop` を 0 に戻してから入口を呼ぶ。
     let entry_sig = (
         fns[(pg.fidx[&p.entry] - ib) as usize].params.clone(),
@@ -496,6 +625,23 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
         ("stop".into(), 3, rt::G_STOP),
         ("live_blocks".into(), 0, ib + rt::F_LIVE),
     ];
+    if ui_on {
+        let entry_ret = p.funcs[p.entry].ret.clone();
+        let mut ex: Vec<(&str, helpers::Fx)> = vec![
+            ("ui_call", ui::ui_call(&pg)),
+            ("ui_clone", ui::ui_clone(&pg)),
+            ("ui_str_alloc", ui::str_alloc(&pg)),
+            ("ui_str_data", ui::str_data()),
+        ];
+        if let Some(r) = ui::ui_result(&pg, &entry_ret) {
+            ex.push(("ui_result", r));
+        }
+        for (n, fx) in ex {
+            fns.push(mk(fx));
+            exports.push((n.into(), 0, ib + fns.len() as u32 - 1));
+        }
+        exports.push(("ui_drop".into(), 0, pg.f_drop()));
+    }
     if opts.window {
         for (n, fx) in helpers::window(&pg) {
             fns.push(mk(fx));
@@ -519,6 +665,17 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
         imp_sigs.push(sig_ix((vec![I32], vec![]), &mut sigs));
         imp_sigs.push(sig_ix((vec![], vec![]), &mut sigs));
     }
+    let host_sigs: Vec<(u32, &'static str)> = pg
+        .hosts
+        .iter()
+        .map(|n| {
+            let i = ui::IMPORTS.iter().find(|i| i.name == *n).unwrap();
+            (
+                sig_ix((i.params.to_vec(), i.results.to_vec()), &mut sigs),
+                *n,
+            )
+        })
+        .collect();
     let fn_sigs: Vec<u32> = fns
         .iter()
         .map(|f| sig_ix((f.params.clone(), f.results.clone()), &mut sigs))
@@ -534,14 +691,34 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
         b.extend(rs);
     }
     section(&mut out, 1, &b);
-    if opts.trace_drops {
+    if opts.trace_drops || ui_on {
         let mut b = vec![];
-        uleb(&mut b, 2);
-        for (n, s) in [("trace_byte", imp_sigs[0]), ("trace_end", imp_sigs[1])] {
-            name(&mut b, "sigil_debug");
+        uleb(
+            &mut b,
+            (trace_n as usize + host_sigs.len() + usize::from(ui_on)) as u64,
+        );
+        if opts.trace_drops {
+            for (n, s) in [("trace_byte", imp_sigs[0]), ("trace_end", imp_sigs[1])] {
+                name(&mut b, "sigil_debug");
+                name(&mut b, n);
+                b.push(0);
+                uleb(&mut b, s as u64);
+            }
+        }
+        for (s, n) in &host_sigs {
+            name(&mut b, ui::NS);
             name(&mut b, n);
             b.push(0);
-            uleb(&mut b, s as u64);
+            uleb(&mut b, *s as u64);
+        }
+        if ui_on {
+            // メモリは host が作って渡す（export はしない）。
+            name(&mut b, ui::NS);
+            name(&mut b, "memory");
+            b.push(2);
+            b.push(1);
+            uleb(&mut b, pages as u64);
+            uleb(&mut b, 16384);
         }
         section(&mut out, 2, &b);
     }
@@ -551,13 +728,15 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
         uleb(&mut b, *s as u64);
     }
     section(&mut out, 3, &b);
-    // メモリ（export しない）。最大 16384 ページ。
-    let mut b = vec![];
-    uleb(&mut b, 1);
-    b.push(1);
-    uleb(&mut b, pages as u64);
-    uleb(&mut b, 16384);
-    section(&mut out, 5, &b);
+    // メモリ（export しない）。最大 16384 ページ。UI を使う生成物は host から import する（上の import 節）。
+    if !ui_on {
+        let mut b = vec![];
+        uleb(&mut b, 1);
+        b.push(1);
+        uleb(&mut b, pages as u64);
+        uleb(&mut b, 16384);
+        section(&mut out, 5, &b);
+    }
     // 大域。
     let mut b = vec![];
     uleb(&mut b, rt::N_GLOBALS as u64);
@@ -595,6 +774,13 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
         uleb(&mut b, data.len() as u64);
         b.extend(&data);
         section(&mut out, 11, &b);
+    }
+    // メモリの大きさ（import するメモリを host が作るときの初期ページ数と上限）。
+    if ui_on {
+        let mut b = vec![];
+        name(&mut b, "sigil.memory");
+        b.extend(format!("{{\"initial\":{pages},\"maximum\":16384}}").as_bytes());
+        section(&mut out, 0, &b);
     }
     // 停止地点の表（カスタムセクション）。
     let mut b = vec![];

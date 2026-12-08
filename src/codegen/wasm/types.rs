@@ -16,7 +16,7 @@ use std::collections::HashMap;
 pub fn is_heap(t: &Ty) -> bool {
     matches!(
         t,
-        Ty::Str | Ty::Bytes | Ty::List(_) | Ty::Tuple(_) | Ty::Adt(_) | Ty::FnRef(..)
+        Ty::Str | Ty::Bytes | Ty::List(_) | Ty::Tuple(_) | Ty::Adt(_) | Ty::FnRef(..) | Ty::Ui(..)
     )
 }
 
@@ -37,7 +37,7 @@ pub fn vt(t: &Ty) -> Option<u8> {
 /// 段 2 の対応集合の型か（外なら理由）。
 pub fn check_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), String> {
     match t {
-        Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str | Ty::Bytes => Ok(()),
+        Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str | Ty::Bytes | Ty::ParseError => Ok(()),
         Ty::List(i) | Ty::Ref(i) | Ty::MutRef(i) => check_ty(p, i, seen),
         Ty::Tuple(ts) => ts.iter().try_for_each(|x| check_ty(p, x, seen)),
         Ty::FnRef(ps, r) => {
@@ -63,7 +63,46 @@ pub fn check_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), Strin
                     .try_for_each(|x| check_ty(p, x, seen)),
             }
         }
+        // `std.ui` の値（段 3）。Node・Attr・Mount・Root は host のハンドル表の添字（i32）、Url は検査済みの String。
+        // イベントの型 `E` は、`std.ui` の型を含まない所有ブロック（ADR 0040 決定 1・改訂 1）。
+        Ty::Ui(k, args) => {
+            for e in args {
+                check_ty(p, e, seen)?;
+                if matches!(k, UiKind::Node | UiKind::Attr)
+                    && (!is_heap(e) || contains_ui(p, e, &mut vec![]))
+                {
+                    return Err(format!(
+                        "イベントの型 {e:?}（`E` は `std.ui` の型を含まない所有値のブロックでなければならない）"
+                    ));
+                }
+            }
+            Ok(())
+        }
         other => Err(format!("型 {other:?}")),
+    }
+}
+
+/// 型が `std.ui` の型を含むか。
+pub fn contains_ui(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> bool {
+    match t {
+        Ty::Ui(..) => true,
+        Ty::List(i) | Ty::Ref(i) | Ty::MutRef(i) => contains_ui(p, i, seen),
+        Ty::Tuple(ts) => ts.iter().any(|x| contains_ui(p, x, seen)),
+        Ty::FnRef(ps, r) => ps.iter().any(|x| contains_ui(p, x, seen)) || contains_ui(p, r, seen),
+        Ty::Adt(id) => {
+            if seen.contains(id) {
+                return false;
+            }
+            seen.push(*id);
+            match &p.types[*id].kind {
+                TypeKind::Struct { fields } => fields.iter().any(|(_, x)| contains_ui(p, x, seen)),
+                TypeKind::Enum { variants } => variants
+                    .iter()
+                    .flat_map(|v| &v.fields)
+                    .any(|x| contains_ui(p, x, seen)),
+            }
+        }
+        _ => false,
     }
 }
 
@@ -94,6 +133,7 @@ impl Tys {
                 ps.iter().for_each(|x| self.add(p, x));
                 self.add(p, r)
             }
+            Ty::Ui(_, args) => args.iter().for_each(|x| self.add(p, x)),
             Ty::Adt(id) => match &p.types[*id].kind {
                 TypeKind::Struct { fields } => fields.iter().for_each(|(_, x)| self.add(p, x)),
                 TypeKind::Enum { variants } => variants

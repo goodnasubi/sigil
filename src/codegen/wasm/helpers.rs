@@ -13,7 +13,7 @@ pub struct Fx {
     pub body: Asm,
 }
 
-fn fx(params: &[u8], results: &[u8], locals: &[u8], body: Asm) -> Fx {
+pub fn fx(params: &[u8], results: &[u8], locals: &[u8], body: Asm) -> Fx {
     Fx {
         params: params.to_vec(),
         results: results.to_vec(),
@@ -159,6 +159,15 @@ pub fn drop_all(pg: &Prog) -> Fx {
                 a.else_();
                 a.lget(3).lget(8).i32_store(0);
                 a.end();
+            }
+            Ty::Ui(UiKind::Url, _) => {
+                a.lget(3).call(pg.ib + F_FREE);
+            }
+            Ty::Ui(UiKind::Mount, _) => {
+                a.lget(3).call(pg.hi("unmount")).call(pg.f_drain());
+            }
+            Ty::Ui(_, _) => {
+                a.lget(3).call(pg.hi("release")).call(pg.f_drain());
             }
             _ => {}
         }

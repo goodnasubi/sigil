@@ -190,7 +190,7 @@ jobs:
           SIGIL_BROWSER_FIREFOX="$FIREFOX" \
           SIGIL_BROWSER_WEBKIT="$WEBKIT --headless" \
           SIGIL_REQUIRE_BROWSERS=chromium,firefox,webkit \
-            cargo test --test js_browser_879 --test ui_browser_892 --test ui_browser_894 --test ui_browser_896 --test wasm_browser_943 --test fullstack_browser_949 -- --nocapture
+            cargo test --test js_browser_879 --test ui_browser_892 --test ui_browser_894 --test ui_browser_896 --test wasm_browser_943 --test fullstack_browser_949 --test wasm_conformance_browser_953 -- --nocapture
 
   # フルスタック成果物のコンテナ内確認ジョブ（ADR 0041 決定 7 の 4、Issue #947）。
   # `sigil build --target fullstack` の成果物を P1 コンテナ（FROM scratch、非 root）で起動し、同一オリジンの

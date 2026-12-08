@@ -168,6 +168,8 @@ struct L<'a> {
     checks: HashMap<String, usize>,
     /// 入口から辿れなくても SIR に含める篩型の `check`（型名。JS 出力の入口検査用）。
     extra_checks: Vec<String>,
+    /// `--ui` の出力（ADR 0040 決定 6）。`std.ui` の使用を SIR にする。
+    ui_mode: bool,
     core_only: bool,
     /// 大域の宣言（`GlobalId` の順。宣言の順）と名前 -> `GlobalId`。
     global_decls: Vec<&'a a::GlobalDecl>,
@@ -196,6 +198,13 @@ pub fn lower_with_checks(
 ) -> Result<ir::Program, LowerError> {
     let mut l = L::new(typed);
     l.extra_checks = checks.to_vec();
+    l.run(entry)
+}
+
+/// `--ui` の出力用に、`std.ui` の使用も SIR にする（`UiRoot` を受ける入口。ADR 0040 決定 6）。
+pub fn lower_ui(typed: &Typed, entry: &str) -> Result<ir::Program, LowerError> {
+    let mut l = L::new(typed);
+    l.ui_mode = true;
     l.run(entry)
 }
 
@@ -243,6 +252,7 @@ impl<'a> L<'a> {
             queue: vec![],
             checks: HashMap::new(),
             extra_checks: vec![],
+            ui_mode: false,
             core_only: true,
             global_decls: vec![],
             global_ids: HashMap::new(),
@@ -315,7 +325,7 @@ impl<'a> L<'a> {
     fn run(&mut self, entry: &str) -> R<ir::Program> {
         // `std.ui`（ADR 0040）の生成・実行は後続段。型・効果の検査だけが使え、SIR・各出力へはダミー値や代替を作らず
         // ここで拒否する（JS・ネイティブ・`sigil run` はどれもこの入口を通る）。
-        if let Some((line, name)) = self.t.ui_uses.first() {
+        if let Some((line, name)) = self.t.ui_uses.first().filter(|_| !self.ui_mode) {
             return bail(format!(
                 "`std.ui` は生成・実行にまだ対応していない（ADR 0040 段 1 は型・効果の検査まで）。{line} 行目の `{name}` ほか、使用 {} 件",
                 self.t.ui_uses.len()
@@ -489,6 +499,7 @@ impl<'a> L<'a> {
     /// （`NetError`。実体は `std.os.net.NetError`）も含める（型そのものの寄せは `adt` が行う）。
     pub(super) fn is_enum_name(&self, n: &str) -> bool {
         self.enums.contains_key(n)
+            || (self.ui_mode && matches!(n, "UiTag" | "UiInputKind" | "UiError"))
             || (crate::stdlib::OPAQUE_TYPES.iter().any(|(t, _, _)| *t == n)
                 && self
                     .enums
@@ -781,6 +792,55 @@ impl<'a> L<'a> {
                 }
             }
             "LockBroken" => ir::TypeKind::Struct { fields: vec![] },
+            // `std.ui` の閉じた列挙型と入れ物（ADR 0040 決定 1。腕・欄の並びは `stdlib` の表と同じ）。
+            "UiTag" => ir::TypeKind::Enum {
+                variants: crate::stdlib::UI_TAG_ARMS
+                    .iter()
+                    .map(|n| v(n, vec![]))
+                    .collect(),
+            },
+            "UiInputKind" => ir::TypeKind::Enum {
+                variants: crate::stdlib::UI_INPUT_KIND_ARMS
+                    .iter()
+                    .map(|n| v(n, vec![]))
+                    .collect(),
+            },
+            "UiError" => ir::TypeKind::Enum {
+                variants: crate::stdlib::UI_ERROR_ARMS
+                    .iter()
+                    .map(|n| v(n, vec![]))
+                    .collect(),
+            },
+            "UiProgram" => ir::TypeKind::Struct {
+                fields: vec![
+                    (
+                        "view".into(),
+                        ir::Ty::FnRef(
+                            vec![ir::Ty::Ref(Box::new(arg(0)))],
+                            Box::new(ir::Ty::Ui(ir::UiKind::Node, vec![arg(1)])),
+                        ),
+                    ),
+                    (
+                        "update".into(),
+                        ir::Ty::FnRef(
+                            vec![ir::Ty::MutRef(Box::new(arg(0))), arg(1)],
+                            Box::new(ir::Ty::Unit),
+                        ),
+                    ),
+                ],
+            },
+            "UiInputMap" => ir::TypeKind::Struct {
+                fields: vec![(
+                    "event".into(),
+                    ir::Ty::FnRef(vec![ir::Ty::Str], Box::new(arg(0))),
+                )],
+            },
+            "UiCheckMap" => ir::TypeKind::Struct {
+                fields: vec![(
+                    "event".into(),
+                    ir::Ty::FnRef(vec![ir::Ty::Bool], Box::new(arg(0))),
+                )],
+            },
             _ => {
                 if let Some(&s) = self.structs.get(name) {
                     let m: Mono = s
@@ -843,6 +903,18 @@ impl<'a> L<'a> {
             // `Lock` は評価器では番号。`LockGuard` は破棄で解放する持ち手なので、破棄される型にする。
             "Lock" => ir::Ty::Int,
             "LockGuard" => ir::Ty::Cell(one(&args)),
+            // `std.ui` の値（ADR 0040 決定 1）。中身は公開しない。
+            "UiRoot" => ir::Ty::Ui(ir::UiKind::Root, vec![]),
+            "UiMount" => ir::Ty::Ui(ir::UiKind::Mount, vec![]),
+            "UiUrl" => ir::Ty::Ui(ir::UiKind::Url, vec![]),
+            "UiNode" => ir::Ty::Ui(
+                ir::UiKind::Node,
+                vec![args.first().cloned().unwrap_or(ir::Ty::Unit)],
+            ),
+            "UiAttr" => ir::Ty::Ui(
+                ir::UiKind::Attr,
+                vec![args.first().cloned().unwrap_or(ir::Ty::Unit)],
+            ),
             "Int" => ir::Ty::Int,
             "Float" => ir::Ty::Float,
             "Bool" => ir::Ty::Bool,

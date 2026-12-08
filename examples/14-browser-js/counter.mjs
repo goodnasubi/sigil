@@ -25,6 +25,7 @@ const TYS = [
 const DBG_ESC = [];
 const NEEDS_LOG = true;
 const TRACE_DROPS = false;
+const REAL_DROPS = false;
 const NFN = 1;
 const HOF_MAP_IDX = -1;
 const DROP_TYS = [
@@ -258,7 +259,7 @@ function silFn(v) {
 // 値の破棄を評価器の `trace_drops` と同じ順で記録する（構造体だけが記録の対象で、
 // 移動済みの欄を持つ構造体は自分を記録せず、欄・要素を宣言順にたどる。影写しは記録しない）。
 function dropVal(ty0, v0) {
-  if (!TRACE_DROPS || ty0 === 0) return;
+  if (!REAL_DROPS || ty0 === 0) return;
   const st = [[ty0, v0]];
   while (st.length > 0) {
     const t = st.pop();
@@ -270,7 +271,7 @@ function dropVal(ty0, v0) {
       case "struct": {
         let moved = false;
         for (let i = 0; i < d.e.length; i++) if (v[i] === undefined) moved = true;
-        if (!moved) hostTrace(show(d.s, v, true));
+        if (TRACE_DROPS && !moved) hostTrace(show(d.s, v, true));
         for (let i = d.e.length - 1; i >= 0; i--) st.push([d.e[i], v[i]]);
         break;
       }
@@ -285,6 +286,9 @@ function dropVal(ty0, v0) {
         for (let i = es.length - 1; i >= 0; i--) st.push([es[i], v.f[i]]);
         break;
       }
+      case "mount":
+        mountCleanup(v);
+        break;
       case "fn":
         if (v.e !== null) {
           const rc = (v.e[RC] || 1) - 1;

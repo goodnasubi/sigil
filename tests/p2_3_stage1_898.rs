@@ -400,7 +400,7 @@ fn client_operations_are_browser_only() {
 }
 
 #[test]
-fn client_types_are_checked_but_not_generated_or_run() {
+fn client_types_are_checked_and_generated() {
     let dir = base("gen");
     put(
         &dir,
@@ -430,15 +430,12 @@ fn client_types_are_checked_but_not_generated_or_run() {
             "out.mjs",
         ],
     );
-    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
-    assert!(text(&o).contains("まだ対応していない"), "{}", text(&o));
-    assert_eq!(
+    // 段 3（Issue #909）で `Endpoint`／`client.endpoint` は純粋なデータとして生成できる（`fetch`・`mount` は段 2 で実装済み）。
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert_ne!(
         std::fs::read_to_string(dir.join("out.mjs")).unwrap(),
-        "SENTINEL",
-        "既存の出力を上書きしない"
+        "SENTINEL"
     );
-    let o = sigil(&dir, &["run", "--root", ".", "app/main.sigil", "start"]);
-    assert_ne!(o.status.code(), Some(0), "{}", text(&o));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

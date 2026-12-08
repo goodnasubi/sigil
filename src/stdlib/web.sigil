@@ -417,6 +417,8 @@ fn static_has(files: &List<StaticFile>, url: &String) -> Bool
   return false;
 }
 
+// ---- OS 境界（Issue #909 段 3）: ここから下だけが fs／net を使う。経路・ハンドラ側の核は上で、権限を持たない。
+
 fn static_entries(path: &String) -> Option<List<DirEntry>>
   intent "ディレクトリの一覧（上限 1024）。開けない・多すぎるときは None"
   requires none

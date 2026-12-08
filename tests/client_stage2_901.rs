@@ -619,17 +619,15 @@ fn json_shapes_round_trip_and_get_sends_the_request_in_the_query() {
 }
 
 #[test]
-fn server_side_operations_and_the_fullstack_cli_are_explicitly_unsupported() {
-    // サーバー側（`server.*`）と `sigil build --target fullstack` は後段。代替実行せず、未対応として拒否する。
+fn the_fullstack_cli_is_explicitly_unsupported() {
+    // サーバー側（`server.*`）は段 3（Issue #909）で対応した。`sigil build --target fullstack` と生成後走査は段 4。
+    // 代替実行せず、未対応として拒否する。
     let dir = base("later");
     std::fs::write(
         dir.join("app/main.sigil"),
-        "module app.main\n  targets server\n  trust none\n\nfn start() -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{\n  let mut r = server.router();\n  return 1;\n}\n",
+        "module app.main\n  targets server\n  trust none\n\nfn start() -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{\n  return 1;\n}\n",
     )
     .unwrap();
-    let o = cli(&dir, &["check", "--root", ".", "app/main.sigil"]);
-    assert!(!o.status.success(), "{}", text(&o));
-    assert!(text(&o).contains("server"), "{}", text(&o));
     let o = cli(
         &dir,
         &[

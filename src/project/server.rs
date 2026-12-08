@@ -13,7 +13,7 @@
 //! すべて 422（構文・深さ・上限の 400/413 は先の `web.json_input` で決まる）。AST/SIR の契約は変えない。
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::Path;
 
 use crate::ast::*;
 use crate::error::{Error, ErrorKind, Span};
@@ -142,12 +142,12 @@ fn scan_expr(e: &Expr, found: &mut bool) {
 }
 
 /// 結合したプログラムの `server.*` を書き換える。
-pub(super) fn desugar(mut file: File, entry_path: &PathBuf) -> R<File> {
+pub(super) fn desugar(mut file: File, entry_path: &Path) -> R<File> {
     if !uses_server(&file) {
         return Ok(file);
     }
     let fail = |span: Span, msg: String| ProjectError::Diag {
-        file: entry_path.clone(),
+        file: entry_path.to_path_buf(),
         error: Error::new(ErrorKind::Unsupported, span, msg),
     };
     // 生成する名前と衝突する利用者の名前を拒否する。
@@ -223,7 +223,7 @@ pub(super) fn desugar(mut file: File, entry_path: &PathBuf) -> R<File> {
         cx.gen.src
     );
     let parsed = crate::parse(&text).map_err(|e| ProjectError::Diag {
-        file: entry_path.clone(),
+        file: entry_path.to_path_buf(),
         error: Error::new(
             ErrorKind::Unsupported,
             e.span,

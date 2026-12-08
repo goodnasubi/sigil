@@ -245,9 +245,11 @@ pub fn error_response(status: Int) -> HttpResponse
     404 => 404,
     405 => 405,
     408 => 408,
+    409 => 409,
     413 => 413,
     414 => 414,
     417 => 417,
+    422 => 422,
     429 => 429,
     431 => 431,
     500 => 500,
@@ -263,9 +265,11 @@ pub fn error_response(status: Int) -> HttpResponse
     404 => "not found",
     405 => "method not allowed",
     408 => "request timeout",
+    409 => "conflict",
     413 => "content too large",
     414 => "uri too long",
     417 => "expectation failed",
+    422 => "unprocessable content",
     429 => "too many requests",
     431 => "request header fields too large",
     500 => "internal server error",
@@ -333,6 +337,7 @@ pub struct Router {
   router_after: List<AfterHook>,
   router_verifier: Option<AuthVerifier>,
   router_query_max: Int,
+  router_invalid: Bool,
 }
 
 pub fn validate<T>(value: Option<T>) -> Result<T, HttpResponse>
@@ -342,6 +347,149 @@ pub fn validate<T>(value: Option<T>) -> Result<T, HttpResponse>
   effects none
 {
   return value.ok_or(error_response(400));
+}
+
+// ADR 0041 決定 3・5（Issue #909）。型付きハンドラ（`server.handle`）の境界。ハンドラは固定文の誤りだけを返し、内部の詳細を持ち出せない。
+pub enum AppError {
+  BadRequest,
+  NotFound,
+  Conflict,
+  Internal,
+}
+
+pub enum ServerError {
+  Config,
+  Static,
+  Bind,
+}
+
+pub fn app_error_response(e: AppError) -> HttpResponse
+  intent "ハンドラの誤りを固定文の応答へ写す（内部の詳細・秘密を返さない）"
+  requires none
+  ensures none
+  effects none
+{
+  let code = match e {
+    AppError.BadRequest => 400,
+    AppError.NotFound => 404,
+    AppError.Conflict => 409,
+    AppError.Internal => 500,
+  };
+  return error_response(code);
+}
+
+pub fn json_input(req: &AppRequest, limit: Int) -> Result<JsonValue, HttpResponse>
+  intent "型付きの要求の JSON を読む。GET は req クエリ、それ以外は本文。上限超過 413・構文と深さ 400"
+  requires none
+  ensures none
+  effects none
+{
+  let mut data = req.body();
+  if req.method() == "GET" {
+    let text = req.query(&"req")?;
+    data = text.as_bytes();
+  }
+  if data.byte_len() > limit {
+    return Err(error_response(413));
+  }
+  return json.parse(&data).map_err(|e| error_response(400));
+}
+
+pub fn json_output(body: Bytes) -> HttpResponse
+  intent "型付きの 200 応答。JSON・nosniff・no-store を必ず付ける"
+  requires none
+  ensures none
+  effects none
+{
+  return HttpResponse.new(200, body).with_header(&"content-type", &"application/json; charset=utf-8".as_bytes()).with_header(&"x-content-type-options", &"nosniff".as_bytes()).with_header(&"cache-control", &"no-store".as_bytes());
+}
+
+pub fn json_find(fields: &List<JsonField>, name: &String) -> Option<Int>
+  intent "オブジェクトの欄の値の位置を名前で引く（重複は解釈の段階で拒否済み）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < fields.len() {
+    let field = fields.get(i)?;
+    if field.name() == name {
+      return Some(field.index());
+    }
+    i = i + 1;
+  }
+  return None;
+}
+
+pub fn unit() -> Unit
+  intent "Unit の値（組の空の形を書けないので、生成した復号が使う）"
+  requires none
+  ensures none
+  effects none
+{
+}
+
+pub fn json_int_ok(value: Int) -> Bool
+  intent "JSON の Int は絶対値が 2^53-1 以下（ADR 0041 決定 5）"
+  requires none
+  ensures none
+  effects none
+{
+  return value >= -9007199254740991 && value <= 9007199254740991;
+}
+
+pub fn json_int_text(value: Int) -> Option<Bytes>
+  intent "Int を JSON の数にする。範囲外は None"
+  requires none
+  ensures none
+  effects none
+{
+  if !json_int_ok(value) {
+    return None;
+  }
+  if value < 0 {
+    return Some("-".as_bytes().concat(&decimal(0 - value).as_bytes()));
+  }
+  return Some(decimal(value).as_bytes());
+}
+
+pub fn json_quote(text: &String) -> Bytes
+  intent "文字列を JSON の文字列リテラルにする（引用符・逆斜線・制御文字を退避する）"
+  requires none
+  ensures none
+  effects none
+{
+  let data = text.as_bytes();
+  let mut out = Bytes.new();
+  out.push(34);
+  let mut i = 0;
+  while i < data.byte_len() {
+    let b = data.get(i).unwrap_or(0);
+    if b == 34 {
+      out.push(92);
+      out.push(34);
+    } else if b == 92 {
+      out.push(92);
+      out.push(92);
+    } else if b < 32 {
+      out.push(92);
+      out.push(117);
+      out.push(48);
+      out.push(48);
+      out.push(48 + b / 16);
+      let low = b % 16;
+      if low < 10 {
+        out.push(48 + low);
+      } else {
+        out.push(87 + low);
+      }
+    } else {
+      out.push(b);
+    }
+    i = i + 1;
+  }
+  out.push(34);
+  return out;
 }
 
 fn hex_digit(b: Int) -> Int
@@ -819,7 +967,7 @@ impl Router {
     ensures none
     effects none
   {
-    return Router { router_routes: List.new(), router_before: List.new(), router_after: List.new(), router_verifier: None, router_query_max: 100 };
+    return Router { router_routes: List.new(), router_before: List.new(), router_after: List.new(), router_verifier: None, router_query_max: 100, router_invalid: false };
   }
 
   pub fn with_limits(self: Router, limits: &AppLimits) -> Router
@@ -857,7 +1005,19 @@ impl Router {
     ensures none
     effects none
   {
-    let segments = path_segments(&path).ok()?;
+    self.check_route(&method, &path)?;
+    let mut router = self;
+    router.router_routes.push(WebRoute { route_method: method, route_path: path, route_handler: handler, route_auth: policy });
+    return Some(router);
+  }
+
+  fn check_route(self: &Router, method: &String, path: &String) -> Option<Int>
+    intent "経路パターンの形と、同一メソッドでの重なりを検査する（登録はしない）"
+    requires none
+    ensures none
+    effects none
+  {
+    let segments = path_segments(&path.clone()).ok()?;
     if method == "" {
       return None;
     }
@@ -894,11 +1054,10 @@ impl Router {
       }
       i = i + 1;
     }
-    let mut router = self;
     // 同一メソッドで重なるパターンは公開/必須の曖昧な優先順位を作らず拒否する。
     i = 0;
-    while i < router.router_routes.len() {
-      let previous = router.router_routes.get(i)?;
+    while i < self.router_routes.len() {
+      let previous = self.router_routes.get(i)?;
       if previous.route_method == method {
         let old_segments = path_segments(&previous.route_path).ok()?;
         if old_segments.len() == segments.len() {
@@ -923,8 +1082,27 @@ impl Router {
       }
       i = i + 1;
     }
-    router.router_routes.push(WebRoute { route_method: method, route_path: path, route_handler: handler, route_auth: policy });
-    return Some(router);
+    return Some(0);
+  }
+
+  pub fn register(self: &mut Router, method: String, path: String, handler: RouteHandler, public: Bool) -> Unit
+    intent "経路を所有したままその場で登録する。形の誤り・重なりはルーターを無効にし、serve が起動を拒否する"
+    requires none
+    ensures none
+    effects none
+  {
+    match self.check_route(&method, &path) {
+      Some(_) => {
+        let policy = match public {
+          true => AuthPolicy.Public,
+          false => AuthPolicy.Required,
+        };
+        self.router_routes.push(WebRoute { route_method: method, route_path: path, route_handler: handler, route_auth: policy });
+      }
+      None => {
+        self.router_invalid = true;
+      }
+    }
   }
 
   pub fn before(self: Router, hook: BeforeHook) -> Router

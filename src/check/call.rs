@@ -127,6 +127,9 @@ impl Ck {
                         if ns == "ui" {
                             self.ui_browser_only(&key)?;
                         }
+                        if ns == "server" {
+                            self.server_only(&key)?;
+                        }
                         if ns == "client" {
                             if key != "client.endpoint" {
                                 self.client_browser_only(&key)?;

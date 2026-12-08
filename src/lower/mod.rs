@@ -338,9 +338,18 @@ impl<'a> L<'a> {
         }
         // ADR 0041 決定 5 のクライアント通信（`Endpoint`・`client.endpoint` など）の生成・実行は後続段。
         // 段 1 は型・標準操作の検査まで。代替や空実装を作らずここで拒否する。
-        if let Some((line, name)) = self.t.client_uses.first().filter(|_| !self.ui_mode) {
+        // `Endpoint`・`HttpMethod`・`client.endpoint` は値の構築だけの通常のデータで、サーバー側（`server.handle`。段 3）でも
+        // 使う。通信そのもの（`client.fetch*`・`client.mount`・`ClientProgram`・`ClientError`）はブラウザ向けの出力だけ。
+        let pure = |n: &str| matches!(n, "Endpoint" | "HttpMethod" | "client.endpoint");
+        if let Some((line, name)) = self
+            .t
+            .client_uses
+            .iter()
+            .find(|(_, n)| !pure(n))
+            .filter(|_| !self.ui_mode)
+        {
             return bail(format!(
-                "クライアント通信（ADR 0041）は生成・実行にまだ対応していない（P2-3 段 1 は型・標準操作の検査まで）。{line} 行目の `{name}` ほか、使用 {} 件",
+                "クライアント通信（ADR 0041）は生成・実行にまだ対応していない（`--emit js --ui` の出力だけ）。{line} 行目の `{name}` ほか、使用 {} 件",
                 self.t.client_uses.len()
             ));
         }
@@ -567,11 +576,8 @@ impl<'a> L<'a> {
     /// （`NetError`。実体は `std.os.net.NetError`）も含める（型そのものの寄せは `adt` が行う）。
     pub(super) fn is_enum_name(&self, n: &str) -> bool {
         self.enums.contains_key(n)
-            || (self.ui_mode
-                && matches!(
-                    n,
-                    "UiTag" | "UiInputKind" | "UiError" | "HttpMethod" | "ClientError"
-                ))
+            || n == "HttpMethod"
+            || (self.ui_mode && matches!(n, "UiTag" | "UiInputKind" | "UiError" | "ClientError"))
             || (crate::stdlib::OPAQUE_TYPES.iter().any(|(t, _, _)| *t == n)
                 && self
                     .enums

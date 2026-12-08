@@ -166,6 +166,27 @@ impl Ck {
                 variants: vec![("Required".into(), vec![]), ("Public".into(), vec![])],
             },
         );
+        // ADR 0041 決定 5（Issue #909）。型付きハンドラの誤り（固定文の応答に写る）と、`server.serve` の起動の失敗。
+        self.types.insert(
+            "AppError".into(),
+            TypeDef::Enum {
+                params: vec![],
+                variants: ["BadRequest", "NotFound", "Conflict", "Internal"]
+                    .iter()
+                    .map(|v| (v.to_string(), vec![]))
+                    .collect(),
+            },
+        );
+        self.types.insert(
+            "ServerError".into(),
+            TypeDef::Enum {
+                params: vec![],
+                variants: ["Config", "Static", "Bind"]
+                    .iter()
+                    .map(|v| (v.to_string(), vec![]))
+                    .collect(),
+            },
+        );
         // JSON の腕も利用者が構築・match できる。子は再帰型でなく整数インデックス。
         let list = |t| Ty::Named("List".into(), vec![t]);
         self.types.insert(
@@ -436,6 +457,17 @@ impl Ck {
             let line = self.span.line;
             self.client_uses.borrow_mut().push((line, name.to_string()));
         }
+    }
+
+    /// `server.*` は `targets server` を持つモジュールからだけ使える（ADR 0041 決定 1・5）。
+    pub(super) fn server_only(&self, name: &str) -> R<()> {
+        if self.ui_gate && !self.targets.iter().any(|t| t == "server") {
+            return self.err(
+                ErrorKind::TargetMismatch,
+                format!("`{name}` は ADR 0041 決定 5 のサーバー側の標準操作で、`targets server` を持つモジュールからだけ使える"),
+            );
+        }
+        Ok(())
     }
 
     /// `fetch`・`fetch_auth`・`mount`・`ClientProgram` は `targets browser` を持つモジュールからだけ使える（ADR 0041 決定 1・5）。
@@ -930,6 +962,17 @@ impl Ck {
                 effects,
             ))?;
             self.fns.insert(format!("client.{name}"), s);
+        }
+        self.ui_gate = gate;
+        // `server` の標準操作（ADR 0041 決定 5、Issue #909）。`targets server` だけで使える検査は呼び出し側（`server_only`）。
+        let gate = std::mem::replace(&mut self.ui_gate, false);
+        for (sig, effects) in crate::stdlib::SERVER_FNS {
+            let (name, s) = self.std_sig(&crate::stdlib::free_source(
+                crate::stdlib::Layer::Core,
+                sig,
+                effects,
+            ))?;
+            self.fns.insert(format!("server.{name}"), s);
         }
         self.ui_gate = gate;
 

@@ -35,6 +35,8 @@ const UI_BOOL_KEYS = ["disabled", "checked", "required"];
 
 // 現在の Wasm 実行（1 つの `mountWasm` が作る host の状態）。イベントの処理中は 1 つだけ。
 let H = null;
+// 通信の型記述子（`sigil.client` の `tys`）。共有の `jsonEncode`／`jsonDecode` が読む。現在の mount の表に切り替えて使う。
+let TYS = [];
 
 class Handles {
   constructor() {
@@ -142,12 +144,19 @@ function uiDropAttrs(attrs, hh) {
 
 // 捕捉値（view・update の環境）→ model（入れ物ごと）の順に、一度だけ破棄する。
 function uiDropValues(m) {
-  const { view, update, slot } = m;
+  const { view, update, slot, effect } = m;
   m.view = 0;
   m.update = 0;
   m.slot = 0;
+  m.effect = 0;
+  // 発行済みで未完了の要求は中止する（完了しても配送されない）。完了を待つ `to_event` の関数値はここで破棄する。
+  for (const ac of m.inflight) { try { ac.abort(); } catch (e) { /* 中止の失敗は無視する */ } }
+  m.inflight.clear();
+  for (const f of m.fetches.values()) dropVal(m.H, f.tid, f.ptr);
+  m.fetches.clear();
   dropVal(m.H, m.vtid, view);
   dropVal(m.H, m.utid, update);
+  if (effect !== 0) dropVal(m.H, m.eftid, effect);
   dropVal(m.H, m.stid, slot);
   flushIfIdle(m.H);
 }
@@ -208,7 +217,7 @@ function uiStep(m, h) {
     } else {
       ev = inWasm(() => H.ex.ui_clone(h.a.tid, h.a.v));
     }
-    const r = uiStepCore(m, ev);
+    const r = uiStepEvent(m, ev);
     flushIfIdle();
     return r;
   } catch (e) {
@@ -217,6 +226,28 @@ function uiStep(m, h) {
   } finally {
     H = save;
   }
+}
+
+// イベント `ev` の 1 サイクル（更新 → 描画 → 効果）。`client.mount` の効果フックには、`update` が消費する前の `E` の複製を渡す。
+function uiStepEvent(m, ev) {
+  const evc = m.effect !== 0 ? inWasm(() => H.ex.ui_clone(m.etid, ev)) : 0;
+  const fail = uiStepCore(m, ev);
+  if (fail !== null || m.effect === 0) {
+    if (evc !== 0) dropVal(m.H, m.etid, evc);
+    return fail;
+  }
+  // 効果段階: 更新後の最新状態と発生イベントで `effect` を呼ぶ（`net.client`）。
+  S.cm = m;
+  let r;
+  try {
+    r = wcall(m.eftid, m.effect, m.slot + 8, evc);
+  } finally {
+    S.cm = null;
+  }
+  if (r.fail) return r.fail;
+  if (S.hostFail !== null) return { kind: "host", message: S.hostFail };
+  if (m.pending !== null) return { kind: "host", message: m.pending };
+  return null;
 }
 
 function uiStepCore(m, ev) {
@@ -259,6 +290,203 @@ function uiStepCore(m, ev) {
   return null;
 }
 
+// マウントの作成（`mount`／`client_mount` の共通部）。
+function mkMount(rootH, nodeH, slot, view, update, effect, vtid, utid, eftid, etid, stid) {
+  const hs = H.hs;
+  const root = hs.take(rootH, "root");
+  const node = hs.take(nodeH, "node");
+  const m = {
+    el: root.el, doc: root.doc, state: "running", slot, view, update, vtid, utid, stid, failure: null,
+    // `client.mount` の効果フック（`ui.mount` では 0）・発行した要求の中止用の集合・完了待ちの `to_event`（ADR 0041 決定 5）。
+    effect, eftid, etid, inflight: new Set(), fetches: new Map(), fseq: 0,
+    gen: 0, nextGen: 1, regs: [], pendingRegs: null, tree: null, pendingTree: node,
+    busy: false, pending: null, cleaned: false, prep: H.prep, ids: new Map(), buildIds: null,
+    ctx: uiUrlCtx(root.doc), commit: null, handle: 0, H,
+  };
+  let code = uiValidate(node, m.ctx);
+  if (code === null) {
+    try {
+      const r = uiRender(m, node);
+      m.el.replaceChildren(...r.top);
+      m.regs = r.regs;
+      m.ids = r.ids;
+      m.pendingRegs = null;
+      m.gen = m.nextGen;
+      m.tree = node;
+      m.pendingTree = null;
+    } catch (e) {
+      code = 3;
+    }
+  }
+  if (code !== null) {
+    m.state = "disposed";
+    uiTeardown(m);
+    return -(code + 1);
+  }
+  m.handle = hs.add("mount", m);
+  return m.handle;
+}
+
+// ---- 通信: 線形メモリの値 ⇔ 共有の JSON 規則が読む値（JS 出力の値の表現と同じ）----
+function mview() {
+  return new DataView(H.mem.buffer);
+}
+
+// 型記述子 `di` の値を、番地 `addr` の欄（slot）から読む。深さの上限は JSON の上限（128）と同じ。
+function slotRead(di, addr, depth) {
+  if (depth > CLIENT_MAX_DEPTH) throw new JsonFail("深さの上限");
+  const d = TYS[di];
+  const v = mview();
+  switch (d.k) {
+    case "int": return v.getBigInt64(addr, true);
+    case "float": return v.getFloat64(addr, true);
+    case "bool": return v.getInt32(addr, true) !== 0;
+    case "unit": return null;
+    default: return blockRead(di, v.getInt32(addr, true), depth);
+  }
+}
+
+function blockRead(di, p, depth) {
+  const d = TYS[di];
+  const v = mview();
+  switch (d.k) {
+    case "str": return readStr(p + 8, v.getUint32(p, true));
+    case "list": {
+      const n = v.getUint32(p, true);
+      const buf = v.getInt32(p + 8, true);
+      const out = [];
+      for (let i = 0; i < n; i++) out.push(slotRead(d.e, buf + 8 * i, depth + 1));
+      return out;
+    }
+    case "tuple":
+    case "struct":
+      return d.e.map((e, i) => slotRead(e, p + 8 + 8 * i, depth + 1));
+    case "enum": {
+      const a = v.getInt32(p, true);
+      return { a, f: d.v[a].e.map((e, i) => slotRead(e, p + 8 + 8 * i, depth + 1)) };
+    }
+    default:
+      throw new JsonFail("表現のない型");
+  }
+}
+
+function walloc(n) {
+  return inWasm(() => H.ex.ui_alloc(n));
+}
+
+// 値 `x` を番地 `addr` の欄へ書く（所有ブロックは新しく作る）。
+function slotWrite(di, addr, x) {
+  const d = TYS[di];
+  switch (d.k) {
+    case "int": mview().setBigInt64(addr, x, true); return;
+    case "float": mview().setFloat64(addr, x, true); return;
+    case "bool": mview().setInt32(addr, x ? 1 : 0, true); return;
+    case "unit": return;
+    default: {
+      const p = blockWrite(di, x);
+      mview().setInt32(addr, p, true);
+    }
+  }
+}
+
+function blockWrite(di, x) {
+  const d = TYS[di];
+  switch (d.k) {
+    case "str": return strNew(x);
+    case "list": {
+      const n = x.length;
+      const hdr = walloc(16);
+      const buf = n > 0 ? walloc(8 * n) : 0;
+      const v = mview();
+      v.setInt32(hdr, n, true);
+      v.setInt32(hdr + 4, n, true);
+      v.setInt32(hdr + 8, buf, true);
+      for (let i = 0; i < n; i++) slotWrite(d.e, buf + 8 * i, x[i]);
+      return hdr;
+    }
+    case "tuple":
+    case "struct": {
+      const p = walloc(8 + 8 * d.e.length);
+      mview().setInt32(p, 0, true);
+      d.e.forEach((e, i) => slotWrite(e, p + 8 + 8 * i, x[i]));
+      return p;
+    }
+    case "enum": {
+      const arm = d.v[x.a];
+      const p = walloc(8 + 8 * arm.e.length);
+      mview().setInt32(p, x.a, true);
+      arm.e.forEach((e, i) => slotWrite(e, p + 8 + 8 * i, x.f[i]));
+      return p;
+    }
+    default:
+      throw new InternalError("表現のない型");
+  }
+}
+
+// `Result<Resp, ClientError>` のブロック（`Ok` は腕 0、`Err` は腕 1。`ClientError` の腕は共有の `CLIENT_ERR`）。
+function resultBlock(site, res) {
+  const p = walloc(16);
+  mview().setInt32(p, res.a, true);
+  if (res.a === 0) {
+    slotWrite(site.resp, p + 8, res.f[0]);
+  } else {
+    const e = res.f[0];
+    const q = walloc(e.f.length > 0 ? 16 : 8);
+    const v = mview();
+    v.setInt32(q, e.a, true);
+    if (e.f.length > 0) v.setBigInt64(q + 8, e.f[0], true);
+    v.setInt32(p + 8, q, true);
+  }
+  return p;
+}
+
+// 完了（Ok／Err の Result）をマウントへ非同期に投入する。呼び出しは常にマイクロタスク以降で、Sigil の実行中には届かない。
+function clientCompleteW(m, fid, site, res) {
+  const f = m.fetches.get(fid);
+  // 取り消し済み（dispose・停止で関数値は破棄済み）の完了は配送しない。
+  if (f === undefined) return;
+  m.fetches.delete(fid);
+  const hh = m.H;
+  const save = H;
+  H = hh;
+  TYS = hh.tys;
+  try {
+    if (m.state !== "running" || S !== null) {
+      // 停止・dispose 済み（または別の実行中）: 配送せず、関数値を破棄する。
+      dropVal(hh, f.tid, f.ptr);
+      flushIfIdle(hh);
+      return;
+    }
+    if (m.busy) {
+      dropVal(hh, f.tid, f.ptr);
+      flushIfIdle(hh);
+      uiFail(m, { kind: "host", message: "実行中のマウントへの通信完了の再入" });
+      return;
+    }
+    m.busy = true;
+    S = { host: m.prep.host, log: m.prep.log, traceDrop: m.prep.traceDrop, traceDead: false, hostFail: null, stop: -1, used: 0 };
+    try {
+      let fail = null;
+      const arg = resultBlock(site, res);
+      const r = wcall(f.tid, f.ptr, arg, 0);
+      dropVal(hh, f.tid, f.ptr);
+      if (r.fail) fail = r.fail;
+      else if (S.hostFail !== null) fail = { kind: "host", message: S.hostFail };
+      else fail = uiStepEvent(m, r.value);
+      flushIfIdle(hh);
+      if (fail !== null) uiFail(m, fail);
+    } catch (e) {
+      try { flush(hh); } catch (e2) { /* 最初の失敗を優先する */ }
+      uiFail(m, failOf(e));
+    } finally {
+      S = null;
+      m.busy = false;
+    }
+  } finally {
+    H = save;
+  }
+}
+
 // ---- import（`sigil_host`。生成した `.wasm` が要求する名前の全体）----
 function makeImports() {
   let attrs = [];
@@ -290,37 +518,39 @@ function makeImports() {
       return e === null ? -1 : e;
     },
     // マウント: 木の検査 → 描画。成功はマウントのハンドル、失敗は `-(UiError の腕 + 1)`（消費した値は破棄の待ち行列へ）。
-    mount: (rootH, nodeH, slot, view, update, vtid, utid, stid) => {
-      const root = hs().take(rootH, "root");
-      const node = hs().take(nodeH, "node");
-      const m = {
-        el: root.el, doc: root.doc, state: "running", slot, view, update, vtid, utid, stid, failure: null,
-        effect: null, gen: 0, nextGen: 1, regs: [], pendingRegs: null, tree: null, pendingTree: node,
-        busy: false, pending: null, cleaned: false, prep: H.prep, ids: new Map(), buildIds: null,
-        ctx: uiUrlCtx(root.doc), commit: null, handle: 0, H,
-      };
-      let code = uiValidate(node, m.ctx);
-      if (code === null) {
-        try {
-          const r = uiRender(m, node);
-          m.el.replaceChildren(...r.top);
-          m.regs = r.regs;
-          m.ids = r.ids;
-          m.pendingRegs = null;
-          m.gen = m.nextGen;
-          m.tree = node;
-          m.pendingTree = null;
-        } catch (e) {
-          code = 3;
-        }
+    mount: (rootH, nodeH, slot, view, update, vtid, utid, stid) => mkMount(rootH, nodeH, slot, view, update, 0, vtid, utid, 0, 0, stid),
+    client_mount: (rootH, nodeH, slot, view, update, effect, vtid, utid, eftid, etid, stid) =>
+      mkMount(rootH, nodeH, slot, view, update, effect, vtid, utid, eftid, etid, stid),
+    // `client.fetch`／`client.fetch_auth`（効果 `net.client`）: 同一オリジンへ型付き要求を非同期に発行する。
+    // 発行は同期で、戻り値は無い。要求の入れ物と `to_event` の関数値は host が所有し、完了時に Wasm の入口を同期的に呼ぶ。
+    fetch: (siteIx, epPtr, tokPtr, boxPtr, fnPtr) => {
+      TYS = H.tys;
+      const site = H.sites[siteIx];
+      const m = S.cm;
+      if (m === null || m === undefined) {
+        dropVal(H, site.box, boxPtr);
+        dropVal(H, site.fn, fnPtr);
+        if (S.hostFail === null) S.hostFail = "client.fetch がマウントの効果フックの外で呼ばれた";
+        return;
       }
-      if (code !== null) {
-        m.state = "disposed";
-        uiTeardown(m);
-        return -(code + 1);
-      }
-      m.handle = hs().add("mount", m);
-      return m.handle;
+      const hh = m.H;
+      const i32 = (a) => new DataView(H.mem.buffer).getInt32(a, true);
+      const str = (blk) => readStr(blk + 8, new DataView(H.mem.buffer).getUint32(blk, true));
+      // `Endpoint { path: String, method: HttpMethod }`（`Post` は腕 1）と、`fetch_auth` のトークン。
+      const path = str(i32(epPtr + 8));
+      const post = i32(i32(epPtr + 16)) === 1;
+      const tok = tokPtr === 0 ? null : str(tokPtr);
+      const fid = ++m.fseq;
+      m.fetches.set(fid, { tid: site.fn, ptr: fnPtr });
+      const complete = (res) => clientCompleteW(m, fid, site, res);
+      clientIssue(m, path, post, tok, {
+        dropReq: () => dropVal(hh, site.box, boxPtr),
+        encode: () => jsonEncode(site.req, slotRead(site.req, boxPtr + 8, 0), 0),
+        respDi: site.resp,
+        enter: () => { TYS = hh.tys; },
+        finish: (res) => { Promise.resolve().then(() => complete(res)); },
+        done: complete,
+      });
     },
     // view が停止したとき: 消費した値は Wasm 側で破棄済み。root の権利を解放する（描画はまだ起きていない）。
     abort: (rootH) => {
@@ -398,10 +628,11 @@ export function mountWasm(module, rootElement, host) {
   const prep = { host, log: null, traceDrop: null };
   const mem = customSection(module, "sigil.memory");
   const stops = customSection(module, "sigil.stops") || [];
+  const client = customSection(module, "sigil.client") || { tys: [], sites: [] };
   let inst;
   const hs = new Handles();
   const prev = H;
-  H = { hs, q: [], cur: 0, busy: 0, stops, ex: null, mem: null, stopG: null, prep };
+  H = { hs, q: [], cur: 0, busy: 0, stops, ex: null, mem: null, stopG: null, prep, tys: client.tys, sites: client.sites };
   const imports = makeImports();
   try {
     const memory = new WebAssembly.Memory({ initial: mem.initial, maximum: mem.maximum });

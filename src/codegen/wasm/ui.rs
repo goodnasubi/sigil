@@ -45,6 +45,8 @@ pub const IMPORTS: &[Imp] = &[
     imp("attr_fn", &[I32, I32, I32], &[I32]),
     imp("url_check", &[I32, I32], &[I32]),
     imp("mount", &[I32, I32, I32, I32, I32, I32, I32, I32], &[I32]),
+    imp("client_mount", &[I32; 11], &[I32]),
+    imp("fetch", &[I32; 5], &[]),
     imp("abort", &[I32], &[]),
     imp("release", &[I32], &[]),
     imp("unmount", &[I32], &[]),
@@ -116,6 +118,12 @@ pub fn needed(p: &Program, order: &[FuncId], tys: &[Ty]) -> Vec<&'static str> {
                 }
                 UiMount => {
                     s.extend(["mount", "abort"]);
+                }
+                ClientMount => {
+                    s.extend(["client_mount", "abort"]);
+                }
+                ClientFetch | ClientFetchAuth => {
+                    s.insert("fetch");
                 }
                 UiUnmount => {
                     s.insert("unmount");

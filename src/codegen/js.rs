@@ -3109,7 +3109,11 @@ fn float_lit(x: f64) -> String {
 /// （ADR 0040 決定 1・改訂 1。複製を拒否される所有資源もここで拒否する）。見つかれば、その説明を返す。
 /// `client.fetch` の `Req`／`Resp` にできない型（JSON の表現が決まっていないもの）を探す。見つけたら説明を返す。
 /// 許すのは `Int`・`Float`・`Bool`・`String`・`Unit`・一覧・組・構造体・列挙型（`Option`・`Result` を含む）の所有値。
-fn client_wire_ty_bad(p: &Program, t: &Ty, seen: &mut HashSet<TypeId>) -> Option<String> {
+pub(crate) fn client_wire_ty_bad(
+    p: &Program,
+    t: &Ty,
+    seen: &mut HashSet<TypeId>,
+) -> Option<String> {
     match t {
         Ty::Int | Ty::Float | Ty::Bool | Ty::Str | Ty::Unit => None,
         Ty::List(i) => client_wire_ty_bad(p, i, seen),
@@ -3318,6 +3322,8 @@ const HOF_PRELUDE: &str = r#"function hofCall(fr, a, dest, next, cleanup) {
 /// `--ui` の出力に足すランタイム（`mount` の export・木の検査・閉じた DOM アダプター。ADR 0040）。
 const UI_RUNTIME: &str = concat!(
     include_str!("ui_dom.js"),
+    "\n",
+    include_str!("ui_client.js"),
     "\n",
     include_str!("ui_runtime.js")
 );

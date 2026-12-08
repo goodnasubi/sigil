@@ -1,0 +1,221 @@
+//! 通信（`client.fetch`／`client.fetch_auth`）の発行地点と、要求・応答の型記述子の表（P2-4 段 4、ADR 0042 決定 5）。
+//!
+//! 発行は host import `fetch` 1 つ。要求の値は 1 組の入れ物（`Tuple([Req])`）に入れて渡し、host が型記述子で線形メモリから読み、
+//! JS 出力と同じ JSON の規則（共有の `ui_client.js`）で直列化する。応答も同じ規則で復号して線形メモリへ書く。
+//! 記述子と発行地点はカスタムセクション `sigil.client`（JSON）に持つ。
+
+use super::gen::operand_ty;
+use super::types::*;
+use crate::ir::*;
+use std::collections::HashMap;
+
+/// 発行地点の型の組（同じ組は 1 つの地点にまとめる）。
+pub struct Site {
+    pub req: Ty,
+    pub fnty: Ty,
+    /// 要求の記述子・応答の記述子の番号。
+    pub req_d: usize,
+    pub resp_d: usize,
+    /// 要求を入れる 1 組の入れ物・`to_event` の関数値の型記述子（`Tys` の番号）。
+    pub box_t: u32,
+    pub fn_t: u32,
+}
+
+#[derive(Default)]
+pub struct Client {
+    descs: Vec<String>,
+    map: HashMap<Ty, usize>,
+    pub sites: Vec<Site>,
+}
+
+impl Client {
+    pub fn site(&self, req: &Ty, fnty: &Ty) -> Option<usize> {
+        self.sites
+            .iter()
+            .position(|s| s.req == *req && s.fnty == *fnty)
+    }
+
+    /// 型の記述子（host の `jsonEncode`／`jsonDecode` が読む形）の番号。再帰する型は先に番号を取る。
+    fn desc(&mut self, p: &Program, t: &Ty) -> usize {
+        if let Some(&i) = self.map.get(t) {
+            return i;
+        }
+        let i = self.descs.len();
+        self.descs.push(String::new());
+        self.map.insert(t.clone(), i);
+        let s = match t {
+            Ty::Int => r#"{"k":"int"}"#.to_string(),
+            Ty::Float => r#"{"k":"float"}"#.to_string(),
+            Ty::Bool => r#"{"k":"bool"}"#.to_string(),
+            Ty::Unit => r#"{"k":"unit"}"#.to_string(),
+            Ty::Str => r#"{"k":"str"}"#.to_string(),
+            Ty::List(e) => {
+                let e = self.desc(p, e);
+                format!(r#"{{"k":"list","e":{e}}}"#)
+            }
+            Ty::Tuple(ts) => {
+                let es: Vec<String> = ts.iter().map(|x| self.desc(p, x).to_string()).collect();
+                format!(r#"{{"k":"tuple","e":[{}]}}"#, es.join(","))
+            }
+            Ty::Adt(id) => match &p.types[*id].kind {
+                TypeKind::Struct { fields } => {
+                    let es: Vec<String> = fields
+                        .iter()
+                        .map(|(_, x)| self.desc(p, x).to_string())
+                        .collect();
+                    let ns: Vec<String> = fields.iter().map(|(n, _)| super::json_str(n)).collect();
+                    format!(
+                        r#"{{"k":"struct","e":[{}],"fn":[{}]}}"#,
+                        es.join(","),
+                        ns.join(",")
+                    )
+                }
+                TypeKind::Enum { variants } => {
+                    let vs: Vec<String> = variants
+                        .iter()
+                        .map(|v| {
+                            let es: Vec<String> = v
+                                .fields
+                                .iter()
+                                .map(|x| self.desc(p, x).to_string())
+                                .collect();
+                            format!(
+                                r#"{{"n":{},"e":[{}]}}"#,
+                                super::json_str(&v.name),
+                                es.join(",")
+                            )
+                        })
+                        .collect();
+                    format!(r#"{{"k":"enum","v":[{}]}}"#, vs.join(","))
+                }
+            },
+            _ => r#"{"k":"none"}"#.to_string(),
+        };
+        self.descs[i] = s;
+        i
+    }
+
+    pub fn json(&self) -> String {
+        let sites: Vec<String> = self
+            .sites
+            .iter()
+            .map(|s| {
+                format!(
+                    r#"{{"req":{},"resp":{},"box":{},"fn":{}}}"#,
+                    s.req_d, s.resp_d, s.box_t, s.fn_t
+                )
+            })
+            .collect();
+        format!(
+            r#"{{"tys":[{}],"sites":[{}]}}"#,
+            self.descs.join(","),
+            sites.join(",")
+        )
+    }
+}
+
+/// 入口から辿れる関数の `client.fetch` を走査して発行地点を作る。生成前に拒否すべきものは `(関数の添字, 理由)` で返す。
+pub fn scan(
+    p: &Program,
+    order: &[(FuncId, Option<FuncId>)],
+    tys: &Tys,
+) -> Result<Client, Vec<(FuncId, String)>> {
+    let mut c = Client::default();
+    let mut errs = vec![];
+    // 応答の篩型の検査（`check` 関数）は段 4 では扱わない: 篩型の宣言があるプログラムで黙って検査を外さず拒否する。
+    // SIR には篩型の宣言が残らないので、`check` 関数の形（引数 1 つ `self`（借用でない）→ `Option<その型>`）で見分ける。
+    let refined = p.funcs.iter().any(|g| {
+        let [pl] = g.params[..] else { return false };
+        let l = &g.locals[pl];
+        if l.name != "self" || is_ref(&l.ty) {
+            return false;
+        }
+        let Ty::Adt(id) = &g.ret else { return false };
+        let d = &p.types[*id];
+        d.name == "Option"
+            && matches!(&d.kind, TypeKind::Enum { variants }
+                if variants.iter().any(|v| v.fields.first() == Some(&l.ty)))
+    });
+    for &(f, _) in order {
+        let func = &p.funcs[f];
+        for b in &func.blocks {
+            let Term::Call {
+                func: Callee::Builtin(bi),
+                args,
+                ..
+            } = &b.term
+            else {
+                continue;
+            };
+            if !bi.is_net_client() {
+                continue;
+            }
+            let ri = if *bi == Builtin::ClientFetchAuth {
+                2
+            } else {
+                1
+            };
+            let (Some(ra), Some(fa)) = (args.get(ri), args.get(ri + 1)) else {
+                errs.push((f, "client.fetch の引数の個数".to_string()));
+                continue;
+            };
+            let req = operand_ty(p, func, ra);
+            let fnty = operand_ty(p, func, fa);
+            let Ty::FnRef(ps, _) = &fnty else {
+                errs.push((f, "client.fetch の to_event の型".to_string()));
+                continue;
+            };
+            let resp = match ps.first() {
+                Some(Ty::Adt(id)) => match &p.types[*id].kind {
+                    TypeKind::Enum { variants } if p.types[*id].name == "Result" => {
+                        variants.first().and_then(|v| v.fields.first()).cloned()
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+            let Some(resp) = resp else {
+                errs.push((f, "client.fetch の to_event の引数の型".to_string()));
+                continue;
+            };
+            let mut bad = false;
+            for (what, t) in [("要求 `Req`", &req), ("応答 `Resp`", &resp)] {
+                if let Some(why) =
+                    crate::codegen::js::client_wire_ty_bad(p, t, &mut Default::default())
+                {
+                    errs.push((
+                        f,
+                        format!("`client.fetch` の{what}に {why} を含められない（JSON の表現が決まった所有値だけ。ADR 0041 決定 2）"),
+                    ));
+                    bad = true;
+                }
+            }
+            if refined {
+                errs.push((
+                    f,
+                    "client.fetch の応答の篩型検査（篩型の宣言があるプログラムでは、応答の検査を外せない）"
+                        .to_string(),
+                ));
+                bad = true;
+            }
+            if bad || c.site(&req, &fnty).is_some() {
+                continue;
+            }
+            let (req_d, resp_d) = (c.desc(p, &req), c.desc(p, &resp));
+            let boxty = Ty::Tuple(vec![req.clone()]);
+            c.sites.push(Site {
+                req: req.clone(),
+                fnty: fnty.clone(),
+                req_d,
+                resp_d,
+                box_t: tys.id(&boxty),
+                fn_t: tys.id(&fnty),
+            });
+        }
+    }
+    if errs.is_empty() {
+        Ok(c)
+    } else {
+        Err(errs)
+    }
+}

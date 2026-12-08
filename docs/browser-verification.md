@@ -1,6 +1,6 @@
 # 実ブラウザ試験の検証済み版の記録（Issue #945）
 
-[ADR 0039](decisions/0039-p2-1-javascript-output.md) 決定 4・[ADR 0040](decisions/0040-p2-2-ui-model.md) 決定 7・[ADR 0042](decisions/0042-p2-4-wasm-output.md) 決定 7 は、Chromium／Firefox／WebKit の「最低対応版」を実装時の試験記録に残すことを求めている。本書がその記録の置き場である。
+[ADR 0039](decisions/0039-p2-1-javascript-output.md) 決定 4・[ADR 0040](decisions/0040-p2-2-ui-model.md) 決定 7・[ADR 0042](decisions/0042-p2-4-wasm-output.md) 決定 2（決定 7 の 3 エンジン試験にも関わる）は、Chromium／Firefox／WebKit の「最低対応版」を実装時の試験記録に残すことを求めている。本書がその記録の置き場である。
 
 ## 1. 用語: 「最低対応版」の意味
 

@@ -35,7 +35,7 @@
 |---|---|---|
 | カウンター・入力検証・一覧更新を実ブラウザで操作 | `tests/ui_browser_892.rs`・`ui_browser_894.rs`・`ui_browser_896.rs`、`tests/ui_programs_896/`（PR #891〜#897） | 満たす（本体） |
 | 効果検査の負例・安全な表示・寿命とホスト・核の一致 | `tests/ui_stage1_883.rs`〜`ui_stage6_896.rs`、`ui_check_887.rs`、`ui_sir_contract_889.rs` | 満たす（本体） |
-| 3 エンジンの最低対応版の記録 | [browser-verification.md](browser-verification.md)（Issue #945）。Playwright 1.65.2 固定と CI `browser` ジョブのログ（run 48137381057）から Chromium 159.0.8154.6／Firefox 159.0／WebKit 27.2 を記録。意味は「CI で通った版（検証実績）」で、対応を約束する下限ではない | 満たす（本体）：版の記録あり。ただし ADR の机上見積り（Chromium 67／Firefox 68／Safari 14）より古い版は未検証 |
+| 3 エンジンの最低対応版の記録 | [browser-verification.md](browser-verification.md)（Issue #945）。Playwright 1.65.2 固定と CI `browser` ジョブのログ（run 48137381057）から Chromium 159.0.8154.6／Firefox 159.0／WebKit 27.2 を記録。意味は「CI で通った版（検証実績）」で、対応を約束する下限ではない | 満たす（本体）：版の記録あり。ただし検証済み版より古い版（ADR の机上見積り Chromium 67／Firefox 68／Safari 14 を含む）はすべて未検証 |
 | composition（IME）の取り消し等の後続修正 | PR #902・#904・#906 | 満たす（本体） |
 
 ### P2-3 フルスタック（ADR 0041 決定 7）

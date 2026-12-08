@@ -1,9 +1,9 @@
 # P2 完了条件の検証記録（Issue #941）
 
 - **対象**: [ADR 0038](decisions/0038-p2-scope.md) の各段・P2 全体の完了条件、[ADR 0043](decisions/0043-p2-5-ide.md) 決定 7 の検証表
-- **基準コミット**: `17e1be0`（main、PR #940 マージ直後）
+- **基準コミット**: 本体 `c5b7982`（main、PR #950 マージ直後）。Atelier（`goodnasubi/sigil-atelier-desk`）は現行 main `92e35e6`（2026-12-08、Issue #951 で clone して照合）
 - **作成日**: 2026-12-08（JST）
-- **作成環境**: Claude Code クラウドセッション（リポジトリは `goodnasubi/sigil` のみ参照可）
+- **作成環境**: Claude Code クラウドセッション。初版（#941）は `goodnasubi/sigil` のみ参照可。Atelier の照合（#951）は公開リポジトリを `git clone` して読み、Node.js v22.23.5 で Atelier の `npm test` を 1 回実行した（Docker は無く、`scripts/docker-test.sh` は未実行）
 - **性格**: 条件ごとの現状の照合記録。**P2 の完了を宣言するものではない**。未達項目の実装も行わない
 
 ## 1. 照合の方法と限界
@@ -13,8 +13,10 @@
   - **満たす（本体）**: 本体のテスト／CI が条件の観測を実際に行う。ただし本記録では CI を再実行していない。根拠は基準コミットでの定義の読解であり、緑の実績は各 PR の CI に依る。
   - **一部**: 条件の一部だけ根拠がある。欠けている部分を明記する。
   - **未達**: 根拠となる成果物が本体に存在しない。
-  - **未検証**: 根拠が本体の外（Atelier）にあり、本セッションでは読めない。推測で満たすとしない。
-- **Atelier（`sigil-atelier-desk`）は未検証**。本セッションの GitHub 参照範囲は `goodnasubi/sigil` のみで、リポジトリ追加も行わない方針とされたため、Atelier のコード・テスト・配布物・現行版は一切確認していない。本体内で Atelier の状態に触れているのは ADR 0081・0083 だけで、それらは自己申告であり独立した根拠ではない。
+  - **未検証**: 根拠を確認できていない。推測で満たすとしない。
+  - **Atelier 側の判定**（Atelier 現行版の実物に対する判定。語は上と同じ「満たす／一部／未達／未検証」で、「満たす」は Atelier の実物（コード・テスト・Dockerfile）が条件の文面どおりであることを指す）。
+  - **条件全体の判定**（ADR 0043 決定 7 の条件そのものに対する判定）。決定 7 は `sigil ide` と Sigil 製の IDE を前提とするため、Atelier が満たしても本体に `sigil ide` が無い限り「満たす」にしない。Atelier が条件の文面を満たす行でも、条件全体は「一部」以下で、P2-5 の完了を意味しない。
+- **Atelier（`sigil-atelier-desk`）は Issue #951 で現行 main `92e35e6` を読んだ**（初版 #941 では参照範囲外で未検証だった）。根拠は Atelier のコード・テスト・Dockerfile・CI 定義の読解と、ローカルでの `npm test` 1 回（61 件通過）。Atelier の GitHub Actions 実行履歴は、本セッションの GitHub API の参照範囲外で取得できず、**Atelier の CI 実績（緑／赤）は確認していない**。Docker ビルドと `scripts/docker-test.sh` は環境に Docker が無く未実行。本体内の ADR 0081・0083 の記述は自己申告として扱い、下の 3 点は実物で確認した（次節）。
 - 実ブラウザ試験は本記録の環境（Chromium のみ同梱）では 3 エンジン分を再現していない。3 エンジンの実績は CI `browser` ジョブ（`SIGIL_REQUIRE_BROWSERS=chromium,firefox,webkit`）の実行ログに依り、版は [browser-verification.md](browser-verification.md) に記録した（Issue #945 で、定義の読解から実ログへ更新）。
 - Node.js での成功をブラウザ対応の根拠にはしていない。
 
@@ -64,27 +66,38 @@
 
 ### P2-5 仕様レビュー IDE（ADR 0043 決定 7）
 
-| 条件（ADR 0043 決定 7 の行） | 本体側の根拠 | 判定 |
-|---|---|---|
-| 単一 Docker 配布物 | 本体に IDE の配布物・Dockerfile なし | Atelier 側：**未検証**。本体：未達 |
-| 画面 1 仕様表示 | `sigil spec` は本体にある。IDE 画面は本体になし | Atelier 側：**未検証**（ADR 0083 は読み取り専用の仕様画面が稼働と述べる。未確認） |
-| 画面 2 仕様差分 | 本体になし | **未検証** |
-| 画面 3 検証結果 | `sigil check` は本体にある。IDE 画面は本体になし | **未検証** |
-| クライアント両出力 `--client js\|wasm` | 本体の `--client` はクライアントのソースファイル指定で、ADR 0043 の `--client js\|wasm`（出力形式の選択）に当たるのは `--emit js\|wasm` である。`sigil ide` は存在しない（`src/main.rs` の USAGE に無い） | 本体：未達 |
-| AI 向け LSP の維持 | `sigil lsp` が本体にあり、LSP の試験群は `tests/` にある | 一部：IDE 経由の一致（CLI と IDE の結果の自動一致）は**未検証** |
-| 安全境界の防御（403／traversal） | 本体の `sigil ide` 未実装。決定 4 の上限（4 並行・30 秒・16 MiB・1,000 ファイル／50 MiB）の実装は本体になし | 本体：未達／Atelier：**未検証** |
-| 並行・上限の遮断 | 同上 | 本体：未達／Atelier：**未検証** |
+Atelier の根拠は `92e35e6` 時点のファイル。テストは `npm test`（`node --test test/*.test.mjs`、61 件）。ローカルで 1 回実行し全件通過（CI 実績ではない）。Atelier の画面は静的 JS（`public/app.js`）で、**ブラウザを起動する試験は Atelier に無い**（`test/` に Playwright 等の使用なし。画面の確認はサーバーが返す HTML／JS の文字列検査と DTO 形状の API 試験まで）。
 
-ADR 0043 の実装分割 5 段は、本体側では未着手（`sigil ide`・仕様 JSON API ともに無い）。Atelier は ADR 0083 により別リポジトリの Node 原型として段 0〜3 を完了と述べるが、ADR 0043 決定 7 の「単一 Docker 配布物で Sigil 製の IDE」とは構成が異なる（段 4 の Sigil 化は ADR 0083 で保留）。条件との対応は Atelier 現行版を読まない限り判定できない。
+| 条件（ADR 0043 決定 7 の行） | 実物の根拠 | Atelier 側の判定 | 条件全体の判定 |
+|---|---|---|---|
+| 単一 Docker 配布物 | `Dockerfile`（`rust:1-bookworm` で `sigil` をピン留め版 `d2053e1` からビルドし、`node:22-bookworm-slim` に `sigil` と Node 実装を入れる 2 段構成、非 root、`/workspace` は読み取り専用マウント）。CI `docker` ジョブが `scripts/docker-test.sh` を実行（health・spec・diff・check・405／403・非 root・読み取り専用を確認）。ただし決定 7 は「Node.js 等の追加の外部サービスなしで単独起動」と書く一方、Atelier のイメージは Node.js 実行環境を含み、Sigil 製ではない（ADR 0083 が段 4 を保留） | 一部：Docker で単独起動する配布物はある。Node.js を含む構成で、Docker ジョブの実績（緑）は未確認、ビルドは未実行 | 未達：Sigil 製の IDE を P1 の配布で配るという条件の構成にはなっていない（本体に IDE の配布物なし） |
+| 画面 1 仕様表示 | `src/server.mjs` の `/api/spec-tree`・`/api/spec`（`sigil spec --json` を shell なしで実行）、`public/app.js` が型・関数の `requires`／`ensures`／`effects` を表示。`test/server.test.mjs`（DTO 形状）。ソースは表示しない | 一部：`sigil spec --json` の内容の表示はコードと API 試験で確認。画面の描画を実ブラウザで確かめる試験は無く、「正確に表示」の描画面は未確認 | 一部：画面は Atelier のみ。本体に IDE なし |
+| 画面 2 仕様差分 | `src/spec-diff.mjs`、`/api/spec-diff`・`/api/snapshots`。2 ディレクトリを相対パスで指定、追加・削除・変更・変更なし・比較不能に分類、リネームは推測しない。`test/spec-diff.test.mjs`（分類、`/api/spec` の出力との一致、走査上限で比較を拒否） | 一部：差分の構造と API は試験で確認。ハイライトの描画は実ブラウザ試験が無く未確認 | 一部：同上 |
+| 画面 3 検証結果 | `src/check-result.mjs`（`Passed`／`Failed`／`CounterExample`／`Unverified`／`Stale`）、`/api/check-run`・`/api/check-result`、`public/app.js` の表示語（反例あり・陳腐化）。実機の `sigil check --json` には契約証明の結果が無いため `ContractVerification` は常に `Unverified`。型検査の成功を証明済みにしない。ソース SHA-256 の指紋で陳腐化。`test/check-result.test.mjs`（6 状態の遷移） | 一部：5 状態の識別と「型検査合格を証明済みにしない」はコードと試験で確認。**契約証明済み・反例あり**は、実機が返さないため固定ベクタ（`contracts` 配列）の試験でのみ表現されており、実際の `sigil` 出力では起こらない | 一部：同上。本体の `sigil check` に契約証明の結果 JSON が無い限り、証明済み・反例ありの実機経路は未達 |
+| クライアント両出力 `--client js\|wasm` | Atelier のコード・画面・試験に `wasm`・`--client`・`--emit` の記述なし（`src public test README.md Dockerfile` を検索）。Atelier は Sigil のクライアント出力を使わない静的 JS 画面 | 未達：選択の機構が無い | 未達：本体にも `sigil ide` が無い（本体の `--emit js\|wasm` が該当する出力選択） |
+| AI 向け LSP の維持 | Atelier は `sigil spec`・`sigil check` を呼ぶだけで、`sigil lsp` の起動・停止・仲介をしない。LSP を阻害するコードも、LSP の稼働を確かめる試験も無い | 未検証：「IDE 稼働中も `sigil lsp` が通常通り動く」ことを確かめる根拠が Atelier に無い（衝突するコードは見当たらないという読解止まり） | 一部：`sigil lsp` は本体にあり試験群がある。IDE 稼働中の動作と CLI／IDE の結果の自動一致は未確認 |
+| 安全境界の防御（403／traversal） | `src/security.mjs`（絶対パス・`..`・NULL・バックスラッシュ・`.sigil` 以外・シンボリックリンク脱出を 403）、`sigil` は shell なしで固定オプション、`--trust-base` を受け付けない、GET／HEAD 以外は 405。`test/server.test.mjs`（`..`・絶対パス・NULL・シンボリックリンクで 403、POST／PUT／DELETE で 405）、`test/spec-diff.test.mjs`（スナップショット指定の同種試験）、`scripts/docker-test.sh`（範囲外 403・絶対パス 403・POST 405） | 満たす（Atelier）：コードと試験が条件の文面に対応する（実行は `npm test` 1 回、CI 実績は未確認）。ただし対象は Atelier 自身の API で、注入は shell 非経由と固定オプションの読解による | 一部：Atelier では満たすが、条件は `sigil ide` の安全境界。本体に実装なし |
+| 並行・上限の遮断 | `src/security.mjs` の定数（4 並行・30 秒・16 MiB・1,000 ファイル／50 MiB）と `ConcurrencyLimiter`（超過 429）、タイムアウト 504、応答上限 413、走査上限で比較・検査を拒否。`test/server.test.mjs`（5 並行で 4 件 200 と 1 件 429、タイムアウト 504）、`test/spec-diff.test.mjs`（429・504・413）。ADR 0043 決定 4 の値と一致 | 満たす（Atelier）：4 種の遮断がコードと試験に対応（`npm test` 1 回、CI 実績は未確認）。「サーバーがクラッシュしない」ことは各試験が後続の応答を確認する範囲まで | 一部：Atelier では満たすが、本体の `sigil ide` に実装なし（`src/limits.rs` とは別物） |
+
+**まとめ**: Atelier 側では「安全境界」「並行・上限の遮断」は満たす、「単一 Docker 配布物」「画面 1〜3」は一部、「クライアント両出力」は未達、「AI 向け LSP の維持」は未検証。条件全体では、本体に `sigil ide` も Sigil 製の IDE も無いため、**満たす行は 1 つも無く、P2-5 は未達のまま**である。Atelier が満たす行があることを P2-5 の完了と読んではならない。
+
+### ADR 0083 の主張の確認（Atelier `92e35e6`）
+
+| ADR 0083 の主張 | 実物 | 確認結果 |
+|---|---|---|
+| 読み取り専用の仕様画面が稼働 | `/api/spec-tree`・`/api/spec`・`/api/spec-diff`・`/api/check-run` が GET で動き、`public/` が画面を配信、書き込みは 405（試験あり）。ただし**現行は読み取り専用ではない**：工房段 (ii)〜(iii-b) で `/api/workshop-specs`・`/api/workshop/instructions`・`/api/coordinator/seats/spawn`（見習い CLI の起動）・`/api/archive/*` が追加され、仕様の保存や CLI 実行を受け付ける（README「暫定構成」）。画面の描画は実ブラウザ試験が無く未確認 | 一部：仕様表示・差分・検証の API は実在し試験もある。「読み取り専用」は ADR 0083 自身が置き換えた決定で、現行 Atelier は書き込み・実行系を含む。「稼働」を実ブラウザ・実コンテナで確認したわけではない |
+| 段 0〜3 完了 | 段 1（仕様表示）・段 2（仕様差分）・段 3（検証結果）と Docker 配布（`Dockerfile`、`docker` ジョブ）の成果物がコード・試験・README に実在。段 0 の内容は Atelier 側に独立した成果物が無く、確認できない | 一部：段 1〜3 は成果物を確認。段 0 は確認できない。完了判定は ADR 0081 の段表基準での自己申告で、CI 実績は未確認 |
+| 段 4（Sigil 化）保留 | README が「段4で ADR 0043 の Sigil 製構成へ移行」と書き、現行は Node.js 実装（`package.json` `engines` node>=22、依存なし）。Sigil で書かれた Atelier のコードは無い | 確認：Atelier は Node.js 実装のままで、Sigil 化は未実施。保留の意思決定そのもの（ADR 0083）は本体側の記述 |
+
 
 ## 3. ADR 0038「P2 全体の完了条件」
 
 | # | 条件 | 判定 |
 |---|---|---|
-| 1 | P2-1〜P2-5 の各段が完了 | 未達：P2-3 は条件 1〜4 とも本体の根拠があるが、Bearer 認証経路の実ブラウザ操作とコンテナ内の実ブラウザ確認は未確認。P2-4 は小アプリの実ブラウザ比較までは済み、共通の適合例（値・契約・停止の比較）を Wasm で実ブラウザ実行するものは未確認。P2-5 は上記の通り未達・未検証 |
+| 1 | P2-1〜P2-5 の各段が完了 | 未達：P2-3 は条件 1〜4 とも本体の根拠があるが、Bearer 認証経路の実ブラウザ操作とコンテナ内の実ブラウザ確認は未確認。P2-4 は小アプリの実ブラウザ比較までは済み、共通の適合例（値・契約・停止の比較）を Wasm で実ブラウザ実行するものは未確認。P2-5 は条件全体で未達（Atelier 側の満たす行はあるが、本体に `sigil ide` が無い。上記） |
 | 2 | JS と Wasm が同じ UI／フルスタック適合例を実行 | 一部：UI 小アプリ（#943）とフルスタック小アプリ（#949）は 3 エンジンの実ブラウザで JS／Wasm の同一操作を比較済み（CI 実績）。ADR 0039 決定 6 の共通の適合例（値・契約・停止・破棄・外部作用の比較表）を Wasm 出力で実ブラウザ実行する試験は本体に見当たらず未確認 |
-| 3 | IDE が P1 の Docker/OCI 配布で、仕様表示・二版差分・版に結び付いた検証結果を表示し、出力選択可 | 未検証（Atelier）／本体は未達 |
-| 4 | LSP の AI 診断・仕様参照の維持、CLI と IDE の結果の自動一致 | LSP は本体にあり。IDE との自動一致は未検証 |
+| 3 | IDE が P1 の Docker/OCI 配布で、仕様表示・二版差分・版に結び付いた検証結果を表示し、出力選択可 | 未達：Atelier（`92e35e6`）には Docker 配布・3 画面があるが、Node.js 実装で Sigil 製ではなく、出力選択（JS／Wasm）が無い。実ブラウザ試験・CI 実績も未確認。本体に IDE なし |
+| 4 | LSP の AI 診断・仕様参照の維持、CLI と IDE の結果の自動一致 | 一部：`sigil lsp` は本体にある。Atelier の画面と `sigil spec` の出力の一致は Atelier の試験で確認（`/api/spec-diff` と `/api/spec` の一致）。IDE 稼働中の LSP 維持は未検証 |
 | 5 | 段ごとの検証記録（適合・境界拒否・ブラウザ操作・コンテナ統合・安全承認） | 一部：本記録が棚卸しの初回。各段の PR に試験はあるが、まとまった記録は本記録のみ |
 | 6 | P1 公開前の残課題 #547〜#552 を解決済みとして扱わない | 本記録は扱っていない（確認対象外） |
 
@@ -96,8 +109,8 @@ ADR 0043 の実装分割 5 段は、本体側では未着手（`sigil ide`・仕
 2. ~~フルスタック成果物のコンテナ内確認~~: **対応済み**（Issue #947、PR #948）。`tests/fullstack_container_947.rs` を CI `container` ジョブ（run 48142643629）で実行し通過。自動化クライアントでの確認で、実ブラウザ操作は含まない（候補 3）。コンテナ内の Bearer 認証経路は未確認で、必要なら別課題。
 3. ~~フルスタックの実ブラウザ操作試験~~: **対応済み**（Issue #949、PR #950）。`tests/fullstack_browser_949.rs` を CI `browser` ジョブ（run 48150290579、job 147775399799、head `c946403`）で 3 エンジン × JS／Wasm 両出力で実行し通過。未確認として残るのは、Bearer 認証経路（`client.fetch_auth`）の実ブラウザ操作とコンテナ内の実ブラウザ確認。
 4. **PR #940 の既知の限界**: ホスト割り当てのみで予備域を使い切る場合に `unreachable` が先に出る問題。#935 の上限と同性質で、停止の種類を保つ設計の検討が必要。
-5. **P2-5 の本体側**: `sigil ide`（`--allow-dir`・`--port`・`--host`・`--client`）、仕様 JSON API、決定 4 の上限、IDE 用 Docker 配布物。着手前に ADR 0083 との整合（置き換え範囲、段 4 保留）を確定する。
-6. **Atelier 現行版の照合**: 権限のある環境で `sigil-atelier-desk` を読み、ADR 0043 決定 7 の 8 行・ADR 0083 の主張を実物で確認し、本記録の「未検証」を更新する。
+5. **P2-5 の本体側**: `sigil ide`（`--allow-dir`・`--port`・`--host`・`--client`）、仕様 JSON API、決定 4 の上限、IDE 用 Docker 配布物。着手前に ADR 0083 との整合（置き換え範囲、段 4 保留）を確定する。 Atelier 照合（#951）で、Atelier に無いもの（`--client js|wasm` 相当、Sigil 製構成、LSP 維持の確認）が分かった。
+6. ~~Atelier 現行版の照合~~: **対応済み**（Issue #951）。`92e35e6` を実物で読み、上記 P2-5 表を更新。残る未確認は Atelier の CI 実績、Docker ビルド、画面の実ブラウザ表示、LSP 維持。
 7. ~~3 エンジンの最低対応版の記録~~: **対応済み**（Issue #945）。[browser-verification.md](browser-verification.md) に検証実績の版を記録。約束する下限（ADR の机上見積りまで遡る古い版の実測）は別課題として残る。
 8. **性能記録（Wasm と JS の比較）**: 合否条件ではないが記録は求められている。
 

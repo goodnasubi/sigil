@@ -581,3 +581,10 @@ Chromium／Firefox／WebKit で最低対応版を記録し、同じ三例を Nod
   }
 }
 ```
+
+## 段 7 追補 2（Issue #905、PR #904 レビューの範囲外観測）
+
+- `compositionstart` 冒頭にも `compositionend`・`uiEvent` と同じ世代検査（`m.state !== "running" || h.gen !== m.gen`）を置いた。古い世代（再描画で置き換わった要素）の通知は `m.commit`（確定側の二重配送防止の見張り）にも `h.cancel` にも触れず捨てる。不変条件「古い世代のイベントは model 側の状態に触れない」が三つの入口で揃った。
+- 現行世代の `compositionstart` が `h.cancel` と `m.commit` を消す既存経路（取り消し後に確定へ進む経路）は変えない。取り消し・確定の方針も不変。
+- 試験 `stale_generation_compositionstart_does_not_clear_the_commit_guard`（偽 DOM）は修正前の実装で失敗し、修正後に成功する。
+- 未検証: 実ブラウザで旧要素へ `compositionstart` が届くか、Firefox / WebKit の実挙動、OS の IME 実測。

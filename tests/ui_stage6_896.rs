@@ -823,6 +823,41 @@ export default async ({ mod, d, host, out, byId, fire }) => {
 }
 
 #[test]
+fn stale_generation_compositionstart_does_not_clear_the_commit_guard() {
+    let dir = base("imestart");
+    let mjs = build_ui(&dir, FORM, &[]);
+    let v = run(
+        &dir,
+        &mjs,
+        r#"
+export default async ({ mod, d, host, out, byId, fire }) => {
+  const r = mod.mount(d.root, host);
+  const n = () => byId(d.root, "out").kids.map((k) => k.data).join("");
+  let el = byId(d.root, "name");
+  el.value = "ab"; fire(el, "input");
+  const old = byId(d.root, "name");
+  // 旧要素の compositionstart の通知（関数）をホストが保持している。
+  const staleStart = old.ls.compositionstart[0];
+  // 現行世代で確定する（値が変わる）: 一回配送され、再描画で要素が置き換わる。
+  fire(old, "compositionstart");
+  old.value = "ab日本"; fire(old, "compositionend", { data: "日本" });
+  const afterCommit = n();
+  out.replaced = byId(d.root, "name") !== old;
+  // 旧世代の compositionstart が遅れて届いても、確定側の見張りは消えない。
+  staleStart({ type: "compositionstart", data: "", preventDefault() {} });
+  // 確定直後の同じ値の input は一回無視される。
+  fire(byId(d.root, "name"), "input", { isComposing: false });
+  out.trailingIgnored = n() === afterCommit;
+  out.status = r.controller.status().state;
+};
+"#,
+    );
+    v.eq("replaced", "true");
+    v.eq("trailingIgnored", "true");
+    v.eq("status", "\"running\"");
+}
+
+#[test]
 fn composition_cancel_is_guarded_per_registration_even_without_an_id() {
     let dir = base("imenoid");
     let src = FORM.replace("  ia.push(ui.id(\"name\"));\n", "");

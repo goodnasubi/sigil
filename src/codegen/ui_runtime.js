@@ -1,0 +1,351 @@
+
+// ---- std.ui（ADR 0040 決定 2・3・4・6。Issue #889 段 3: 初期描画・cleanup まで）----
+const UI_TAGS = ["div", "span", "p", "h1", "h2", "ul", "ol", "li", "button", "label", "input", "textarea", "form", "a"];
+const UI_KINDS = ["text", "password", "checkbox", "submit", "button"];
+const UI_ERRORS = ["InvalidTree", "InvalidUrl", "LimitExceeded", "HostFailure"];
+const UI_LIM = { depth: 256, nodes: 10000, attrs: 32, str: 1048576, total: 8388608, url: 4096 };
+const UI_SET_ATTRS = ["id", "class", "title", "for", "name", "placeholder", "href", "type", "required", "disabled"];
+const UI_ACTIVE = new WeakSet();
+
+function utf8Len(s) {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length && s.charCodeAt(i + 1) >= 0xdc00 && s.charCodeAt(i + 1) <= 0xdfff) { n += 4; i++; }
+    else n += 3;
+  }
+  return n;
+}
+
+function utf8Bytes(s) {
+  const out = [];
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  return out;
+}
+
+// 厳密な UTF-8 の復号（不正なら null）。Rust の `str::from_utf8` と同じ受理集合。
+function utf8Cps(b) {
+  const cps = [];
+  for (let i = 0; i < b.length; ) {
+    const c = b[i];
+    if (c < 0x80) { cps.push(c); i++; continue; }
+    let n, cp, min;
+    if (c >= 0xc2 && c <= 0xdf) { n = 1; cp = c & 0x1f; min = 0x80; }
+    else if (c >= 0xe0 && c <= 0xef) { n = 2; cp = c & 0x0f; min = 0x800; }
+    else if (c >= 0xf0 && c <= 0xf4) { n = 3; cp = c & 0x07; min = 0x10000; }
+    else return null;
+    if (i + n >= b.length) return null;
+    for (let k = 1; k <= n; k++) {
+      const x = b[i + k];
+      if ((x & 0xc0) !== 0x80) return null;
+      cp = (cp << 6) | (x & 0x3f);
+    }
+    if (cp < min || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return null;
+    cps.push(cp);
+    i += n + 1;
+  }
+  return cps;
+}
+
+// 制御文字・空白（Unicode の White_Space）・バックスラッシュ。
+function uiBadCp(c) {
+  return c <= 0x20 || (c >= 0x7f && c <= 0xa0) || c === 0x5c || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000;
+}
+
+function uiHex(b) {
+  if (b >= 0x30 && b <= 0x39) return b - 0x30;
+  if (b >= 0x61 && b <= 0x66) return b - 0x61 + 10;
+  if (b >= 0x41 && b <= 0x46) return b - 0x41 + 10;
+  return -1;
+}
+
+// `ui.url` の許可規則（`src/ui_check.rs` の `check_url` と同じ。ADR 0040 決定 4）。戻りは UiError の腕番号、合格なら null。
+function uiUrlErr(v) {
+  if (utf8Len(v) > UI_LIM.url) return 2;
+  for (const ch of v) if (uiBadCp(ch.codePointAt(0))) return 1;
+  const path = v.charCodeAt(0) === 0x2f;
+  if (!(path || v.charCodeAt(0) === 0x23) || v.startsWith("//")) return 1;
+  const b = utf8Bytes(v);
+  const dec = [];
+  for (let i = 0; i < b.length; ) {
+    if (b[i] === 0x25) {
+      const h = i + 1 < b.length ? uiHex(b[i + 1]) : -1;
+      const lo = i + 2 < b.length ? uiHex(b[i + 2]) : -1;
+      if (h < 0 || lo < 0) return 1;
+      dec.push(h * 16 + lo);
+      i += 3;
+    } else {
+      dec.push(b[i]);
+      i++;
+    }
+  }
+  const cps = utf8Cps(dec);
+  if (cps !== null) {
+    if (cps.some(uiBadCp) || (path && cps[0] === 0x2f && cps[1] === 0x2f)) return 1;
+  } else if (dec.some((c) => c < 0x20 || c === 0x7f || c === 0x20 || c === 0x5c) || (path && dec[0] === 0x2f && dec[1] === 0x2f)) {
+    return 1;
+  }
+  return null;
+}
+
+function uiUrl(v) {
+  const e = uiUrlErr(v);
+  return e === null ? { a: 0, f: [v] } : { a: 1, f: [{ a: e, f: [] }] };
+}
+
+// 要素 `tag`（Input は種類 `kind`）に属性 `a` が適合するか（`src/ui_check.rs` の `attr_allowed` と同じ）。
+function uiAttrAllowed(tag, kind, a) {
+  const input = tag === 10;
+  const area = tag === 11;
+  const textLike = input && (kind === 0 || kind === 1);
+  switch (a.k) {
+    case "id": case "class": case "title": return true;
+    case "for": return tag === 9;
+    case "name": return tag === 10 || tag === 11 || tag === 8 || tag === 12;
+    case "placeholder": return textLike || area;
+    case "required": return textLike || (input && kind === 2) || area;
+    case "disabled": return tag === 10 || tag === 11 || tag === 8;
+    case "kind": return input;
+    case "value": return input || area;
+    case "checked": return input && kind === 2;
+    case "href": return tag === 13;
+    default: return false;
+  }
+}
+
+// 木の検査（`src/ui_check.rs` の `check_tree` と同じ。明示スタック）。InvalidTree(0) を LimitExceeded(2) より優先する。
+function uiValidate(root) {
+  let invalid = false;
+  let exceeded = false;
+  let nodes = 0;
+  let total = 0;
+  const ids = new Set();
+  const st = [[root, 1]];
+  while (st.length > 0) {
+    const t = st.pop();
+    const node = t[0];
+    const depth = t[1];
+    nodes++;
+    if (nodes > UI_LIM.nodes || depth > UI_LIM.depth) exceeded = true;
+    if (node.t === "text") {
+      const n = utf8Len(node.v);
+      if (n > UI_LIM.str) exceeded = true;
+      total += n;
+    } else if (node.t === "frag") {
+      for (let i = node.ch.length - 1; i >= 0; i--) st.push([node.ch[i], depth + 1]);
+    } else {
+      const attrs = node.at;
+      if (attrs.length > UI_LIM.attrs) exceeded = true;
+      let kind = 0;
+      for (const a of attrs) if (a.k === "kind") { kind = a.v; break; }
+      const seen = new Set();
+      for (const a of attrs) {
+        if (seen.has(a.k) || !uiAttrAllowed(node.tag, kind, a)) invalid = true;
+        seen.add(a.k);
+        if (typeof a.v === "string") {
+          const n = utf8Len(a.v);
+          if (n > UI_LIM.str) exceeded = true;
+          total += n;
+        }
+        if (a.k === "id") {
+          if (ids.has(a.v)) invalid = true;
+          else ids.add(a.v);
+        }
+      }
+      if ((node.tag === 10 || node.tag === 11) && node.ch.length > 0) invalid = true;
+      for (let i = node.ch.length - 1; i >= 0; i--) st.push([node.ch[i], depth + 1]);
+    }
+    if (total > UI_LIM.total) exceeded = true;
+  }
+  return invalid ? 0 : exceeded ? 2 : null;
+}
+
+// ---- 閉じた DOM アダプター（ADR 0040 決定 3・4）----
+// DOM への呼び出しは createElement・createTextNode・setAttribute（許可一覧のみ）・value/checked の設定・replaceChildren だけ。
+function uiSet(el, name, v) {
+  if (!UI_SET_ATTRS.includes(name)) throw new InternalError("許可一覧にない属性 " + name);
+  el.setAttribute(name, v);
+}
+
+function uiBuild(doc, node, out) {
+  if (node.t === "text") {
+    out.push(doc.createTextNode(node.v));
+  } else if (node.t === "frag") {
+    for (const c of node.ch) uiBuild(doc, c, out);
+  } else {
+    const el = doc.createElement(UI_TAGS[node.tag]);
+    let kind = 0;
+    for (const a of node.at) if (a.k === "kind") kind = a.v;
+    // Button は常に type=button（form の暗黙の送信にしない）。Input は種類を type に出す。
+    if (node.tag === 8) uiSet(el, "type", "button");
+    else if (node.tag === 10) uiSet(el, "type", UI_KINDS[kind]);
+    for (const a of node.at) {
+      switch (a.k) {
+        case "id": case "class": case "title": case "for": case "name": case "placeholder": case "href":
+          uiSet(el, a.k, a.v);
+          break;
+        case "required": case "disabled":
+          if (a.v) uiSet(el, a.k, "");
+          break;
+        case "value": el.value = a.v; break;
+        case "checked": el.checked = a.v; break;
+        default: break;
+      }
+    }
+    const kids = [];
+    for (const c of node.ch) uiBuild(doc, c, kids);
+    if (kids.length > 0) el.replaceChildren(...kids);
+    out.push(el);
+  }
+}
+
+function uiRender(m, node) {
+  const top = [];
+  uiBuild(m.doc, node, top);
+  m.el.replaceChildren(...top);
+}
+
+// ---- マウントの寿命 ----
+function uiDropValues(m) {
+  const model = m.model;
+  const update = m.update;
+  m.model = undefined;
+  m.update = undefined;
+  dropVal(m.mdrop, model);
+  dropVal(FN_DROP, update);
+}
+
+// cleanup: DOM の切り離し → model・program の破棄 → root の権利の解放。冪等（二重実行しない）。
+function mountCleanup(m) {
+  if (m.state === "disposed") return;
+  m.state = "disposed";
+  let threw = false;
+  try {
+    m.el.replaceChildren();
+  } catch (e) {
+    threw = true;
+  }
+  uiDropValues(m);
+  UI_ACTIVE.delete(m.el);
+  // 最初の失敗を cleanup の二次失敗で上書きしない。
+  if (threw && S !== null && S.hostFail === null) S.hostFail = "DOM の切り離しで例外";
+}
+
+function uiUnmount(m) {
+  mountCleanup(m);
+}
+
+// `ui.mount` の初期化: 木の検査 → 描画。失敗は Result の Err で返し、消費した値を破棄して root を空にする。
+function uiInit(root, node, model, update, mdrop) {
+  const m = { el: root.el, doc: root.doc, state: "running", model, mdrop, update, failure: null };
+  let code = uiValidate(node);
+  if (code === null) {
+    try {
+      uiRender(m, node);
+    } catch (e) {
+      code = 3;
+      try { m.el.replaceChildren(); } catch (e2) { /* 最初の失敗を優先 */ }
+    }
+  }
+  if (code !== null) {
+    m.state = "disposed";
+    uiDropValues(m);
+    UI_ACTIVE.delete(m.el);
+    return { a: 1, f: [{ a: code, f: [] }] };
+  }
+  return { a: 0, f: [m] };
+}
+
+// `view` の中で停止したとき: 消費した値を破棄し、root の権利を解放する（描画はまだ起きていない）。
+function uiAbort(root, model, update, mdrop) {
+  const m = { el: root.el, doc: root.doc, state: "disposed", model, mdrop, update };
+  uiDropValues(m);
+  UI_ACTIVE.delete(root.el);
+}
+
+function uiScrub(el) {
+  try { el.replaceChildren(); } catch (e) { /* 失敗の通知は済んでいる */ }
+  UI_ACTIVE.delete(el);
+}
+
+function uiController(m, prep) {
+  const status = () => {
+    const f = m.failure;
+    return f === null ? { state: m.state } : { state: m.state, failure: { kind: f.kind, message: f.message } };
+  };
+  const dispose = () => {
+    if (m.state === "disposed") return { ok: true };
+    if (S !== null) return { ok: false, failure: { kind: "host", message: "実行中の mount への再入" } };
+    S = { host: prep.host, log: prep.log, traceDrop: prep.traceDrop, traceDead: false, hostFail: null, stop: -1, used: 0 };
+    try {
+      mountCleanup(m);
+      return S.hostFail === null ? { ok: true } : { ok: false, failure: { kind: "host", message: S.hostFail } };
+    } catch (e) {
+      return { ok: false, failure: { kind: "internal", message: e instanceof InternalError ? e.message : String(e) } };
+    } finally {
+      S = null;
+    }
+  };
+  return Object.freeze({ dispose, status });
+}
+
+export function mount(rootElement, host) {
+  if (S !== null) return entryFail("実行中の mount への再入");
+  let doc;
+  try {
+    if (rootElement === null || typeof rootElement !== "object") return entryFail("rootElement が Element でない");
+    doc = rootElement.ownerDocument;
+    const win = doc ? doc.defaultView : null;
+    const El = win ? win.Element : undefined;
+    if (typeof El !== "function" || !(rootElement instanceof El)) return entryFail("rootElement が同じ realm の Element でない");
+    const ln = String(rootElement.localName).toLowerCase();
+    if (ln === "html" || ln === "head" || ln === "body") return entryFail("html・head・body は root にできない");
+    if (rootElement.isConnected !== true) return entryFail("rootElement が文書に接続されていない");
+    if (rootElement.firstChild !== null) return entryFail("rootElement が空でない");
+    if (UI_ACTIVE.has(rootElement)) return entryFail("同じ rootElement が既にマウントされている");
+  } catch (e) {
+    return { ok: false, failure: { kind: "host", message: "rootElement の読み取りで例外" } };
+  }
+  let prep;
+  try {
+    prep = prepare([], host);
+  } catch (e) {
+    return entryFail("host の読み取りで例外");
+  }
+  if (prep.fail) return prep.fail;
+  prep.host = host;
+  UI_ACTIVE.add(rootElement);
+  S = { host, log: prep.log, traceDrop: prep.traceDrop, traceDead: false, hostFail: null, stop: -1, used: 0 };
+  let res;
+  try {
+    const r = exec([{ el: rootElement, doc }]);
+    if (!r.ok) {
+      res = r;
+    } else if (S.hostFail === null && r.value.a === 0) {
+      res = { ok: true, controller: uiController(r.value.f[0], prep) };
+    } else {
+      if (r.value.a === 0) mountCleanup(r.value.f[0]);
+      if (S.hostFail !== null) {
+        res = finishFail();
+      } else {
+        const name = UI_ERRORS[r.value.f[0].a];
+        res = { ok: false, failure: { kind: "entry", error: name, message: "UiError." + name } };
+      }
+    }
+  } catch (e) {
+    res = { ok: false, failure: { kind: "internal", message: e instanceof InternalError ? e.message : String(e) } };
+  } finally {
+    S = null;
+  }
+  if (!res.ok) uiScrub(rootElement);
+  return res;
+}

@@ -240,6 +240,63 @@ pub fn build_project(
     out: &Path,
     trace_drops: bool,
 ) -> Result<(), JsBuildError> {
+    build_inner(root, entry, func, out, trace_drops, false)
+}
+
+/// `sigil build --emit js --ui`: 入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 `dom` だけ）から、
+/// `mount(rootElement, host)` を export する `.mjs` を `out` に書く（ADR 0040 決定 6）。診断・書き出しは `build_project` と同じ。
+pub fn build_ui_project(
+    root: &Path,
+    entry: &Path,
+    func: &str,
+    out: &Path,
+    trace_drops: bool,
+) -> Result<(), JsBuildError> {
+    build_inner(root, entry, func, out, trace_drops, true)
+}
+
+/// `--ui` の入口の署名の検査（生成前。ADR 0040 決定 6）。
+fn check_ui_entry(d: &crate::ast::FnDecl) -> Result<(), String> {
+    use crate::ast::{Effect, Type};
+    let name = &d.name;
+    let is = |t: &Type, n: &str| matches!(t, Type::Path { path, args } if path.len() == 1 && path[0] == n && args.is_empty());
+    if !d.generics.is_empty() {
+        return Err(format!("`--ui` の入口 {name} は総称関数にできない"));
+    }
+    if d.params.len() != 1 || !is(&d.params[0].ty, "UiRoot") {
+        return Err(format!(
+            "`--ui` の入口 {name} の引数は `UiRoot` の 1 つだけ（`fn(UiRoot) -> Result<UiMount, UiError>`）"
+        ));
+    }
+    let ok_ret = matches!(
+        &d.ret,
+        Some(Type::Path { path, args })
+            if path.len() == 1 && path[0] == "Result" && args.len() == 2
+                && is(&args[0], "UiMount") && is(&args[1], "UiError")
+    );
+    if !ok_ret {
+        return Err(format!(
+            "`--ui` の入口 {name} の戻り値は `Result<UiMount, UiError>` でなければならない"
+        ));
+    }
+    let dom_only = d.effects.len() == 1
+        && matches!(&d.effects[0], Effect::Category(c) if c.len() == 1 && c[0] == "dom");
+    if !dom_only {
+        return Err(format!(
+            "`--ui` の入口 {name} の効果は `dom` だけでなければならない"
+        ));
+    }
+    Ok(())
+}
+
+fn build_inner(
+    root: &Path,
+    entry: &Path,
+    func: &str,
+    out: &Path,
+    trace_drops: bool,
+    ui: bool,
+) -> Result<(), JsBuildError> {
     let opts = crate::effects::Options::default();
     let file = crate::project::link_project(root, entry, &opts)
         .map_err(|e| JsBuildError::Run(crate::exec::link_error(e, false)))?;
@@ -247,6 +304,33 @@ pub fn build_project(
         return Err(JsBuildError::Unsupported(vec![
             "入口のモジュールの `targets` に `browser` が必要（ADR 0039 決定 1）".into(),
         ]));
+    }
+    if ui {
+        let Some(d) = file.items.iter().find_map(|i| match i {
+            crate::ast::Item::Fn(d) if d.name == func => Some(d),
+            _ => None,
+        }) else {
+            return Err(JsBuildError::Run(RunError::Entry(format!(
+                "関数 {func} がない"
+            ))));
+        };
+        check_ui_entry(d).map_err(|m| JsBuildError::Run(RunError::Entry(m)))?;
+        let typed = crate::check::typed_with(&file, &opts)
+            .map_err(|e| JsBuildError::Run(RunError::Check(e)))?;
+        let p = crate::lower::lower_ui(&typed, func)
+            .map_err(|e| JsBuildError::Run(RunError::Unsupported(e.0)))?;
+        if let Err(errs) = crate::verify::verify(&p) {
+            return Err(JsBuildError::Internal(format!(
+                "SIR の検証に失敗: {}",
+                errs.join("; ")
+            )));
+        }
+        let mut g = Gen::new(&p);
+        g.trace_drops = trace_drops;
+        g.ui_mode = true;
+        g.run()?;
+        let js = g.finish();
+        return write_atomic(out, &js);
     }
     // 入口の引数の篩型条件は、入口を実行する前に `check` 関数で検査する（ADR 0039 決定 4）。
     // 戻り値の篩型は、値が入口の中で検査済みの形で作られるため、基底型の表現でそのまま渡す。
@@ -402,6 +486,8 @@ struct Gen<'a> {
     dbg_table: bool,
     /// `--trace-drops` の生成物か（`host.traceDrop` を要求し、破棄の記録を渡す）。
     trace_drops: bool,
+    /// `--ui` の出力か（`mount(rootElement, host)` を export する。ADR 0040 決定 6）。
+    ui_mode: bool,
     /// 入口の署名の元の宣言（篩型の入口検査用。`generate` 経由では無い）。
     entry_ast: Option<EntryAst>,
     /// 篩型の名前 -> `check` 関数の生成物での番号。
@@ -591,6 +677,7 @@ impl<'a> Gen<'a> {
             entry_ret: 0,
             dbg_table: false,
             trace_drops: false,
+            ui_mode: false,
             entry_ast: None,
             check_index: HashMap::new(),
             entry_param_checks: vec![],
@@ -645,13 +732,28 @@ impl<'a> Gen<'a> {
     }
 
     fn run(&mut self) -> Result<(), JsBuildError> {
-        if let Some(m) = self.p.ui_use() {
+        if let Some(m) = self.p.ui_use().filter(|_| !self.ui_mode) {
             return Err(JsBuildError::Unsupported(vec![format!(
-                "`std.ui` は JS 出力にできない（{m}。`--ui` の出力は後続段。ADR 0040）"
+                "`std.ui` は `--ui` の出力でだけ JS にできる（{m}。`sigil build --emit js --ui`。ADR 0040 決定 6）"
             )]));
         }
         let entry = self.p.entry;
         self.enqueue(entry, None);
+        if self.ui_mode {
+            // 入口は `fn(UiRoot) -> Result<UiMount, UiError>`。値は `mount` が作る（境界の変換は行わない）。
+            let mut i = 0;
+            while i < self.order.len() {
+                let fid = self.order[i];
+                let body = self.gen_func(fid, i);
+                self.bodies.push(body);
+                i += 1;
+            }
+            return if self.diags.is_empty() {
+                Ok(())
+            } else {
+                Err(JsBuildError::Unsupported(std::mem::take(&mut self.diags)))
+            };
+        }
         // 入口の型（境界の値は ADR 0039 決定 4。借用・関数値・段 3 の集合の外の型は拒否する）。
         {
             let p = self.p;
@@ -772,6 +874,8 @@ impl<'a> Gen<'a> {
                 true
             }
             Ty::List(e) => self.ty_ok(e, vis),
+            // `std.ui` の値（中身は JS 側の不透明な値。型引数 `E` は消える）。
+            Ty::Ui(..) => self.ui_mode,
             Ty::FnRef(ps, r) => ps.iter().all(|x| self.ty_ok(x, vis)) && self.ty_ok(r, vis),
             // `Option<&T>`（`List.get` など）のように、欄に借用を持つ値を許す。
             Ty::Ref(i) | Ty::MutRef(i) => self.ty_ok(i, vis),
@@ -804,7 +908,7 @@ impl<'a> Gen<'a> {
             Ty::Unit => Some(Sc::Unit),
             Ty::Float => Some(Sc::Float),
             Ty::Str => Some(Sc::Str),
-            Ty::ParseError | Ty::Tuple(_) | Ty::Adt(_) | Ty::List(_) | Ty::Bytes => {
+            Ty::ParseError | Ty::Tuple(_) | Ty::Adt(_) | Ty::List(_) | Ty::Bytes | Ty::Ui(..) => {
                 self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Agg)
             }
             Ty::FnRef(..) => self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Fun),
@@ -1096,7 +1200,7 @@ impl<'a> Gen<'a> {
                     format!("copyFn({read})")
                 } else if owned_agg && matches!(op, Operand::Move(_)) {
                     format!("mv({}, {})", r.cont, r.key)
-                } else if owned_agg && !view {
+                } else if owned_agg && !view && !matches!(r.ty, Ty::Ui(..)) {
                     let d = self.desc(&r.ty);
                     format!("conv({d}, {read}, 3)")
                 } else {
@@ -1162,12 +1266,17 @@ impl<'a> Gen<'a> {
 
     /// 呼び出しの結果の置き先の古い値の破棄の記述子（トレースなしでは葉）。
     fn dest_drop(&mut self, f: FuncId, dest: &Place) -> usize {
-        if self.trace_drops {
+        if self.real_drops() {
             let ty = self.local_ty(f, dest.base).clone();
             self.drop_desc(&ty)
         } else {
             0
         }
+    }
+
+    /// 破棄を実行する生成物か（`--trace-drops` の記録、または `--ui` の `UiMount` の cleanup）。
+    fn real_drops(&self) -> bool {
+        self.trace_drops || self.ui_mode
     }
 
     fn stop_idx(&mut self, s: StopId) -> usize {
@@ -1477,6 +1586,16 @@ impl<'a> Gen<'a> {
                 self.drop_descs.push("{ k: \"fn\" }".to_string());
                 i
             }
+            // `UiMount` の破棄は DOM の切り離しを伴う cleanup（ADR 0040 決定 3）。
+            Ty::Ui(crate::ir::UiKind::Mount, _) => {
+                if let Some(&i) = self.drop_idx.get(t) {
+                    return i;
+                }
+                let i = self.drop_descs.len();
+                self.drop_idx.insert(t.clone(), i);
+                self.drop_descs.push("{ k: \"mount\" }".to_string());
+                i
+            }
             _ => 0,
         }
     }
@@ -1709,7 +1828,7 @@ impl<'a> Gen<'a> {
                                     None,
                                     format!("場所 {pl}（型 {}）への代入", ty_name(&d.ty)),
                                 );
-                            } else if self.trace_drops {
+                            } else if self.real_drops() {
                                 // 評価器の `write` と同じく、古い値を破棄してから置き換える。
                                 let dd = self.drop_desc(&d.ty);
                                 if dd == 0 {
@@ -1731,7 +1850,7 @@ impl<'a> Gen<'a> {
                         // `--trace-drops` では、空にする前に評価器と同じ破棄の記録を `host.traceDrop` へ渡す。
                         if pl.proj.is_empty() {
                             let ty = self.local_ty(fid, pl.base).clone();
-                            if self.trace_drops {
+                            if self.real_drops() {
                                 let dd = self.drop_desc(&ty);
                                 if dd != 0 {
                                     s.push_str(&format!(
@@ -1754,6 +1873,142 @@ impl<'a> Gen<'a> {
         }
         s.push_str("      default: return 3;\n    }\n  }\n}\n");
         s
+    }
+
+    /// `std.ui` の標準操作（ADR 0040 決定 1）。値を作る操作は呼び出しの場で即時に作り、`ui.mount` は `view` を呼ぶ
+    /// 枠（`hofUiMount`）を積む。イベント属性は本段では未対応として拒否する（Issue #889 範囲 5）。
+    #[allow(clippy::too_many_arguments)]
+    fn ui_call(
+        &mut self,
+        f: FuncId,
+        b: Builtin,
+        args: &[Operand],
+        dest: &Place,
+        next: usize,
+        cleanup: usize,
+        stop: StopId,
+        line: Option<u32>,
+    ) -> String {
+        use Builtin::*;
+        if matches!(b, UiOnClick | UiOnSubmit | UiOnInput | UiOnCheck) {
+            let name = crate::ir::UI_OPS
+                .iter()
+                .find(|(_, x)| *x == b)
+                .map(|(n, _)| *n)
+                .unwrap_or("");
+            self.unsupported(
+                f,
+                line,
+                format!("`ui.{name}`（イベント属性）は未対応（イベント配送は後続段。この段の `--ui` は初期描画まで。ADR 0040 決定 2、Issue #889）"),
+            );
+            return String::new();
+        }
+        let Some(d) = self.dest(f, dest) else {
+            return String::new();
+        };
+        let want = match b {
+            UiText | UiFragment | UiAttrId | UiAttrClassName | UiAttrTitle | UiAttrLabelFor
+            | UiAttrName | UiAttrPlaceholder | UiAttrDisabled | UiAttrChecked | UiAttrRequired
+            | UiAttrValue | UiAttrInputKind | UiAttrHref | UiUrl | UiUnmount | UiDisplay => 1,
+            UiElement | UiMount => 3,
+            _ => 0,
+        };
+        if args.len() != want {
+            self.unsupported(f, line, format!("標準操作 {b:?} の引数の個数"));
+            return String::new();
+        }
+        let simple = |e: String| format!("        l[{d}] = {e}; fr.bb = {next}; continue;\n");
+        let attr = |this: &mut Self, key: &str, conv: &str| -> String {
+            match this.operand(f, &args[0]) {
+                Some((x, _)) => simple(format!("{{ k: \"{key}\", v: {x}{conv} }}")),
+                None => String::new(),
+            }
+        };
+        match b {
+            UiText => match self.operand(f, &args[0]) {
+                Some((x, _)) => simple(format!("{{ t: \"text\", v: {x} }}")),
+                None => String::new(),
+            },
+            UiDisplay => {
+                let Some((x, sc, aty)) = self.operand_full(f, &args[0], true) else {
+                    return String::new();
+                };
+                let show = match sc {
+                    Sc::Agg => {
+                        if self.has_str(&aty, &mut HashSet::new()) {
+                            self.dbg_table = true;
+                        }
+                        let di = self.desc(&aty);
+                        format!("show({di}, {x}, false)")
+                    }
+                    Sc::Int => format!("String({x})"),
+                    Sc::Float => format!("fmtFloat({x})"),
+                    Sc::Str => x.clone(),
+                    Sc::Bool => format!("({x} ? \"true\" : \"false\")"),
+                    Sc::Unit => "\"()\"".to_string(),
+                    Sc::Fun => {
+                        self.unsupported(f, line, "関数値の ui.display".into());
+                        return String::new();
+                    }
+                };
+                simple(show)
+            }
+            UiElement => {
+                let xs: Vec<Option<(String, Sc)>> =
+                    args.iter().map(|a| self.operand(f, a)).collect();
+                match (&xs[0], &xs[1], &xs[2]) {
+                    (Some((t, _)), Some((a, _)), Some((c, _))) => {
+                        simple(format!("{{ t: \"el\", tag: {t}.a, at: {a}, ch: {c} }}"))
+                    }
+                    _ => String::new(),
+                }
+            }
+            UiFragment => match self.operand(f, &args[0]) {
+                Some((c, _)) => simple(format!("{{ t: \"frag\", ch: {c} }}")),
+                None => String::new(),
+            },
+            UiAttrId => attr(self, "id", ""),
+            UiAttrClassName => attr(self, "class", ""),
+            UiAttrTitle => attr(self, "title", ""),
+            UiAttrLabelFor => attr(self, "for", ""),
+            UiAttrName => attr(self, "name", ""),
+            UiAttrPlaceholder => attr(self, "placeholder", ""),
+            UiAttrDisabled => attr(self, "disabled", ""),
+            UiAttrChecked => attr(self, "checked", ""),
+            UiAttrRequired => attr(self, "required", ""),
+            UiAttrValue => attr(self, "value", ""),
+            UiAttrInputKind => attr(self, "kind", ".a"),
+            UiAttrHref => attr(self, "href", ""),
+            UiUrl => match self.operand(f, &args[0]) {
+                Some((x, _)) => simple(format!("uiUrl({x})")),
+                None => String::new(),
+            },
+            UiUnmount => match self.operand(f, &args[0]) {
+                Some((x, _)) => format!(
+                    "        uiUnmount({x});\n        l[{d}] = null; fr.bb = {next}; continue;\n"
+                ),
+                None => String::new(),
+            },
+            UiMount => {
+                let root = self.operand(f, &args[0]);
+                let model = self.operand_full(f, &args[1], false);
+                let prog = self.operand(f, &args[2]);
+                let (Some((rx, _)), Some((mx, _, mty)), Some((px, _))) = (root, model, prog) else {
+                    return String::new();
+                };
+                let md = self.drop_desc(&mty);
+                let k = self.stop_idx(stop);
+                let dd = self.dest_drop(f, dest);
+                self.hof.insert("uiMount");
+                format!(
+                    "        {{ const pg = {px};\n        fr.cs = [HOF_UIMOUNT, [{rx}, {mx}, pg[0], pg[1], {md}, {k}], {d}, {next}, {cleanup}, {k}, {dd}];\n        return 1; }}\n"
+                )
+            }
+            _ => {
+                self.unsupported(f, line, format!("標準操作 {b:?}"));
+                String::new()
+            }
+        }
     }
 
     fn stop_js(&mut self, stop: StopId, cleanup: usize) -> String {
@@ -2220,6 +2475,9 @@ impl<'a> Gen<'a> {
                             name.to_uppercase()
                         )
                     }
+                    Callee::Builtin(b) if b.is_ui() => {
+                        self.ui_call(f, *b, args, dest, *next, *cleanup, *stop, line)
+                    }
                     Callee::Builtin(b) => {
                         self.unsupported(
                             f,
@@ -2428,6 +2686,7 @@ impl<'a> Gen<'a> {
         out.push_str(&format!("const DBG_ESC = [{}];\n", esc.join(",")));
         out.push_str(&format!("const NEEDS_LOG = {};\n", self.uses_log));
         out.push_str(&format!("const TRACE_DROPS = {};\n", self.trace_drops));
+        out.push_str(&format!("const REAL_DROPS = {};\n", self.real_drops()));
         out.push_str(&format!("const NFN = {nfn};\n"));
         let hof_map_idx = used_hof
             .iter()
@@ -2488,7 +2747,13 @@ impl<'a> Gen<'a> {
             }
         }
         out.push_str(&format!("const FUNCS = [{}];\n\n", funcs.join(", ")));
-        out.push_str(RUNTIME);
+        if self.ui_mode {
+            // `--ui` の出力は `invoke` ではなく `mount(rootElement, host)` を export する（ADR 0040 決定 6）。
+            out.push_str(&RUNTIME.replace("export function invoke", "function invoke"));
+            out.push_str(UI_RUNTIME);
+        } else {
+            out.push_str(RUNTIME);
+        }
         out
     }
 }
@@ -2530,6 +2795,21 @@ fn float_lit(x: f64) -> String {
 /// 高階操作の組み込み枠（名前, 引数を置く局所, 本体）。SIR の関数と同じ枠の規約（`fr.cs` で呼び、戻りは `fr.l[0]`）で動くので、
 /// 関数値の呼び出しも論理スタックの上の枠になり、JS の呼び出し深さに依らない。局所は 10 個、`l[7]` は停止の地点。
 const HOF_FRAMES: &[(&str, &str, &str)] = &[
+    // `ui.mount(root, model, program)`: `view(&model)` を呼び、木を検査して描画する（ADR 0040 決定 2）。
+    // 引数の局所: [4] root、[1] model、[2] view、[3] update、[8] model の破棄の記述子、[7] 停止の地点。
+    (
+        "uiMount",
+        "[4, 1, 2, 3, 8, 7]",
+        r#"function hofUiMount(fr) {
+  const l = fr.l;
+  switch (fr.bb) {
+    case 0: return hofCall(fr, l[1], 6, 1, 2);
+    case 1: l[0] = uiInit(l[4], l[6], l[1], l[3], l[8]); return 0;
+    case 2: uiAbort(l[4], l[1], l[3], l[8]); return 2;
+    default: return 2;
+  }
+}"#,
+    ),
     (
         "map",
         "[1, 2, 3, 8, 7]",
@@ -2649,6 +2929,9 @@ const HOF_PRELUDE: &str = r#"function hofCall(fr, a, dest, next, cleanup) {
   return 1;
 }
 "#;
+
+/// `--ui` の出力に足すランタイム（`mount` の export・木の検査・閉じた DOM アダプター。ADR 0040）。
+const UI_RUNTIME: &str = include_str!("ui_runtime.js");
 
 /// 生成物に同梱するランタイム（枠の積み山・境界の検査・ホスト呼び出し）。外部のコードも Node.js の API も要求しない。
 const RUNTIME: &str = r#"function fmtFloat(x) {
@@ -2799,7 +3082,7 @@ function silFn(v) {
 // 値の破棄を評価器の `trace_drops` と同じ順で記録する（構造体だけが記録の対象で、
 // 移動済みの欄を持つ構造体は自分を記録せず、欄・要素を宣言順にたどる。影写しは記録しない）。
 function dropVal(ty0, v0) {
-  if (!TRACE_DROPS || ty0 === 0) return;
+  if (!REAL_DROPS || ty0 === 0) return;
   const st = [[ty0, v0]];
   while (st.length > 0) {
     const t = st.pop();
@@ -2811,7 +3094,7 @@ function dropVal(ty0, v0) {
       case "struct": {
         let moved = false;
         for (let i = 0; i < d.e.length; i++) if (v[i] === undefined) moved = true;
-        if (!moved) hostTrace(show(d.s, v, true));
+        if (TRACE_DROPS && !moved) hostTrace(show(d.s, v, true));
         for (let i = d.e.length - 1; i >= 0; i--) st.push([d.e[i], v[i]]);
         break;
       }
@@ -2826,6 +3109,9 @@ function dropVal(ty0, v0) {
         for (let i = es.length - 1; i >= 0; i--) st.push([es[i], v.f[i]]);
         break;
       }
+      case "mount":
+        mountCleanup(v);
+        break;
       case "fn":
         if (v.e !== null) {
           const rc = (v.e[RC] || 1) - 1;

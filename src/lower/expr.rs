@@ -983,6 +983,12 @@ impl<'a> L<'a> {
                     "task.channel" => Builtin::TaskChannel,
                     // 複数ルートの入口（ADR 0031 決定 4-1）。検査器の登録と実体は PR 6-3d。
                     "task.roots" | "task.roots_grace" => Builtin::RootsScope,
+                    n if n.starts_with("ui.") && self.ui_mode => {
+                        match ir::Builtin::ui_op(&n[3..]) {
+                            Some(b) => b,
+                            None => return bail(format!("名前空間の関数 {n}")),
+                        }
+                    }
                     n => return bail(format!("名前空間の関数 {n}")),
                 };
                 Ok(self.emit_call(Callee::Builtin(b), ops, ret))

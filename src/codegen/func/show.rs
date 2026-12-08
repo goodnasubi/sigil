@@ -1303,17 +1303,15 @@ impl<'a, 'p> Fx<'a, 'p> {
         self.b.ins().brif(high, lh, NOARGS, l_only, NOARGS);
         self.b.switch_to_block(lh_f);
         self.b.ins().brif(high, h_only, NOARGS, neither, NOARGS);
-        // 両方: 余りの 2 倍と S で近い方（ちょうど半分なら偶数へ）。
+        // 両方: 余りの 2 倍と S で近い方（ちょうど半分は上へ。Rust の `{}`＝評価器・JS・Wasm と同じ）。
         self.b.switch_to_block(lh);
         self.bi_copy(at, ar);
         self.bi_add(at, ar);
         let c3 = self.bi_cmp(at, as_);
-        let d_lsb = self.b.ins().band_imm_s(d, 1);
-        let odd = self.b.ins().icmp_imm_s(IntCC::Equal, d_lsb, 1);
-        let up_gt = self.b.ins().icmp_imm_s(IntCC::SignedGreaterThan, c3, 0);
-        let up_eq = self.b.ins().icmp_imm_s(IntCC::Equal, c3, 0);
-        let up_tie = self.b.ins().band(up_eq, odd);
-        let up = self.b.ins().bor(up_gt, up_tie);
+        let up = self
+            .b
+            .ins()
+            .icmp_imm_s(IntCC::SignedGreaterThanOrEqual, c3, 0);
         let d_p1 = self.b.ins().iadd_imm_s(d, 1);
         let dfin = self.b.ins().select(up, d_p1, d);
         self.emit_digit(dbase, dcaddr, dfin);

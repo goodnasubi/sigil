@@ -423,6 +423,63 @@ function blockWrite(di, x) {
   }
 }
 
+// 応答 `v0` の篩型条件を、検査の関数（`ui_check_N`）で検査する（JS 出力の `clientRefine` と同じ順序・同じ記述子の形）。値は検査の関数ごとに
+// 線形メモリへ新しく作って渡す（検査の関数は値を消費する）。戻りは 0（合格）・1（違反）、または停止の失敗 `{ fail }`。
+function clientRefineW(hh, ci, v0) {
+  const chk = hh.chk;
+  const st = [[ci, v0, 0]];
+  while (st.length > 0) {
+    const t = st.pop();
+    const d = chk.tys[t[0]];
+    const v = t[1];
+    if (t[2] === 1) {
+      const bd = TYS[d.d];
+      let arg;
+      switch (bd.k) {
+        case "int": arg = v; break;
+        case "float": arg = v; break;
+        case "bool": arg = v ? 1 : 0; break;
+        case "unit": arg = 0; break; // 検査の関数は `Unit` の引数を持たない（値は使われない）
+        default: arg = blockWrite(d.d, v);
+      }
+      H.stopG.value = 0;
+      const p = inWasm(() => hh.ex[d.f](arg));
+      const stp = H.stopG.value;
+      if (stp !== 0) {
+        H.stopG.value = 0;
+        return { fail: stopFailure(stp) };
+      }
+      const arm = new DataView(H.mem.buffer).getInt32(p, true);
+      // 戻り値のブロックは検査の直後に破棄する（JS 出力は検査のコピーを `to_event` の前に破棄する。破棄の記録の順序を揃える）。
+      dropVal(hh, d.rt, p);
+      flushIfIdle(hh);
+      if (arm !== 0) return 1;
+      continue;
+    }
+    switch (d.k) {
+      case "refined":
+        st.push([t[0], v, 1]);
+        if (d.e >= 0) st.push([d.e, v, 0]);
+        break;
+      case "list":
+        if (d.e >= 0) for (let i = v.length - 1; i >= 0; i--) st.push([d.e, v[i], 0]);
+        break;
+      case "tuple":
+      case "struct":
+        for (let i = d.e.length - 1; i >= 0; i--) if (d.e[i] >= 0) st.push([d.e[i], v[i], 0]);
+        break;
+      case "enum": {
+        const es = d.v[v.a];
+        for (let i = es.length - 1; i >= 0; i--) if (es[i] >= 0) st.push([es[i], v.f[i], 0]);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return 0;
+}
+
 // `Result<Resp, ClientError>` のブロック（`Ok` は腕 0、`Err` は腕 1。`ClientError` の腕は共有の `CLIENT_ERR`）。
 function resultBlock(site, res) {
   const p = walloc(16);
@@ -465,10 +522,15 @@ function clientCompleteW(m, fid, site, res) {
     }
     m.busy = true;
     S = { host: m.prep.host, log: m.prep.log, traceDrop: m.prep.traceDrop, traceDead: false, hostFail: null, stop: -1, used: 0 };
+    let fnDropped = false;
     try {
       let fail = null;
-      const arg = resultBlock(site, res);
-      const r = wcall(f.tid, f.ptr, arg, 0);
+      // 応答の篩型の違反は `DecodeError`（言語上の停止は停止として扱う）。
+      let rc = 0;
+      if (res.a === 0 && site.chk >= 0) rc = clientRefineW(hh, site.chk, res.f[0]);
+      if (rc === 1) res = { a: 1, f: [{ a: CLIENT_ERR.decode, f: [] }] };
+      const r = rc.fail ? rc : wcall(f.tid, f.ptr, resultBlock(site, res), 0);
+      fnDropped = true;
       dropVal(hh, f.tid, f.ptr);
       if (r.fail) fail = r.fail;
       else if (S.hostFail !== null) fail = { kind: "host", message: S.hostFail };
@@ -476,6 +538,7 @@ function clientCompleteW(m, fid, site, res) {
       flushIfIdle(hh);
       if (fail !== null) uiFail(m, fail);
     } catch (e) {
+      if (!fnDropped) dropVal(hh, f.tid, f.ptr);
       try { flush(hh); } catch (e2) { /* 最初の失敗を優先する */ }
       uiFail(m, failOf(e));
     } finally {
@@ -632,7 +695,7 @@ export function mountWasm(module, rootElement, host) {
   let inst;
   const hs = new Handles();
   const prev = H;
-  H = { hs, q: [], cur: 0, busy: 0, stops, ex: null, mem: null, stopG: null, prep, tys: client.tys, sites: client.sites };
+  H = { hs, q: [], cur: 0, busy: 0, stops, ex: null, mem: null, stopG: null, prep, tys: client.tys, sites: client.sites, chk: client.chk };
   const imports = makeImports();
   try {
     const memory = new WebAssembly.Memory({ initial: mem.initial, maximum: mem.maximum });

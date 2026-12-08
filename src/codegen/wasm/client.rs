@@ -4,8 +4,10 @@
 //! JS 出力と同じ JSON の規則（共有の `ui_client.js`）で直列化する。応答も同じ規則で復号して線形メモリへ書く。
 //! 記述子と発行地点はカスタムセクション `sigil.client`（JSON）に持つ。
 
+use super::entry_check::{CheckFns, Chk};
 use super::gen::operand_ty;
 use super::types::*;
+use crate::codegen::js::{ast_of_sir_with, collect_refined, EntryAst};
 use crate::ir::*;
 use std::collections::HashMap;
 
@@ -19,6 +21,8 @@ pub struct Site {
     /// 要求を入れる 1 組の入れ物・`to_event` の関数値の型記述子（`Tys` の番号）。
     pub box_t: u32,
     pub fn_t: u32,
+    /// 応答 `Resp` の篩型検査の根（`chk.tys` の番号。検査が要らなければ -1。Issue #937）。
+    pub chk: i64,
 }
 
 #[derive(Default)]
@@ -26,6 +30,8 @@ pub struct Client {
     descs: Vec<String>,
     map: HashMap<Ty, usize>,
     pub sites: Vec<Site>,
+    /// 応答の篩型検査の記述子の表（`sigil.client` の `chk.tys`。Issue #937）。
+    pub chk_descs: Vec<String>,
 }
 
 impl Client {
@@ -108,13 +114,18 @@ impl Client {
             .iter()
             .map(|s| {
                 format!(
-                    r#"{{"req":{},"resp":{},"box":{},"fn":{}}}"#,
-                    s.req_d, s.resp_d, s.box_t, s.fn_t
+                    r#"{{"req":{},"resp":{},"box":{},"fn":{},"chk":{}}}"#,
+                    s.req_d, s.resp_d, s.box_t, s.fn_t, s.chk
                 )
             })
             .collect();
+        let chk = if self.chk_descs.is_empty() {
+            String::new()
+        } else {
+            format!(r#","chk":{{"tys":[{}]}}"#, self.chk_descs.join(","))
+        };
         format!(
-            r#"{{"tys":[{}],"sites":[{}]}}"#,
+            r#"{{"tys":[{}],"sites":[{}]{chk}}}"#,
             self.descs.join(","),
             sites.join(",")
         )
@@ -142,7 +153,7 @@ pub fn boundary_json(
                 let rs: Vec<String> = roots.iter().map(|x| x.to_string()).collect();
                 format!(
                     r#","chk":{{"tys":[{}],"params":[{}]}}"#,
-                    k.descs.join(","),
+                    k.descs().join(","),
                     rs.join(",")
                 )
             } else {
@@ -159,27 +170,32 @@ pub fn boundary_json(
 }
 
 /// 入口から辿れる関数の `client.fetch` を走査して発行地点を作る。生成前に拒否すべきものは `(関数の添字, 理由)` で返す。
+///
+/// `ck` は応答の篩型検査の入力（元の宣言と、篩型の名前 → 検査の関数の export 名・戻り値の型番号。Issue #937）。無いとき（SIR だけで
+/// 生成する API）は、篩型の宣言があるプログラムを黙って検査を外さず拒否する。SIR には篩型の宣言が残らないので、`check` 関数の形
+/// （引数 1 つ `self`（借用でない）→ `Option<その型>`）で見分ける。
 pub fn scan(
     p: &Program,
     order: &[(FuncId, Option<FuncId>)],
     tys: &Tys,
+    ck: Option<(&EntryAst, &CheckFns)>,
 ) -> Result<Client, Vec<(FuncId, String)>> {
     let mut c = Client::default();
     let mut errs = vec![];
-    // 応答の篩型の検査（`check` 関数）は段 4 では扱わない: 篩型の宣言があるプログラムで黙って検査を外さず拒否する。
-    // SIR には篩型の宣言が残らないので、`check` 関数の形（引数 1 つ `self`（借用でない）→ `Option<その型>`）で見分ける。
-    let refined = p.funcs.iter().any(|g| {
-        let [pl] = g.params[..] else { return false };
-        let l = &g.locals[pl];
-        if l.name != "self" || is_ref(&l.ty) {
-            return false;
-        }
-        let Ty::Adt(id) = &g.ret else { return false };
-        let d = &p.types[*id];
-        d.name == "Option"
-            && matches!(&d.kind, TypeKind::Enum { variants }
+    let mut chk = ck.map(|(ea, fns)| Chk::new(ea, p, fns));
+    let refined = ck.is_none()
+        && p.funcs.iter().any(|g| {
+            let [pl] = g.params[..] else { return false };
+            let l = &g.locals[pl];
+            if l.name != "self" || is_ref(&l.ty) {
+                return false;
+            }
+            let Ty::Adt(id) = &g.ret else { return false };
+            let d = &p.types[*id];
+            d.name == "Option"
+                && matches!(&d.kind, TypeKind::Enum { variants }
                 if variants.iter().any(|v| v.fields.first() == Some(&l.ty)))
-    });
+        });
     for &(f, _) in order {
         let func = &p.funcs[f];
         for b in &func.blocks {
@@ -245,6 +261,18 @@ pub fn scan(
             if bad || c.site(&req, &fnty).is_some() {
                 continue;
             }
+            let mut chk_root = -1;
+            if let (Some((ea, fns)), Some(k)) = (ck, chk.as_mut()) {
+                if !ea.refined.is_empty() {
+                    match chk_root_of(ea, p, fns, k, &mut c, &resp) {
+                        Ok(r) => chk_root = r,
+                        Err(why) => {
+                            errs.push((f, why));
+                            continue;
+                        }
+                    }
+                }
+            }
             let (req_d, resp_d) = (c.desc(p, &req), c.desc(p, &resp));
             let boxty = Ty::Tuple(vec![req.clone()]);
             c.sites.push(Site {
@@ -254,12 +282,45 @@ pub fn scan(
                 resp_d,
                 box_t: tys.id(&boxty),
                 fn_t: tys.id(&fnty),
+                chk: chk_root,
             });
         }
+    }
+    if let Some(k) = chk {
+        c.chk_descs = k.descs().to_vec();
     }
     if errs.is_empty() {
         Ok(c)
     } else {
         Err(errs)
     }
+}
+
+/// 応答 `resp` の篩型検査の根（`chk.tys` の番号。篩型を含まなければ -1）。検査を付けられない応答の型は理由を返す（黙って外さない）。
+fn chk_root_of(
+    ea: &EntryAst,
+    p: &Program,
+    fns: &CheckFns,
+    k: &mut Chk<'_>,
+    c: &mut Client,
+    resp: &Ty,
+) -> Result<i64, String> {
+    let Some(ast) = ast_of_sir_with(ea, p, resp) else {
+        return Err(
+            "`client.fetch` の応答に総称の利用者の型を含められない（篩型を持つプログラムでは応答の篩型検査を付けられない。ADR 0041 決定 2）"
+                .to_string(),
+        );
+    };
+    let (mut names, mut amb) = (vec![], vec![]);
+    collect_refined(ea, &ast, &mut Default::default(), &mut names, &mut amb);
+    if !amb.is_empty() {
+        return Err(format!(
+            "応答の型 `{}` に対応する宣言が決められない（修飾した名前で書く）",
+            amb.join(", ")
+        ));
+    }
+    if let Some(n) = names.iter().find(|n| !fns.contains_key(*n)) {
+        return Err(format!("篩型 {n} の check 関数が SIR にない"));
+    }
+    Ok(k.root(c, &ast, resp).map_or(-1, |x| x as i64))
 }

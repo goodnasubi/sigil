@@ -507,11 +507,13 @@ function conv(ty0, v0, mode) {
         const n = d.e.length;
         let src = v;
         if (mode === 0) {
+          // host の値の各プロパティ（`fields`・`length`）は 1 回だけ読む（getter／Proxy で読みのたびに値が変わっても、検査した値だけを使う。Issue #937）。
           if (d.k === "tuple") {
             if (!Array.isArray(v) || v.length !== n) bad("組は要素数 " + n + " の array でなければならない");
           } else {
-            if (v === null || typeof v !== "object" || !Array.isArray(v.fields) || v.fields.length !== n) bad("構造体 " + d.n + " は fields が " + n + " 個の { fields } でなければならない");
-            src = v.fields;
+            const fl = v === null || typeof v !== "object" ? undefined : v.fields;
+            if (!Array.isArray(fl) || fl.length !== n) bad("構造体 " + d.n + " は fields が " + n + " 個の { fields } でなければならない");
+            src = fl;
           }
           if (path.has(v)) bad("循環した値は渡せない");
           path.add(v);
@@ -530,10 +532,11 @@ function conv(ty0, v0, mode) {
           path.add(v);
           stack.push([v]);
         }
-        const dst = new Array(v.length);
+        const len = v.length;
+        const dst = new Array(len);
         if (mode === 3) dst[SIL] = 1;
         c[k] = dst;
-        for (let i = v.length - 1; i >= 0; i--) stack.push([d.e, v[i], dst, i]);
+        for (let i = len - 1; i >= 0; i--) stack.push([d.e, v[i], dst, i]);
         break;
       }
       case "bytes": {
@@ -556,8 +559,10 @@ function conv(ty0, v0, mode) {
         let arm;
         let fs;
         if (mode === 0) {
-          if (v === null || typeof v !== "object" || typeof v.tag !== "number" || !Number.isInteger(v.tag) || v.tag < 0 || v.tag >= d.v.length) bad("列挙型 " + d.n + " は腕番号 tag を持つ { tag, fields } でなければならない");
-          arm = v.tag;
+          // `tag`・`fields`・`length` は 1 回だけ読む（Issue #937）。
+          const tg = v === null || typeof v !== "object" ? undefined : v.tag;
+          if (typeof tg !== "number" || !Number.isInteger(tg) || tg < 0 || tg >= d.v.length) bad("列挙型 " + d.n + " は腕番号 tag を持つ { tag, fields } でなければならない");
+          arm = tg;
           fs = v.fields;
           if (!Array.isArray(fs) || fs.length !== d.v[arm].e.length) bad("列挙型 " + d.n + " の腕 " + d.v[arm].n + " は fields が " + d.v[arm].e.length + " 個でなければならない");
           if (path.has(v)) bad("循環した値は渡せない");

@@ -200,3 +200,18 @@ Issue #917（段2）のレビューで、`memory.grow` の失敗を既存のリ�
 - 試験: `tests/wasm_exhaust_935.rs`（メモリの最大を小さくした host で、列・`Bytes`・所有要素・呼ばれた側の枯渇を、停止の種類・関数・行・破棄記録・`live_blocks` で確認する）。
 
 - 入出力 JSON は、見張りが保管している（`typesafe-p2-4-grow-20261208-input.json`、`typesafe-p2-4-grow-20261208-output.json`）。本 ADR には転記していない。
+
+## 追記: `client.fetch`／`client.fetch_auth` の応答の篩型検査（Issue #937、2026-12-09）
+
+段 4（Issue #921）では、篩型の宣言があるプログラムの `client.fetch` を、応答の検査を黙って外さないために生成前に拒否していた（JS 出力は応答の篩型検査を実装済みで、書けるプログラムの非対称があった）。Issue #937 でこれを解消した。
+
+- **規則**: JS 出力と同じ。`Resp` の中の篩型（構造体の欄・`List` の要素・`Option`／`Result`・組・入れ子の構造体）の値ごとに、その篩型の `check` 関数を呼ぶ。検査の記述子の木は入口の引数の検査（Issue #926）と同じ形で、辿り方の実装も JS 出力と共有する（`src/codegen/check_desc.rs`）。
+- **不合格の応答**: JS 出力と同じ `Err(ClientError.DecodeError)` として `to_event` へ渡す（`fetch`・`fetch_auth` とも）。`check` 関数が停止したときは、停止の種類・関数・行つきのマウントの失敗にする。
+- **実装**: 通信を使う UI 出力では、宣言された篩型の `check` 関数を `ui_check_N` として export し、host が検査の木を辿って、値ごとに線形メモリへ新しく作って呼ぶ（検査の関数は値を消費する）。戻りの `Option` のブロックは host が破棄する。`sigil.client` の発行地点に検査の根（`chk`）と、検査の記述子の表（`chk.tys`）を持つ。
+- **範囲**: `sigil build --emit wasm --ui`（元の宣言を渡せる生成経路）。SIR だけから生成する API（`generate_with`）は、篩型の宣言を知れないので、従来どおり応答の検査を外さず拒否する。応答の型に総称の利用者の型が入る場合は、JS 出力と同じく拒否する。
+- 試験: `tests/wasm_client_refined_937.rs`（JS 出力との記録の一致。`fetch`・`fetch_auth`、`Resp` の内側の篩型、`check` 関数の停止）。
+
+同じ Issue で、次の 3 点を直した。
+- JS 出力の入口の検査（`conv(…, 0)`）が、host の値の `tag`・`fields`・`length` を複数回読んでいた。各 1 回だけ読むようにした（Wasm 側は Issue #929 で解消済みだった。試験: `tests/wasm_boundary_925.rs` の `js_entry_check_reads_each_property_once`）。
+- 入口検査の記述子の木の辿り方が JS 出力と Wasm 出力で二重にあったので、`check_desc` に 1 つにした（出力の書式と、篩型の節の中身だけが各出力に残る）。生成物は変わらない。
+- 値表現のコメント（`wasm_boundary.js`・`wasm/types.rs`）に `ParseError`（境界の表現は `null`）を足した（Issue #930 の記載漏れ）。

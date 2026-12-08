@@ -1,6 +1,7 @@
 // 非 UI の入口の境界（P2-4 段 5 後続。Issue #925）。型記述子（`sigil.entry`）で、JS 出力の境界と同じ値の表現を線形メモリへ
 // 書き・から読む。値の表現は JS 出力と同じ: Int=bigint、Float=number、Bool=boolean、Unit=null、String=string、Bytes=Uint8Array、
-// 組・`List`=array、構造体=`{ fields }`、列挙型（`Option`・`Result` を含む）=`{ tag, fields }`。メモリは内部に閉じる。
+// 組・`List`=array、構造体=`{ fields }`、列挙型（`Option`・`Result` を含む）=`{ tag, fields }`、ParseError=null（中身を持たない。
+// 検査は `null` だけを受け、線形メモリでは所有ブロックのない i32 の欄に 0 を置く。Issue #930）。メモリは内部に閉じる。
 let ldBusy = false;
 
 function ldCustom(module, name) {

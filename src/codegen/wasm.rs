@@ -327,13 +327,27 @@ pub(crate) fn generate_report_checked(
     // 入口の引数の篩型の `check` 関数（型名と同じ名前で、引数は `self` 1 個）。
     let mut check_fns: Vec<(String, FuncId)> = vec![];
     let mut diags: Vec<String> = vec![];
-    if let (Some(ea), true) = (ea, opts.boundary) {
-        for name in &ea.check_names {
+    // UI 出力（`boundary` でない）では、`client.fetch` の応答の篩型検査（Issue #937）に使う: 宣言された篩型の `check` 関数のうち SIR にあるものを
+    // 生成物に含める（`--ui` の lowering は、通信を使うときすべての篩型の `check` を SIR に含める）。応答の型に現れるのに無いものは、走査が拒否する。
+    if let Some(ea) = ea {
+        let ui_names: Vec<String>;
+        let names = if opts.boundary {
+            &ea.check_names
+        } else if uses_net_client(p) {
+            ui_names = ea.refined.iter().map(|(n, _)| n.clone()).collect();
+            &ui_names
+        } else {
+            &[][..].to_vec()
+        };
+        for name in names {
             match p.funcs.iter().rposition(|f| {
                 f.name == *name && f.params.len() == 1 && f.locals[f.params[0]].name == "self"
             }) {
                 Some(fid) => check_fns.push((name.clone(), fid)),
-                None => diags.push(format!("篩型 {name} の check 関数が SIR にない")),
+                None if opts.boundary => {
+                    diags.push(format!("篩型 {name} の check 関数が SIR にない"))
+                }
+                None => {}
             }
         }
     }
@@ -484,7 +498,27 @@ pub(crate) fn generate_report_checked(
     let order_ids: Vec<FuncId> = order.iter().map(|(f, _)| *f).collect();
     let hosts = ui::needed(p, &order_ids, &tys.list);
     let host_names: Vec<String> = hosts.iter().map(|s| s.to_string()).collect();
-    let client = match client::scan(p, &order, &tys) {
+    // 篩型の検査の関数の export 名（boundary は `bd_check_N`、UI は `ui_check_N`）と、戻り値 `Option<基底型>` の型番号。
+    let mut check_exports: entry_check::CheckFns = HashMap::new();
+    for (i, (tname, fid)) in check_fns.iter().enumerate() {
+        let en = format!(
+            "{}{i}",
+            if opts.boundary {
+                "bd_check_"
+            } else {
+                "ui_check_"
+            }
+        );
+        let rt = p.funcs[*fid].ret.clone();
+        let rt = if is_heap(&rt) { tys.id(&rt) as i64 } else { -1 };
+        check_exports.insert(tname.clone(), (en, rt));
+    }
+    let client = match client::scan(
+        p,
+        &order,
+        &tys,
+        ea.filter(|_| !opts.boundary).map(|ea| (ea, &check_exports)),
+    ) {
         Ok(c) => c,
         Err(es) => {
             return Err(WasmBuildError::Unsupported(
@@ -729,7 +763,6 @@ pub(crate) fn generate_report_checked(
         body: w,
     }));
     let entry_wrapper = ib + (fns.len() as u32 - 1);
-    let mut check_exports: HashMap<String, String> = HashMap::new();
     let mut exports: Vec<(String, u8, u32)> = vec![
         ("entry".into(), 0, entry_wrapper),
         ("stop".into(), 3, rt::G_STOP),
@@ -767,7 +800,7 @@ pub(crate) fn generate_report_checked(
         exports.push(("bd_alloc".into(), 0, ib + rt::F_ALLOC));
         exports.push(("bd_drop".into(), 0, pg.f_drop()));
         // 篩型の検査: `check` を呼んで腕番号（Some=0 が合格）を返す。停止は `stop` に残る。
-        for (i, (tname, fid)) in check_fns.iter().enumerate() {
+        for (tname, fid) in check_fns.iter() {
             let params = fns[(pg.fidx[fid] - ib) as usize].params.clone();
             let n = params.len() as u32;
             let mut w = Asm::new();
@@ -785,9 +818,31 @@ pub(crate) fn generate_report_checked(
                 locals: vec![I32],
                 body: w,
             }));
-            let en = format!("bd_check_{i}");
-            exports.push((en.clone(), 0, ib + fns.len() as u32 - 1));
-            check_exports.insert(tname.clone(), en);
+            exports.push((check_exports[tname].0.clone(), 0, ib + fns.len() as u32 - 1));
+        }
+    }
+    // 応答の篩型の検査（UI 出力。Issue #937）: `check` を呼んで戻り値 `Option<基底型>` のブロックを返す（host が腕を読み、ブロックを破棄する）。
+    // 停止は `stop` に残り、戻り値は 0。
+    if !opts.boundary && !pg.client.sites.is_empty() {
+        for (tname, fid) in check_fns.iter() {
+            let params = fns[(pg.fidx[fid] - ib) as usize].params.clone();
+            let n = params.len() as u32;
+            let mut w = Asm::new();
+            w.i32c(0).gset(rt::G_STOP);
+            w.i32c(0).gset(rt::G_PRESSURE);
+            for k in 0..n {
+                w.lget(k);
+            }
+            w.call(pg.fidx[fid]).lset(n);
+            w.gget(rt::G_STOP).if_(VOID).i32c(0).ret().end();
+            w.lget(n);
+            fns.push(mk(helpers::Fx {
+                params,
+                results: vec![I32],
+                locals: vec![I32],
+                body: w,
+            }));
+            exports.push((check_exports[tname].0.clone(), 0, ib + fns.len() as u32 - 1));
         }
     }
     if opts.window {
@@ -959,6 +1014,15 @@ pub(crate) fn generate_report_checked(
     b.extend(stops_json(p, &order, &pg.exhaust).as_bytes());
     section(&mut out, 0, &b);
     Ok((out, host_names))
+}
+
+/// 通信（`client.fetch`／`client.fetch_auth`）の呼び出しが SIR にあるか。
+fn uses_net_client(p: &Program) -> bool {
+    p.funcs.iter().any(|f| {
+        f.blocks.iter().any(|b| {
+            matches!(&b.term, Term::Call { func: Callee::Builtin(bi), .. } if bi.is_net_client())
+        })
+    })
 }
 
 fn json_str(s: &str) -> String {

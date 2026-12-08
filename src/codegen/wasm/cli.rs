@@ -97,13 +97,14 @@ pub fn generate_pair(
         ))));
     };
     // 非 UI の入口の引数の篩型は、入口の実行前に `check` 関数で検査する（Issue #926。ADR 0039 決定 4）。
-    let mut entry_ast = None;
-    if ui {
+    let entry_ast = if ui {
         crate::codegen::js::check_ui_entry(decl)
             .map_err(|m| WasmCliError::Run(RunError::Entry(m)))?;
+        // `client.fetch` の応答の篩型検査（Issue #937）に使う宣言。
+        Some(crate::codegen::js::ui_decl_ast(&file))
     } else {
-        entry_ast = Some(entry_ast_of(&file, decl)?);
-    }
+        Some(entry_ast_of(&file, decl)?)
+    };
     let typed = crate::check::typed_with(&file, &opts)
         .map_err(|e| WasmCliError::Run(RunError::Check(e)))?;
     let p = if ui {

@@ -545,3 +545,25 @@ fn f_generic_make() -> String {
         "pub fn make<T>(x: &T) -> Endpoint<T, Int>\n{NONE_FN}{{\n  return client.endpoint(\"/x\", HttpMethod.Get);\n}}\n\n"
     )
 }
+
+#[test]
+fn deeply_wrapped_generic_results_are_rejected_not_skipped() {
+    // 総称関数の戻り値型を深く包み、呼び出しで `Endpoint<Secret, Int>` に具体化する。深さの上限を超えたら黙って通さず拒否する。
+    let n = 40;
+    let ty = format!("{}Endpoint<T, Int>{}", "Wrap<".repeat(n), ">".repeat(n));
+    let mut val = "client.endpoint(\"/x\", HttpMethod.Get)".to_string();
+    for _ in 0..n {
+        val = format!("Wrap {{ x: {val} }}");
+    }
+    let body = format!(
+        "pub struct Wrap<T> {{\n  x: T\n}}\n\npub fn make<T>(x: &T) -> {ty}\n{NONE_FN}{{\n  return {val};\n}}\n\n{}",
+        f("start", "s: Secret", "Int", "  let e = make(&s);\n  return 1;")
+    );
+    let (c, m) = one("deep-wrap", "server", &body);
+    assert_eq!(c, 1, "{m}");
+    assert!(m.contains("入れ子が深すぎて"), "{m}");
+    // 秘密でない具体化でも、深さの上限を超えた型は辿り切れないので拒否する（黙って通さない）。
+    let body = body.replace("s: Secret", "s: Int");
+    let (c2, m2) = one("deep-wrap-int", "server", &body);
+    assert_eq!(c2, 1, "{m2}");
+}

@@ -467,7 +467,8 @@ impl Ck {
     /// `Req`・`Resp` を調べる（ADR 0041 決定 2・6）。
     pub(super) fn endpoint_deep_check(&self, t: &Ty, span: crate::error::Span) -> R<()> {
         let mut seen: Vec<Ty> = Vec::new();
-        self.endpoint_deep(t, span, &mut seen, 0)
+        let mut done: Vec<Ty> = Vec::new();
+        self.endpoint_deep(t, span, &mut seen, &mut done, 0)
     }
 
     fn endpoint_deep(
@@ -475,51 +476,76 @@ impl Ck {
         t: &Ty,
         span: crate::error::Span,
         seen: &mut Vec<Ty>,
+        done: &mut Vec<Ty>,
         depth: u32,
     ) -> R<()> {
         if depth > 32 {
-            return Ok(());
+            // `wire_problem` と同じく、深すぎて辿り切れない型は黙って通さず拒否する。
+            return Err(crate::error::Error::new(
+                ErrorKind::TypeMismatch,
+                span,
+                "型の入れ子が深すぎて、中の `Endpoint<Req, Resp>` を検査し切れない（入れ子の深さの上限は 32。ADR 0041 決定 2）",
+            ));
         }
         match self.zonk(t) {
             Ty::Tuple(ts) => {
                 for x in &ts {
-                    self.endpoint_deep(x, span, seen, depth + 1)?;
+                    self.endpoint_deep(x, span, seen, done, depth + 1)?;
                 }
                 Ok(())
             }
-            Ty::Ref(_, i) => self.endpoint_deep(&i, span, seen, depth + 1),
+            Ty::Ref(_, i) => self.endpoint_deep(&i, span, seen, done, depth + 1),
             Ty::Fn(ps, r, _) => {
                 for x in ps.iter().chain(std::iter::once(&*r)) {
-                    self.endpoint_deep(x, span, seen, depth + 1)?;
+                    self.endpoint_deep(x, span, seen, done, depth + 1)?;
                 }
                 Ok(())
             }
             Ty::Named(n, args) => {
                 let key = Ty::Named(n.clone(), args.clone());
-                if seen.contains(&key) {
+                // 輪（処理中の型）と、検査し終えて問題のなかった型（同じ部分木を指数的に辿り直さない）だけを跳ばす。
+                // 深さ超過は `Err` で全体が止まるので、打ち切られた型が「済み」になることはない。
+                if seen.contains(&key) || done.contains(&key) {
                     return Ok(());
                 }
-                seen.push(key);
-                if n == "Endpoint" {
-                    self.endpoint_wire_check(&args, span)?;
+                seen.push(key.clone());
+                let r = self.endpoint_deep_named(&n, &args, span, seen, done, depth);
+                seen.pop();
+                if r.is_ok() {
+                    done.push(key);
                 }
-                for x in &args {
-                    self.endpoint_deep(x, span, seen, depth + 1)?;
-                }
-                if !args.is_empty()
-                    && matches!(
-                        self.types.get(&n),
-                        Some(TypeDef::Struct { .. } | TypeDef::Enum { .. })
-                    )
-                {
-                    for x in self.component_types(&n, &args) {
-                        self.endpoint_deep(&x, span, seen, depth + 1)?;
-                    }
-                }
-                Ok(())
+                r
             }
             _ => Ok(()),
         }
+    }
+
+    fn endpoint_deep_named(
+        &self,
+        n: &str,
+        args: &[Ty],
+        span: crate::error::Span,
+        seen: &mut Vec<Ty>,
+        done: &mut Vec<Ty>,
+        depth: u32,
+    ) -> R<()> {
+        if n == "Endpoint" {
+            self.endpoint_wire_check(args, span)?;
+        }
+        for x in args {
+            self.endpoint_deep(x, span, seen, done, depth + 1)?;
+        }
+        if !args.is_empty()
+            && matches!(
+                self.types.get(n),
+                Some(TypeDef::Struct { .. } | TypeDef::Enum { .. })
+            )
+        {
+            for x in self.component_types(n, args) {
+                self.endpoint_deep(&x, span, seen, done, depth + 1)?;
+            }
+        }
+        Ok(())
     }
 
     fn wire_problem(&self, t: &Ty, seen: &mut Vec<Ty>, depth: u32) -> Option<String> {

@@ -994,10 +994,40 @@ impl<'a> L<'a> {
                         ));
                     }
                     n if n.starts_with("client.") && self.ui_mode => {
-                        match ir::Builtin::client_op(&n[7..]) {
+                        let b = match ir::Builtin::client_op(&n[7..]) {
                             Some(b) => b,
                             None => return bail(format!("名前空間の関数 {n}")),
+                        };
+                        // イベント型 `E` は、`client.fetch*` の `to_event` の戻りと `client.mount` の `ClientProgram` で
+                        // 同じ型でなければならない（篩型の区別も含めて、検査器の型の名前で照合する。ADR 0041 決定 5）。
+                        let targ = |name: &str| {
+                            r.targs
+                                .iter()
+                                .find(|(k, _)| k == name)
+                                .map(|(_, t)| format!("{t:?}"))
+                        };
+                        match b {
+                            ir::Builtin::ClientMount => {
+                                if let Some(e) = targ("E") {
+                                    self.client_mount_e.push(e);
+                                }
+                            }
+                            _ => {
+                                if let Some(e) = targ("E") {
+                                    self.client_fetch_e.push(e);
+                                }
+                                // 応答の型が篩型そのもの・容器（`List`・`Option`・`Result`・組）に包まれた篩型だと、SIR では
+                                // 基底型に消えて検査を付けられない。黙って外さず拒否する（構造体・列挙型の欄に入れる）。
+                                if let Some((_, resp)) = r.targs.iter().find(|(k, _)| k == "Resp") {
+                                    if let Some(name) = self.bare_refined(resp) {
+                                        return bail(format!(
+                                            "`client.fetch` の応答の型に篩型 `{name}` を直接含められない（構造体・列挙型の欄に入れる。応答の篩型検査を付けられない。ADR 0041 決定 2）"
+                                        ));
+                                    }
+                                }
+                            }
                         }
+                        b
                     }
                     n if n.starts_with("ui.") && self.ui_mode => {
                         match ir::Builtin::ui_op(&n[3..]) {

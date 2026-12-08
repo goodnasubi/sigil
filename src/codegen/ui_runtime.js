@@ -704,7 +704,8 @@ function jsonEncode(di, v, depth) {
     case "list": return v.map((x) => jsonEncode(d.e, x, depth + 1));
     case "tuple": return v.map((x, i) => jsonEncode(d.e[i], x, depth + 1));
     case "struct": {
-      const o = {};
+      // 欄名が `__proto__` でも欄になるよう、プロトタイプを持たない object にする。
+      const o = Object.create(null);
       for (let i = 0; i < d.e.length; i++) o[d.fn[i]] = jsonEncode(d.e[i], v[i], depth + 1);
       return o;
     }
@@ -726,7 +727,7 @@ function jsonDecode(di, j, depth) {
       if (typeof j !== "number" || !Number.isSafeInteger(j)) throw new JsonFail("Int でない");
       return BigInt(j);
     case "float":
-      if (typeof j !== "number") throw new JsonFail("Float でない");
+      if (typeof j !== "number" || !Number.isFinite(j)) throw new JsonFail("有限な Float でない");
       return j;
     case "bool":
       if (typeof j !== "boolean") throw new JsonFail("Bool でない");
@@ -781,7 +782,7 @@ function clientTokenOk(t) {
 
 // 同一オリジンの絶対パスだけ（スキーム・ホスト・`//`・`\`・制御文字は拒否する）。
 function clientPathOk(p) {
-  return typeof p === "string" && p.length > 0 && p.length <= 2048 && p[0] === "/" && p[1] !== "/" && !/[\\\u0000-\u001f\u007f]/.test(p) && wellFormed(p);
+  return typeof p === "string" && p.length > 0 && p.length <= 2048 && p[0] === "/" && p[1] !== "/" && !/[\\\u0000-\u001f\u007f?#]/.test(p) && wellFormed(p);
 }
 
 // 応答 `v` の篩型条件を `check` 関数で検査する（入口の引数と同じ記述子 `ENTRY_CHECK_TYS`）。戻りは 0（合格）・1（違反）・2（停止）。
@@ -867,7 +868,7 @@ function clientFetch(ep, tok, req, tev, info) {
   }
   const err = (code, status) => ({ a: 1, f: [code === CLIENT_ERR.status ? { a: code, f: [BigInt(status)] } : { a: code, f: [] }] });
   const finish = (res) => { Promise.resolve().then(() => clientComplete(m, tev, res, -1)); };
-  // 通信前の検査（この順）: トークン → パス → 要求の直列化。
+  // 通信前の検査（この順）: トークン → 要求の直列化 → パス。
   if (tok !== null && !clientTokenOk(tok)) {
     dropVal(info[1], req);
     finish(err(CLIENT_ERR.token));
@@ -892,19 +893,25 @@ function clientFetch(ep, tok, req, tev, info) {
   let text = null;
   if (body !== null) {
     text = JSON.stringify(body);
-    if (text.length > CLIENT_MAX_BODY) {
+    if (utf8Len(text) > CLIENT_MAX_BODY) {
       finish(err(CLIENT_ERR.decode));
       return;
     }
   }
-  let url = path;
+  // 同一オリジンの保証は `<base href>` に依存させず、文書の origin を基準にした絶対 URL で発行する（`ui.url` と同じ）。
+  const ctx = m.ctx;
+  if (ctx === null || ctx === undefined) {
+    finish(err(CLIENT_ERR.network));
+    return;
+  }
+  let url = ctx.origin + path;
   const init = { method: post ? "POST" : "GET", credentials: "same-origin", redirect: "error", cache: "no-store", headers: { "Accept": "application/json" } };
   if (tok !== null) init.headers["Authorization"] = "Bearer " + tok;
   if (post) {
     init.headers["Content-Type"] = "application/json";
     init.body = text === null ? "null" : text;
   } else if (text !== null) {
-    url = path + (path.includes("?") ? "&" : "?") + "req=" + encodeURIComponent(text);
+    url = url + "?req=" + encodeURIComponent(text);
   }
   let doFetch = null;
   try {
@@ -940,7 +947,7 @@ function clientFetch(ep, tok, req, tev, info) {
     if (typeof status !== "number" || !Number.isInteger(status)) return done(err(CLIENT_ERR.network));
     if (status !== 200) return done(err(CLIENT_ERR.status, status));
     return Promise.resolve(resp.text()).then((raw) => {
-      if (typeof raw !== "string" || raw.length > CLIENT_MAX_BODY) return done(err(CLIENT_ERR.decode));
+      if (typeof raw !== "string" || raw.length > CLIENT_MAX_BODY || utf8Len(raw) > CLIENT_MAX_BODY) return done(err(CLIENT_ERR.decode));
       let v;
       try {
         v = jsonDecode(info[2], JSON.parse(raw), 0);

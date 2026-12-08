@@ -219,7 +219,7 @@ fn fetch_success_reduces_into_the_ui() {
     v.eq("after", "\"hi ann\"");
     v.eq("count", "\"3\"");
     v.eq("ncalls", "1");
-    v.eq("call.url", "\"/api/greet\"");
+    v.eq("call.url", "\"http://127.0.0.1:8080/api/greet\"");
     v.eq("call.method", "\"POST\"");
     v.eq("call.body", "\"{\\\"name\\\":\\\"ann\\\"}\"");
     v.eq("call.auth", "null");
@@ -585,13 +585,18 @@ fn json_shapes_round_trip_and_get_sends_the_request_in_the_query() {
   out.unitArmAsObject = await send(JSON.stringify({ ...good, shape: { Dot: [] } }));
   out.tuple = await send(JSON.stringify({ ...good, pair: [3] }));
   out.unit = await send(JSON.stringify({ ...good, unit: 0 }));
+  out.inf = await send(JSON.stringify(good).replace('"ratio":0.5', '"ratio":1e999'));
+  out.ninf = await send(JSON.stringify(good).replace('"ratio":0.5', '"ratio":-1e999'));
   out.status = r.controller.status().state;
 "#,
         ),
     );
     v.eq("call.method", "\"GET\"");
     let q = v.raw("call.url").to_string();
-    assert!(q.starts_with("\"/api/shapes?req="), "{q}");
+    assert!(
+        q.starts_with("\"http://127.0.0.1:8080/api/shapes?req="),
+        "{q}"
+    );
     assert!(
         q.contains(&"%7B%22Pair%22%3A%5B7%2C%22x%22%5D%7D".to_string()),
         "{q}"
@@ -638,4 +643,110 @@ fn server_side_operations_and_the_fullstack_cli_are_explicitly_unsupported() {
     );
     assert!(!o.status.success(), "{}", text(&o));
     assert!(!dir.join("dist").exists());
+}
+
+#[test]
+fn event_type_of_to_event_must_match_the_mount_event_type() {
+    // `to_event` が `Int` を返す（マウントの `E` は `Event`）形は、生成前に拒否する（レビュー P1-1）。
+    let dir = base("emismatch");
+    let src = GREET
+        .replacen(
+            "fn name_event(",
+            "fn bad_event(r: Result<GreetResp, ClientError>) -> Int\n  intent \"取り違えた型\"\n  requires none\n  ensures none\n  effects none\n{\n  return 1;\n}\n\nfn name_event(",
+            1,
+        )
+        .replacen("client.fetch(&ep, GreetReq { name: m.name.clone() }, to_done)", "client.fetch(&ep, GreetReq { name: m.name.clone() }, bad_event)", 1);
+    assert!(src.contains("bad_event)"));
+    std::fs::write(dir.join("app/main.sigil"), src).unwrap();
+    let o = cli(
+        &dir,
+        &[
+            "build",
+            "--emit",
+            "js",
+            "--ui",
+            "--root",
+            ".",
+            "app/main.sigil",
+            "start",
+            "-o",
+            "out.mjs",
+        ],
+    );
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("一致しない"), "{}", text(&o));
+    assert!(!dir.join("out.mjs").exists());
+}
+
+#[test]
+fn bare_refined_response_types_are_rejected_not_silently_unchecked() {
+    // 応答の型が篩型そのもの・容器に包まれた篩型だと検査を付けられない。黙って外さず拒否する（レビュー P1-2）。
+    for (tag, resp) in [
+        ("direct", "Count"),
+        ("list", "List<Count>"),
+        ("option", "Option<Count>"),
+        ("tuple", "(Count, Bool)"),
+    ] {
+        let dir = base(&format!("bare-{tag}"));
+        let a = SHAPES.find("        Ok(o) => {").unwrap();
+        let b = SHAPES.find("        Err(ClientError.DecodeError)").unwrap();
+        let mut src = String::new();
+        src.push_str(&SHAPES[..a]);
+        src.push_str("        Ok(o) => {\n          m.shown = \"ok\";\n        }\n");
+        src.push_str(&SHAPES[b..]);
+        let src = src
+            .replace(
+                "Result<Out, ClientError>",
+                &format!("Result<{resp}, ClientError>"),
+            )
+            .replacen(
+                "enum Shape {",
+                "type Count = Int where 0 <= self && self <= 100;\n\nenum Shape {",
+                1,
+            );
+        std::fs::write(dir.join("app/main.sigil"), &src).unwrap();
+        let o = cli(
+            &dir,
+            &[
+                "build",
+                "--emit",
+                "js",
+                "--ui",
+                "--root",
+                ".",
+                "app/main.sigil",
+                "start",
+                "-o",
+                "out.mjs",
+            ],
+        );
+        assert!(!o.status.success(), "{tag}: {}", text(&o));
+        assert!(text(&o).contains("応答の型に篩型"), "{tag}: {}", text(&o));
+        assert!(!dir.join("out.mjs").exists(), "{tag}");
+    }
+}
+
+#[test]
+fn urls_are_origin_based_and_paths_with_query_or_fragment_never_leave() {
+    let dir = base("origin");
+    let src = GREET.replacen("\"/api/greet\"", "\"/api/g#x\"", 1);
+    assert!(src.contains("g#x"));
+    let mjs = build_ui(&dir, &src, &[]);
+    let v = run(
+        &dir,
+        &mjs,
+        &scene(
+            r#"
+  let n = 0;
+  host.fetch = async () => { n++; return { status: 200, text: async () => "{}" }; };
+  mod.mount(d.root, host);
+  fire(all(d.root, "button")[1], "click");
+  await tick();
+  out.after = txt(d, byId, "out");
+  out.n = n;
+"#,
+        ),
+    );
+    v.eq("after", "\"network\"");
+    v.eq("n", "0");
 }

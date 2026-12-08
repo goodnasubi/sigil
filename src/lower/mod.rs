@@ -170,6 +170,9 @@ struct L<'a> {
     extra_checks: Vec<String>,
     /// `--ui` の出力（ADR 0040 決定 6）。`std.ui` の使用を SIR にする。
     ui_mode: bool,
+    /// `client.fetch*` の `to_event` の戻り型と `client.mount` の `E`（検査器の型の表記。照合に使う）。
+    client_fetch_e: Vec<String>,
+    client_mount_e: Vec<String>,
     core_only: bool,
     /// 大域の宣言（`GlobalId` の順。宣言の順）と名前 -> `GlobalId`。
     global_decls: Vec<&'a a::GlobalDecl>,
@@ -252,6 +255,8 @@ impl<'a> L<'a> {
             queue: vec![],
             checks: HashMap::new(),
             extra_checks: vec![],
+            client_fetch_e: vec![],
+            client_mount_e: vec![],
             ui_mode: false,
             core_only: true,
             global_decls: vec![],
@@ -447,6 +452,16 @@ impl<'a> L<'a> {
             let f = self.lower_fn(job)?;
             self.funcs[fid] = Some(f);
         }
+        // `client.fetch*` が結果として配送するイベント型は、マウントの `E` と同じでなければならない。
+        if let Some(bad) = self
+            .client_fetch_e
+            .iter()
+            .find(|e| !self.client_mount_e.contains(e))
+        {
+            return bail(format!(
+                "`client.fetch` の `to_event` の戻り型 `{bad}` が、`client.mount` のイベント型 `E` と一致しない（結果イベントはそのマウントの `E` でなければならない。ADR 0041 決定 5）"
+            ));
+        }
         // `client.fetch` の応答の篩型検査（ADR 0041 決定 2）に使うので、`--ui` でクライアント通信を使うときは
         // すべての篩型の `check` も SIR に含める。
         if self.ui_mode && !self.t.client_uses.is_empty() {
@@ -508,6 +523,23 @@ impl<'a> L<'a> {
             core_only: self.core_only,
             exit_line: decl.span.line,
         })
+    }
+
+    /// 型 `t` が、構造体・列挙型の欄を介さずに篩型を含むとき、その名前（`List`・`Option`・`Result`・組の中も辿る）。
+    pub(super) fn bare_refined(&self, t: &CTy) -> Option<String> {
+        match t {
+            CTy::Named(n, args) => {
+                if self.refined.contains_key(n.as_str()) {
+                    return Some(n.clone());
+                }
+                if matches!(n.as_str(), "List" | "Option" | "Result") {
+                    return args.iter().find_map(|a| self.bare_refined(a));
+                }
+                None
+            }
+            CTy::Tuple(ts) => ts.iter().find_map(|a| self.bare_refined(a)),
+            _ => None,
+        }
     }
 
     /// 名前 `n` が列挙型か。標準ライブラリの表で裸の名前で登録され、埋め込みモジュールが実体を持つ列挙

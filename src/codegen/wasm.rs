@@ -33,6 +33,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 
 mod asm;
+mod client;
 mod gen;
 mod helpers;
 mod rt;
@@ -106,6 +107,8 @@ pub struct Prog<'a> {
     f_feed_kids: u32,
     f_int_str: u32,
     f_bool_str: u32,
+    /// 段 4: `client.fetch` の発行地点と型記述子。
+    client: client::Client,
 }
 
 impl Prog<'_> {
@@ -266,8 +269,9 @@ fn collect_strings(p: &Program, order: &[(FuncId, Option<FuncId>)]) -> Vec<usize
 /// CLI 段の `.mjs` ローダー（`load(host)`／`mount(rootElement, host)`）は、これを包む形で後続段が作る。
 pub fn ui_host_module() -> String {
     format!(
-        "{}\n{}",
+        "{}\n{}\n{}",
         include_str!("ui_dom.js"),
+        include_str!("ui_client.js"),
         include_str!("wasm_host.js")
     )
 }
@@ -295,14 +299,14 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
         }
         if let Err(e) = check_ty(p, &func.ret, &mut vec![]) {
             diags.push(format!(
-                "{} 戻り値: {e} は段 3 の対象外（出力先 wasm。JS へは切り替えない）",
+                "{} 戻り値: {e} は段 4 の対象外（出力先 wasm。JS へは切り替えない）",
                 who(p, &order, f)
             ));
         }
         for (i, l) in func.locals.iter().enumerate() {
             if let Err(e) = check_ty(p, &l.ty, &mut vec![]) {
                 diags.push(format!(
-                    "{} 局所 _{i} `{}`: {e} は段 3 の対象外（出力先 wasm。JS へは切り替えない）",
+                    "{} 局所 _{i} `{}`: {e} は段 4 の対象外（出力先 wasm。JS へは切り替えない）",
                     who(p, &order, f),
                     l.name
                 ));
@@ -343,9 +347,20 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
                             tys.add(p, &gen::operand_ty(p, func, a));
                         }
                     }
-                    Builtin::UiMount => {
+                    Builtin::UiMount | Builtin::ClientMount => {
                         if let Some(a) = args.get(1) {
                             tys.add(p, &Ty::Tuple(vec![gen::operand_ty(p, func, a)]));
+                        }
+                    }
+                    Builtin::ClientFetch | Builtin::ClientFetchAuth => {
+                        let ri = if *bi == Builtin::ClientFetchAuth {
+                            2
+                        } else {
+                            1
+                        };
+                        if let (Some(r), Some(t)) = (args.get(ri), args.get(ri + 1)) {
+                            tys.add(p, &Ty::Tuple(vec![gen::operand_ty(p, func, r)]));
+                            tys.add(p, &gen::operand_ty(p, func, t));
                         }
                     }
                     _ => {}
@@ -403,6 +418,21 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
     let trace_n: u32 = if opts.trace_drops { 2 } else { 0 };
     let order_ids: Vec<FuncId> = order.iter().map(|(f, _)| *f).collect();
     let hosts = ui::needed(p, &order_ids, &tys.list);
+    let client = match client::scan(p, &order, &tys) {
+        Ok(c) => c,
+        Err(es) => {
+            return Err(WasmBuildError::Unsupported(
+                es.into_iter()
+                    .map(|(f, why)| {
+                        format!(
+                            "{} {why} は段 4 の対象外（出力先 wasm。JS へは切り替えない）",
+                            who(p, &order, f)
+                        )
+                    })
+                    .collect(),
+            ))
+        }
+    };
     let ib: u32 = trace_n + hosts.len() as u32;
     if opts.trace_drops {
         // Float の文字列化は後続段（ADR 0042 確認事項 4）。記録する構造体に Float・Addr 等があれば拒否する。
@@ -500,6 +530,7 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
         f_feed_kids,
         f_int_str,
         f_bool_str,
+        client,
     };
     let _ = after_show;
 
@@ -641,6 +672,10 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
             exports.push((n.into(), 0, ib + fns.len() as u32 - 1));
         }
         exports.push(("ui_drop".into(), 0, pg.f_drop()));
+        if pg.has_host("fetch") {
+            // host が応答の値を線形メモリへ作るための割り当て（ブロックの大きさ → 番地）。
+            exports.push(("ui_alloc".into(), 0, ib + rt::F_ALLOC));
+        }
     }
     if opts.window {
         for (n, fx) in helpers::window(&pg) {
@@ -780,6 +815,13 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
         let mut b = vec![];
         name(&mut b, "sigil.memory");
         b.extend(format!("{{\"initial\":{pages},\"maximum\":16384}}").as_bytes());
+        section(&mut out, 0, &b);
+    }
+    // 通信の発行地点と型記述子（カスタムセクション）。
+    if !pg.client.sites.is_empty() {
+        let mut b = vec![];
+        name(&mut b, "sigil.client");
+        b.extend(pg.client.json().as_bytes());
         section(&mut out, 0, &b);
     }
     // 停止地点の表（カスタムセクション）。

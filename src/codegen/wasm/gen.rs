@@ -99,6 +99,8 @@ pub struct FnGen<'a> {
     u2: u32,
     u3: u32,
     u4: u32,
+    u5: u32,
+    u6: u32,
     frame: u32,
     t0: u32,
     t1: u32,
@@ -145,6 +147,8 @@ impl<'a> FnGen<'a> {
             u2: 0,
             u3: 0,
             u4: 0,
+            u5: 0,
+            u6: 0,
             frame: 0,
             t0: 0,
             t1: 0,
@@ -166,7 +170,7 @@ impl<'a> FnGen<'a> {
     fn bad(&mut self, what: String) {
         let at = format!("基本ブロック b{}", self.bb);
         self.errs.push(format!(
-            "{} {at}: {what} は段 3 の対象外（出力先 wasm。JS へは切り替えない）",
+            "{} {at}: {what} は段 4 の対象外（出力先 wasm。JS へは切り替えない）",
             self.name
         ));
     }
@@ -392,6 +396,10 @@ impl<'a> FnGen<'a> {
                         .lget(self.a0)
                         .call(self.pg.ib + F_CLOSURE_INC)
                         .lget(self.a0);
+                } else if own && matches!(self.place_ty(pl), Ty::Tuple(_)) {
+                    // `Copyable` な組（スカラーだけ）の `Copy` は値の複製（元の局所は後で別に破棄されるので、番地を共有しない）。
+                    let tid = self.pg.tys.id(&self.place_ty(pl));
+                    self.code.call(self.pg.f_clone(tid));
                 }
             }
             Operand::Move(pl) => self.read_place(pl, true),
@@ -1236,6 +1244,43 @@ impl<'a> FnGen<'a> {
                 self.code.lget(self.sv32);
                 self.code.end();
             }
+            ClientFetch | ClientFetchAuth => {
+                let auth = b == ClientFetchAuth;
+                let ri = if auth { 2 } else { 1 };
+                if args.len() != ri + 2 {
+                    self.bad(format!("{b:?} の引数の個数"));
+                    return;
+                }
+                let req_ty = self.op_ty(&args[ri]);
+                let fn_ty = self.op_ty(&args[ri + 1]);
+                let Some(site) = self.pg.client.site(&req_ty, &fn_ty) else {
+                    self.bad("client.fetch の発行地点".into());
+                    return;
+                };
+                // 要求を 1 組の入れ物へ入れる（host が型記述子で読み、入れ物の破棄は host の待ち行列が行う）。
+                self.code.i32c(16).call(ib + F_ALLOC).lset(self.u0);
+                self.code.lget(self.u0).i32c(0).i32_store(0);
+                if vt(&req_ty).is_some() {
+                    self.code.lget(self.u0);
+                    self.operand(&args[ri], true);
+                    store_op(&mut self.code, &req_ty, 8);
+                } else {
+                    self.operand(&args[ri], true);
+                }
+                self.code.i32c(site as i32);
+                self.operand_deref(&args[0]);
+                if auth {
+                    self.operand_deref(&args[1]);
+                } else {
+                    self.code.i32c(0);
+                }
+                self.code.lget(self.u0);
+                self.operand(&args[ri + 1], true);
+                self.code.call(self.pg.hi("fetch"));
+                self.code.call(self.pg.f_drain());
+                self.jump(next, 0);
+                return;
+            }
             UiUnmount => {
                 self.operand(&args[0], true);
                 self.code.call(self.pg.hi("unmount"));
@@ -1243,7 +1288,8 @@ impl<'a> FnGen<'a> {
                 self.jump(next, 0);
                 return;
             }
-            UiMount => {
+            UiMount | ClientMount => {
+                let client = b == ClientMount;
                 let mty = self.op_ty(&args[1]);
                 let pty = self.op_ty(&args[2]);
                 let slot_ty = Ty::Tuple(vec![mty.clone()]);
@@ -1252,11 +1298,35 @@ impl<'a> FnGen<'a> {
                     self.bad("ui.mount の model・program の型".into());
                     return;
                 }
+                // `client.mount` の program は `{ program: UiProgram, effect }`、`ui.mount` は `{ view, update }`。
+                let ptys = if client {
+                    field_tys(self.pg.p, &ftys[0], None)
+                } else {
+                    ftys.clone()
+                };
+                if ptys.len() != 2 {
+                    self.bad("ui.mount の program の型".into());
+                    return;
+                }
                 let (vtid, utid) = (
-                    self.pg.tys.id(&ftys[0]) as i32,
-                    self.pg.tys.id(&ftys[1]) as i32,
+                    self.pg.tys.id(&ptys[0]) as i32,
+                    self.pg.tys.id(&ptys[1]) as i32,
                 );
                 let (ptid, stid) = (self.pg.tys.id(&pty) as i32, self.pg.tys.id(&slot_ty) as i32);
+                // 効果フック（`client.mount` だけ）: 関数値の型と、その第 2 引数（イベントの型 `E`）。
+                let (eftid, etid) = if client {
+                    let Ty::FnRef(eps, _) = &ftys[1] else {
+                        self.bad("client.mount の effect の型".into());
+                        return;
+                    };
+                    let Some(ety) = eps.get(1) else {
+                        self.bad("client.mount の effect の型".into());
+                        return;
+                    };
+                    (self.pg.tys.id(&ftys[1]) as i32, self.pg.tys.id(ety) as i32)
+                } else {
+                    (0, 0)
+                };
                 let rty = self.place_ty(dest);
                 let Ty::Adt(rid) = rty else {
                     self.bad("ui.mount の戻り先".into());
@@ -1277,13 +1347,29 @@ impl<'a> FnGen<'a> {
                 self.code.lget(self.u0);
                 self.operand(&args[1], true);
                 store_op(&mut self.code, &mty, 8);
-                // program から view・update を取り出し、入れ物（空の欄）は解放する。
+                // program から view・update（と効果）を取り出し、入れ物（空の欄）は解放する。
                 self.operand(&args[2], true);
                 self.code.lset(self.u1);
-                self.code.lget(self.u1).i32_load(8).lset(self.u2);
-                self.code.lget(self.u1).i32_load(16).lset(self.u3);
-                self.code.lget(self.u1).i32c(0).i32_store(8);
-                self.code.lget(self.u1).i32c(0).i32_store(16);
+                if client {
+                    // `ClientProgram { program, effect }`: 内側の `UiProgram` の入れ物（u5）も空にして解放する。
+                    self.code.lget(self.u1).i32_load(8).lset(self.u5);
+                    self.code.lget(self.u1).i32_load(16).lset(self.u6);
+                    self.code.lget(self.u5).i32_load(8).lset(self.u2);
+                    self.code.lget(self.u5).i32_load(16).lset(self.u3);
+                    self.code.lget(self.u5).i32c(0).i32_store(8);
+                    self.code.lget(self.u5).i32c(0).i32_store(16);
+                    self.code.lget(self.u1).i32c(0).i32_store(8);
+                    self.code.lget(self.u1).i32c(0).i32_store(16);
+                    self.code
+                        .i32c(self.pg.tys.id(&ftys[0]) as i32)
+                        .lget(self.u5)
+                        .call(self.pg.f_drop());
+                } else {
+                    self.code.lget(self.u1).i32_load(8).lset(self.u2);
+                    self.code.lget(self.u1).i32_load(16).lset(self.u3);
+                    self.code.lget(self.u1).i32c(0).i32_store(8);
+                    self.code.lget(self.u1).i32c(0).i32_store(16);
+                }
                 self.code.i32c(ptid).lget(self.u1).call(self.pg.f_drop());
                 // 初回の view（`&model`）。
                 self.code
@@ -1297,6 +1383,9 @@ impl<'a> FnGen<'a> {
                 self.code.i32c(stid).lget(self.u0).call(self.pg.f_drop());
                 self.code.i32c(vtid).lget(self.u2).call(self.pg.f_drop());
                 self.code.i32c(utid).lget(self.u3).call(self.pg.f_drop());
+                if client {
+                    self.code.i32c(eftid).lget(self.u6).call(self.pg.f_drop());
+                }
                 self.code.lget(self.u4).call(self.pg.hi("abort"));
                 self.code.call(self.pg.f_drain());
                 self.jump(cleanup, 1);
@@ -1306,12 +1395,24 @@ impl<'a> FnGen<'a> {
                     .lget(self.sv32)
                     .lget(self.u0)
                     .lget(self.u2)
-                    .lget(self.u3)
-                    .i32c(vtid)
-                    .i32c(utid)
-                    .i32c(stid)
-                    .call(self.pg.hi("mount"))
-                    .lset(self.a1);
+                    .lget(self.u3);
+                if client {
+                    self.code
+                        .lget(self.u6)
+                        .i32c(vtid)
+                        .i32c(utid)
+                        .i32c(eftid)
+                        .i32c(etid)
+                        .i32c(stid)
+                        .call(self.pg.hi("client_mount"));
+                } else {
+                    self.code
+                        .i32c(vtid)
+                        .i32c(utid)
+                        .i32c(stid)
+                        .call(self.pg.hi("mount"));
+                }
+                self.code.lset(self.a1);
                 self.code.call(self.pg.f_drain());
                 // Result を作る（失敗は `-(UiError の腕 + 1)`）。
                 self.code.lget(self.a1).i32c(0).i32_lt_s().if_(I32);
@@ -1448,7 +1549,7 @@ impl<'a> FnGen<'a> {
         for &l in &f.params {
             if let Err(e) = check_ty(self.pg.p, &f.locals[l].ty, &mut vec![]) {
                 self.errs.push(format!(
-                    "{} 引数 _{l}: {e} は段 3 の対象外（出力先 wasm）",
+                    "{} 引数 _{l}: {e} は段 4 の対象外（出力先 wasm）",
                     self.name
                 ));
             }
@@ -1471,7 +1572,7 @@ impl<'a> FnGen<'a> {
         for (l, lc) in f.locals.iter().enumerate() {
             if let Err(e) = check_ty(self.pg.p, &lc.ty, &mut vec![]) {
                 self.errs.push(format!(
-                    "{} 局所 _{l} `{}`: {e} は段 3 の対象外（出力先 wasm）",
+                    "{} 局所 _{l} `{}`: {e} は段 4 の対象外（出力先 wasm）",
                     self.name, lc.name
                 ));
                 continue;
@@ -1506,6 +1607,8 @@ impl<'a> FnGen<'a> {
         self.u2 = alloc(I32, &mut decl);
         self.u3 = alloc(I32, &mut decl);
         self.u4 = alloc(I32, &mut decl);
+        self.u5 = alloc(I32, &mut decl);
+        self.u6 = alloc(I32, &mut decl);
         self.loc = loc;
         self.frame = frame;
         let results: Vec<u8> = vt(&f.ret).into_iter().collect();

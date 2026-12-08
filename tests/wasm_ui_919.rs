@@ -659,33 +659,19 @@ fn out_of_scope_ui_inputs_are_rejected_before_any_bytes() {
     let dir = base("neg");
     // Float の表示（Float の文字列化は後続段）。
     let float_view = COUNTER.replace("ui.display(&m.n)", "ui.display(&1.5)");
-    // 通信（`client.mount`）は後続段。
-    let client = COUNTER
-        .replace(
-            "return ui.mount(root, Model { n: 0 }, UiProgram { view: view, update: update });",
-            "return client.mount(root, Model { n: 0 }, ClientProgram { program: UiProgram { view: view, update: update }, effect: effect });",
-        )
-        .replace(
-            "fn start(",
-            "fn effect(m: &Model, e: Event) -> Unit\n  intent \"何もしない\"\n  requires none\n  ensures none\n  effects none\n{\n}\n\nfn start(",
-        );
-    for (tag, src, needle) in [
-        ("float", float_view, "ui.display"),
-        ("client", client, "ClientMount"),
-    ] {
-        match build_wasm_checked(&dir, &src) {
-            Err(WasmBuildError::Unsupported(d)) => {
-                let all = d.join("\n");
-                assert!(all.contains("wasm"), "{tag}: 出力先: {all}");
-                assert!(
-                    all.contains("基本ブロック") || all.contains("局所") || all.contains("引数"),
-                    "{tag}: 位置: {all}"
-                );
-                assert!(all.contains("関数 `"), "{tag}: 関数名: {all}");
-                assert!(all.contains(needle), "{tag}: {needle} が診断にある: {all}");
-            }
-            other => panic!("{tag}: 拒否されるはず: {other:?}"),
+    let (tag, src, needle) = ("float", float_view, "ui.display");
+    match build_wasm_checked(&dir, &src) {
+        Err(WasmBuildError::Unsupported(d)) => {
+            let all = d.join("\n");
+            assert!(all.contains("wasm"), "{tag}: 出力先: {all}");
+            assert!(
+                all.contains("基本ブロック") || all.contains("局所") || all.contains("引数"),
+                "{tag}: 位置: {all}"
+            );
+            assert!(all.contains("関数 `"), "{tag}: 関数名: {all}");
+            assert!(all.contains(needle), "{tag}: {needle} が診断にある: {all}");
         }
+        other => panic!("{tag}: 拒否されるはず: {other:?}"),
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

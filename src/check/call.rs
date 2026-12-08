@@ -124,6 +124,9 @@ impl Ck {
                         if self.core && self.os_items.fns.contains(&key) {
                             return self.os_in_core(&key);
                         }
+                        if ns == "ui" {
+                            self.ui_browser_only(&key)?;
+                        }
                         let sig = self.fns[&key].clone();
                         let what = format!("`{key}`");
                         let ft = self.fn_type(&sig, &what)?;

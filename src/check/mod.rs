@@ -219,6 +219,18 @@ const PRELUDE_TYPES: &[&str] = &[
     "Shared",
     "Cell",
     "Addr",
+    // `std.ui` の型（ADR 0040 決定 1。`Ui` 接頭辞付きの修飾しない名前。browser 専用）。
+    "UiRoot",
+    "UiMount",
+    "UiNode",
+    "UiAttr",
+    "UiUrl",
+    "UiTag",
+    "UiInputKind",
+    "UiError",
+    "UiProgram",
+    "UiInputMap",
+    "UiCheckMap",
     // 並行処理の前置き型（ADR 0026 の決定 3）。
     "Scope",
     "TaskHandle",
@@ -377,6 +389,8 @@ struct Ck {
     extern_types: HashSet<String>,
     /// `targets` に `bare` を含む核のモジュールか（ADR 0014 の決定 1）。標準ライブラリの表を読む間は偽にする。
     core: bool,
+    /// `std.ui` の browser 専用の検査（ADR 0040 決定 1）を行うか。標準ライブラリの表を読む間は偽にする。
+    ui_gate: bool,
     os_items: OsItems,
     types: HashMap<String, TypeDef>,
     fns: HashMap<String, Sig>,
@@ -696,6 +710,7 @@ fn analyze(
             })
             .collect(),
         core: file.module.targets.iter().any(|t| t == "bare"),
+        ui_gate: true,
         os_items: OsItems::default(),
         types: HashMap::new(),
         fns: HashMap::new(),

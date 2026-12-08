@@ -32,6 +32,68 @@ impl Ck {
                 self.os_items.types.insert((*n).into());
             }
         }
+        // `std.ui` の型（ADR 0040 決定 1）。中身を見せない型・閉じた列挙・関数を保存する入れ物。
+        for (n, k) in crate::stdlib::UI_OPAQUE_TYPES {
+            self.types.insert((*n).into(), TypeDef::Opaque(*k));
+        }
+        for (name, arms) in [
+            ("UiTag", crate::stdlib::UI_TAG_ARMS),
+            ("UiInputKind", crate::stdlib::UI_INPUT_KIND_ARMS),
+            ("UiError", crate::stdlib::UI_ERROR_ARMS),
+        ] {
+            self.types.insert(
+                name.into(),
+                TypeDef::Enum {
+                    params: vec![],
+                    variants: arms.iter().map(|a| ((*a).to_string(), vec![])).collect(),
+                },
+            );
+        }
+        {
+            let node = |p: &str| Ty::Named("UiNode".into(), vec![Ty::Param(p.into())]);
+            let none = || Some(vec![]);
+            self.types.insert(
+                "UiProgram".into(),
+                TypeDef::Struct {
+                    params: vec!["M".into(), "E".into()],
+                    fields: vec![
+                        (
+                            "view".into(),
+                            Ty::Fn(
+                                vec![Ty::Ref(false, Box::new(Ty::Param("M".into())))],
+                                Box::new(node("E")),
+                                none(),
+                            ),
+                        ),
+                        (
+                            "update".into(),
+                            Ty::Fn(
+                                vec![Ty::Ref(true, Box::new(Ty::Param("M".into()))), e()],
+                                Box::new(Ty::Unit),
+                                none(),
+                            ),
+                        ),
+                    ],
+                },
+            );
+            self.types.insert(
+                "UiInputMap".into(),
+                TypeDef::Struct {
+                    params: vec!["E".into()],
+                    fields: vec![("event".into(), Ty::Fn(vec![Ty::Str], Box::new(e()), none()))],
+                },
+            );
+            self.types.insert(
+                "UiCheckMap".into(),
+                TypeDef::Struct {
+                    params: vec!["E".into()],
+                    fields: vec![(
+                        "event".into(),
+                        Ty::Fn(vec![Ty::Bool], Box::new(e()), none()),
+                    )],
+                },
+            );
+        }
         self.types.insert(
             "AuthPolicy".into(),
             TypeDef::Enum {
@@ -284,6 +346,18 @@ impl Ck {
                 .os_items
                 .methods
                 .contains(&(tn.to_string(), name.to_string()))
+    }
+
+    /// `std.ui` の項目 `name`（型名または `ui.操作`）を、`targets browser` のないモジュールで名指ししたときのエラー
+    /// （ADR 0040 決定 1。既存の `targets` の仕組みで、生成の前に拒否する）。標準ライブラリの表を読む間は検査しない。
+    pub(super) fn ui_browser_only(&self, name: &str) -> R<()> {
+        if self.ui_gate && !self.targets.iter().any(|t| t == "browser") {
+            return self.err(
+                ErrorKind::TargetMismatch,
+                format!("`{name}` は標準ライブラリの `std.ui` にあり、`targets browser` を持つモジュールからだけ使える（ADR 0040 決定 1）"),
+            );
+        }
+        Ok(())
     }
 
     /// 核のモジュールで OS 層の項目を名指ししたときのエラー（ADR 0014 の決定 4）。
@@ -555,6 +629,18 @@ impl Ck {
             ))?;
             self.fns.insert(format!("task.{name}"), s);
         }
+        // `std.ui` の標準操作（ADR 0040 決定 1）。`dom` を持つ行があり、核の行の「`bare` で使える効果だけ」の
+        // 不変条件と衝突するので、`task.*` と同じく検査器の側で登録する。browser 専用の検査は呼び出し側（`ui_browser_only`）。
+        let gate = std::mem::replace(&mut self.ui_gate, false);
+        for (sig, effects) in crate::stdlib::UI_FNS {
+            let (name, s) = self.std_sig(&crate::stdlib::free_source(
+                crate::stdlib::Layer::Core,
+                sig,
+                effects,
+            ))?;
+            self.fns.insert(format!("ui.{name}"), s);
+        }
+        self.ui_gate = gate;
 
         let task_impls: &[(&str, &[(&str, &str)])] = &[
             (

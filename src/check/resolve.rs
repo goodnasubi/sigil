@@ -21,6 +21,9 @@ impl Ck {
                 {
                     return self.os_in_core(n);
                 }
+                if !self.tparams.iter().any(|p| p == n) && crate::stdlib::is_ui_type(n) {
+                    self.ui_browser_only(n)?;
+                }
                 let arity = if self.tparams.iter().any(|p| p == n) {
                     0
                 } else {

@@ -651,6 +651,9 @@ impl Ck {
 
     fn struct_lit(&mut self, path: &[String], fields: &[(String, Expr)]) -> R<Ty> {
         let name = path.join(".");
+        if path.len() == 1 && crate::stdlib::is_ui_type(&path[0]) {
+            self.ui_browser_only(&path[0])?;
+        }
         if path.len() == 1 && self.extern_types.contains(&path[0]) {
             return self.err(
                 ErrorKind::PrivateConstruction,

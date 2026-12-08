@@ -491,13 +491,15 @@ impl Ck {
                     format!("`{shown}` には `clone` がない（タスクの持ち手・スコープ・ロックの持ち手は複製できない。ADR 0026 決定 3）"),
                 )
             }
-            Ty::Named(n, _) if crate::stdlib::is_ui_value_type(&n) => {
-                return self.err(
-                    ErrorKind::NoSuchMember,
-                    format!("`{shown}` には `clone` がない（`std.ui` の型は複製できない。ADR 0040 決定 1）"),
-                )
-            }
             _ => {}
+        }
+        // `std.ui` の型（中身を見せない型と、関数値を持つ入れ物）は複製できない。中に持つ型（構造体・列挙型・組・
+        // 標準の入れ物）も同じ（ADR 0040 決定 1。`owns_fd` と同じ再帰）。
+        if self.owns_ui(rt, &mut Vec::new()) {
+            return self.err(
+                ErrorKind::NoSuchMember,
+                format!("`{shown}` には `clone` がない（`std.ui` の型・入れ物は、中に持つ型も含めて複製できない。ADR 0040 決定 1）"),
+            );
         }
         // fd・容量の一枠・lease を排他所有する値は複製できない。中に持つ型（構造体・列挙型・組・標準の入れ物）も同じ
         // （複製すると 1 つの fd を 2 つの値が所有し、破棄で 2 回閉じる）。
@@ -522,6 +524,38 @@ impl Ck {
             effects: vec![],
             has_self: true,
         })
+    }
+
+    /// 型 `t` が、複製できない `std.ui` の型（中身を見せない型と、関数値を持つ入れ物）を値として中に持つか。
+    /// 参照の先と関数の型は数えない。`Shared` 等の `clone` は同じ実体を指す（複製しない）ので数えない。
+    fn owns_ui(&self, t: &Ty, seen: &mut Vec<String>) -> bool {
+        match self.shallow(t) {
+            Ty::Named(n, args) => {
+                if crate::stdlib::is_ui_value_type(&n)
+                    || crate::stdlib::UI_CONTAINERS.contains(&n.as_str())
+                {
+                    return true;
+                }
+                if matches!(
+                    n.as_str(),
+                    "Shared" | "SyncShared" | "Atomic" | "Capacity" | "PgPool"
+                ) {
+                    return false;
+                }
+                if args.iter().any(|a| self.owns_ui(a, seen)) {
+                    return true;
+                }
+                if seen.contains(&n) {
+                    return false;
+                }
+                seen.push(n.clone());
+                self.component_types(&n, &args)
+                    .iter()
+                    .any(|c| self.owns_ui(c, seen))
+            }
+            Ty::Tuple(ts) => ts.iter().any(|x| self.owns_ui(x, seen)),
+            _ => false,
+        }
     }
 
     /// 型 `t` が、fd・容量枠・lease を排他所有する標準の型を値として中に持つか。参照の先と関数の型は数えない。

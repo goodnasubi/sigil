@@ -623,3 +623,39 @@ fn programs_without_ui_are_unaffected_in_browser_modules() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn container_struct_literals_are_browser_only() {
+    // 型名を他で名指ししなくても、入れ物の構造体リテラルは `targets browser` を要る（レビュー指摘 1）。
+    for ty in ["UiInputMap", "UiCheckMap"] {
+        let arg = if ty == "UiInputMap" { "String" } else { "Bool" };
+        let src = format!(
+            "fn conv(x: {arg}) -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{{\n  return 1;\n}}\n\nfn f() -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{{\n  let m = {ty} {{ event: conv }};\n  return 1;\n}}\n"
+        );
+        let (c, m) = check_in("server", &format!("lit_{ty}"), &src);
+        assert_eq!(c, 1, "{ty}: {m}");
+        assert!(m.contains("targets browser"), "{ty}: {m}");
+    }
+    // 生成・実行の拒否にも記録される（browser のモジュールで入れ物のリテラルだけを使う）。
+    gen_attempts(
+        "gen_literal",
+        "fn conv(x: String) -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{\n  return 1;\n}\n\nfn probe() -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{\n  let m = UiInputMap { event: conv };\n  return 1;\n}\n",
+        "probe",
+    );
+}
+
+#[test]
+fn clone_is_rejected_through_wrappers_and_containers() {
+    let wrap = "struct Wrap {\n  n: UiNode<Int>,\n}\n\n";
+    let cases: [(&str, String); 6] = [
+        ("wrap", format!("{wrap}fn f(x: &Wrap) -> Unit\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{{\n  let y = x.clone();\n}}\n")),
+        ("list", "fn f(x: &List<UiNode<Int>>) -> Unit\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{\n  let y = x.clone();\n}\n".into()),
+        ("tuple", "fn f(x: &(Int, UiAttr<Int>)) -> Unit\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{\n  let y = x.clone();\n}\n".into()),
+        ("program", "fn f(x: &UiProgram<Int, Int>) -> Unit\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{\n  let y = x.clone();\n}\n".into()),
+        ("inputmap", "fn f(x: &UiInputMap<Int>) -> Unit\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{\n  let y = x.clone();\n}\n".into()),
+        ("checkmap", "fn f(x: &UiCheckMap<Int>) -> Unit\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{\n  let y = x.clone();\n}\n".into()),
+    ];
+    for (tag, src) in cases {
+        rej(&format!("clone_wrap_{tag}"), &src, "clone");
+    }
+}

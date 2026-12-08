@@ -85,6 +85,12 @@ impl Ck {
                             .collect::<R<_>>()?;
                         if n == "Endpoint" {
                             self.endpoint_wire_check(&rargs, self.span)?;
+                        } else if !rargs.is_empty() {
+                            // 総称型の実体化（`Holder<Secret>`）で、中身の `Endpoint<…>` に送れない型が入っていないか。
+                            self.endpoint_deep_check(
+                                &Ty::Named(n.to_string(), rargs.clone()),
+                                self.span,
+                            )?;
                         }
                         Ty::Named(n.to_string(), rargs)
                     }

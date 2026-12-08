@@ -451,7 +451,7 @@ impl Ck {
     pub(super) fn endpoint_wire_check(&self, args: &[Ty], span: crate::error::Span) -> R<()> {
         for (i, a) in args.iter().enumerate() {
             let which = if i == 0 { "Req" } else { "Resp" };
-            let mut seen = Vec::new();
+            let mut seen: Vec<Ty> = Vec::new();
             if let Some(why) = self.wire_problem(a, &mut seen, 0) {
                 return Err(crate::error::Error::new(
                     ErrorKind::TypeMismatch,
@@ -463,7 +463,66 @@ impl Ck {
         Ok(())
     }
 
-    fn wire_problem(&self, t: &Ty, seen: &mut Vec<String>, depth: u32) -> Option<String> {
+    /// 型の中のどこかにある `Endpoint<Req, Resp>`（総称型の実体化・総称関数の呼び出しで具体化したものを含む）の
+    /// `Req`・`Resp` を調べる（ADR 0041 決定 2・6）。
+    pub(super) fn endpoint_deep_check(&self, t: &Ty, span: crate::error::Span) -> R<()> {
+        let mut seen: Vec<Ty> = Vec::new();
+        self.endpoint_deep(t, span, &mut seen, 0)
+    }
+
+    fn endpoint_deep(
+        &self,
+        t: &Ty,
+        span: crate::error::Span,
+        seen: &mut Vec<Ty>,
+        depth: u32,
+    ) -> R<()> {
+        if depth > 32 {
+            return Ok(());
+        }
+        match self.zonk(t) {
+            Ty::Tuple(ts) => {
+                for x in &ts {
+                    self.endpoint_deep(x, span, seen, depth + 1)?;
+                }
+                Ok(())
+            }
+            Ty::Ref(_, i) => self.endpoint_deep(&i, span, seen, depth + 1),
+            Ty::Fn(ps, r, _) => {
+                for x in ps.iter().chain(std::iter::once(&*r)) {
+                    self.endpoint_deep(x, span, seen, depth + 1)?;
+                }
+                Ok(())
+            }
+            Ty::Named(n, args) => {
+                let key = Ty::Named(n.clone(), args.clone());
+                if seen.contains(&key) {
+                    return Ok(());
+                }
+                seen.push(key);
+                if n == "Endpoint" {
+                    self.endpoint_wire_check(&args, span)?;
+                }
+                for x in &args {
+                    self.endpoint_deep(x, span, seen, depth + 1)?;
+                }
+                if !args.is_empty()
+                    && matches!(
+                        self.types.get(&n),
+                        Some(TypeDef::Struct { .. } | TypeDef::Enum { .. })
+                    )
+                {
+                    for x in self.component_types(&n, &args) {
+                        self.endpoint_deep(&x, span, seen, depth + 1)?;
+                    }
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn wire_problem(&self, t: &Ty, seen: &mut Vec<Ty>, depth: u32) -> Option<String> {
         if depth > 32 {
             return Some("型の入れ子が深すぎる".into());
         }
@@ -475,12 +534,14 @@ impl Ck {
             Ty::Ref(..) => Some("借用 `&T`・`&mut T` を含む".into()),
             Ty::Fn(..) => Some("関数型を含む".into()),
             Ty::Named(n, args) => {
-                if seen.contains(&n) {
+                // 輪になった型だけを止める。型引数が違えば別の型として中身を見る（`Wrap<Wrap<Secret>>`）。
+                let key = Ty::Named(n.clone(), args.clone());
+                if seen.contains(&key) {
                     return None;
                 }
                 match self.types.get(&n) {
                     Some(TypeDef::Alias(b)) => {
-                        seen.push(n.clone());
+                        seen.push(key.clone());
                         let r = self.wire_problem(b, seen, depth + 1);
                         seen.pop();
                         r
@@ -506,7 +567,7 @@ impl Ck {
                         ))
                     }
                     Some(TypeDef::Struct { .. } | TypeDef::Enum { .. }) => {
-                        seen.push(n.clone());
+                        seen.push(key.clone());
                         let r = self
                             .component_types(&n, &args)
                             .iter()

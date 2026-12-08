@@ -245,6 +245,8 @@ sigil build --target fullstack
 - **型（決定 2・5）**: `HttpMethod`（`Get`／`Post`）、`ClientError`（`NetworkError`／`StatusError(Int)`／`DecodeError`／`InvalidToken`）、`Endpoint<Req, Resp>`（`path: String`、`method: HttpMethod`）を前置きの型として登録した。共有コード（`bare`）にも置ける所有された値で、利用者は同名の型を宣言できない。
 - **標準操作（決定 5）**: `client.endpoint<Req, Resp>(path, method) -> Endpoint<Req, Resp>`（効果 `none`）だけを登録した。
 - **`Req`／`Resp` の制限（決定 2・6）**: 借用・関数型は型引数の位置に書けない既存の規則で拒否される。関数型・借用を持つ構造体、ホスト資源（`UiMount`・`TcpStream` など）、`Shared`／`Cell`、秘密・鍵の型、`Endpoint` 自身を含む型は `Endpoint` の型引数として拒否する。`client.endpoint` の型引数が推論で決まる場合は、本体の終わりに同じ検査をする。`Bytes` など JSON の表現が未定の中身を見せない型は、段 1 では保守的に拒否する（後段で必要になったら緩める）。
+- **総称型・総称関数での具体化（PR #900 レビュー対応）**: `Endpoint<Req, Resp>` の検査は、型を書いた位置だけでなく、総称型の実体化（`Holder<Secret>` のフィールドの `Endpoint<T, Int>`）と、総称関数の呼び出しで具体化した式の型（`make(&s)` の結果）でも、本体の終わりに中身を辿って行う。入れ子の同名の総称型（`Wrap<Wrap<Secret>>`）・再帰する型は、型引数込みで輪だけを止める。
+- **トレイト・`impl ... for ...`（同レビュー）**: サーバー専用の型の検査は、トレイト宣言と `impl ... for ...` のシグネチャ・本体にもかける。
 - **未対応の明示拒否**: `client.fetch`／`client.fetch_auth`／`client.mount` と `ClientProgram` は検査の時点で「未対応」として拒否する。`Endpoint`・`client.endpoint` を含むプログラムも、検査は通るが生成・実行は拒否する（`std.ui` の段 1 と同じ。代替や空実装を作らない）。
 
 ## 影響

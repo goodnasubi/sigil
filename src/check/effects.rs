@@ -193,6 +193,11 @@ impl Ck {
                 self.endpoint_wire_check(&args.clone(), span)?;
             }
         }
+        // 総称関数の呼び出しなどで具体化した式の型の中の `Endpoint<Req, Resp>` も調べる（型変数が決まった後）。
+        let tys: Vec<Ty> = self.rec_ty.iter().map(|(_, t)| t.clone()).collect();
+        for t in &tys {
+            self.endpoint_deep_check(t, self.span)?;
+        }
         for (n, t, span) in std::mem::take(&mut self.let_pending) {
             let z = self.zonk(&t);
             if contains_ref(&z) {

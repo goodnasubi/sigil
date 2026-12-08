@@ -444,3 +444,104 @@ fn user_modules_cannot_redeclare_the_client_types() {
         assert_eq!(c, 1, "{name}: {m}");
     }
 }
+
+// ---------------------------------------------------------------- PR #900 レビュー対応
+
+#[test]
+fn server_only_types_are_rejected_in_trait_declarations_and_impls_in_browser_modules() {
+    // トレイト宣言のシグネチャ。
+    let tr = "trait Peek {\n  fn peek(self: &Self, s: &Secret) -> Int\n    intent \"x\"\n    requires none\n    ensures none\n    effects none;\n}\n\n";
+    let m = rej("trait-secret", "browser", tr, "`Secret`");
+    assert!(m.contains("ブラウザ成果物"), "{m}");
+    let tr_os = tr.replace("Secret", "TcpStream");
+    rej("trait-os", "browser", &tr_os, "`TcpStream`");
+    // `impl ... for ...` のシグネチャと本体。
+    let imp = "pub struct Box1 {\n  n: Int\n}\n\ntrait Peek {\n  fn peek(self: &Self, n: Int) -> Int\n    intent \"x\"\n    requires none\n    ensures none\n    effects none;\n}\n\nimpl Peek for Box1 {\n  fn peek(self: &Box1, n: Int) -> Int\n    intent \"x\"\n    requires none\n    ensures none\n    effects none\n  {\n    let s: Option<Secret> = Option.None;\n    return n;\n  }\n}\n\n";
+    rej("impl-body-secret", "browser", imp, "`Secret`");
+    // server モジュールでは同じ形が通る。
+    ok("trait-secret-server", "server", tr);
+}
+
+#[test]
+fn wire_check_looks_through_nested_generics_of_the_same_name() {
+    let wrap = "pub struct Wrap<T> {\n  x: T\n}\n\n";
+    let body = format!(
+        "{wrap}{}",
+        f(
+            "start",
+            "e: &Endpoint<Wrap<Wrap<Secret>>, Int>",
+            "Int",
+            "  return 1;"
+        )
+    );
+    let m = rej("wrap-wrap-secret", "server", &body, "送受信できない");
+    assert!(m.contains("秘密"), "{m}");
+    // 再帰する列挙型でも秘密まで届く。
+    let tree = "pub enum Tree<T> {\n  Leaf(T),\n  Node(Box<Tree<T>>)\n}\n\n";
+    let _ = tree;
+    let rec = "pub enum Chain<T> {\n  End(T),\n  More(List<Chain<T>>)\n}\n\n";
+    let body = format!(
+        "{rec}{}",
+        f(
+            "start",
+            "e: &Endpoint<Chain<Chain<Secret>>, Int>",
+            "Int",
+            "  return 1;"
+        )
+    );
+    rej("chain-secret", "server", &body, "送受信できない");
+    // 秘密を含まない同じ形は通る（輪の打ち切りで誤って拒否しない）。
+    let body = format!(
+        "{rec}{wrap}{}",
+        f(
+            "start",
+            "e: &Endpoint<Chain<Wrap<Chain<Int>>>, Int>",
+            "Int",
+            "  return 1;"
+        )
+    );
+    ok("chain-int", "server", &body);
+}
+
+#[test]
+fn generic_instantiation_cannot_smuggle_non_wire_types_into_an_endpoint() {
+    // 総称型のフィールドの `Endpoint<T, Int>` を `Holder<Secret>` で実体化する。
+    let holder = "pub struct Holder<T> {\n  ep: Endpoint<T, Int>\n}\n\n";
+    let body = format!(
+        "{holder}{}",
+        f("start", "h: &Holder<Secret>", "Int", "  return 1;")
+    );
+    let m = rej("holder-secret", "server", &body, "送受信できない");
+    assert!(m.contains("Req"), "{m}");
+    // 総称関数の結果を注釈なしで受ける（型引数は引数から推論で決まる）。
+    let make = f_generic_make();
+    let body = format!(
+        "{make}{}",
+        f(
+            "start",
+            "s: &Secret",
+            "Int",
+            "  let e = make(&s);\n  return 1;"
+        )
+    );
+    let (c, m) = one("make-secret", "server", &body);
+    assert_eq!(c, 1, "{m}");
+    assert!(m.contains("送受信できない") && m.contains("秘密"), "{m}");
+    // 秘密でない実体化は通る。
+    let body = format!(
+        "{holder}{make}{}",
+        f(
+            "start",
+            "h: &Holder<Int>, n: &Int",
+            "Int",
+            "  let e = make(&n);\n  return 1;"
+        )
+    );
+    ok("make-int", "server", &body);
+}
+
+fn f_generic_make() -> String {
+    format!(
+        "pub fn make<T>(x: &T) -> Endpoint<T, Int>\n{NONE_FN}{{\n  return client.endpoint(\"/x\", HttpMethod.Get);\n}}\n\n"
+    )
+}

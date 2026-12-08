@@ -453,6 +453,27 @@ impl<'a> L<'a> {
             self.funcs[fid] = Some(f);
         }
         // `client.fetch*` が結果として配送するイベント型は、マウントの `E` と同じでなければならない。
+        // 結果イベントの配送先（どのマウントか）は実行時の文脈で決まり、型だけでは結べない。そこで、`E` の違うマウントが
+        // 複数あるプログラム、型引数のままの `E`（総称の中）は生成前に拒否し、マウントの `E` は 1 種類に限る。
+        let mut mount_es = self.client_mount_e.clone();
+        mount_es.sort();
+        mount_es.dedup();
+        if mount_es.len() > 1 {
+            return bail(format!(
+                "`client.mount` のイベント型 `E` が異なるマウントを 1 つのプログラムに含められない（結果イベントの配送先を型で結べない。{} 種類）。ADR 0041 決定 5",
+                mount_es.len()
+            ));
+        }
+        if let Some(bad) = self
+            .client_fetch_e
+            .iter()
+            .chain(self.client_mount_e.iter())
+            .find(|e| e.contains("Param("))
+        {
+            return bail(format!(
+                "`client.*` のイベント型 `E` を総称の型引数のままにできない（`{bad}`。具体の型で呼ぶ。ADR 0041 決定 5）"
+            ));
+        }
         if let Some(bad) = self
             .client_fetch_e
             .iter()

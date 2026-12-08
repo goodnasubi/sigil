@@ -750,3 +750,30 @@ fn urls_are_origin_based_and_paths_with_query_or_fragment_never_leave() {
     v.eq("after", "\"network\"");
     v.eq("n", "0");
 }
+
+#[test]
+fn programs_with_two_different_mount_event_types_are_rejected() {
+    // `E` の違うマウントが複数あると、結果イベントの配送先を型で結べない（レビュー P1-1 残存）。
+    let dir = base("twomounts");
+    let src = GREET.to_string()
+        + "\nenum Other {\n  Nop\n}\n\nfn view2(m: &Model) -> UiNode<Other>\n  intent \"別のマウントの view\"\n  requires none\n  ensures none\n  effects none\n{\n  return ui.text(m.out.clone());\n}\n\nfn update2(m: &mut Model, e: Other) -> Unit\n  intent \"何もしない\"\n  requires none\n  ensures none\n  effects none\n{\n}\n\nfn effect2(m: &Model, e: Other) -> Unit\n  intent \"何もしない\"\n  requires none\n  ensures none\n  effects none\n{\n}\n\nfn start2(root: UiRoot) -> Result<UiMount, UiError>\n  intent \"別のマウント\"\n  requires none\n  ensures none\n  effects dom\n{\n  return client.mount(root, Model { name: \"\", out: \"\", n: 0, token: \"t\" }, ClientProgram { program: UiProgram { view: view2, update: update2 }, effect: effect2 });\n}\n\nfn both(root: UiRoot) -> Result<UiMount, UiError>\n  intent \"どちらかをマウントする\"\n  requires none\n  ensures none\n  effects dom\n{\n  if 1 == 2 {\n    return start(root);\n  }\n  return start2(root);\n}\n";
+    std::fs::write(dir.join("app/main.sigil"), &src).unwrap();
+    let o = cli(
+        &dir,
+        &[
+            "build",
+            "--emit",
+            "js",
+            "--ui",
+            "--root",
+            ".",
+            "app/main.sigil",
+            "both",
+            "-o",
+            "out.mjs",
+        ],
+    );
+    assert!(!o.status.success(), "{}", text(&o));
+    assert!(text(&o).contains("異なるマウント"), "{}", text(&o));
+    assert!(!dir.join("out.mjs").exists());
+}

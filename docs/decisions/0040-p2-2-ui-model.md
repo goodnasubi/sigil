@@ -192,7 +192,13 @@ Chromium／Firefox／WebKit で最低対応版を記録し、同じ三例を Nod
 
 - `ir::Ty::Ui(UiKind, Vec<Ty>)`（`UiKind` は `Root`・`Mount`・`Node`・`Attr`・`Url`。`Node`・`Attr` はイベントの型 `E` を持つ）。`UiTag`・`UiInputKind`・`UiError` は通常の列挙型として表す（SIR の追加なし）。
 - `ir::Builtin` に `ui.*` の 23 操作（決定 1 の表と 1 対 1。`ir::UI_OPS`）。効果 `dom` を持つのは `UiMount`・`UiUnmount` だけ。
-- `Ty::Ui(Mount)` を持つ場所への `Stmt::Drop` が、決定 3 の cleanup（登録解除→DOM の切り離し→所有値の破棄→`UiRoot` の権利解放）を行う暗黙の破棄である印。SIR は関数ごとの効果を持たないので、暗黙の破棄の `dom` は検査器が伝播させる（引数・局所の `UiMount` が移動されずに出る地点で `dom` を起こしたものとして数え、宣言と完全一致検査する。`?` による早期の戻りと、`UiMount` を含む一時値の破棄は段 3 以降で扱う）。
+- `Ty::Ui(Mount)` を持つ場所への `Stmt::Drop` が、決定 3 の cleanup（登録解除→DOM の切り離し→所有値の破棄→`UiRoot` の権利解放）を行う暗黙の破棄である印。SIR は関数ごとの効果を持たないので、暗黙の破棄の `dom` は検査器が伝播させる（引数・局所の `UiMount` が移動されずに出る地点で `dom` を起こしたものとして数え、宣言と完全一致検査する。`?` による早期の戻りと、`UiMount` を含む一時値の破棄は段 3 以降で扱う）。数え方の契約は次のとおり。
+  - 篩型（別名）は基の型へ展開して `UiMount` を持つか調べる。クロージャは境界で区切り、クロージャの引数・式本体の局所の破棄はそのクロージャの `dom`、クロージャの中の `return` は外側の値を数えない。
+  - 未移動の場所への代入（フィールド含む）は旧値の破棄として `dom` を数える。
+  - `Shared<UiMount>` は複製を落とすたびに数える過剰側の近似（実際の切り離しは最後の持ち主の破棄だけ）。
+  - 総称関数の型引数に `UiMount` を持つ型は渡せず（`ConstraintUnsatisfied`）、`UiMount` を持つ値をクロージャに値でとらえさせることもできない（総称・クロージャの破棄が `dom` を隠すため）。
+  - 段 3 以降へ残す限界: 標準の入れ物の操作（`List<UiMount>` の `clear` など）が値を捨てる経路、`?` の早期の戻り、一時値の破棄。
+  - `verify` は `Ty::Ui` の形（Node・Attr は型引数 1 つ、他は 0 個）を固定し、`Program::ui_use` は大域も走査する。ネイティブの `--raw-argv` 経路も `compile_linux` で `std.ui` を拒否する。
 - 評価器・ネイティブ・freestanding・JS 出力は、`Program::ui_use` で入口が拒否する（段 3 で JS 出力が対応する）。`verify` は形として正しい SIR を受け入れる。
 
 ## 影響

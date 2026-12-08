@@ -86,6 +86,11 @@ impl Program {
                 _ => false,
             }
         }
+        for g in &self.globals {
+            if has_ui(&g.ty) {
+                return Some(format!("大域 {} が `std.ui` の値を持つ", g.name));
+            }
+        }
         for t in &self.types {
             let tys: Vec<&Ty> = match &t.kind {
                 TypeKind::Struct { fields } => fields.iter().map(|(_, t)| t).collect(),

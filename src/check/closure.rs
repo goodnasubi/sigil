@@ -241,6 +241,10 @@ impl Ck {
         };
         self.closure_depth -= 1;
         self.ret = saved;
+        // 引数（と式本体の局所）の暗黙の破棄。クロージャの境界より外は数えない。
+        if res.is_ok() && !self.flow.dead {
+            self.implicit_mount_drop(self.closure_base);
+        }
         self.scopes.pop();
         self.sync_borrowed();
         self.flow = outer_flow;
@@ -278,6 +282,16 @@ impl Ck {
             let ty = self.zonk(&l.ty);
             let has_ref = contains_ref_outside_fn(&ty);
             let by_value = escaping || is_move;
+            if by_value && self.owns_mount(&ty, &mut Vec::new()) {
+                return self.err(
+                    ErrorKind::ClosureCaptureRef,
+                    format!(
+                        "`{}`（`{}`）は `UiMount` を持つので、クロージャには値でとらえられない（クロージャの破棄が DOM の切り離し `dom` を隠してしまう。ADR 0040 決定 3）",
+                        c.name,
+                        show(&ty)
+                    ),
+                );
+            }
             let mode = if by_value && !has_ref {
                 match self.holds(&ty, Prop::Copyable, 0) {
                     Some(true) => CapMode::Copy,

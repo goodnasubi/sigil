@@ -280,3 +280,111 @@ fn programs_with_ui_still_fail_in_every_runtime_with_a_location() {
     assert!(!dir.join("o.bin").exists() && !dir.join("o.mjs").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---- 別系統レビュー（PR #890）の指摘への対応 ----
+
+#[test]
+fn generic_functions_cannot_take_mount_owning_types() {
+    // 総称の中での破棄は `dom` を隠すので、`UiMount` を持つ型は型引数に渡せない。
+    let sink = func("sink<T>(x: T) -> Unit", "none", "");
+    let call = func("f(m: UiMount) -> Unit", "none", "  sink(m);");
+    let (c, m) = check_src(&format!("{sink}{call}"));
+    assert_eq!(c, 1, "{m}");
+    assert!(m.contains("UiMount"), "{m}");
+    // 入れ物に包んでも同じ。
+    let call = func("f(m: UiMount) -> Unit", "none", "  sink(Some(m));");
+    let (c, m) = check_src(&format!("{sink}{call}"));
+    assert_eq!(c, 1, "{m}");
+    // `UiMount` を持たない型はこれまでどおり渡せる。
+    let call = func("f(n: Int) -> Unit", "none", "  sink(n);");
+    let (c, m) = check_src(&format!("{sink}{call}"));
+    assert_eq!(c, 0, "{m}");
+}
+
+#[test]
+fn closure_params_and_captures_of_mount_are_counted() {
+    let st = "struct Sink {\n  f: fn(UiMount) -> Unit effects none\n}\n\n";
+    // クロージャの引数の `UiMount` を落とすと `dom`（`effects none` の枠に入らない）。
+    let mk = func("mk() -> Sink", "none", "  return Sink { f: move |m| { } };");
+    let (c, m) = check_src(&format!("{st}{mk}"));
+    assert_eq!(c, 1, "{m}");
+    // `UiMount` を値でとらえるクロージャは作れない。
+    let cap = func(
+        "cap(m: UiMount) -> Unit",
+        "none",
+        "  let g = move || { let k = 1; };\n  g();",
+    );
+    let (c, m) = check_src(&cap);
+    assert_eq!(c, 1, "{m}"); // `m` を使わないなら捕捉は起きず、`dom`（引数の破棄）で落ちる
+    let cap = func(
+        "cap(m: UiMount) -> Unit",
+        "dom",
+        "  let g = move || { ui.unmount(m); };\n  g();",
+    );
+    let (c, m) = check_src(&cap);
+    assert_eq!(c, 1, "{m}");
+}
+
+#[test]
+fn closure_return_does_not_count_outer_mount() {
+    // クロージャの中の `return` は、とらえていない外側の `UiMount` を数えない。
+    let f = func(
+        "f(m: UiMount) -> UiMount",
+        "none",
+        "  let g = move |x| { return x; };\n  let y = g(1);\n  return m;",
+    );
+    let (c, m) = check_src(&f);
+    assert_eq!(c, 0, "{m}");
+}
+
+#[test]
+fn overwriting_assignment_drops_the_old_mount() {
+    let f = func(
+        "f(m: UiMount) -> Option<UiMount>",
+        "none",
+        "  let mut x = Some(m);\n  x = None;\n  return x;",
+    );
+    let (c, m) = check_src(&f);
+    assert_eq!(c, 1, "{m}");
+    assert!(m.contains("dom"), "{m}");
+    let f = func(
+        "f(m: UiMount) -> Option<UiMount>",
+        "dom",
+        "  let mut x = Some(m);\n  x = None;\n  return x;",
+    );
+    let (c, m) = check_src(&f);
+    assert_eq!(c, 0, "{m}");
+}
+
+#[test]
+fn refinement_alias_over_mount_requires_dom() {
+    let ty = "type Held = Option<UiMount> where true;\n\n";
+    let f = func("f(m: Held) -> Unit", "none", "");
+    let (c, m) = check_src(&format!("{ty}{f}"));
+    assert_eq!(c, 1, "{m}");
+    assert!(m.contains("dom"), "{m}");
+}
+
+#[test]
+fn verify_fixes_the_shape_of_ui_types_and_scans_globals() {
+    let mut p = ui_program();
+    p.funcs[0].locals[0].ty = Ty::Ui(UiKind::Mount, vec![Ty::Int]);
+    let e = sigil::verify::verify(&p).unwrap_err().join("\n");
+    assert!(e.contains("型引数"), "{e}");
+    let mut p = ui_program();
+    p.funcs[0].ret = Ty::Ui(UiKind::Node, vec![]);
+    assert!(sigil::verify::verify(&p).is_err());
+    assert!(sigil::verify::verify(&ui_program()).is_ok());
+    // 大域の型も `ui_use` の走査対象。
+    let mut p = ui_program();
+    p.funcs[0].blocks[0].term = Term::Return;
+    p.funcs[0].ret = Ty::Unit;
+    p.funcs[0].locals[0].ty = Ty::Unit;
+    p.globals.push(Global {
+        name: "g".into(),
+        ty: Ty::Ui(UiKind::Root, vec![]),
+        mutable: false,
+        init: GlobalInit::Int(0),
+    });
+    assert!(p.ui_use().unwrap().contains("大域"));
+}

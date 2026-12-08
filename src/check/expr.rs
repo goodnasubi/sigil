@@ -300,6 +300,10 @@ impl Ck {
 
     pub(super) fn fn_type(&mut self, sig: &Sig, what: &str) -> R<Ty> {
         let m = self.instantiate(&sig.generics, what)?;
+        for (n, _) in &sig.generics {
+            self.mount_inst
+                .push((m[n].clone(), self.span, what.to_string()));
+        }
         self.require_traits(&m, &sig.trait_bounds, what);
         Ok(Ty::Fn(
             sig.params.iter().map(|(_, t)| substitute(t, &m)).collect(),

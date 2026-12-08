@@ -725,6 +725,12 @@ fn supported_param(t: &Ty) -> bool {
 
 /// `p` をオブジェクトのバイト列にする。
 pub(crate) fn compile_linux(p: &Program, opts: &Opts, raw_argv: bool) -> Result<Vec<u8>, CgError> {
+    // `--raw-argv` の経路は `compile_for` を通らないので、ここでも拒否する。
+    if let Some(m) = p.ui_use() {
+        return Err(CgError::Unsupported(format!(
+            "`std.ui` はネイティブ出力にできない（{m}。ADR 0040）"
+        )));
+    }
     let entry: &Func = &p.funcs[p.entry];
     if raw_argv && !entry.params.is_empty() {
         return Err(CgError::Entry(format!(
@@ -1355,4 +1361,34 @@ pub(crate) fn func_symbol(i: usize, name: &str) -> String {
         })
         .collect();
     format!("sigil_f{i}_{n}")
+}
+
+#[cfg(test)]
+mod ui_gate_tests {
+    use super::*;
+    use crate::ir::{Global, GlobalInit, Ty, UiKind};
+
+    /// `--raw-argv` の経路は `compile_for` を通らないので、`compile_linux` 自身が `std.ui` を拒否する。
+    #[test]
+    fn compile_linux_rejects_ui_even_on_the_raw_argv_path() {
+        let p = Program {
+            funcs: vec![],
+            types: vec![],
+            strings: vec![],
+            stop_sites: vec![],
+            globals: vec![Global {
+                name: "g".into(),
+                ty: Ty::Ui(UiKind::Root, vec![]),
+                mutable: false,
+                init: GlobalInit::Int(0),
+            }],
+            entry: 0,
+            core_only: true,
+            exit_line: 1,
+        };
+        match compile_linux(&p, &Opts::default(), true) {
+            Err(CgError::Unsupported(m)) => assert!(m.contains("std.ui"), "{m}"),
+            other => panic!("{:?}", other.map(|v| v.len())),
+        }
+    }
 }

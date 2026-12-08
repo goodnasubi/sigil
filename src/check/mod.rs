@@ -430,6 +430,8 @@ struct Ck {
     env: HashMap<String, Vec<Prop>>,
     subst: Vec<Option<Ty>>,
     pending: Vec<Pending>,
+    /// 総称関数の型引数に入った型（`UiMount` を持つ型は入れられない。本体の終わりに調べる）。
+    mount_inst: Vec<(Ty, Span, String)>,
     /// 本体の終わりまでに決まっていなければならない型変数（説明つき）。
     must_know: Vec<(Ty, String, Span)>,
     /// `let` の型注釈の通し番号（要否の判定で、番号ごとに注釈を外して検査し直す）。
@@ -772,6 +774,7 @@ fn analyze(
         env: HashMap::new(),
         subst: vec![],
         pending: vec![],
+        mount_inst: vec![],
         must_know: vec![],
         annot_n: 0,
         annots: vec![],

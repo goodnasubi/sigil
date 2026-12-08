@@ -1146,11 +1146,18 @@ impl<'a> FnGen<'a> {
                     .lget(self.a0)
                     .i32_load(0)
                     .call(self.pg.hi("log"));
+                // host の失敗（例外・Promise・不正な UTF-8）は戻り値 1。表示した文字列を破棄したうえで、通常の実行を続けず cleanup へ進む
+                // （JS 出力の `hostLog` が false のとき cleanup へ進むのと同じ。ホストの失敗として報告するのは host のローダー）。
+                self.code.lset(self.a1);
                 let tid = self.pg.tys.id(&Ty::Str);
                 self.code
                     .i32c(tid as i32)
                     .lget(self.a0)
                     .call(self.pg.f_drop());
+                self.code.lget(self.a1).if_(VOID);
+                self.set_stop(stop);
+                self.jump(cleanup, 1);
+                self.code.end();
                 self.jump(next, 0);
                 return;
             }

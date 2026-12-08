@@ -347,11 +347,19 @@ function invokeWasm(module, args, host) {
   let hostLog = null;
   const needsLog = WebAssembly.Module.imports(module).some((i) => i.module === "sigil_host" && i.name === "log");
   if (needsLog) {
-    if (host !== null && typeof host === "object") hostLog = host.log;
+    try {
+      if (host !== null && typeof host === "object") hostLog = host.log;
+    } catch (_) {
+      return ldEntryFail("host.log の読み取りで例外");
+    }
     if (typeof hostLog !== "function") return ldEntryFail("この生成物には host.log（関数）が必要");
   }
   ldBusy = true;
   let hostErr = null;
+  // `host.log` の失敗は、その場で実行を止めて cleanup へ進み（Wasm 側が戻り値 1 で止める）、言語上の停止より優先して host の失敗にする
+  // （JS 出力の `hostLog` と同じ）。`host.traceDrop` の失敗は以後の記録だけ止め、cleanup の破棄は続ける（言語上の停止を保つ）。
+  let logFailed = false;
+  let traceDead = false;
   try {
     const mm = ldCustom(module, "sigil.memory");
     const mem = new WebAssembly.Memory({ initial: mm.initial, maximum: mm.maximum });
@@ -363,30 +371,37 @@ function invokeWasm(module, args, host) {
         trace_end: () => {
           const s = new TextDecoder().decode(new Uint8Array(bytes));
           bytes.length = 0;
-          if (hostErr !== null) return;
+          if (traceDead) return;
           try {
             const r = traceDrop.call(host, s);
             if (r !== undefined && r !== null && typeof r.then === "function") {
               try { r.then(undefined, () => {}); } catch (_) {}
-              hostErr = "host.traceDrop が Promise を返した";
+              traceDead = true;
+              if (hostErr === null) hostErr = "host.traceDrop が Promise を返した";
             }
           } catch (e) {
+            traceDead = true;
             let m;
             try { m = String(e); } catch (_) { m = "（文字列にできない例外値）"; }
-            hostErr = "host.traceDrop が例外を投げた: " + m;
+            if (hostErr === null) hostErr = "host.traceDrop が例外を投げた: " + m;
           }
         },
       };
     }
     if (needsLog) {
+      // 戻り値: 0 = 成功、1 = host の失敗（Wasm 側が通常の実行を止めて cleanup へ進む）。
       imports.sigil_host.log = (p, n) => {
-        if (hostErr !== null) return;
+        if (hostErr !== null) {
+          logFailed = true;
+          return 1;
+        }
         let text;
         try {
           text = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(mem.buffer, p, n));
         } catch (_) {
           hostErr = "console.log の文字列が妥当な UTF-8 でない";
-          return;
+          logFailed = true;
+          return 1;
         }
         try {
           const r = hostLog.call(host, text);
@@ -399,6 +414,11 @@ function invokeWasm(module, args, host) {
           try { m = String(e); } catch (_) { m = "（文字列にできない例外値）"; }
           hostErr = "host.log が例外を投げた: " + m;
         }
+        if (hostErr !== null) {
+          logFailed = true;
+          return 1;
+        }
+        return 0;
       };
     }
     const x = new WebAssembly.Instance(module, imports).exports;
@@ -410,6 +430,7 @@ function invokeWasm(module, args, host) {
       if (hostErr !== null) return ldHostFail(hostErr);
     }
     const raw = x.entry(...wargs);
+    if (logFailed) return ldHostFail(hostErr);
     const sf = ldStopFailure(module, x);
     if (sf !== null) return sf;
     const value = ldGet(mem, tys, ent.ret, raw);

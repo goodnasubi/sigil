@@ -874,6 +874,30 @@ try {
     .map((f) => { const r = f(); return r.ok ? "ok" : r.failure.kind; }).join(",");
   out.push("rawjs=" + kinds((a) => jfirst.invoke(a, { log: () => {}, traceDrop: () => {} })));
   out.push("rawwasm=" + kinds((a) => wfirst.invoke(a)));
+  // host.log の失敗（例外・Promise・getter の例外・欠落）。JS 版と Wasm 版で失敗の種類・出力・破棄の列が一致すること。
+  // 言語上の停止（i64 最大の桁あふれ）が後に控えていても、host の失敗が優先される（失敗した時点で cleanup へ進む）。
+  const cm = manifest.find((m) => m.console);
+  const jc = await import("./js" + cm.i + ".mjs");
+  const wcmod = await import("./wasm" + cm.i + ".mjs");
+  const scen = {
+    throw_first: (r) => ({ log: (t) => { r.logs.push(t); throw new Error("boom"); }, traceDrop: (t) => { r.drops.push(t); } }),
+    throw_second: (r) => ({ log: (t) => { r.logs.push(t); if (r.logs.length >= 2) throw new Error("boom2"); }, traceDrop: (t) => { r.drops.push(t); } }),
+    promise: (r) => ({ log: (t) => { r.logs.push(t); return Promise.resolve(); }, traceDrop: (t) => { r.drops.push(t); } }),
+    getter: (r) => ({ get log() { throw new Error("getter"); }, traceDrop: (t) => { r.drops.push(t); } }),
+    missing: (r) => ({ traceDrop: (t) => { r.drops.push(t); } }),
+  };
+  const kindOf = (r) => (r.ok ? "ok" : r.failure.kind === "stop" ? "stop:" + r.failure.stop.kind : r.failure.kind);
+  for (const [name, mk] of Object.entries(scen)) {
+    for (const [an, a] of [["normal", [7n, "s", true]], ["overflow", [9223372036854775807n, "s", true]]]) {
+      const jr = { logs: [], drops: [] };
+      const jres = jc.invoke(a, mk(jr));
+      const wr = { logs: [], drops: [] };
+      const wl = await wcmod.load(mk(wr));
+      const wres = wl.invoke(a);
+      const f = (x, r) => kindOf(x) + "|" + r.logs.map(hex).join(",") + "|" + r.drops.map(hex).join(",");
+      out.push("hf=" + name + ":" + an + "=" + f(jres, jr) + "=" + f(wres, wr));
+    }
+  }
   // Wasm 固有: .wasm を差し替える（1 バイト足す）と読み込みが拒否される。
   let tamper;
   try {
@@ -975,7 +999,8 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
             })
             .collect();
         manifest.push_str(&format!(
-            "{{\"i\":{mi},\"wasm\":{wasm_ok},\"spec\":{:?},\"cases\":[{}]}}",
+            "{{\"i\":{mi},\"wasm\":{wasm_ok},\"console\":{},\"spec\":{:?},\"cases\":[{}]}}",
+            m.tag == "console",
             m.spec,
             cases_json.join(",")
         ));
@@ -1076,9 +1101,28 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
             "{}: Wasm の境界は JS と同じ失敗",
             kind.name()
         );
-        assert_eq!(
-            rest[2],
-            "tamper=rejected",
+        // host.log の失敗: JS と Wasm で種類・出力・破棄の列が一致し、期待した種類であること。
+        let hf: Vec<&&str> = rest.iter().filter(|l| l.starts_with("hf=")).collect();
+        assert_eq!(hf.len(), 10, "{}: host 失敗の場面の数", kind.name());
+        for l in hf {
+            let body = l.strip_prefix("hf=").unwrap();
+            let parts: Vec<&str> = body.split('=').collect();
+            assert_eq!(parts.len(), 3, "{}: {l}", kind.name());
+            assert_eq!(
+                parts[1],
+                parts[2],
+                "{}: JS と Wasm の host 失敗が違う: {l}",
+                kind.name()
+            );
+            let name = parts[0].split(':').next().unwrap();
+            let want = match name {
+                "throw_first" | "throw_second" | "promise" => "host|",
+                _ => "entry|",
+            };
+            assert!(parts[1].starts_with(want), "{}: {l}", kind.name());
+        }
+        assert!(
+            rest.contains(&"tamper=rejected"),
             "{}: 改ざんした .wasm",
             kind.name()
         );

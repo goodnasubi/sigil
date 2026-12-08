@@ -52,8 +52,8 @@ pub const IMPORTS: &[Imp] = &[
     imp("unmount", &[I32], &[]),
     imp("pending_pop", &[], &[I32]),
     imp("pending_ptr", &[], &[I32]),
-    // `console.log`（非 UI の入口の境界のみ）: 表示した文字列の領域（番地と長さ）を host の `log(text)` へ渡す（ADR 0042 決定 5）。
-    imp("log", &[I32, I32], &[]),
+    // `console.log`（非 UI の入口の境界のみ）: 表示した文字列の領域（番地と長さ）を host の `log(text)` へ渡し、host の失敗なら 1 を返す（ADR 0042 決定 5）。
+    imp("log", &[I32, I32], &[I32]),
 ];
 
 /// 属性（文字列）の鍵の番号（host の `UI_STR_KEYS` と同じ並び）。

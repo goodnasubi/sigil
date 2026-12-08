@@ -343,6 +343,13 @@ function invokeWasm(module, args, host) {
     if (host !== null && typeof host === "object") traceDrop = host.traceDrop;
     if (typeof traceDrop !== "function") return ldHostFail("この生成物には host.traceDrop（関数）が必要");
   }
+  // `console.log` を使う生成物は host.log（関数）を要る（JS 出力と同じく、欠落・非関数は実行前に入口の失敗にする）。
+  let hostLog = null;
+  const needsLog = WebAssembly.Module.imports(module).some((i) => i.module === "sigil_host" && i.name === "log");
+  if (needsLog) {
+    if (host !== null && typeof host === "object") hostLog = host.log;
+    if (typeof hostLog !== "function") return ldEntryFail("この生成物には host.log（関数）が必要");
+  }
   ldBusy = true;
   let hostErr = null;
   try {
@@ -369,6 +376,29 @@ function invokeWasm(module, args, host) {
             hostErr = "host.traceDrop が例外を投げた: " + m;
           }
         },
+      };
+    }
+    if (needsLog) {
+      imports.sigil_host.log = (p, n) => {
+        if (hostErr !== null) return;
+        let text;
+        try {
+          text = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(mem.buffer, p, n));
+        } catch (_) {
+          hostErr = "console.log の文字列が妥当な UTF-8 でない";
+          return;
+        }
+        try {
+          const r = hostLog.call(host, text);
+          if (r !== undefined && r !== null && typeof r.then === "function") {
+            try { r.then(undefined, () => {}); } catch (_) {}
+            hostErr = "host.log が Promise を返した";
+          }
+        } catch (e) {
+          let m;
+          try { m = String(e); } catch (_) { m = "（文字列にできない例外値）"; }
+          hostErr = "host.log が例外を投げた: " + m;
+        }
       };
     }
     const x = new WebAssembly.Instance(module, imports).exports;

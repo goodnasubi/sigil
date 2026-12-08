@@ -62,6 +62,27 @@ impl fmt::Display for JsBuildError {
     }
 }
 
+/// `--ui` の出力用の宣言（篩型・構造体・列挙型。入口の引数は `UiRoot` だけなので持たない）。`client.fetch` の応答の篩型検査に使う
+/// （JS 出力・Wasm 出力で共有）。
+pub(crate) fn ui_decl_ast(file: &crate::ast::File) -> EntryAst {
+    let mut ea = EntryAst {
+        params: vec![],
+        refined: vec![],
+        structs: vec![],
+        enums: vec![],
+        check_names: vec![],
+    };
+    for i in &file.items {
+        match i {
+            crate::ast::Item::Type(t) => ea.refined.push((t.name.clone(), t.base.clone())),
+            crate::ast::Item::Struct(d) => ea.structs.push(d.clone()),
+            crate::ast::Item::Enum(d) => ea.enums.push(d.clone()),
+            _ => {}
+        }
+    }
+    ea
+}
+
 /// 入口の署名の元の宣言（篩型は lowering で基底型に消えるため、入口検査にはこちらが要る）。
 #[derive(Debug, Clone)]
 pub(crate) struct EntryAst {
@@ -168,6 +189,57 @@ pub(crate) fn decl_match<'a, T>(
         DeclFind::Found(d) => Some(d),
         _ => None,
     }
+}
+
+/// SIR の型から、元の宣言の型（篩型の検査記述子を作る入力）を作る。総称の利用者の型は `None`（JS 出力・Wasm 出力で共有）。
+pub(crate) fn ast_of_sir_with(ea: &EntryAst, p: &Program, t: &Ty) -> Option<crate::ast::Type> {
+    use crate::ast::Type;
+    let path = |n: &str, args: Vec<Type>| Type::Path {
+        path: n.split('.').map(String::from).collect(),
+        args,
+    };
+    Some(match t {
+        Ty::Int => path("Int", vec![]),
+        Ty::Float => path("Float", vec![]),
+        Ty::Bool => path("Bool", vec![]),
+        Ty::Str => path("String", vec![]),
+        Ty::Unit => path("Unit", vec![]),
+        Ty::List(e) => path("List", vec![ast_of_sir_with(ea, p, e)?]),
+        Ty::Tuple(ts) => Type::Tuple(
+            ts.iter()
+                .map(|x| ast_of_sir_with(ea, p, x))
+                .collect::<Option<Vec<_>>>()?,
+        ),
+        Ty::Adt(id) => {
+            let def = &p.types[*id];
+            let name = def.name.as_str();
+            let segs: Vec<String> = name.split('.').map(String::from).collect();
+            if let Some(sd) = decl_match(&ea.structs, &segs, |d| &d.name) {
+                if !sd.generics.is_empty() {
+                    return None;
+                }
+                path(name, vec![])
+            } else if let Some(ed) = decl_match(&ea.enums, &segs, |d| &d.name) {
+                if !ed.generics.is_empty() {
+                    return None;
+                }
+                path(name, vec![])
+            } else if name == "Option" || name == "Result" {
+                let TypeKind::Enum { variants } = &def.kind else {
+                    return None;
+                };
+                let args = variants
+                    .iter()
+                    .filter(|v| v.name == "Some" || v.name == "Ok" || v.name == "Err")
+                    .map(|v| v.fields.first().and_then(|x| ast_of_sir_with(ea, p, x)))
+                    .collect::<Option<Vec<_>>>()?;
+                path(name, args)
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    })
 }
 
 /// 入口の引数の型に現れる篩型の名前と、末尾の一致で決められない型名（Wasm 出力が篩型の入口を拒否するのに使う）。
@@ -390,22 +462,7 @@ fn build_inner(
         g.trace_drops = trace_drops;
         g.ui_mode = true;
         // `client.fetch` の応答の篩型検査（ADR 0041 決定 2）に使う宣言。入口の引数は `UiRoot` だけなので検査の対象にならない。
-        let mut ea = EntryAst {
-            params: vec![],
-            refined: vec![],
-            structs: vec![],
-            enums: vec![],
-            check_names: vec![],
-        };
-        for i in &file.items {
-            match i {
-                crate::ast::Item::Type(t) => ea.refined.push((t.name.clone(), t.base.clone())),
-                crate::ast::Item::Struct(d) => ea.structs.push(d.clone()),
-                crate::ast::Item::Enum(d) => ea.enums.push(d.clone()),
-                _ => {}
-            }
-        }
-        g.entry_ast = Some(ea);
+        g.entry_ast = Some(std::rc::Rc::new(ui_decl_ast(&file)));
         g.run()?;
         let js = g.finish();
         return write_atomic(out, &js);
@@ -470,7 +527,7 @@ fn build_inner(
     }
     let mut g = Gen::new(&p);
     g.trace_drops = trace_drops;
-    g.entry_ast = Some(ea);
+    g.entry_ast = Some(std::rc::Rc::new(ea));
     g.run()?;
     let js = g.finish();
     write_atomic(out, &js)
@@ -567,14 +624,13 @@ struct Gen<'a> {
     /// `--ui` の出力か（`mount(rootElement, host)` を export する。ADR 0040 決定 6）。
     ui_mode: bool,
     /// 入口の署名の元の宣言（篩型の入口検査用。`generate` 経由では無い）。
-    entry_ast: Option<EntryAst>,
+    entry_ast: Option<std::rc::Rc<EntryAst>>,
     /// 篩型の名前 -> `check` 関数の生成物での番号。
     check_index: HashMap<String, usize>,
     /// 入口の引数ごとの篩型検査の記述子の番号（検査が要らなければ -1）。
     entry_param_checks: Vec<i64>,
     /// 入口の引数の篩型検査の記述子の表（生成物の `ENTRY_CHECK_TYS`）。
-    entry_check_descs: Vec<String>,
-    entry_check_idx: HashMap<String, usize>,
+    entry_check: super::check_desc::Table,
     /// 破棄の走査の型記述子の表（生成物の `DROP_TYS`。0 は葉）。
     drop_descs: Vec<String>,
     drop_idx: HashMap<Ty, usize>,
@@ -759,8 +815,7 @@ impl<'a> Gen<'a> {
             entry_ast: None,
             check_index: HashMap::new(),
             entry_param_checks: vec![],
-            entry_check_descs: vec![],
-            entry_check_idx: HashMap::new(),
+            entry_check: Default::default(),
             drop_descs: vec!["{ k: \"leaf\" }".to_string()],
             drop_idx: HashMap::new(),
             entry_ret_drop: 0,
@@ -1686,179 +1741,12 @@ impl<'a> Gen<'a> {
     /// 入口の引数の篩型検査の記述子の番号（篩型を含まなければ `None`）。
     /// `t` は元の宣言の型、`sir` は対応する SIR の型（篩型は基底型に消えている）。
     fn entry_check_desc(&mut self, t: &crate::ast::Type, sir: &Ty) -> Option<usize> {
-        use crate::ast::Type;
-        let ea = self.entry_ast.as_ref()?;
-        let mut names = vec![];
-        collect_refined(ea, t, &mut HashSet::new(), &mut names, &mut Vec::new());
-        if names.is_empty() {
-            return None;
-        }
-        let key = format!("{t:?}|{sir:?}");
-        if let Some(&i) = self.entry_check_idx.get(&key) {
-            return Some(i);
-        }
-        let i = self.entry_check_descs.len();
-        self.entry_check_idx.insert(key, i);
-        self.entry_check_descs.push(String::new());
-        let js = match t {
-            Type::Path { path, args } => {
-                let last = path.last().map(|x| x.as_str()).unwrap_or("");
-                let ea = self.entry_ast.as_ref().unwrap();
-                if let Some((name, base)) = decl_match(&ea.refined, path, |(n, _)| n) {
-                    let (name, base) = (name.clone(), base.clone());
-                    let inner = self
-                        .entry_check_desc(&base, sir)
-                        .map(|x| x.to_string())
-                        .unwrap_or_else(|| "-1".into());
-                    let f = self.check_index.get(&name).copied().unwrap_or(usize::MAX);
-                    let d = self.desc(sir);
-                    format!(
-                        "{{ k: \"refined\", f: {f}, e: {inner}, d: {d}, n: {} }}",
-                        js_str(&name)
-                    )
-                } else if last == "List" {
-                    let elem = match sir {
-                        Ty::List(e) => (**e).clone(),
-                        _ => Ty::Unit,
-                    };
-                    let e = args
-                        .first()
-                        .and_then(|a| self.entry_check_desc(a, &elem))
-                        .map(|x| x.to_string())
-                        .unwrap_or_else(|| "-1".into());
-                    format!("{{ k: \"list\", e: {e} }}")
-                } else if let Some(sd) = decl_match(&ea.structs, path, |d| &d.name).cloned() {
-                    let subst: HashMap<String, Type> = sd
-                        .generics
-                        .iter()
-                        .map(|g| g.name.clone())
-                        .zip(args.iter().cloned())
-                        .collect();
-                    let sir_fields: Vec<Ty> = match sir {
-                        Ty::Adt(id) => match &self.p.types[*id].kind {
-                            TypeKind::Struct { fields } => {
-                                fields.iter().map(|(_, x)| x.clone()).collect()
-                            }
-                            _ => vec![],
-                        },
-                        _ => vec![],
-                    };
-                    let es: Vec<String> = sd
-                        .fields
-                        .iter()
-                        .enumerate()
-                        .map(|(j, f)| {
-                            let ft = subst_ty(&f.ty, &subst);
-                            let st = sir_fields.get(j).cloned().unwrap_or(Ty::Unit);
-                            self.entry_check_desc(&ft, &st)
-                                .map(|x| x.to_string())
-                                .unwrap_or_else(|| "-1".into())
-                        })
-                        .collect();
-                    format!("{{ k: \"struct\", e: [{}] }}", es.join(", "))
-                } else if let Some(ed) = decl_match(&ea.enums, path, |d| &d.name).cloned() {
-                    let subst: HashMap<String, Type> = ed
-                        .generics
-                        .iter()
-                        .map(|g| g.name.clone())
-                        .zip(args.iter().cloned())
-                        .collect();
-                    let sir_variants: Vec<Vec<Ty>> = match sir {
-                        Ty::Adt(id) => match &self.p.types[*id].kind {
-                            TypeKind::Enum { variants } => {
-                                variants.iter().map(|v| v.fields.clone()).collect()
-                            }
-                            _ => vec![],
-                        },
-                        _ => vec![],
-                    };
-                    let vs: Vec<String> = ed
-                        .variants
-                        .iter()
-                        .enumerate()
-                        .map(|(j, v)| {
-                            let es: Vec<String> = v
-                                .fields
-                                .iter()
-                                .enumerate()
-                                .map(|(k, f)| {
-                                    let ft = subst_ty(f, &subst);
-                                    let st = sir_variants
-                                        .get(j)
-                                        .and_then(|x| x.get(k))
-                                        .cloned()
-                                        .unwrap_or(Ty::Unit);
-                                    self.entry_check_desc(&ft, &st)
-                                        .map(|x| x.to_string())
-                                        .unwrap_or_else(|| "-1".into())
-                                })
-                                .collect();
-                            format!("[{}]", es.join(", "))
-                        })
-                        .collect();
-                    format!("{{ k: \"enum\", v: [{}] }}", vs.join(", "))
-                } else if last == "Option" || last == "Result" {
-                    // 腕は SIR の列挙型の順（Option: Some, None。Result: Ok, Err）。
-                    let sir_variants: Vec<Vec<Ty>> = match sir {
-                        Ty::Adt(id) => match &self.p.types[*id].kind {
-                            TypeKind::Enum { variants } => {
-                                variants.iter().map(|v| v.fields.clone()).collect()
-                            }
-                            _ => vec![],
-                        },
-                        _ => vec![],
-                    };
-                    let vs: Vec<String> = sir_variants
-                        .iter()
-                        .enumerate()
-                        .map(|(j, fields)| {
-                            let es: Vec<String> = fields
-                                .iter()
-                                .enumerate()
-                                .map(|(k, st)| {
-                                    // Option の中身は型引数 0、Result は腕ごとに型引数 0・1。
-                                    let ai = if last == "Result" { j } else { 0 };
-                                    let _ = k;
-                                    match args.get(ai) {
-                                        Some(a) => self
-                                            .entry_check_desc(a, st)
-                                            .map(|x| x.to_string())
-                                            .unwrap_or_else(|| "-1".into()),
-                                        None => "-1".into(),
-                                    }
-                                })
-                                .collect();
-                            format!("[{}]", es.join(", "))
-                        })
-                        .collect();
-                    format!("{{ k: \"enum\", v: [{}] }}", vs.join(", "))
-                } else {
-                    // 型引数の中だけに篩型がある形（境界の型としては通常現れない）。
-                    "{ k: \"leaf\" }".to_string()
-                }
-            }
-            Type::Tuple(ts) => {
-                let sir_ts: Vec<Ty> = match sir {
-                    Ty::Tuple(xs) => xs.clone(),
-                    _ => vec![],
-                };
-                let es: Vec<String> = ts
-                    .iter()
-                    .enumerate()
-                    .map(|(j, a)| {
-                        let st = sir_ts.get(j).cloned().unwrap_or(Ty::Unit);
-                        self.entry_check_desc(a, &st)
-                            .map(|x| x.to_string())
-                            .unwrap_or_else(|| "-1".into())
-                    })
-                    .collect();
-                format!("{{ k: \"tuple\", e: [{}] }}", es.join(", "))
-            }
-            // 借用・関数値を含む入口は境界の型の走査で拒否される。
-            _ => "{ k: \"leaf\" }".to_string(),
-        };
-        self.entry_check_descs[i] = js;
-        Some(i)
+        let ea = self.entry_ast.clone()?;
+        // 木の辿り方は Wasm 出力と共有（`check_desc`）。表は辿る間だけ取り出す（書式の節が `self` を使うため）。
+        let mut tbl = std::mem::take(&mut self.entry_check);
+        let r = tbl.desc(&ea, self.p, self, t, sir);
+        self.entry_check = tbl;
+        r
     }
 
     fn gen_func(&mut self, fid: FuncId, idx: usize) -> String {
@@ -2132,54 +2020,7 @@ impl<'a> Gen<'a> {
 
     /// SIR の型に対応する AST の型（応答の篩型検査の記述子を作るため）。総称の利用者の型は対象外（`None`）。
     fn ast_of_sir(&self, t: &Ty) -> Option<crate::ast::Type> {
-        use crate::ast::Type;
-        let path = |n: &str, args: Vec<Type>| Type::Path {
-            path: n.split('.').map(String::from).collect(),
-            args,
-        };
-        let ea = self.entry_ast.as_ref()?;
-        Some(match t {
-            Ty::Int => path("Int", vec![]),
-            Ty::Float => path("Float", vec![]),
-            Ty::Bool => path("Bool", vec![]),
-            Ty::Str => path("String", vec![]),
-            Ty::Unit => path("Unit", vec![]),
-            Ty::List(e) => path("List", vec![self.ast_of_sir(e)?]),
-            Ty::Tuple(ts) => Type::Tuple(
-                ts.iter()
-                    .map(|x| self.ast_of_sir(x))
-                    .collect::<Option<Vec<_>>>()?,
-            ),
-            Ty::Adt(id) => {
-                let def = &self.p.types[*id];
-                let name = def.name.as_str();
-                let segs: Vec<String> = name.split('.').map(String::from).collect();
-                if let Some(sd) = decl_match(&ea.structs, &segs, |d| &d.name) {
-                    if !sd.generics.is_empty() {
-                        return None;
-                    }
-                    path(name, vec![])
-                } else if let Some(ed) = decl_match(&ea.enums, &segs, |d| &d.name) {
-                    if !ed.generics.is_empty() {
-                        return None;
-                    }
-                    path(name, vec![])
-                } else if name == "Option" || name == "Result" {
-                    let TypeKind::Enum { variants } = &def.kind else {
-                        return None;
-                    };
-                    let args = variants
-                        .iter()
-                        .filter(|v| v.name == "Some" || v.name == "Ok" || v.name == "Err")
-                        .map(|v| v.fields.first().and_then(|x| self.ast_of_sir(x)))
-                        .collect::<Option<Vec<_>>>()?;
-                    path(name, args)
-                } else {
-                    return None;
-                }
-            }
-            _ => return None,
-        })
+        ast_of_sir_with(self.entry_ast.as_ref()?, self.p, t)
     }
 
     /// `client.fetch` の応答 `Resp` の篩型検査の記述子の番号（検査が要らなければ -1）。検査に使う `check` 関数を生成対象に入れる。
@@ -3078,7 +2919,7 @@ impl<'a> Gen<'a> {
         }
         out.push_str(&format!("const ENV_DROP = [{}];\n", env_drop.join(", ")));
         out.push_str("const ENTRY_CHECK_TYS = [\n");
-        for d in &self.entry_check_descs {
+        for d in &self.entry_check.descs {
             out.push_str(&format!("  {d},\n"));
         }
         out.push_str("];\n");
@@ -3786,11 +3627,13 @@ function conv(ty0, v0, mode) {
         const n = d.e.length;
         let src = v;
         if (mode === 0) {
+          // host の値の各プロパティ（`fields`・`length`）は 1 回だけ読む（getter／Proxy で読みのたびに値が変わっても、検査した値だけを使う。Issue #937）。
           if (d.k === "tuple") {
             if (!Array.isArray(v) || v.length !== n) bad("組は要素数 " + n + " の array でなければならない");
           } else {
-            if (v === null || typeof v !== "object" || !Array.isArray(v.fields) || v.fields.length !== n) bad("構造体 " + d.n + " は fields が " + n + " 個の { fields } でなければならない");
-            src = v.fields;
+            const fl = v === null || typeof v !== "object" ? undefined : v.fields;
+            if (!Array.isArray(fl) || fl.length !== n) bad("構造体 " + d.n + " は fields が " + n + " 個の { fields } でなければならない");
+            src = fl;
           }
           if (path.has(v)) bad("循環した値は渡せない");
           path.add(v);
@@ -3809,10 +3652,11 @@ function conv(ty0, v0, mode) {
           path.add(v);
           stack.push([v]);
         }
-        const dst = new Array(v.length);
+        const len = v.length;
+        const dst = new Array(len);
         if (mode === 3) dst[SIL] = 1;
         c[k] = dst;
-        for (let i = v.length - 1; i >= 0; i--) stack.push([d.e, v[i], dst, i]);
+        for (let i = len - 1; i >= 0; i--) stack.push([d.e, v[i], dst, i]);
         break;
       }
       case "bytes": {
@@ -3835,8 +3679,10 @@ function conv(ty0, v0, mode) {
         let arm;
         let fs;
         if (mode === 0) {
-          if (v === null || typeof v !== "object" || typeof v.tag !== "number" || !Number.isInteger(v.tag) || v.tag < 0 || v.tag >= d.v.length) bad("列挙型 " + d.n + " は腕番号 tag を持つ { tag, fields } でなければならない");
-          arm = v.tag;
+          // `tag`・`fields`・`length` は 1 回だけ読む（Issue #937）。
+          const tg = v === null || typeof v !== "object" ? undefined : v.tag;
+          if (typeof tg !== "number" || !Number.isInteger(tg) || tg < 0 || tg >= d.v.length) bad("列挙型 " + d.n + " は腕番号 tag を持つ { tag, fields } でなければならない");
+          arm = tg;
           fs = v.fields;
           if (!Array.isArray(fs) || fs.length !== d.v[arm].e.length) bad("列挙型 " + d.n + " の腕 " + d.v[arm].n + " は fields が " + d.v[arm].e.length + " 個でなければならない");
           if (path.has(v)) bad("循環した値は渡せない");
@@ -4313,6 +4159,34 @@ export function invoke(args, host) {
   }
 }
 "#;
+
+/// 検査の記述子の書式（JS の object リテラル。篩型の節は検査の関数の添字と、基底型の型記述子の番号を持つ）。
+impl<'a> super::check_desc::Fmt for Gen<'a> {
+    fn refined(&mut self, name: &str, inner: &str, sir: &Ty) -> String {
+        let f = self.check_index.get(name).copied().unwrap_or(usize::MAX);
+        let d = self.desc(sir);
+        format!(
+            "{{ k: \"refined\", f: {f}, e: {inner}, d: {d}, n: {} }}",
+            js_str(name)
+        )
+    }
+    fn list(&mut self, e: &str) -> String {
+        format!("{{ k: \"list\", e: {e} }}")
+    }
+    fn strukt(&mut self, es: &[String]) -> String {
+        format!("{{ k: \"struct\", e: [{}] }}", es.join(", "))
+    }
+    fn enum_(&mut self, vs: &[Vec<String>]) -> String {
+        let vs: Vec<String> = vs.iter().map(|es| format!("[{}]", es.join(", "))).collect();
+        format!("{{ k: \"enum\", v: [{}] }}", vs.join(", "))
+    }
+    fn tuple(&mut self, es: &[String]) -> String {
+        format!("{{ k: \"tuple\", e: [{}] }}", es.join(", "))
+    }
+    fn leaf(&mut self) -> String {
+        "{ k: \"leaf\" }".to_string()
+    }
+}
 
 #[cfg(test)]
 mod decl_find_tests {

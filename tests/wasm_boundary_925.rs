@@ -664,6 +664,65 @@ for (const k of Object.keys(out)) { console.log(k + " js " + out[k][0]); console
     assert!(w.contains("\"ok\":true") && w.contains("\"v0\""), "{w}");
 }
 
+/// Issue #937: JS 出力の入口の検査（`conv(…, 0)`）は、host の値の `tag`・`fields`・`length` を各 1 回だけ読む（Proxy で読み回数を数える。
+/// Wasm 出力側の Issue #929 と同型）。構造体・列挙型・組・List のそれぞれで、検査した値だけが使われる。
+#[test]
+fn js_entry_check_reads_each_property_once() {
+    let d = dir("reads");
+    for n in ["id_pair", "id_shape", "id_tuple", "id_strs"] {
+        let (c, m) = build(&d, "js", n);
+        assert_eq!(c, 0, "{n}: {m}");
+    }
+    let script = r#"import "./prelude.mjs";
+const reads = {};
+const spy = (name, o) => new Proxy(o, {
+  get(t, k, r) {
+    if (k === "tag" || k === "fields" || k === "length") reads[name + "." + String(k)] = (reads[name + "." + String(k)] ?? 0) + 1;
+    return Reflect.get(t, k, r);
+  },
+});
+const run = async (n, v) => {
+  for (const k of Object.keys(reads)) delete reads[k];
+  const j = await imp("js/" + n + ".mjs");
+  const r = j.invoke([v], {});
+  console.log(n + " ok=" + r.ok + " reads=" + JSON.stringify(Object.keys(reads).sort().map((k) => k + ":" + reads[k])));
+};
+await run("id_pair", spy("o", { fields: spy("f", [3n, "s"]) }));
+await run("id_shape", spy("o", { tag: 1, fields: spy("f", [2n, 3n]) }));
+await run("id_tuple", spy("t", [4n, "s", true]));
+await run("id_strs", spy("l", ["a", "b"]));
+"#;
+    std::fs::write(d.join("reads.mjs"), script).unwrap();
+    let o = Command::new("node")
+        .arg("reads.mjs")
+        .current_dir(&d)
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "node: {}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let out = String::from_utf8_lossy(&o.stdout).to_string();
+    let line = |n: &str| {
+        out.lines()
+            .find(|l| l.starts_with(&format!("{n} ")))
+            .unwrap_or_else(|| panic!("{n}: {out}"))
+            .to_string()
+    };
+    assert_eq!(
+        line("id_pair"),
+        r#"id_pair ok=true reads=["f.length:1","o.fields:1"]"#
+    );
+    assert_eq!(
+        line("id_shape"),
+        r#"id_shape ok=true reads=["f.length:1","o.fields:1","o.tag:1"]"#
+    );
+    assert_eq!(line("id_tuple"), r#"id_tuple ok=true reads=["t.length:1"]"#);
+    assert_eq!(line("id_strs"), r#"id_strs ok=true reads=["l.length:1"]"#);
+}
+
 /// Issue #930: `ParseError` を入口の引数・戻り値に出せる。値の表現は JS 出力と同じ `null`（中身を持たない）。
 #[test]
 fn parse_error_matches_js() {

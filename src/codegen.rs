@@ -15,6 +15,7 @@
 //!
 //! 出せない構文・組み込みはない（SIR の不変条件が崩れたときだけ `CgError::Internal`）。
 
+mod check_desc;
 mod freestanding;
 mod func;
 pub mod js;

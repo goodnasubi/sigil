@@ -1,5 +1,5 @@
 
-// ---- std.ui（ADR 0040 決定 2・3・4・6。Issue #889 段 3: 初期描画・cleanup まで）----
+// ---- std.ui（ADR 0040 決定 2・3・4・6。Issue #889 段 3: 初期描画・cleanup、Issue #892 段 4: イベント配送・再描画）----
 const UI_TAGS = ["div", "span", "p", "h1", "h2", "ul", "ol", "li", "button", "label", "input", "textarea", "form", "a"];
 const UI_KINDS = ["text", "password", "checkbox", "submit", "button"];
 const UI_ERRORS = ["InvalidTree", "InvalidUrl", "LimitExceeded", "HostFailure"];
@@ -118,6 +118,8 @@ function uiAttrAllowed(tag, kind, a) {
     case "value": return input || area;
     case "checked": return input && kind === 2;
     case "href": return tag === 13;
+    case "click": return tag === 8;
+    case "submit": return tag === 12;
     default: return false;
   }
 }
@@ -151,7 +153,8 @@ function uiValidate(root) {
       for (const a of attrs) {
         if (seen.has(a.k) || !uiAttrAllowed(node.tag, kind, a)) invalid = true;
         seen.add(a.k);
-        if (typeof a.v === "string") {
+        // click／submit の値は保存する E で、文字列の上限には数えない（`src/ui_check.rs` の `attr_string` と同じ）。
+        if (typeof a.v === "string" && a.k !== "click" && a.k !== "submit") {
           const n = utf8Len(a.v);
           if (n > UI_LIM.str) exceeded = true;
           total += n;
@@ -176,11 +179,21 @@ function uiSet(el, name, v) {
   el.setAttribute(name, v);
 }
 
-function uiBuild(doc, node, out) {
+// `addEventListener`／`removeEventListener` も閉じたアダプターの一部。DOM Event・target は Sigil に渡さない。
+function uiListen(m, el, a, kind, regs) {
+  const h = { gen: m.nextGen, kind, a, el, fn: null, on: false };
+  h.fn = (domEv) => uiEvent(m, h, domEv);
+  el.addEventListener(kind, h.fn);
+  h.on = true;
+  regs.push(h);
+}
+
+function uiBuild(m, node, out, regs) {
+  const doc = m.doc;
   if (node.t === "text") {
     out.push(doc.createTextNode(node.v));
   } else if (node.t === "frag") {
-    for (const c of node.ch) uiBuild(doc, c, out);
+    for (const c of node.ch) uiBuild(m, c, out, regs);
   } else {
     const el = doc.createElement(UI_TAGS[node.tag]);
     let kind = 0;
@@ -198,23 +211,60 @@ function uiBuild(doc, node, out) {
           break;
         case "value": el.value = a.v; break;
         case "checked": el.checked = a.v; break;
+        case "click": uiListen(m, el, a, "click", regs); break;
+        case "submit": uiListen(m, el, a, "submit", regs); break;
         default: break;
       }
     }
     const kids = [];
-    for (const c of node.ch) uiBuild(doc, c, kids);
+    for (const c of node.ch) uiBuild(m, c, kids, regs);
     if (kids.length > 0) el.replaceChildren(...kids);
     out.push(el);
   }
 }
 
-function uiRender(m, node) {
-  const top = [];
-  uiBuild(m.doc, node, top);
-  m.el.replaceChildren(...top);
+// 木が持つ保存済みのイベント値 E を一度だけ破棄する（前順。破棄後は値を空にして二重にしない）。
+function uiDropTree(m, root) {
+  if (root === null || root === undefined || m.edrop === 0) return;
+  const st = [root];
+  while (st.length > 0) {
+    const n = st.pop();
+    if (n.t === "text") continue;
+    if (n.t === "el") {
+      for (const a of n.at) {
+        if (a.k === "click" || a.k === "submit") {
+          const v = a.v;
+          a.v = undefined;
+          dropVal(m.edrop, v);
+        }
+      }
+    }
+    for (let i = n.ch.length - 1; i >= 0; i--) st.push(n.ch[i]);
+  }
+}
+
+// 登録の解除（DOM の `removeEventListener`）。一件の失敗で残りを止めず、最初の例外を返す。
+function uiUnregister(regs) {
+  let err = null;
+  for (const h of regs) {
+    if (!h.on) continue;
+    h.on = false;
+    try { h.el.removeEventListener(h.kind, h.fn); } catch (e) { if (err === null) err = e; }
+  }
+  return err;
 }
 
 // ---- マウントの寿命 ----
+// 描画: 新しい DOM 部品を作ってから root の子を置換する。作る途中の例外は呼び出し側が停止として扱う。
+function uiRender(m, node) {
+  const top = [];
+  const regs = [];
+  m.nextGen = m.gen + 1;
+  m.pendingRegs = regs;
+  uiBuild(m, node, top, regs);
+  return { top, regs };
+}
+
 // 捕捉値（view・update の環境）→ program → model の順に、一度だけ破棄する。
 function uiDropValues(m) {
   const view = m.view;
@@ -228,42 +278,79 @@ function uiDropValues(m) {
   dropVal(m.mdrop, model);
 }
 
-// cleanup: DOM の切り離し → model・program の破棄 → root の権利の解放。冪等（二重実行しない）。
-function mountCleanup(m) {
-  if (m.state === "disposed") return;
-  m.state = "disposed";
-  let threw = false;
+// 現行の登録・木・値をすべて片付ける（一度だけ）: 登録解除 → DOM の切り離し → 木のイベント値・捕捉値・model の破棄 →
+// root の権利の解放。戻りは最初の DOM 例外の有無。
+function uiTeardown(m) {
+  if (m.cleaned) return false;
+  m.cleaned = true;
+  m.gen = -1;
+  let threw = uiUnregister(m.regs) !== null;
+  if (m.pendingRegs !== null) {
+    if (uiUnregister(m.pendingRegs) !== null) threw = true;
+    m.pendingRegs = null;
+  }
+  m.regs = [];
   try {
     m.el.replaceChildren();
   } catch (e) {
     threw = true;
   }
+  const tree = m.tree;
+  const pending = m.pendingTree;
+  m.tree = null;
+  m.pendingTree = null;
+  uiDropTree(m, tree);
+  uiDropTree(m, pending);
   uiDropValues(m);
   UI_ACTIVE.delete(m.el);
+  return threw;
+}
+
+// cleanup（dispose・unmount・Sigil の破棄）。冪等。
+function mountCleanup(m) {
+  if (m.state === "disposed") return;
+  const failed = m.state === "failed";
+  m.state = "disposed";
+  if (failed) return;
   // 最初の失敗を cleanup の二次失敗で上書きしない。
-  if (threw && S !== null && S.hostFail === null) S.hostFail = "DOM の切り離しで例外";
+  if (uiTeardown(m) && S !== null && S.hostFail === null) S.hostFail = "DOM の切り離しで例外";
 }
 
 function uiUnmount(m) {
   mountCleanup(m);
 }
 
+// 停止: 最初の失敗を記録し、登録解除・root の空化・所有値の破棄を一度だけ行って、以後のイベントを拒否する。
+function uiFail(m, failure) {
+  if (m.failure === null) m.failure = failure;
+  if (m.state === "running") m.state = "failed";
+  uiTeardown(m);
+}
+
 // `ui.mount` の初期化: 木の検査 → 描画。失敗は Result の Err で返し、消費した値を破棄して root を空にする。
-function uiInit(root, node, model, view, update, mdrop) {
-  const m = { el: root.el, doc: root.doc, state: "running", model, mdrop, view, update, failure: null };
+function uiInit(root, node, model, view, update, mdrop, ety) {
+  const m = {
+    el: root.el, doc: root.doc, state: "running", model, mdrop, view, update, failure: null,
+    edesc: ety[0], edrop: ety[1], gen: 0, nextGen: 1, regs: [], pendingRegs: null, tree: null, pendingTree: node,
+    busy: false, pending: null, cleaned: false, prep: null,
+  };
   let code = uiValidate(node);
   if (code === null) {
     try {
-      uiRender(m, node);
+      const r = uiRender(m, node);
+      m.el.replaceChildren(...r.top);
+      m.regs = r.regs;
+      m.pendingRegs = null;
+      m.gen = m.nextGen;
+      m.tree = node;
+      m.pendingTree = null;
     } catch (e) {
       code = 3;
-      try { m.el.replaceChildren(); } catch (e2) { /* 最初の失敗を優先 */ }
     }
   }
   if (code !== null) {
     m.state = "disposed";
-    uiDropValues(m);
-    UI_ACTIVE.delete(m.el);
+    uiTeardown(m);
     return { a: 1, f: [{ a: code, f: [] }] };
   }
   return { a: 0, f: [m] };
@@ -281,14 +368,107 @@ function uiScrub(el) {
   UI_ACTIVE.delete(el);
 }
 
+// ---- イベント配送（ADR 0040 決定 3）----
+// 閉包 `{f, e}` を呼ぶ（`hofCall` と同じ引数の並べ方）。
+function uiCall(fv, args) {
+  return run(fv.f, fv.e === null ? args : [fv.e, ...args]);
+}
+
+function uiStopFailure() {
+  const r = finishFail().failure;
+  if (r.kind === "host") return { kind: "host", message: r.message };
+  return { kind: "stop", message: r.stop.kind + "（" + r.stop.func + "）", stop: r.stop };
+}
+
+// 登録 `h` の発火。DOM Event は読まない（submit の `preventDefault` だけ）。戻りは無し。
+function uiEvent(m, h, domEv) {
+  if (h.kind === "submit") {
+    try { domEv.preventDefault(); } catch (e) { /* 失敗しても Sigil には渡さない */ }
+  }
+  // 解除済み・古い世代・停止後・dispose 後のイベントは model に届かない。
+  if (m.state !== "running" || h.gen !== m.gen) return;
+  if (m.busy) {
+    // 処理中の同期的な再入は host failure として、実行中の処理の終わりに停止する。
+    if (m.pending === null) m.pending = "同じマウントへのイベントの再入";
+    return;
+  }
+  if (S !== null) {
+    // 別の Sigil の実行の最中に届いた（ホストの同期的な再入）。このマウントは host failure として停止する。
+    uiFail(m, { kind: "host", message: "実行中の Sigil からの同期的な再入" });
+    return;
+  }
+  m.busy = true;
+  S = { host: m.prep.host, log: m.prep.log, traceDrop: m.prep.traceDrop, traceDead: false, hostFail: null, stop: -1, used: 0 };
+  try {
+    const fail = uiStep(m, h);
+    if (fail !== null) uiFail(m, fail);
+  } catch (e) {
+    uiFail(m, { kind: "internal", message: e instanceof InternalError ? e.message : String(e) });
+  } finally {
+    S = null;
+    m.busy = false;
+  }
+}
+
+// 一件の処理: 複製 → update → view → 木の検査 → 描画。失敗は failure オブジェクトで返す（成功は null）。
+function uiStep(m, h) {
+  const ev = conv(m.edesc, h.a.v, 2);
+  let r = uiCall(m.update, [{ c: m, k: "model" }, ev]);
+  if (!r.ok || S.hostFail !== null) return uiStopFailure();
+  if (m.pending !== null) return { kind: "host", message: m.pending };
+  r = uiCall(m.view, [m.model]);
+  if (!r.ok || S.hostFail !== null) {
+    return uiStopFailure();
+  }
+  const node = r.value;
+  m.pendingTree = node;
+  if (m.pending !== null) return { kind: "host", message: m.pending };
+  const code = uiValidate(node);
+  if (code !== null) {
+    const name = UI_ERRORS[code];
+    // 失敗の kind は P2-1 の四種のまま（ADR 0040 決定 6）。イベント中の木の失敗は「停止」として UiError の名前を添える。
+    return { kind: "stop", error: name, message: "UiError." + name };
+  }
+  let built;
+  try {
+    built = uiRender(m, node);
+    if (m.pending !== null) return { kind: "host", message: m.pending };
+    const err = uiUnregister(m.regs);
+    if (err !== null) throw err;
+    m.el.replaceChildren(...built.top);
+  } catch (e) {
+    return { kind: "host", message: "DOM の操作で例外" };
+  }
+  // 成功: 古い世代を破棄し、新しい世代を現行にする。
+  const old = m.tree;
+  m.regs = built.regs;
+  m.pendingRegs = null;
+  m.gen = m.nextGen;
+  m.tree = node;
+  m.pendingTree = null;
+  uiDropTree(m, old);
+  // 旧世代の破棄中のホスト境界の失敗（traceDrop の例外・Promise）も、update／view 中と同じく停止にする。
+  if (S.hostFail !== null) return { kind: "host", message: S.hostFail };
+  if (m.pending !== null) return { kind: "host", message: m.pending };
+  return null;
+}
+
 function uiController(m, prep) {
+  m.prep = prep;
   const status = () => {
     const f = m.failure;
-    return f === null ? { state: m.state } : { state: m.state, failure: { kind: f.kind, message: f.message } };
+    if (f === null) return { state: m.state };
+    const o = { kind: f.kind, message: f.message };
+    if (f.error !== undefined) o.error = f.error;
+    if (f.stop !== undefined) o.stop = { kind: f.stop.kind, func: f.stop.func, line: f.stop.line, during: f.stop.during };
+    return { state: m.state, failure: o };
   };
   const dispose = () => {
     if (m.state === "disposed") return { ok: true };
-    if (S !== null) return { ok: false, failure: { kind: "host", message: "実行中の mount への再入" } };
+    if (S !== null) {
+      if (m.busy && m.pending === null) m.pending = "実行中の mount への再入";
+      return { ok: false, failure: { kind: "host", message: "実行中の mount への再入" } };
+    }
     S = { host: prep.host, log: prep.log, traceDrop: prep.traceDrop, traceDead: false, hostFail: null, stop: -1, used: 0 };
     try {
       mountCleanup(m);

@@ -1876,7 +1876,7 @@ impl<'a> Gen<'a> {
     }
 
     /// `std.ui` の標準操作（ADR 0040 決定 1）。値を作る操作は呼び出しの場で即時に作り、`ui.mount` は `view` を呼ぶ
-    /// 枠（`hofUiMount`）を積む。イベント属性は本段では未対応として拒否する（Issue #889 範囲 5）。
+    /// 枠（`hofUiMount`）を積む。`ui.on_input`／`ui.on_check` は本段では未対応として拒否する（Issue #892 範囲 5）。
     #[allow(clippy::too_many_arguments)]
     fn ui_call(
         &mut self,
@@ -1890,7 +1890,7 @@ impl<'a> Gen<'a> {
         line: Option<u32>,
     ) -> String {
         use Builtin::*;
-        if matches!(b, UiOnClick | UiOnSubmit | UiOnInput | UiOnCheck) {
+        if matches!(b, UiOnInput | UiOnCheck) {
             let name = crate::ir::UI_OPS
                 .iter()
                 .find(|(_, x)| *x == b)
@@ -1899,7 +1899,7 @@ impl<'a> Gen<'a> {
             self.unsupported(
                 f,
                 line,
-                format!("`ui.{name}`（イベント属性）は未対応（イベント配送は後続段。この段の `--ui` は初期描画まで。ADR 0040 決定 2、Issue #889）"),
+                format!("`ui.{name}`（入力値の読み取り）は未対応（次段で実装。この段の `--ui` は ui.on_click／ui.on_submit のイベント配送まで。ADR 0040 決定 3、Issue #892）"),
             );
             return String::new();
         }
@@ -1909,7 +1909,8 @@ impl<'a> Gen<'a> {
         let want = match b {
             UiText | UiFragment | UiAttrId | UiAttrClassName | UiAttrTitle | UiAttrLabelFor
             | UiAttrName | UiAttrPlaceholder | UiAttrDisabled | UiAttrChecked | UiAttrRequired
-            | UiAttrValue | UiAttrInputKind | UiAttrHref | UiUrl | UiUnmount | UiDisplay => 1,
+            | UiAttrValue | UiAttrInputKind | UiAttrHref | UiUrl | UiUnmount | UiDisplay
+            | UiOnClick | UiOnSubmit => 1,
             UiElement | UiMount => 3,
             _ => 0,
         };
@@ -1979,6 +1980,14 @@ impl<'a> Gen<'a> {
             UiAttrValue => attr(self, "value", ""),
             UiAttrInputKind => attr(self, "kind", ".a"),
             UiAttrHref => attr(self, "href", ""),
+            UiOnClick | UiOnSubmit => {
+                // 保存する `E` は属性が所有する（描画した世代の破棄で一度だけ破棄する）。
+                let key = if b == UiOnClick { "click" } else { "submit" };
+                match self.operand_full(f, &args[0], false) {
+                    Some((x, _, _)) => simple(format!("{{ k: \"{key}\", v: {x} }}")),
+                    None => String::new(),
+                }
+            }
             UiUrl => match self.operand(f, &args[0]) {
                 Some((x, _)) => simple(format!("uiUrl({x})")),
                 None => String::new(),
@@ -1992,16 +2001,48 @@ impl<'a> Gen<'a> {
             UiMount => {
                 let root = self.operand(f, &args[0]);
                 let model = self.operand_full(f, &args[1], false);
-                let prog = self.operand(f, &args[2]);
-                let (Some((rx, _)), Some((mx, _, mty)), Some((px, _))) = (root, model, prog) else {
+                let prog = self.operand_full(f, &args[2], false);
+                let (Some((rx, _)), Some((mx, _, mty)), Some((px, _, pty))) = (root, model, prog)
+                else {
                     return String::new();
                 };
                 let md = self.drop_desc(&mty);
+                // イベント型 `E` は `UiProgram` の `update` の第 2 引数。発火ごとの複製（記述子）と破棄の記述子を渡す。
+                let ety = match &pty {
+                    Ty::Adt(id) => match &self.p.types[*id].kind {
+                        TypeKind::Struct { fields } => {
+                            fields.iter().find_map(|(n, t)| match (n.as_str(), t) {
+                                ("update", Ty::FnRef(ps, _)) if ps.len() == 2 => {
+                                    Some(ps[1].clone())
+                                }
+                                _ => None,
+                            })
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let Some(ety) = ety else {
+                    self.unsupported(f, line, "ui.mount の program 型".into());
+                    return String::new();
+                };
+                if let Some(bad) = ui_event_ty_bad(self.p, &ety, &mut HashSet::new()) {
+                    self.unsupported(
+                        f,
+                        line,
+                        format!(
+                            "`ui.mount` のイベントの型 `E` に {bad} を含められない（`E` は借用・関数・ホスト資源・`std.ui` の型を含まない所有値。ADR 0040 決定 1・改訂 1）"
+                        ),
+                    );
+                    return String::new();
+                }
+                let ed = self.desc(&ety);
+                let edrop = self.drop_desc(&ety);
                 let k = self.stop_idx(stop);
                 let dd = self.dest_drop(f, dest);
                 self.hof.insert("uiMount");
                 format!(
-                    "        {{ const pg = {px};\n        fr.cs = [HOF_UIMOUNT, [{rx}, {mx}, pg[0], pg[1], {md}, {k}], {d}, {next}, {cleanup}, {k}, {dd}];\n        return 1; }}\n"
+                    "        {{ const pg = {px};\n        fr.cs = [HOF_UIMOUNT, [{rx}, {mx}, pg[0], pg[1], {md}, {k}, [{ed}, {edrop}]], {d}, {next}, {cleanup}, {k}, {dd}];\n        return 1; }}\n"
                 )
             }
             _ => {
@@ -2792,6 +2833,37 @@ fn float_lit(x: f64) -> String {
     }
 }
 
+/// `ui.mount` のイベントの型 `E` が含んではならないもの（借用・関数・共有／可変の入れ物・`std.ui` の型）を探す
+/// （ADR 0040 決定 1・改訂 1。複製を拒否される所有資源もここで拒否する）。見つかれば、その説明を返す。
+fn ui_event_ty_bad(p: &Program, t: &Ty, seen: &mut HashSet<TypeId>) -> Option<String> {
+    match t {
+        Ty::Ref(_) | Ty::MutRef(_) => Some(format!("借用 `{}`", ty_name(t))),
+        Ty::FnRef(..) => Some("関数値".to_string()),
+        Ty::Ui(..) => Some(format!("`std.ui` の型 `{}`", ty_name(t))),
+        Ty::Shared(_) | Ty::Cell(_) => Some(format!("共有・可変の入れ物 `{}`", ty_name(t))),
+        Ty::Addr | Ty::Path => Some(format!("ホスト資源 `{}`", ty_name(t))),
+        Ty::List(i) => ui_event_ty_bad(p, i, seen),
+        Ty::Tuple(ts) => ts.iter().find_map(|x| ui_event_ty_bad(p, x, seen)),
+        Ty::Adt(id) => {
+            if !seen.insert(*id) {
+                return None;
+            }
+            match &p.types[*id].kind {
+                TypeKind::Struct { fields } => {
+                    fields.iter().find_map(|(_, x)| ui_event_ty_bad(p, x, seen))
+                }
+                TypeKind::Enum { variants } => variants
+                    .iter()
+                    .flat_map(|v| v.fields.iter())
+                    .find_map(|x| ui_event_ty_bad(p, x, seen)),
+                #[allow(unreachable_patterns)]
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 /// 高階操作の組み込み枠（名前, 引数を置く局所, 本体）。SIR の関数と同じ枠の規約（`fr.cs` で呼び、戻りは `fr.l[0]`）で動くので、
 /// 関数値の呼び出しも論理スタックの上の枠になり、JS の呼び出し深さに依らない。局所は 10 個、`l[7]` は停止の地点。
 const HOF_FRAMES: &[(&str, &str, &str)] = &[
@@ -2799,13 +2871,13 @@ const HOF_FRAMES: &[(&str, &str, &str)] = &[
     // 引数の局所: [4] root、[1] model、[2] view、[3] update、[8] model の破棄の記述子、[7] 停止の地点。
     (
         "uiMount",
-        "[4, 1, 2, 3, 8, 7]",
+        "[4, 1, 2, 3, 8, 7, 9]",
         r#"function hofUiMount(fr) {
   const l = fr.l;
   switch (fr.bb) {
     case 0: return hofCall(fr, l[1], 6, 1, 2);
     // `view` はマウントが所有する（枠を畳むときの汎用の破棄と二重にならないよう、局所を空にして渡す）。
-    case 1: { const v = l[2]; l[2] = undefined; l[0] = uiInit(l[4], l[6], l[1], v, l[3], l[8]); return 0; }
+    case 1: { const v = l[2]; l[2] = undefined; l[0] = uiInit(l[4], l[6], l[1], v, l[3], l[8], l[9]); return 0; }
     case 2: { const v = l[2]; l[2] = undefined; uiAbort(l[4], l[1], v, l[3], l[8]); return 2; }
     default: return 2;
   }

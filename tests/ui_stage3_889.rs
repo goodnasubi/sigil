@@ -679,46 +679,8 @@ fn dispose_drops_owned_values_exactly_once() {
     v.eq("afterSecond", "1"); // 二重 dispose で破棄が二重に実行されない
 }
 
-#[test]
-fn event_attributes_are_rejected_with_a_location() {
-    let dir = base("events");
-    let cases = [
-        ("on_click", "ui.on_click(Event.Go)", "UiTag.Button"),
-        ("on_submit", "ui.on_submit(Event.Go)", "UiTag.Form"),
-    ];
-    for (name, attr, tag) in cases {
-        let view = format!(
-            "  let mut a = List.new();\n  a.push({attr});\n  return ui.element({tag}, a, List.new());"
-        );
-        write_src(&dir, &prog(&view, MOUNT_START));
-        std::fs::write(dir.join("out.mjs"), "SENTINEL").unwrap();
-        let o = cli(
-            &dir,
-            &[
-                "build",
-                "--emit",
-                "js",
-                "--ui",
-                "--root",
-                ".",
-                "app/main.sigil",
-                "start",
-                "-o",
-                "out.mjs",
-            ],
-        );
-        assert_eq!(o.status.code(), Some(1), "{name}: {}", text(&o));
-        let t = text(&o);
-        assert!(t.contains(&format!("ui.{name}")), "{name}: {t}");
-        assert!(t.contains("行付近"), "{name}: 位置がない: {t}");
-        assert!(t.contains("view"), "{name}: 依存元がない: {t}");
-        assert_eq!(
-            std::fs::read_to_string(dir.join("out.mjs")).unwrap(),
-            "SENTINEL",
-            "{name}: 既存の出力を上書きした"
-        );
-    }
-}
+// イベント属性の拒否は段 4（Issue #892）で `ui.on_click`／`ui.on_submit` が実装され、`ui.on_input`／`ui.on_check` だけが
+// 未対応診断になったため、`tests/ui_stage4_892.rs` の `input_events_are_rejected_with_a_location` へ移した。
 
 #[test]
 fn ui_programs_are_still_rejected_outside_the_ui_build() {

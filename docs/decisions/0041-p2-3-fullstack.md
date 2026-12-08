@@ -281,6 +281,19 @@ sigil build --target fullstack
 - fullstack CLI と生成後の走査は段 4。段 3 では未対応のまま。
 - 未確認: 実ブラウザと P1 コンテナでの確認（決定 7）。
 
+## 補足: 段 4（fullstack CLI・生成後走査・完了確認）の実装メモ（Issue #911）
+
+決定は変えない。決定 6・7 のうち自動化できる範囲の実装の記録。
+
+- 構文: `sigil build --target fullstack [--root <根>] --client <ファイル> <関数> --server <ファイル> <関数> -o <出力ディレクトリ>`。決定 6 は引数なしの `sigil build --target fullstack` と書くが、既存の `build` は入口（ファイルと関数）を明示する作りで、プロジェクト設定ファイルによる入口の決定は仕様にないため、入口は `--client`（`--emit js --ui` と同じ `fn(UiRoot) -> Result<UiMount, UiError>`）と `--server`（`fn() -> Int`。`server.serve` を呼ぶ）で指す。`--emit`・`--ui`・`--raw-argv`・`--fs-double`・`--trace-drops`・`--trust-base`とは併用できない（`trust-base.list` は従来どおり根から読む）。
+- 順序: (1) 生成前診断（両方の入口を `server.*` の書き換え前に結んで検査する）、(2) クライアント（`app.mjs`、`boot.mjs`、`index.html`）、(3) サーバー（`server/app`）、(4) 生成後走査。生成は同じ場所の一時ディレクトリで行い、すべて成功したときだけ `dist` を置き換える。失敗時は既存の `dist` を壊さず、一時ディレクトリも残さない。共通検証（`bare` モジュール）は、共有モジュールを両方のビルドが検査することで行う。
+- `index.html` は CSP（`script-src 'self'`）に合わせ、インラインのスクリプトを持たず、`boot.mjs`（`mount` を呼ぶだけの小さな ES module）を読み込む。ホストの `fetch` は同一オリジンへ渡す。
+- 生成前診断: `targets browser` から `targets server` への依存・browser でのサーバー専用効果・`Endpoint` の非送信可能型は段 1・2 の検査が拒否する（重複する基盤は作らない）。段 4 で足したのは、入口の出力先の検査（クライアントは `browser` のみ、サーバーは `server` のみ）と、未登録エンドポイントへの要求の検査（`client.fetch`／`fetch_auth` の第 1 引数を静的に読めるものについて、サーバーの `server.handle`／`handle_auth` の登録にあるかを調べる。登録の引数を静的に読めないものが 1 つでもあるときはこの診断を行わず、実行時の 404 に任せる）。
+- 生成後走査: `dist/client/` の全ファイルを行ごとに調べる。対象は、サーバー専用モジュール名（`std.os.net`・`std.os.fs`・`std.os.env`・`std.os.thread`・`std.os.sched`・`std.os.random`・`std.pg`・`std.web`・`std.http`・`std.crypto`）、環境変数名（`SIGIL_AUTH_`・`SIGIL_HTTP_`・`SIGIL_APP_`・`SIGIL_PG_` の接頭辞、`DATABASE_URL`、`PGPASSWORD`）、DB・基盤の接続文字列の方式（`postgres://` ほか）、秘密鍵らしい文字列（PEM の秘密鍵、`AKIA…`、鍵・秘密らしい名前のそばの 32 文字以上の 16 進）。指摘は値を出さず、ファイル・行・規則名だけを出す。違反時は成果物を削除して終了コード 1。
+- PR #910 のレビュー所見への対応: `static_entries` は 1024 件を超えるディレクトリを無言で切り捨てず、起動を拒否する。静的配信の保持の総量は 64 MiB までとし、超えたら起動を拒否する（P3）。`serve` の効果は固定のままにする: 効果検査は宣言の過大（`EffectExtra`）を拒否するため、入口に `db`・`random` を足せない。ハンドラの効果（clock・console・db・env・random・task の範囲）はハンドラ側の宣言で上限を課し、上限を超える効果のハンドラは登録の時点で拒否する（試験で固定）。入口の効果宣言にハンドラの効果が現れない点は、この形の既知の限界として残す。生成名 `sigil_srv_epN` と同名の利用者のローカル名は、名前の隠蔽の拒否により拒否される（メッセージは生成コードの位置を指す。P3 として残す）。
+- 段 3 の報告事項のうち、残るもの: Float 未対応、JSON の深さ 64、本文上限 64 KiB 固定、`serve` の効果が `fs`。
+- 完了確認（決定 7）のうち自動化したもの: 疎通（静的配信・型付き API）、境界防御（400・405・404・413・422、認証失敗の 401）、秘密混入防止（走査の正例・負例）。**未確認**: 実ブラウザ（Chromium／Firefox／WebKit）での UI 操作、P1 コンテナ内での起動。クライアントの往復は、`tests/server_e2e_909.rs` が偽の DOM と実サーバーで確かめている。
+
 ## 影響
 
 - P1 の `std.http`、`std.web`、および認証基盤をそのまま再利用するため、サーバー側の仕様追加を最小限に抑えられる。

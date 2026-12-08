@@ -420,13 +420,20 @@ fn static_has(files: &List<StaticFile>, url: &String) -> Bool
 // ---- OS 境界（Issue #909 段 3）: ここから下だけが fs／net を使う。経路・ハンドラ側の核は上で、権限を持たない。
 
 fn static_entries(path: &String) -> Option<List<DirEntry>>
-  intent "ディレクトリの一覧（上限 1024）。開けない・多すぎるときは None"
+  intent "ディレクトリの一覧（上限 1024）。開けない・1024 件を超えるときは None（残りがあれば切り捨てず拒否する）"
   requires none
   ensures none
   effects fs
 {
   let dir = fs.open_dir(&Path.new(&path.clone())).ok()?;
-  return dir.read_entries(1024).ok();
+  let entries = dir.read_entries(1024).ok()?;
+  if entries.len() >= 1024 {
+    let rest = dir.read_entries(1).ok()?;
+    if rest.len() > 0 {
+      return None;
+    }
+  }
+  return Some(entries);
 }
 
 fn static_read(path: &Path) -> Option<Bytes>
@@ -462,6 +469,7 @@ fn load_static_inner(router: Router) -> Option<Router>
 {
   let mut r = router;
   let mut files = List.new();
+  let mut total = 0;
   let mut m = 0;
   while m < r.router_mounts.len() {
     let mut work = List.new();
@@ -491,6 +499,11 @@ fn load_static_inner(router: Router) -> Option<Router>
               return None;
             }
             let body = static_read(&child)?;
+            // 保持の総量（index.html の複製を含む）は 64 MiB まで。超えるときは起動を拒否する。
+            total = total + body.byte_len();
+            if total > 67108864 {
+              return None;
+            }
             if static_has(&files, &url) {
               return None;
             }
@@ -502,6 +515,10 @@ fn load_static_inner(router: Router) -> Option<Router>
                 index_url = "/";
               }
               if static_has(&files, &index_url) {
+                return None;
+              }
+              total = total + body.byte_len();
+              if total > 67108864 {
                 return None;
               }
               files.push(StaticFile { file_url: index_url, file_mime: static_mime(&name), file_body: body });

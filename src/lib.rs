@@ -12,6 +12,7 @@ pub mod error;
 pub mod exec;
 pub mod exhaustive;
 pub mod fmt;
+pub mod fullstack;
 pub mod ir;
 pub mod ir_eval;
 pub mod json;

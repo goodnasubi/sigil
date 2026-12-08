@@ -436,6 +436,17 @@ fn slot_clone(pg: &Prog, a: &mut Asm, t: &Ty, src: u32, off: u32) {
     }
 }
 
+/// 欄の値を複製して書く（`dst` の番地の局所 + `doff` へ、`src` の番地の局所 + `soff` の値の複製）。`Unit` は値も記憶も持たない
+/// ので何もしない（番地だけを積んで残すと、関数の終わりで値が余る）。
+fn clone_field(pg: &Prog, a: &mut Asm, t: &Ty, dst: u32, doff: u32, src: u32, soff: u32) {
+    if matches!(t, Ty::Unit) {
+        return;
+    }
+    a.lget(dst);
+    slot_clone(pg, a, t, src, soff);
+    store_op(a, t, doff);
+}
+
 pub fn clone_fn(pg: &Prog, ty: &Ty) -> Fx {
     let ib = pg.ib;
     let mut a = Asm::new();
@@ -473,9 +484,7 @@ pub fn clone_fn(pg: &Prog, ty: &Ty) -> Fx {
             a.block(VOID).loop_(VOID);
             a.lget(2).lget(3).i32_ge_u().br_if(1);
             a.lget(1).i32c(8).call(ib + F_VEC_PUSH_SLOT).lset(5);
-            a.lget(5);
-            slot_clone(pg, &mut a, e, 4, 0);
-            store_op(&mut a, e, 0);
+            clone_field(pg, &mut a, e, 5, 0, 4, 0);
             a.lget(4).i32c(8).i32_add().lset(4);
             a.lget(2).i32c(1).i32_add().lset(2).br(0);
             a.end().end();
@@ -494,9 +503,7 @@ pub fn clone_fn(pg: &Prog, ty: &Ty) -> Fx {
                 }
                 a.lget(0).i32_load(0).i32c(vi as i32).i32_eq().if_(VOID);
                 for (i, ft) in v.fields.iter().enumerate() {
-                    a.lget(1);
-                    slot_clone(pg, &mut a, ft, 0, 8 + 8 * i as u32);
-                    store_op(&mut a, ft, 8 + 8 * i as u32);
+                    clone_field(pg, &mut a, ft, 1, 8 + 8 * i as u32, 0, 8 + 8 * i as u32);
                 }
                 a.end();
             }
@@ -509,9 +516,7 @@ pub fn clone_fn(pg: &Prog, ty: &Ty) -> Fx {
                 .lset(1);
             a.lget(1).i32c(0).i32_store(0);
             for (i, ft) in ftys.iter().enumerate() {
-                a.lget(1);
-                slot_clone(pg, &mut a, ft, 0, 8 + 8 * i as u32);
-                store_op(&mut a, ft, 8 + 8 * i as u32);
+                clone_field(pg, &mut a, ft, 1, 8 + 8 * i as u32, 0, 8 + 8 * i as u32);
             }
             a.lget(1);
         }

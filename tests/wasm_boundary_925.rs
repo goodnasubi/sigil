@@ -126,6 +126,86 @@ fn id_opt(o: Option<String>) -> Option<String>
   return o;
 }
 
+struct WithUnit {
+  a: Int,
+  u: Unit,
+  b: String
+}
+
+enum UnitArm {
+  Nothing(Unit),
+  Both(Unit, Int, Unit),
+  Plain
+}
+
+fn nop() -> Unit
+  intent "何もしない"
+  requires none
+  ensures none
+  effects none
+{
+}
+
+fn unit_res(b: Bool) -> Result<Unit, String>
+  intent "Unit を持つ Result"
+  requires none
+  ensures none
+  effects none
+{
+  if b {
+    return Ok(nop());
+  }
+  return Err("no");
+}
+
+fn unit_tuple(u: Unit, x: Int) -> (Unit, Int)
+  intent "Unit を含む組"
+  requires none
+  ensures none
+  effects none
+{
+  return (u, x);
+}
+
+fn id_with_unit(w: WithUnit) -> WithUnit
+  intent "Unit の欄を持つ構造体をそのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return w;
+}
+
+fn id_unit_arm(a: UnitArm) -> UnitArm
+  intent "Unit の欄を持つ列挙型をそのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return a;
+}
+
+fn id_units(xs: List<Unit>) -> List<Unit>
+  intent "Unit の列をそのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return xs;
+}
+
+fn clone_units(p: (Unit, Int, String)) -> Int
+  intent "Unit を含む組を複製してから読む"
+  requires none
+  ensures none
+  effects none
+{
+  let q = p.clone();
+  let (u, n, s) = q;
+  let (u2, n2, s2) = p;
+  return n + n2;
+}
+
 fn some_if(n: Int) -> Option<Int>
   intent "正なら Some"
   requires none
@@ -402,26 +482,6 @@ fn takes_fn(f: fn(Int) -> Int) -> Int
   return f(1);
 }
 
-fn unit_res(b: Bool) -> Result<Unit, String>
-  intent "集成型の中の Unit は未対応"
-  requires none
-  ensures none
-  effects none
-{
-  if b {
-    return Ok(nop());
-  }
-  return Err("no");
-}
-
-fn nop() -> Unit
-  intent "何もしない"
-  requires none
-  ensures none
-  effects none
-{
-}
-
 fn parse(s: String) -> Result<Int, ParseError>
   intent "ParseError は境界に出せない"
   requires none
@@ -433,7 +493,7 @@ fn parse(s: String) -> Result<Int, ParseError>
 "#,
     )
     .unwrap();
-    for f in ["takes_fn", "parse", "unit_res"] {
+    for f in ["takes_fn", "parse"] {
         let (c, m) = build(&d, "wasm", f);
         assert_eq!(c, 1, "{f}: {m}");
         assert!(
@@ -443,4 +503,27 @@ fn parse(s: String) -> Result<Int, ParseError>
         assert!(!d.join(format!("wasm/{f}.mjs")).exists());
         assert!(!d.join(format!("wasm/{f}.wasm")).exists());
     }
+}
+
+#[test]
+fn unit_inside_aggregates_matches_js() {
+    let d = dir("unit");
+    let r = same(
+        &d,
+        &[
+            ("unit_res", r#"[true]"#),
+            ("unit_res", r#"[false]"#),
+            ("unit_tuple", r#"[null, 4n]"#),
+            ("id_with_unit", r#"[st([1n, null, "s"])]"#),
+            ("id_unit_arm", r#"[en(0, null)]"#),
+            ("id_unit_arm", r#"[en(1, null, 7n, null)]"#),
+            ("id_unit_arm", r#"[en(2)]"#),
+            ("id_units", r#"[[null, null, null]]"#),
+            ("id_units", r#"[[]]"#),
+            ("clone_units", r#"[[null, 5n, "x"]]"#),
+        ],
+    );
+    assert_eq!(r[0], r#"{"ok":true,"value":{"tag":0,"fields":[null]}}"#);
+    assert_eq!(r[2], r#"{"ok":true,"value":[null,"4n"]}"#);
+    assert_eq!(r[9], r#"{"ok":true,"value":"10n"}"#);
 }

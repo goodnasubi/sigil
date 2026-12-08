@@ -1,0 +1,303 @@
+// 非 UI の入口の境界（P2-4 段 5 後続。Issue #925）。型記述子（`sigil.entry`）で、JS 出力の境界と同じ値の表現を線形メモリへ
+// 書き・から読む。値の表現は JS 出力と同じ: Int=bigint、Float=number、Bool=boolean、Unit=null、String=string、Bytes=Uint8Array、
+// 組・`List`=array、構造体=`{ fields }`、列挙型（`Option`・`Result` を含む）=`{ tag, fields }`。メモリは内部に閉じる。
+let ldBusy = false;
+
+function ldCustom(module, name) {
+  const sec = WebAssembly.Module.customSections(module, name);
+  return sec.length === 0 ? null : JSON.parse(new TextDecoder().decode(sec[0]));
+}
+
+function ldIsHeap(d) {
+  return d.k !== "int" && d.k !== "float" && d.k !== "bool" && d.k !== "unit";
+}
+
+// 入力値 `v0`（型記述子 `di0`）の検査。JS 出力の `conv(…, 0)` と同じ規則と文言（明示の積みで再帰しない）。
+function ldValidate(tys, di0, v0) {
+  const bad = (m) => { throw new LdEntryError(m); };
+  const path = new Set();
+  const st = [[di0, v0]];
+  while (st.length > 0) {
+    const t = st.pop();
+    if (t.length === 1) { path.delete(t[0]); continue; }
+    const v = t[1];
+    const d = tys[t[0]];
+    switch (d.k) {
+      case "int":
+        if (typeof v !== "bigint" || v < INT_MIN || v > INT_MAX) bad("i64 の範囲の bigint でなければならない");
+        break;
+      case "float":
+        if (typeof v !== "number") bad("number（Float）でなければならない");
+        break;
+      case "bool":
+        if (typeof v !== "boolean") bad("boolean でなければならない");
+        break;
+      case "unit":
+        if (v !== null) bad("null（Unit）でなければならない");
+        break;
+      case "str":
+        if (typeof v !== "string") bad("string でなければならない");
+        if (!ldWellFormed(v)) bad("孤立サロゲートを含まない UTF-16 でなければならない");
+        break;
+      case "bytes":
+        if (!(v instanceof Uint8Array)) bad("Bytes は Uint8Array でなければならない");
+        if (typeof SharedArrayBuffer !== "undefined" && v.buffer instanceof SharedArrayBuffer) bad("共有 ArrayBuffer は渡せない");
+        break;
+      case "tuple":
+      case "struct": {
+        const n = d.e.length;
+        let src = v;
+        if (d.k === "tuple") {
+          if (!Array.isArray(v) || v.length !== n) bad("組は要素数 " + n + " の array でなければならない");
+        } else {
+          if (v === null || typeof v !== "object" || !Array.isArray(v.fields) || v.fields.length !== n) bad("構造体 " + d.n + " は fields が " + n + " 個の { fields } でなければならない");
+          src = v.fields;
+        }
+        if (path.has(v)) bad("循環した値は渡せない");
+        path.add(v);
+        st.push([v]);
+        for (let i = n - 1; i >= 0; i--) st.push([d.e[i], src[i]]);
+        break;
+      }
+      case "list":
+        if (!Array.isArray(v)) bad("List は array でなければならない");
+        if (path.has(v)) bad("循環した値は渡せない");
+        path.add(v);
+        st.push([v]);
+        for (let i = v.length - 1; i >= 0; i--) st.push([d.e, v[i]]);
+        break;
+      case "enum": {
+        if (v === null || typeof v !== "object" || typeof v.tag !== "number" || !Number.isInteger(v.tag) || v.tag < 0 || v.tag >= d.v.length) bad("列挙型 " + d.n + " は腕番号 tag を持つ { tag, fields } でなければならない");
+        const arm = d.v[v.tag];
+        const fs = v.fields;
+        if (!Array.isArray(fs) || fs.length !== arm.e.length) bad("列挙型 " + d.n + " の腕 " + arm.n + " は fields が " + arm.e.length + " 個でなければならない");
+        if (path.has(v)) bad("循環した値は渡せない");
+        path.add(v);
+        st.push([v]);
+        for (let i = arm.e.length - 1; i >= 0; i--) st.push([arm.e[i], fs[i]]);
+        break;
+      }
+      default:
+        bad("未知の型");
+    }
+  }
+}
+
+class LdEntryError extends Error {}
+
+function ldNew(x, mem) {
+  const dv = () => new DataView(mem.buffer);
+  const alloc = (n) => x.bd_alloc(n);
+  // スロット（8 バイト）への格納。所有ブロックは新しく作り、子の格納は待ち行列に積む。
+  const store = (tys, di, v, addr, q) => {
+    const d = tys[di];
+    switch (d.k) {
+      case "int": dv().setBigInt64(addr, v, true); return;
+      case "float": dv().setFloat64(addr, v, true); return;
+      case "bool": dv().setInt32(addr, v ? 1 : 0, true); return;
+      case "unit": return;
+      default: dv().setInt32(addr, block(tys, di, v, q), true);
+    }
+  };
+  const block = (tys, di, v, q) => {
+    const d = tys[di];
+    switch (d.k) {
+      case "str": {
+        const u = new TextEncoder().encode(v);
+        const b = x.bd_str_alloc(u.length);
+        new Uint8Array(mem.buffer, x.bd_str_data(b), u.length).set(u);
+        return b;
+      }
+      case "bytes": {
+        const n = v.length;
+        const hdr = alloc(16);
+        const buf = n > 0 ? alloc(n) : 0;
+        const w = dv();
+        w.setInt32(hdr, n, true);
+        w.setInt32(hdr + 4, n, true);
+        w.setInt32(hdr + 8, buf, true);
+        if (n > 0) new Uint8Array(mem.buffer, buf, n).set(v);
+        return hdr;
+      }
+      case "list": {
+        const n = v.length;
+        const hdr = alloc(16);
+        const buf = n > 0 ? alloc(8 * n) : 0;
+        const w = dv();
+        w.setInt32(hdr, n, true);
+        w.setInt32(hdr + 4, n, true);
+        w.setInt32(hdr + 8, buf, true);
+        for (let i = 0; i < n; i++) q.push([d.e, v[i], buf + 8 * i]);
+        return hdr;
+      }
+      case "tuple":
+      case "struct": {
+        const src = d.k === "struct" ? v.fields : v;
+        const p = alloc(8 + 8 * d.e.length);
+        dv().setInt32(p, 0, true);
+        for (let i = 0; i < d.e.length; i++) q.push([d.e[i], src[i], p + 8 + 8 * i]);
+        return p;
+      }
+      default: {
+        const arm = d.v[v.tag];
+        const p = alloc(8 + 8 * arm.e.length);
+        dv().setInt32(p, v.tag, true);
+        for (let i = 0; i < arm.e.length; i++) q.push([arm.e[i], v.fields[i], p + 8 + 8 * i]);
+        return p;
+      }
+    }
+  };
+  return { store, block };
+}
+
+// 引数 1 つを Wasm の引数の値へ書く（スカラーはそのまま、所有ブロックは線形メモリへ作る）。
+function ldPut(x, mem, tys, di, v, out) {
+  const d = tys[di];
+  const w = ldNew(x, mem);
+  switch (d.k) {
+    case "int": case "float": out.push(v); return;
+    case "bool": out.push(v ? 1 : 0); return;
+    case "unit": return;
+  }
+  const q = [];
+  out.push(w.block(tys, di, v, q));
+  while (q.length > 0) {
+    const t = q.pop();
+    w.store(tys, t[0], t[1], t[2], q);
+  }
+}
+
+// Wasm の戻り値 `raw`（スカラーはそのまま、所有ブロックは番地）を、JS 出力と同じ値の表現へ読む。
+function ldGet(mem, tys, di, raw) {
+  const d = tys[di];
+  switch (d.k) {
+    case "int": case "float": return raw;
+    case "bool": return raw !== 0;
+    case "unit": return null;
+  }
+  const dv = () => new DataView(mem.buffer);
+  const dec = new TextDecoder("utf-8", { fatal: true });
+  const root = [undefined];
+  const q = [[di, raw, root, 0]];
+  const slot = (ei, addr, cont, key) => {
+    const e = tys[ei];
+    switch (e.k) {
+      case "int": cont[key] = dv().getBigInt64(addr, true); break;
+      case "float": cont[key] = dv().getFloat64(addr, true); break;
+      case "bool": cont[key] = dv().getInt32(addr, true) !== 0; break;
+      case "unit": cont[key] = null; break;
+      default: q.push([ei, dv().getInt32(addr, true), cont, key]);
+    }
+  };
+  while (q.length > 0) {
+    const [ti, p, cont, key] = q.pop();
+    const t = tys[ti];
+    const v = dv();
+    switch (t.k) {
+      case "str": cont[key] = dec.decode(new Uint8Array(mem.buffer, p + 8, v.getUint32(p, true))); break;
+      case "bytes": {
+        const n = v.getUint32(p, true);
+        const buf = v.getInt32(p + 8, true);
+        cont[key] = n > 0 ? new Uint8Array(mem.buffer, buf, n).slice() : new Uint8Array(0);
+        break;
+      }
+      case "list": {
+        const n = v.getUint32(p, true);
+        const buf = v.getInt32(p + 8, true);
+        const arr = new Array(n);
+        cont[key] = arr;
+        for (let i = n - 1; i >= 0; i--) slot(t.e, buf + 8 * i, arr, i);
+        break;
+      }
+      case "tuple":
+      case "struct": {
+        const arr = new Array(t.e.length);
+        cont[key] = t.k === "struct" ? { fields: arr } : arr;
+        for (let i = t.e.length - 1; i >= 0; i--) slot(t.e[i], p + 8 + 8 * i, arr, i);
+        break;
+      }
+      default: {
+        const a = v.getInt32(p, true);
+        const arm = t.v[a];
+        const arr = new Array(arm.e.length);
+        cont[key] = { tag: a, fields: arr };
+        for (let i = arm.e.length - 1; i >= 0; i--) slot(arm.e[i], p + 8 + 8 * i, arr, i);
+      }
+    }
+  }
+  return root[0];
+}
+
+function invokeWasm(module, args, host) {
+  if (ldBusy) return ldHostFail("実行中の invoke への再入");
+  const ent = ldCustom(module, "sigil.entry");
+  if (ent === null) return { ok: false, failure: { kind: "internal", message: "sigil.entry がない" } };
+  const tys = ent.tys;
+  if (!Array.isArray(args) || args.length !== ent.params.length) return ldEntryFail("引数の個数が入口と違う");
+  for (let i = 0; i < ent.params.length; i++) {
+    try {
+      ldValidate(tys, ent.params[i], args[i]);
+    } catch (e) {
+      if (e instanceof LdEntryError) return ldEntryFail("引数 " + i + ": " + e.message);
+      return ldEntryFail("引数または host の読み取りで例外");
+    }
+  }
+  let traceDrop = null;
+  if (TRACE_DROPS) {
+    if (host !== null && typeof host === "object") traceDrop = host.traceDrop;
+    if (typeof traceDrop !== "function") return ldHostFail("この生成物には host.traceDrop（関数）が必要");
+  }
+  ldBusy = true;
+  let hostErr = null;
+  try {
+    const mm = ldCustom(module, "sigil.memory");
+    const mem = new WebAssembly.Memory({ initial: mm.initial, maximum: mm.maximum });
+    const bytes = [];
+    const imports = { sigil_host: { memory: mem } };
+    if (TRACE_DROPS) {
+      imports.sigil_debug = {
+        trace_byte: (b) => { bytes.push(b); },
+        trace_end: () => {
+          const s = new TextDecoder().decode(new Uint8Array(bytes));
+          bytes.length = 0;
+          if (hostErr !== null) return;
+          try {
+            const r = traceDrop.call(host, s);
+            if (r !== undefined && r !== null && typeof r.then === "function") {
+              try { r.then(undefined, () => {}); } catch (_) {}
+              hostErr = "host.traceDrop が Promise を返した";
+            }
+          } catch (e) {
+            let m;
+            try { m = String(e); } catch (_) { m = "（文字列にできない例外値）"; }
+            hostErr = "host.traceDrop が例外を投げた: " + m;
+          }
+        },
+      };
+    }
+    const x = new WebAssembly.Instance(module, imports).exports;
+    const wargs = [];
+    for (let i = 0; i < ent.params.length; i++) ldPut(x, mem, tys, ent.params[i], args[i], wargs);
+    const raw = x.entry(...wargs);
+    const s = x.stop.value;
+    if (s !== 0) {
+      const sites = ldCustom(module, "sigil.stops") || [];
+      const site = sites.find((t) => t.id === s - 1);
+      if (site === undefined) return { ok: false, failure: { kind: "internal", message: "未知の停止地点" } };
+      return { ok: false, failure: { kind: "stop", stop: { kind: site.kind, func: site.func, line: site.line, during: site.during } } };
+    }
+    const value = ldGet(mem, tys, ent.ret, raw);
+    // 戻り値を取り出した後、Sigil 内の所有値を規則どおり破棄する（ADR 0039 決定 4）。
+    if (ent.ret_tid >= 0) x.bd_drop(ent.ret_tid, raw);
+    if (hostErr !== null) return ldHostFail(hostErr);
+    return { ok: true, value };
+  } catch (e) {
+    return { ok: false, failure: { kind: "internal", message: String(e) } };
+  } finally {
+    ldBusy = false;
+  }
+}
+
+function mountEntry() {
+  return ldEntryFail("この生成物は UI の入口ではない（invoke を使う）");
+}

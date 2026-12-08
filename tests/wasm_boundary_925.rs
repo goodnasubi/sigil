@@ -1,0 +1,446 @@
+//! Issue #925（P2-4 後続）の試験: 非 UI の入口の境界型（構造体・列挙型・組・`Option`・`Result`・`List<T>`・`Bytes`）を、
+//! JS 出力（`--emit js`）と Wasm 出力（`--emit wasm`）の `invoke` で同じ値・同じ失敗の形にする（ADR 0042 決定 1）。
+//!
+//! 同じソースの同じ入口を両方で作り、同じ引数で `invoke` して、結果の JSON が一致することを比べる。
+//! **Node.js の成功は実ブラウザでの動作を意味しない**（ADR 0042 決定 7 の実ブラウザ確認は別）。Node.js が無い環境では失敗する。
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const SIGIL: &str = env!("CARGO_BIN_EXE_sigil");
+
+const SRC: &str = r#"module app.main
+  targets browser
+  trust none
+
+struct Pair {
+  a: Int,
+  b: String
+}
+
+struct Swapped {
+  s: String,
+  n: Int,
+  f: Float,
+  ok: Bool
+}
+
+enum Shape {
+  Circle(Float),
+  Rect(Int, Int),
+  Named(String, List<Int>),
+  Empty
+}
+
+enum Tree {
+  Leaf,
+  Node(Int, Tree, Tree)
+}
+
+fn id_pair(p: Pair) -> Pair
+  intent "そのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return p;
+}
+
+fn swap(p: Pair) -> Swapped
+  intent "欄を入れ替えて別の構造体にする"
+  requires none
+  ensures none
+  effects none
+{
+  return Swapped { s: p.b, n: p.a, f: 1.5, ok: true };
+}
+
+fn id_shape(s: Shape) -> Shape
+  intent "そのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return s;
+}
+
+fn id_tree(t: Tree) -> Tree
+  intent "そのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return t;
+}
+
+fn id_tuple(t: (Int, String, Bool)) -> (Int, String, Bool)
+  intent "そのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return t;
+}
+
+fn id_strs(xs: List<String>) -> List<String>
+  intent "そのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return xs;
+}
+
+fn id_nested(xs: List<List<Int>>) -> List<List<Int>>
+  intent "そのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return xs;
+}
+
+fn id_pairs(xs: List<Pair>) -> List<Pair>
+  intent "そのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return xs;
+}
+
+fn id_bytes(b: Bytes) -> Bytes
+  intent "そのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return b;
+}
+
+fn id_opt(o: Option<String>) -> Option<String>
+  intent "そのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return o;
+}
+
+fn some_if(n: Int) -> Option<Int>
+  intent "正なら Some"
+  requires none
+  ensures none
+  effects none
+{
+  if n > 0 {
+    return Some(n);
+  }
+  return None;
+}
+
+fn safe_div(a: Int, b: Int) -> Result<Int, String>
+  intent "0 で割らない"
+  requires none
+  ensures none
+  effects none
+{
+  if b == 0 {
+    return Err("div");
+  }
+  return Ok(a / b);
+}
+
+fn id_res(r: Result<Pair, List<Int>>) -> Result<Pair, List<Int>>
+  intent "そのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return r;
+}
+"#;
+
+const PRELUDE: &str = r#"
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+globalThis.fetch = async (u) => new Response(readFileSync(new URL(u)), { status: 200, headers: { "content-type": "application/wasm" } });
+globalThis.J = (v) => JSON.stringify(v, (k, x) => (typeof x === "bigint" ? x.toString() + "n" : x instanceof Uint8Array ? "u8:" + Array.from(x).join(",") : typeof x === "number" && !Number.isFinite(x) ? "num:" + String(x) : Object.is(x, -0) ? "num:-0" : x));
+globalThis.imp = (p) => import(pathToFileURL(resolve(p)).href);
+globalThis.st = (fields) => ({ fields });
+globalThis.en = (tag, ...fields) => ({ tag, fields });
+"#;
+
+fn dir(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("sigil_wasmbd925_{tag}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("app")).unwrap();
+    std::fs::create_dir_all(d.join("js")).unwrap();
+    std::fs::create_dir_all(d.join("wasm")).unwrap();
+    std::fs::write(d.join("app/main.sigil"), SRC).unwrap();
+    std::fs::write(d.join("prelude.mjs"), PRELUDE).unwrap();
+    d
+}
+
+fn build(d: &Path, emit: &str, func: &str) -> (i32, String) {
+    let out = format!("{emit}/{func}.mjs");
+    let o = Command::new(SIGIL)
+        .current_dir(d)
+        .args([
+            "build",
+            "--emit",
+            emit,
+            "--root",
+            ".",
+            "app/main.sigil",
+            func,
+            "-o",
+            &out,
+        ])
+        .output()
+        .unwrap();
+    (
+        o.status.code().unwrap_or(-1),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        ),
+    )
+}
+
+/// `cases` は `[入口名, 引数列の JS 式]`。JS 出力と Wasm 出力の結果を 1 行ずつ返す（`js ...`／`wasm ...`）。
+fn compare(d: &Path, cases: &[(&str, &str)]) -> Vec<(String, String)> {
+    let mut names: Vec<&str> = cases.iter().map(|c| c.0).collect();
+    names.sort();
+    names.dedup();
+    for n in &names {
+        for emit in ["js", "wasm"] {
+            let (c, m) = build(d, emit, n);
+            assert_eq!(c, 0, "{emit} {n}: {m}");
+        }
+    }
+    let mut script = String::from("import \"./prelude.mjs\";\n");
+    for (i, (n, args)) in cases.iter().enumerate() {
+        script.push_str(&format!(
+            "{{ const j = await imp(\"js/{n}.mjs\"); const w = await (await imp(\"wasm/{n}.mjs\")).load({{}});\n  const a = {args};\n  console.log(\"{i} js \" + J(j.invoke(a, {{}})));\n  console.log(\"{i} wasm \" + J(w.invoke(a)));\n}}\n"
+        ));
+    }
+    std::fs::write(d.join("case.mjs"), script).unwrap();
+    let o = Command::new("node")
+        .arg("case.mjs")
+        .current_dir(d)
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "node: {}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let lines: Vec<String> = String::from_utf8_lossy(&o.stdout)
+        .lines()
+        .map(String::from)
+        .collect();
+    let mut out = vec![];
+    for i in 0..cases.len() {
+        let js = lines
+            .iter()
+            .find_map(|l| l.strip_prefix(&format!("{i} js ")))
+            .unwrap()
+            .to_string();
+        let wasm = lines
+            .iter()
+            .find_map(|l| l.strip_prefix(&format!("{i} wasm ")))
+            .unwrap()
+            .to_string();
+        out.push((js, wasm));
+    }
+    out
+}
+
+fn same(d: &Path, cases: &[(&str, &str)]) -> Vec<String> {
+    let r = compare(d, cases);
+    for (i, (js, wasm)) in r.iter().enumerate() {
+        assert_eq!(js, wasm, "{} {}", cases[i].0, cases[i].1);
+    }
+    r.into_iter().map(|x| x.0).collect()
+}
+
+#[test]
+fn structs_enums_tuples_match_js() {
+    let d = dir("agg");
+    let r = same(
+        &d,
+        &[
+            ("id_pair", r#"[st([5n, "héllo 世界"])]"#),
+            ("id_pair", r#"[st([-9223372036854775808n, ""])]"#),
+            ("swap", r#"[st([7n, "x"])]"#),
+            ("id_shape", r#"[en(0, 2.5)]"#),
+            ("id_shape", r#"[en(1, 3n, -4n)]"#),
+            ("id_shape", r#"[en(2, "名", [1n, 2n, 3n])]"#),
+            ("id_shape", r#"[en(3)]"#),
+            ("id_tuple", r#"[[1n, "t", true]]"#),
+            (
+                "id_tree",
+                r#"[en(1, 1n, en(1, 2n, en(0), en(0)), en(1, 3n, en(0), en(0)))]"#,
+            ),
+        ],
+    );
+    assert!(
+        r[2].contains("\"fields\":[\"x\",\"7n\",1.5,true]"),
+        "{}",
+        r[2]
+    );
+    assert!(r[0].contains("héllo 世界"), "{}", r[0]);
+}
+
+#[test]
+fn lists_bytes_option_result_match_js() {
+    let d = dir("coll");
+    let r = same(
+        &d,
+        &[
+            ("id_strs", r#"[["a", "", "世界"]]"#),
+            ("id_strs", r#"[[]]"#),
+            ("id_nested", r#"[[[1n, 2n], [], [3n]]]"#),
+            ("id_pairs", r#"[[st([1n, "a"]), st([2n, "b"])]]"#),
+            ("id_bytes", r#"[new Uint8Array([0, 1, 255])]"#),
+            ("id_bytes", r#"[new Uint8Array(0)]"#),
+            ("id_opt", r#"[en(0, "s")]"#),
+            ("id_opt", r#"[en(1)]"#),
+            ("some_if", r#"[5n]"#),
+            ("some_if", r#"[-5n]"#),
+            ("safe_div", r#"[9n, 2n]"#),
+            ("safe_div", r#"[9n, 0n]"#),
+            ("id_res", r#"[en(0, st([1n, "ok"]))]"#),
+            ("id_res", r#"[en(1, [4n, 5n])]"#),
+        ],
+    );
+    assert!(r[3].contains("\"fields\""), "{}", r[3]);
+}
+
+#[test]
+fn argument_validation_matches_js_messages() {
+    let d = dir("bad");
+    let r = same(
+        &d,
+        &[
+            ("id_pair", r#"[{ fields: [1n] }]"#),
+            ("id_pair", r#"[st(["x", "y"])]"#),
+            ("id_pair", r#"[5]"#),
+            ("id_shape", r#"[en(9)]"#),
+            ("id_shape", r#"[en(1, 3n)]"#),
+            ("id_shape", r#"[{ tag: 0 }]"#),
+            ("id_tuple", r#"[[1n, "t"]]"#),
+            ("id_strs", r#"[["a", 1]]"#),
+            ("id_strs", r#"["a"]"#),
+            ("id_bytes", r#"[[1, 2]]"#),
+            ("id_opt", r#"[en(0, "\ud800")]"#),
+            (
+                "id_strs",
+                r#"[(() => { const a = []; a.push(a); return a; })()]"#,
+            ),
+        ],
+    );
+    for (i, x) in r.iter().enumerate() {
+        assert!(x.contains("\"kind\":\"entry\""), "{i}: {x}");
+    }
+}
+
+#[test]
+fn stops_and_repeated_calls_keep_values_intact() {
+    let d = dir("stop");
+    same(
+        &d,
+        &[
+            ("safe_div", r#"[9223372036854775807n, 1n]"#),
+            ("safe_div", r#"[-9223372036854775808n, -1n]"#),
+        ],
+    );
+    // 同じ生成物を続けて呼んでも（呼び出しごとに新しいインスタンス）、前の値は残らない。
+    let (c, m) = build(&d, "wasm", "id_shape");
+    assert_eq!(c, 0, "{m}");
+    let script = r#"import "./prelude.mjs";
+const w = await (await imp("wasm/id_shape.mjs")).load({});
+for (let i = 0; i < 50; i++) {
+  const big = en(2, "n" + i, Array.from({ length: 2000 }, (_, k) => BigInt(k + i)));
+  const r = w.invoke([big]);
+  if (!r.ok || r.value.fields[1].length !== 2000 || r.value.fields[1][1999] !== BigInt(1999 + i)) throw new Error("mismatch " + i);
+}
+console.log("ok");
+"#;
+    std::fs::write(d.join("case2.mjs"), script).unwrap();
+    let o = Command::new("node")
+        .arg("case2.mjs")
+        .current_dir(&d)
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&o.stdout).trim(),
+        "ok",
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+}
+
+#[test]
+fn unsupported_boundary_types_are_rejected_before_writing() {
+    let d = dir("rej");
+    std::fs::write(
+        d.join("app/main.sigil"),
+        r#"module app.main
+  targets browser
+  trust none
+
+fn takes_fn(f: fn(Int) -> Int) -> Int
+  intent "関数値は境界に出せない"
+  requires none
+  ensures none
+  effects of(f)
+{
+  return f(1);
+}
+
+fn unit_res(b: Bool) -> Result<Unit, String>
+  intent "集成型の中の Unit は未対応"
+  requires none
+  ensures none
+  effects none
+{
+  if b {
+    return Ok(nop());
+  }
+  return Err("no");
+}
+
+fn nop() -> Unit
+  intent "何もしない"
+  requires none
+  ensures none
+  effects none
+{
+}
+
+fn parse(s: String) -> Result<Int, ParseError>
+  intent "ParseError は境界に出せない"
+  requires none
+  ensures none
+  effects none
+{
+  return s.parse_int();
+}
+"#,
+    )
+    .unwrap();
+    for f in ["takes_fn", "parse", "unit_res"] {
+        let (c, m) = build(&d, "wasm", f);
+        assert_eq!(c, 1, "{f}: {m}");
+        assert!(
+            m.contains("wasm") && m.contains("JS へは切り替えない"),
+            "{m}"
+        );
+        assert!(!d.join(format!("wasm/{f}.mjs")).exists());
+        assert!(!d.join(format!("wasm/{f}.wasm")).exists());
+    }
+}

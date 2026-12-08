@@ -77,6 +77,9 @@ pub struct Options {
     pub trace_drops: bool,
     /// 検証用の窓口（`win_*` の関数）を export する。値の読み書きだけで、`memory` は export しない。試験用。
     pub window: bool,
+    /// 非 UI の入口の境界（CLI の `--emit wasm`。ADR 0042 決定 1）。メモリを host から import し、host が型記述子（カスタム
+    /// セクション `sigil.entry`）で線形メモリの値を読み書きできるよう、割り当て・破棄の export を足す。`memory` 自体は export しない。
+    pub boundary: bool,
 }
 
 /// プログラム全体の文脈（関数の番号・型記述子・静的文字列）。
@@ -322,6 +325,23 @@ pub fn generate_report(
                     l.name
                 ));
             }
+        }
+    }
+    if opts.boundary {
+        let f = &p.funcs[p.entry];
+        for (i, &l) in f.params.iter().enumerate() {
+            if let Err(e) = types::boundary_ty(p, &f.locals[l].ty, &mut vec![]) {
+                diags.push(format!(
+                    "入口 `{}` の引数 {i}: {e}は Wasm 出力の境界に出せない（出力先 wasm。JS へは切り替えない）",
+                    f.name
+                ));
+            }
+        }
+        if let Err(e) = types::boundary_ty(p, &f.ret, &mut vec![]) {
+            diags.push(format!(
+                "入口 `{}` の戻り値: {e}は Wasm 出力の境界に出せない（出力先 wasm。JS へは切り替えない）",
+                f.name
+            ));
         }
     }
     if !diags.is_empty() {
@@ -689,6 +709,17 @@ pub fn generate_report(
             exports.push(("ui_alloc".into(), 0, ib + rt::F_ALLOC));
         }
     }
+    if opts.boundary {
+        for (n, fx) in [
+            ("bd_str_alloc", ui::str_alloc(&pg)),
+            ("bd_str_data", ui::str_data()),
+        ] {
+            fns.push(mk(fx));
+            exports.push((n.into(), 0, ib + fns.len() as u32 - 1));
+        }
+        exports.push(("bd_alloc".into(), 0, ib + rt::F_ALLOC));
+        exports.push(("bd_drop".into(), 0, pg.f_drop()));
+    }
     if opts.window {
         for (n, fx) in helpers::window(&pg) {
             fns.push(mk(fx));
@@ -738,11 +769,12 @@ pub fn generate_report(
         b.extend(rs);
     }
     section(&mut out, 1, &b);
-    if opts.trace_drops || ui_on {
+    let mem_import = ui_on || opts.boundary;
+    if opts.trace_drops || mem_import {
         let mut b = vec![];
         uleb(
             &mut b,
-            (trace_n as usize + host_sigs.len() + usize::from(ui_on)) as u64,
+            (trace_n as usize + host_sigs.len() + usize::from(mem_import)) as u64,
         );
         if opts.trace_drops {
             for (n, s) in [("trace_byte", imp_sigs[0]), ("trace_end", imp_sigs[1])] {
@@ -758,7 +790,7 @@ pub fn generate_report(
             b.push(0);
             uleb(&mut b, *s as u64);
         }
-        if ui_on {
+        if mem_import {
             // メモリは host が作って渡す（export はしない）。
             name(&mut b, ui::NS);
             name(&mut b, "memory");
@@ -776,7 +808,7 @@ pub fn generate_report(
     }
     section(&mut out, 3, &b);
     // メモリ（export しない）。最大 16384 ページ。UI を使う生成物は host から import する（上の import 節）。
-    if !ui_on {
+    if !mem_import {
         let mut b = vec![];
         uleb(&mut b, 1);
         b.push(1);
@@ -823,10 +855,24 @@ pub fn generate_report(
         section(&mut out, 11, &b);
     }
     // メモリの大きさ（import するメモリを host が作るときの初期ページ数と上限）。
-    if ui_on {
+    if mem_import {
         let mut b = vec![];
         name(&mut b, "sigil.memory");
         b.extend(format!("{{\"initial\":{pages},\"maximum\":16384}}").as_bytes());
+        section(&mut out, 0, &b);
+    }
+    // 入口の境界の型記述子（カスタムセクション）。
+    if opts.boundary {
+        let f = &p.funcs[p.entry];
+        let params: Vec<Ty> = f.params.iter().map(|&l| f.locals[l].ty.clone()).collect();
+        let ret_tid = if is_heap(&f.ret) {
+            pg.tys.id(&f.ret) as i64
+        } else {
+            -1
+        };
+        let mut b = vec![];
+        name(&mut b, "sigil.entry");
+        b.extend(client::boundary_json(p, &params, &f.ret, ret_tid).as_bytes());
         section(&mut out, 0, &b);
     }
     // 通信の発行地点と型記述子（カスタムセクション）。

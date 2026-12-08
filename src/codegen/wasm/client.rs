@@ -49,6 +49,7 @@ impl Client {
             Ty::Bool => r#"{"k":"bool"}"#.to_string(),
             Ty::Unit => r#"{"k":"unit"}"#.to_string(),
             Ty::Str => r#"{"k":"str"}"#.to_string(),
+            Ty::Bytes => r#"{"k":"bytes"}"#.to_string(),
             Ty::List(e) => {
                 let e = self.desc(p, e);
                 format!(r#"{{"k":"list","e":{e}}}"#)
@@ -65,7 +66,8 @@ impl Client {
                         .collect();
                     let ns: Vec<String> = fields.iter().map(|(n, _)| super::json_str(n)).collect();
                     format!(
-                        r#"{{"k":"struct","e":[{}],"fn":[{}]}}"#,
+                        r#"{{"k":"struct","n":{},"e":[{}],"fn":[{}]}}"#,
+                        super::json_str(&p.types[*id].name),
                         es.join(","),
                         ns.join(",")
                     )
@@ -86,7 +88,11 @@ impl Client {
                             )
                         })
                         .collect();
-                    format!(r#"{{"k":"enum","v":[{}]}}"#, vs.join(","))
+                    format!(
+                        r#"{{"k":"enum","n":{},"v":[{}]}}"#,
+                        super::json_str(&p.types[*id].name),
+                        vs.join(",")
+                    )
                 }
             },
             _ => r#"{"k":"none"}"#.to_string(),
@@ -112,6 +118,19 @@ impl Client {
             sites.join(",")
         )
     }
+}
+
+/// 入口の境界（引数の型・戻り値の型）の記述子の表（カスタムセクション `sigil.entry`）。`ret_tid` は戻り値を破棄するときの
+/// 型番号（所有ブロックでなければ -1）。
+pub fn boundary_json(p: &Program, params: &[Ty], ret: &Ty, ret_tid: i64) -> String {
+    let mut c = Client::default();
+    let ps: Vec<String> = params.iter().map(|t| c.desc(p, t).to_string()).collect();
+    let r = c.desc(p, ret);
+    format!(
+        r#"{{"tys":[{}],"params":[{}],"ret":{r},"ret_tid":{ret_tid}}}"#,
+        c.descs.join(","),
+        ps.join(",")
+    )
 }
 
 /// 入口から辿れる関数の `client.fetch` を走査して発行地点を作る。生成前に拒否すべきものは `(関数の添字, 理由)` で返す。

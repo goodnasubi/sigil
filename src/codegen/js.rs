@@ -3316,7 +3316,11 @@ const HOF_PRELUDE: &str = r#"function hofCall(fr, a, dest, next, cleanup) {
 "#;
 
 /// `--ui` の出力に足すランタイム（`mount` の export・木の検査・閉じた DOM アダプター。ADR 0040）。
-const UI_RUNTIME: &str = include_str!("ui_runtime.js");
+const UI_RUNTIME: &str = concat!(
+    include_str!("ui_dom.js"),
+    "\n",
+    include_str!("ui_runtime.js")
+);
 
 /// 生成物に同梱するランタイム（枠の積み山・境界の検査・ホスト呼び出し）。外部のコードも Node.js の API も要求しない。
 const RUNTIME: &str = r#"function fmtFloat(x) {

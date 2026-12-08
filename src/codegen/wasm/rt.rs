@@ -42,7 +42,8 @@ pub const F_CLOSURE_NEW: u32 = 15;
 pub const F_CLOSURE_INC: u32 = 16;
 pub const F_LIVE: u32 = 17;
 pub const F_STR_CLONE: u32 = 18;
-pub const N_RT: u32 = 19;
+pub const F_STR_PARSE_INT: u32 = 19;
+pub const N_RT: u32 = 20;
 
 pub struct RtFn {
     pub params: Vec<u8>,
@@ -375,6 +376,77 @@ pub fn build(ib: u32) -> Vec<RtFn> {
         .memory_copy();
     a.lget(1);
     v.push(f(&[I32], &[I32], &[I32], a));
+    // 19 str_parse_int(s) -> (ok, value)   locals: 1 i, 2 n, 3 neg, 4 c, 5 acc(i64), 6 d(i64)
+    // 先頭の `-` と数字だけ（空・符号だけ・数字以外・i64 の範囲外は失敗）。負の側で積むので i64 の最小値も読める。
+    let mut a = Asm::new();
+    a.lget(0).i32_load(0).lset(2);
+    a.lget(2).i32c(0).i32_gt_u().if_(VOID);
+    a.lget(0).i32_load8_u(8).i32c(45).i32_eq().if_(VOID);
+    a.i32c(1).lset(3).i32c(1).lset(1);
+    a.end().end();
+    a.lget(1)
+        .lget(2)
+        .i32_ge_u()
+        .if_(VOID)
+        .i32c(0)
+        .i64c(0)
+        .ret()
+        .end();
+    a.block(VOID).loop_(VOID);
+    a.lget(1).lget(2).i32_ge_u().br_if(1);
+    a.lget(0)
+        .i32c(8)
+        .i32_add()
+        .lget(1)
+        .i32_add()
+        .i32_load8_u(0)
+        .lset(4);
+    a.lget(4)
+        .i32c(48)
+        .i32_sub()
+        .i32c(9)
+        .i32_gt_u()
+        .if_(VOID)
+        .i32c(0)
+        .i64c(0)
+        .ret()
+        .end();
+    a.lget(4).i32c(48).i32_sub().i64_extend_i32_u().lset(6);
+    a.lget(5)
+        .i64c(-922_337_203_685_477_580)
+        .i64_lt_s()
+        .if_(VOID)
+        .i32c(0)
+        .i64c(0)
+        .ret()
+        .end();
+    a.lget(5).i64c(10).i64_mul().lset(5);
+    a.lget(5)
+        .i64c(i64::MIN)
+        .lget(6)
+        .i64_add()
+        .i64_lt_s()
+        .if_(VOID)
+        .i32c(0)
+        .i64c(0)
+        .ret()
+        .end();
+    a.lget(5).lget(6).i64_sub().lset(5);
+    a.lget(1).i32c(1).i32_add().lset(1).br(0);
+    a.end().end();
+    a.lget(3).i32_eqz().if_(VOID);
+    a.lget(5)
+        .i64c(i64::MIN)
+        .i64_eq()
+        .if_(VOID)
+        .i32c(0)
+        .i64c(0)
+        .ret()
+        .end();
+    a.i64c(0).lget(5).i64_sub().lset(5);
+    a.end();
+    a.i32c(1).lget(5);
+    v.push(f(&[I32], &[I32, I64], &[I32, I32, I32, I32, I64, I64], a));
     assert_eq!(v.len() as u32, N_RT);
     v
 }

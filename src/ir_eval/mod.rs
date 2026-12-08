@@ -448,6 +448,11 @@ fn execute_roots(
         Err(e) => return Err(fail(RunError::Unsupported(e.0))),
     };
     drop(typed);
+    if let Some(m) = program.ui_use() {
+        return Err(fail(RunError::Unsupported(format!(
+            "`std.ui` は評価器で実行できない（{m}。ADR 0040）"
+        ))));
+    }
 
     let (base, budget) = (stack_addr(), opts.stack_bytes / 4 * 3);
     STACK_LIMIT.with(|c| c.set((base, budget)));

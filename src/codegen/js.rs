@@ -645,6 +645,11 @@ impl<'a> Gen<'a> {
     }
 
     fn run(&mut self) -> Result<(), JsBuildError> {
+        if let Some(m) = self.p.ui_use() {
+            return Err(JsBuildError::Unsupported(vec![format!(
+                "`std.ui` は JS 出力にできない（{m}。`--ui` の出力は後続段。ADR 0040）"
+            )]));
+        }
         let entry = self.p.entry;
         self.enqueue(entry, None);
         // 入口の型（境界の値は ADR 0039 決定 4。借用・関数値・段 3 の集合の外の型は拒否する）。

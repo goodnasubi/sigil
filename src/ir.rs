@@ -73,6 +73,48 @@ pub enum GlobalInit {
     Struct(Vec<GlobalInit>),
 }
 
+impl Program {
+    /// `std.ui` の型・操作を含むか（Issue #889 の契約変更）。含むなら、最初の出所を説明する文字列を返す。
+    /// 段 3 より前はどの実行系（評価器・ネイティブ・JS 出力）も `std.ui` を実行できないので、各入口がこれで拒否する。
+    pub fn ui_use(&self) -> Option<String> {
+        fn has_ui(t: &Ty) -> bool {
+            match t {
+                Ty::Ui(..) => true,
+                Ty::List(i) | Ty::Ref(i) | Ty::MutRef(i) | Ty::Shared(i) | Ty::Cell(i) => has_ui(i),
+                Ty::Tuple(ts) => ts.iter().any(has_ui),
+                Ty::FnRef(ps, r) => ps.iter().any(has_ui) || has_ui(r),
+                _ => false,
+            }
+        }
+        for t in &self.types {
+            let tys: Vec<&Ty> = match &t.kind {
+                TypeKind::Struct { fields } => fields.iter().map(|(_, t)| t).collect(),
+                TypeKind::Enum { variants } => variants.iter().flat_map(|v| &v.fields).collect(),
+            };
+            if tys.into_iter().any(has_ui) {
+                return Some(format!("型 {} が `std.ui` の値を持つ", t.name));
+            }
+        }
+        for f in &self.funcs {
+            if has_ui(&f.ret) || f.locals.iter().any(|l| has_ui(&l.ty)) {
+                return Some(format!("関数 {} が `std.ui` の値を扱う", f.name));
+            }
+            for b in &f.blocks {
+                if let Term::Call {
+                    func: Callee::Builtin(bi),
+                    ..
+                } = &b.term
+                {
+                    if bi.is_ui() {
+                        return Some(format!("関数 {} が `std.ui` の操作を呼ぶ", f.name));
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Func {
     /// 報告に出す関数名（クロージャは持ち主の関数、篩型の `check` は型の名前）。
@@ -114,6 +156,28 @@ pub enum Ty {
     Shared(Box<Ty>),
     Cell(Box<Ty>),
     FnRef(Vec<Ty>, Box<Ty>),
+    /// `std.ui` の値（ADR 0040 決定 1・3、Issue #889 の契約変更）。`Node`・`Attr` はイベントの型 `E` を 1 つ持ち、
+    /// ほかは型引数を持たない。内部表現は公開せず、評価器・各出力が `UiKind` ごとに決める（段 3 より前は
+    /// どの実行系も対応せず、未対応として拒否する）。
+    Ui(UiKind, Vec<Ty>),
+}
+
+/// `std.ui` の値の種類（`Ty::Ui`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UiKind {
+    /// 描画領域の所有権（複製・比較・共有・送信できない所有資源）。
+    Root,
+    /// 描画の開始後の所有資源。**破棄は DOM の切り離しを伴う（効果 `dom`）**: `Stmt::Drop` が空でない
+    /// `Ui(Mount)` の場所に当たる地点は、登録解除→DOM の切り離し→現行木と捕捉値・program・model の破棄→
+    /// `Root` の権利解放を行う暗黙の cleanup で、`unmount` の本体と同じ（ADR 0040 決定 3）。
+    /// 暗黙の破棄の `dom` は検査器が呼び出し側へ伝播させる（`check::ownership`）。SIR 自体は関数ごとの効果を持たない。
+    Mount,
+    /// 所有された宣言の木のノード（`E` を 1 つ持つ）。
+    Node,
+    /// 所有された宣言の属性（`E` を 1 つ持つ）。
+    Attr,
+    /// 検査済みの不透明な URL 文字列。
+    Url,
 }
 
 #[derive(Debug, Clone)]
@@ -291,6 +355,50 @@ pub enum Rvalue {
     GlobalRef(GlobalId),
 }
 
+impl Builtin {
+    /// `std.ui` の標準操作 `ui.<name>` に対応する `Builtin`（`UI_OPS` の表。名前は `crate::stdlib::UI_FNS` と同じ並び）。
+    pub fn ui_op(name: &str) -> Option<Builtin> {
+        UI_OPS.iter().find(|(n, _)| *n == name).map(|(_, b)| *b)
+    }
+
+    /// `std.ui` の操作か。
+    pub fn is_ui(self) -> bool {
+        UI_OPS.iter().any(|(_, b)| *b == self)
+    }
+
+    /// 実行すると DOM を変える操作か（効果 `dom`）。
+    pub fn is_dom(self) -> bool {
+        matches!(self, Builtin::UiMount | Builtin::UiUnmount)
+    }
+}
+
+/// `ui.<名前>` と `Builtin` の対応（ADR 0040 決定 1 の表と同じ 23 個）。
+pub const UI_OPS: &[(&str, Builtin)] = &[
+    ("text", Builtin::UiText),
+    ("display", Builtin::UiDisplay),
+    ("element", Builtin::UiElement),
+    ("fragment", Builtin::UiFragment),
+    ("id", Builtin::UiAttrId),
+    ("class_name", Builtin::UiAttrClassName),
+    ("title", Builtin::UiAttrTitle),
+    ("label_for", Builtin::UiAttrLabelFor),
+    ("name", Builtin::UiAttrName),
+    ("placeholder", Builtin::UiAttrPlaceholder),
+    ("disabled", Builtin::UiAttrDisabled),
+    ("checked", Builtin::UiAttrChecked),
+    ("required", Builtin::UiAttrRequired),
+    ("value", Builtin::UiAttrValue),
+    ("input_kind", Builtin::UiAttrInputKind),
+    ("href", Builtin::UiAttrHref),
+    ("on_click", Builtin::UiOnClick),
+    ("on_submit", Builtin::UiOnSubmit),
+    ("on_input", Builtin::UiOnInput),
+    ("on_check", Builtin::UiOnCheck),
+    ("url", Builtin::UiUrl),
+    ("mount", Builtin::UiMount),
+    ("unmount", Builtin::UiUnmount),
+];
+
 /// 標準ライブラリの本体を持つ操作。`Call` の `Callee::Builtin` は関数の値を呼びうるもの（`map` など）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Builtin {
@@ -432,6 +540,32 @@ pub enum Builtin {
     RootsScope,
     RootReserve,
     RootStart,
+    /// `std.ui` の標準操作（ADR 0040 決定 1、Issue #889 の契約変更）。名前は `ui.*` の操作に 1 対 1 で対応する。
+    /// 効果を持つのは `UiMount`・`UiUnmount`（`dom`）だけで、ほかは `none`。段 3 より前はどの実行系にも実体がなく、
+    /// 評価器・ネイティブ・JS 出力・検証は未対応として拒否する。
+    UiText,
+    UiDisplay,
+    UiElement,
+    UiFragment,
+    UiAttrId,
+    UiAttrClassName,
+    UiAttrTitle,
+    UiAttrLabelFor,
+    UiAttrName,
+    UiAttrPlaceholder,
+    UiAttrDisabled,
+    UiAttrChecked,
+    UiAttrRequired,
+    UiAttrValue,
+    UiAttrInputKind,
+    UiAttrHref,
+    UiOnClick,
+    UiOnSubmit,
+    UiOnInput,
+    UiOnCheck,
+    UiUrl,
+    UiMount,
+    UiUnmount,
     /// 組・一覧・構造体・列挙型の比較（深い入れ子で止まりうるので `Call` を通す）。
     Compare(BinOp),
 }

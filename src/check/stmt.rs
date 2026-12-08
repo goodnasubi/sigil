@@ -50,6 +50,15 @@ impl Ck {
     }
 
     pub(super) fn stmt(&mut self, s: &Stmt) -> R<()> {
+        let r = self.stmt_inner(s);
+        // `return` は、その時点で見えている未移動の `UiMount` を暗黙に破棄する（`dom`。ADR 0040 決定 3）。
+        if r.is_ok() && matches!(s.kind, StmtKind::Return(_)) {
+            self.implicit_mount_drop(0);
+        }
+        r
+    }
+
+    fn stmt_inner(&mut self, s: &Stmt) -> R<()> {
         self.span = s.span;
         match &s.kind {
             StmtKind::Let {

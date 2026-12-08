@@ -95,6 +95,9 @@ impl<'a, 'p> Fx<'a, 'p> {
         let one = self.ic(1);
         let p = self.cg.p;
         match ty {
+            Ty::Ui(..) => unreachable!(
+                "`std.ui` は `Program::ui_use` で入口が拒否済み（ADR 0040、Issue #889）"
+            ),
             Ty::Unit => self.sb_lit(b"()"),
             Ty::ParseError => self.sb_lit(b"ParseError"),
             Ty::Int => {

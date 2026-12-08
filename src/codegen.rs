@@ -60,6 +60,11 @@ pub fn compile(p: &Program, opts: &Opts) -> Result<Vec<u8>, CgError> {
 
 /// `p` を指定した出力先 `target` のオブジェクトのバイト列にする（ADR 0054 決定 2・7）。
 pub fn compile_for(p: &Program, opts: &Opts, target: Target) -> Result<Vec<u8>, CgError> {
+    if let Some(m) = p.ui_use() {
+        return Err(CgError::Unsupported(format!(
+            "`std.ui` はネイティブ出力にできない（{m}。ADR 0040）"
+        )));
+    }
     if target == Target::X86_64Freestanding {
         return freestanding::compile(p, opts);
     }

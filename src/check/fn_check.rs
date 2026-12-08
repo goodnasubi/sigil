@@ -209,6 +209,8 @@ impl Ck {
         self.eff_stack.pop();
         self.block(&f.body)?;
         if !self.flow.dead {
+            // 本体の終わりで、引数のうち移動していない `UiMount` を暗黙に破棄する（`dom`。ADR 0040 決定 3）。
+            self.implicit_mount_drop(0);
             self.ens_check()?;
         }
         self.inferred = self.eff_stack[0].clone();

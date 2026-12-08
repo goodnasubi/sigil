@@ -92,6 +92,14 @@ impl<'a, 'p> Fx<'a, 'p> {
         use Builtin::*;
         let u = Ty::Unit;
         match b {
+            UiText | UiDisplay | UiElement | UiFragment | UiAttrId | UiAttrClassName
+            | UiAttrTitle | UiAttrLabelFor | UiAttrName | UiAttrPlaceholder | UiAttrDisabled
+            | UiAttrChecked | UiAttrRequired | UiAttrValue | UiAttrInputKind | UiAttrHref
+            | UiOnClick | UiOnSubmit | UiOnInput | UiOnCheck | UiUrl | UiMount | UiUnmount => {
+                unreachable!(
+                    "`std.ui` は `Program::ui_use` で入口が拒否済み（ADR 0040、Issue #889）"
+                )
+            }
             ListNew => {
                 let e = self.ic(8);
                 (self.rt("list_new", &[e]), u)

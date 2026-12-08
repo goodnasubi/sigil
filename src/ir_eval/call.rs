@@ -151,6 +151,14 @@ impl<'p> M<'p> {
     ) -> Result<Val, Escape> {
         use Builtin::*;
         Ok(match b {
+            UiText | UiDisplay | UiElement | UiFragment | UiAttrId | UiAttrClassName
+            | UiAttrTitle | UiAttrLabelFor | UiAttrName | UiAttrPlaceholder | UiAttrDisabled
+            | UiAttrChecked | UiAttrRequired | UiAttrValue | UiAttrInputKind | UiAttrHref
+            | UiOnClick | UiOnSubmit | UiOnInput | UiOnCheck | UiUrl | UiMount | UiUnmount => {
+                unreachable!(
+                    "`std.ui` は `Program::ui_use` で入口が拒否済み（ADR 0040、Issue #889）"
+                )
+            }
             ListNew => list_of(vec![]),
             ListLen => {
                 let (s, p) = self.view(locals, &args[0]);

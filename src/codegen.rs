@@ -20,6 +20,7 @@ mod func;
 pub mod js;
 mod start;
 mod task;
+pub mod wasm;
 
 use crate::exec::StopKind;
 use crate::ir::{Builtin, Callee, Func, GlobalInit, Program, Term, Ty};

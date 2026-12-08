@@ -507,3 +507,31 @@ fn a_stop_in_the_check_function_matches_js() {
         "{v:?}"
     );
 }
+
+/// 基底が `Unit` の篩型（`null` の応答）も、Wasm 出力で内部失敗にならず JS 出力と同じに通る。
+#[test]
+fn unit_based_refined_response_matches_js() {
+    let src = refined_greet()
+        .replacen(
+            "type Count = Int where 0 <= self && self <= 100;",
+            "type Count = Int where 0 <= self && self <= 100;\n\ntype Nothing = Unit where true;",
+            1,
+        )
+        .replacen(
+            "  count: Count\n}",
+            "  count: Count,\n  nothing: Nothing\n}",
+            1,
+        );
+    let v = parity(
+        "unit",
+        &src,
+        &[
+            r#"{"greeting":"a","count":50,"nothing":null}"#,
+            r#"{"greeting":"b","count":101,"nothing":null}"#,
+        ],
+    );
+    finish_ok(&v);
+    let doms: Vec<&String> = v.iter().filter(|l| l.starts_with("dom=")).collect();
+    assert!(doms.iter().any(|d| d.contains("\"a\"")), "{v:?}");
+    assert!(doms.iter().any(|d| d.contains("decode")), "{v:?}");
+}

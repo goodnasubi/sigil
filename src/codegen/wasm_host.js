@@ -439,6 +439,7 @@ function clientRefineW(hh, ci, v0) {
         case "int": arg = v; break;
         case "float": arg = v; break;
         case "bool": arg = v ? 1 : 0; break;
+        case "unit": arg = 0; break; // 検査の関数は `Unit` の引数を持たない（値は使われない）
         default: arg = blockWrite(d.d, v);
       }
       H.stopG.value = 0;
@@ -449,7 +450,9 @@ function clientRefineW(hh, ci, v0) {
         return { fail: stopFailure(stp) };
       }
       const arm = new DataView(H.mem.buffer).getInt32(p, true);
+      // 戻り値のブロックは検査の直後に破棄する（JS 出力は検査のコピーを `to_event` の前に破棄する。破棄の記録の順序を揃える）。
       dropVal(hh, d.rt, p);
+      flushIfIdle(hh);
       if (arm !== 0) return 1;
       continue;
     }
@@ -519,6 +522,7 @@ function clientCompleteW(m, fid, site, res) {
     }
     m.busy = true;
     S = { host: m.prep.host, log: m.prep.log, traceDrop: m.prep.traceDrop, traceDead: false, hostFail: null, stop: -1, used: 0 };
+    let fnDropped = false;
     try {
       let fail = null;
       // 応答の篩型の違反は `DecodeError`（言語上の停止は停止として扱う）。
@@ -526,6 +530,7 @@ function clientCompleteW(m, fid, site, res) {
       if (res.a === 0 && site.chk >= 0) rc = clientRefineW(hh, site.chk, res.f[0]);
       if (rc === 1) res = { a: 1, f: [{ a: CLIENT_ERR.decode, f: [] }] };
       const r = rc.fail ? rc : wcall(f.tid, f.ptr, resultBlock(site, res), 0);
+      fnDropped = true;
       dropVal(hh, f.tid, f.ptr);
       if (r.fail) fail = r.fail;
       else if (S.hostFail !== null) fail = { kind: "host", message: S.hostFail };
@@ -533,6 +538,7 @@ function clientCompleteW(m, fid, site, res) {
       flushIfIdle(hh);
       if (fail !== null) uiFail(m, fail);
     } catch (e) {
+      if (!fnDropped) dropVal(hh, f.tid, f.ptr);
       try { flush(hh); } catch (e2) { /* 最初の失敗を優先する */ }
       uiFail(m, failOf(e));
     } finally {

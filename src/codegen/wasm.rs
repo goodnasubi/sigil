@@ -38,6 +38,7 @@ mod entry_check;
 mod gen;
 mod helpers;
 mod rt;
+mod show;
 mod types;
 mod ui;
 
@@ -105,6 +106,8 @@ pub struct Prog<'a> {
     disp: HashMap<u32, u32>,
     i_show_i64: u32,
     i_show_str: u32,
+    /// 文字列化の下回り（`show.rs`）の先頭の関数番号。
+    i_sh: u32,
     /// 段 3: 使う host import（`ui::IMPORTS` の順）と、trace import の数。
     hosts: Vec<&'static str>,
     trace_n: u32,
@@ -166,6 +169,10 @@ impl Prog<'_> {
     }
     pub fn f_show_str(&self) -> u32 {
         self.i_show_str
+    }
+    /// 文字列化の下回り（`show::E_*`）の関数番号。
+    pub fn sh(&self, k: u32) -> u32 {
+        self.i_sh + k
     }
     pub fn f_disp(&self, tid: u32) -> u32 {
         self.disp[&tid]
@@ -549,29 +556,6 @@ pub(crate) fn generate_report_checked(
         }
     };
     let ib: u32 = trace_n + hosts.len() as u32;
-    if opts.trace_drops {
-        // Float の文字列化は後続段（ADR 0042 確認事項 4）。記録する構造体に Float・Addr 等があれば拒否する。
-        for t in &tys.list {
-            if let Ty::Adt(id) = t {
-                if let TypeKind::Struct { fields } = &p.types[*id].kind {
-                    if fields.iter().any(|(_, ft)| matches!(ft, Ty::Float)) {
-                        diags.push(format!(
-                            "型 {}: trace_drops の記録に Float の文字列化が要る（後続段。出力先 wasm）",
-                            p.types[*id].name
-                        ));
-                    }
-                }
-            }
-            if let Ty::List(e) = t {
-                if matches!(**e, Ty::Float) {
-                    diags.push("List<Float> の trace_drops の記録は Float の文字列化が要る（後続段。出力先 wasm）".into());
-                }
-            }
-        }
-        if !diags.is_empty() {
-            return Err(WasmBuildError::Unsupported(diags));
-        }
-    }
     let nt = tys.len();
     let user_base = ib + rt::N_RT;
     let mut fidx = BTreeMap::new();
@@ -583,10 +567,34 @@ pub(crate) fn generate_report_checked(
     let b_cmp = b_eq + nt;
     let b_clone = b_cmp + nt;
     let b_show = b_clone + nt;
-    let after_show = if opts.trace_drops {
+    // `console.log` の引数が Float なら、文字列化の補助関数（`show.rs`）が要る。`Displayable` は Int・Float・Bool・Unit・String
+    // だけ（集成値は検査器が拒否する。`check::unify`）。Int・Bool・String は `ui.display` と同じ補助関数で済む。
+    let console_show = order_ids.iter().any(|&f| {
+        p.funcs[f].blocks.iter().any(|b| match &b.term {
+            Term::Call {
+                func: Callee::Builtin(Builtin::ConsoleLog),
+                args,
+                ..
+            } => args.first().is_some_and(|a| {
+                let mut t = gen::operand_ty(p, &p.funcs[f], a);
+                while let Ty::Ref(i) | Ty::MutRef(i) = t.clone() {
+                    t = *i;
+                }
+                matches!(t, Ty::Float)
+            }),
+            _ => false,
+        })
+    });
+    let sh_on = opts.trace_drops || console_show;
+    let after_trace_show = if opts.trace_drops {
         b_show + nt + 2
     } else {
         b_show
+    };
+    let after_show = if sh_on {
+        after_trace_show + show::N_SH
+    } else {
+        after_trace_show
     };
     let i_show_i64 = b_show + nt;
     let i_show_str = i_show_i64 + 1;
@@ -649,6 +657,7 @@ pub(crate) fn generate_report_checked(
         disp,
         i_show_i64,
         i_show_str,
+        i_sh: after_trace_show,
         hosts,
         trace_n,
         f_drain,
@@ -726,8 +735,21 @@ pub(crate) fn generate_report_checked(
         for t in &pg.tys.list {
             fns.push(mk(helpers::show_fn(&pg, t)));
         }
-        fns.push(mk(helpers::show_i64()));
-        fns.push(mk(helpers::show_str()));
+        fns.push(mk(helpers::show_i64(&pg)));
+        fns.push(mk(helpers::show_str(&pg)));
+    }
+    if sh_on {
+        let base = pg.sh(0);
+        fns.push(mk(show::emit(opts.trace_drops, ib)));
+        fns.push(mk(show::sink_begin(ib)));
+        fns.push(mk(show::sink_end(ib)));
+        fns.push(mk(show::bi_mul()));
+        fns.push(mk(show::bi_add()));
+        fns.push(mk(show::bi_sub()));
+        fns.push(mk(show::bi_cmp()));
+        fns.push(mk(show::bi_set(base)));
+        fns.push(mk(show::bi_pow10(base)));
+        fns.push(mk(show::show_float(base, ib)));
     }
     for t in &pg.tys.list {
         if matches!(t, Ty::FnRef(..)) {
@@ -960,7 +982,7 @@ pub(crate) fn generate_report_checked(
     // 大域。
     let mut b = vec![];
     uleb(&mut b, rt::N_GLOBALS as u64);
-    let inits: [u32; 10] = [0, stack_hi, 0, stack_hi, 0, 0, 0, stack_lo, 0, 0];
+    let inits: [u32; 11] = [0, stack_hi, 0, stack_hi, 0, 0, 0, stack_lo, 0, 0, 0];
     for v in inits {
         b.push(I32);
         b.push(1);

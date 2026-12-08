@@ -559,13 +559,12 @@ pub fn disp_fn(pg: &Prog, ty: &Ty) -> Fx {
 
 fn lit(pg: &Prog, a: &mut Asm, s: &str) {
     for b in s.bytes() {
-        a.i32c(b as i32).call(0);
+        a.i32c(b as i32).call(pg.sh(super::show::E_EMIT));
     }
-    let _ = pg;
 }
 
 /// `show_i64(v)`: 10 進（評価器の `n.to_string()` と同じ）。作業は `[160, 192)`。
-pub fn show_i64() -> Fx {
+pub fn show_i64(pg: &Prog) -> Fx {
     let mut a = Asm::new();
     // locals: 1 u(i64), 2 pos(i32)
     a.lget(0)
@@ -573,7 +572,7 @@ pub fn show_i64() -> Fx {
         .i64_lt_s()
         .if_(VOID)
         .i32c(b'-' as i32)
-        .call(0)
+        .call(pg.sh(super::show::E_EMIT))
         .end();
     a.lget(0)
         .i64c(0)
@@ -602,17 +601,17 @@ pub fn show_i64() -> Fx {
     a.end().end();
     a.block(VOID).loop_(VOID);
     a.lget(2).i32c(192).i32_ge_u().br_if(1);
-    a.lget(2).i32_load8_u(0).call(0);
+    a.lget(2).i32_load8_u(0).call(pg.sh(super::show::E_EMIT));
     a.lget(2).i32c(1).i32_add().lset(2).br(0);
     a.end().end();
     fx(&[I64], &[], &[I64, I32], a)
 }
 
 /// `show_str(p)`: `{:?}` 形式（引用符つき。`\n`・`\t`・`\r`・`\\`・`\"`・制御文字は `\u{..}`。非 ASCII はそのまま）。
-pub fn show_str() -> Fx {
+pub fn show_str(pg: &Prog) -> Fx {
     let mut a = Asm::new();
     // locals: 1 i, 2 n, 3 c
-    a.i32c(34).call(0);
+    a.i32c(34).call(pg.sh(super::show::E_EMIT));
     a.lget(0).i32_load(0).lset(2);
     a.block(VOID).loop_(VOID);
     a.lget(1).lget(2).i32_ge_u().br_if(1);
@@ -632,7 +631,10 @@ pub fn show_str() -> Fx {
         (0, b'0'),
     ] {
         a.lget(3).i32c(c).i32_eq().if_(VOID);
-        a.i32c(92).call(0).i32c(e as i32).call(0);
+        a.i32c(92)
+            .call(pg.sh(super::show::E_EMIT))
+            .i32c(e as i32)
+            .call(pg.sh(super::show::E_EMIT));
         a.lget(1).i32c(1).i32_add().lset(1).br(1);
         a.end();
     }
@@ -646,10 +648,15 @@ pub fn show_str() -> Fx {
         .i32_or()
         .if_(VOID);
     for b in b"\\u{" {
-        a.i32c(*b as i32).call(0);
+        a.i32c(*b as i32).call(pg.sh(super::show::E_EMIT));
     }
     a.lget(3).i32c(4).i32_shr_u().i32_eqz().i32_eqz().if_(VOID);
-    a.lget(3).i32c(4).i32_shr_u().i32c(48).i32_add().call(0);
+    a.lget(3)
+        .i32c(4)
+        .i32_shr_u()
+        .i32c(48)
+        .i32_add()
+        .call(pg.sh(super::show::E_EMIT));
     a.end();
     // 下位ニブル
     a.lget(3).i32c(15).i32_and().lset(3);
@@ -665,14 +672,14 @@ pub fn show_str() -> Fx {
         .i32c(87)
         .i32_add()
         .end()
-        .call(0);
-    a.i32c(125).call(0);
+        .call(pg.sh(super::show::E_EMIT));
+    a.i32c(125).call(pg.sh(super::show::E_EMIT));
     a.lget(1).i32c(1).i32_add().lset(1).br(1);
     a.end();
-    a.lget(3).call(0);
+    a.lget(3).call(pg.sh(super::show::E_EMIT));
     a.lget(1).i32c(1).i32_add().lset(1).br(0);
     a.end().end();
-    a.i32c(34).call(0);
+    a.i32c(34).call(pg.sh(super::show::E_EMIT));
     fx(&[I32], &[], &[I32; 3], a)
 }
 
@@ -689,6 +696,11 @@ fn show_slot(pg: &Prog, a: &mut Asm, t: &Ty, src: u32, off: u32) {
             a.end();
         }
         Ty::Unit => lit(pg, a, "()"),
+        Ty::Float => {
+            a.lget(src)
+                .f64_load(off)
+                .call(pg.sh(super::show::E_SHOW_FLOAT));
+        }
         t if is_heap(t) => {
             a.lget(src).i32_load(off).call(pg.f_show(pg.tys.id(t)));
         }

@@ -1133,8 +1133,15 @@ impl<'a> FnGen<'a> {
                     Ty::Str => {
                         self.code.call(ib + F_STR_CLONE);
                     }
+                    Ty::Float => {
+                        // Wasm の中だけで最短表記を作る（host の助けなし。ADR 0042 確認事項 4）。評価器・JS 出力と同じ文字列。
+                        self.code.call(self.pg.sh(super::show::E_SINK_BEGIN));
+                        self.code.call(self.pg.sh(super::show::E_SHOW_FLOAT));
+                        self.code.call(self.pg.sh(super::show::E_SINK_END));
+                    }
                     other => {
-                        self.bad(format!("console.log の {other:?}（Int・Bool・String のみ。Float・集成値の文字列化は後続段）"));
+                        // `Displayable` は Int・Float・Bool・Unit・String だけ。ここへ来るのは検査器を通らない型。
+                        self.bad(format!("console.log の {other:?}（Int・Float・Bool・String のみ。Unit は借用の対象が未対応）"));
                         return;
                     }
                 }

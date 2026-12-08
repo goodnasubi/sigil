@@ -5,9 +5,11 @@
 //! SIR 評価器（`trace_drops` 有効）の結果と **値・契約／算術／篩型の停止（種類・関数・行・`during`）・破棄の列** の完全一致を比べる。
 //! 事例は `tests/js_browser_879.rs` の共通事例（算術・集成値・List／Bytes・契約・篩型）を Wasm の対応集合に合わせて写したもの。
 //!
-//! **外部作用（`console.log`）**（Issue #955）: Wasm 出力は非 UI の入口で `console.log`（Int・Bool・String）を host の `log(text)` へ渡せる。
+//! **外部作用（`console.log`）**（Issue #955・#957）: Wasm 出力は非 UI の入口で `console.log`（Int・Float・Bool・String）を host の
+//! `log(text)` へ渡せる。Float の最短表記は Wasm の中だけで作る（host の助けなし。ADR 0042 確認事項 4）。
 //! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
-//! `console.log` の Float・集成値の文字列化と UI／フルスタックの Wasm での `console.log` は未対応で、生成前に拒否される
+//! `console.log` の引数は `Displayable`（Int・Float・Bool・Unit・String）だけで、集成値は検査器が実行前に拒否する（Wasm 固有の制限ではない）。
+//! Unit の `console.log`（`&Unit` の借用が Wasm 未対応）と UI／フルスタックの Wasm での `console.log` は未対応で、生成前に拒否される
 //! （拒否は下の試験で確認）。`String.trim`／`lines` も Wasm では未対応で、該当操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
@@ -332,18 +334,95 @@ pub fn main(n: Int, s: String, ok: Bool) -> Int
                 vec![i(-3), Arg::Str("".into()), Arg::Bool(true)],
             ],
         },
+        // 外部作用（`console.log`: Float）。Wasm の中だけで作る最短表記（NaN・inf・-inf・負のゼロ・非正規化数・最大値・
+        // ちょうど半分になる桁・整数に見える値の `.0`・指数なしの長い表記）が、評価器・JS 出力と同じ文字列になること。
+        // 停止例: i64 最大で `n + 1` の桁あふれ（出力と破棄の記録は停止の前までが残る）。
+        CaseModule {
+            tag: "console_float",
+            spec: "I",
+            src: r#"
+pub struct Probe {
+  id: Int,
+  w: Float,
+}
+
+pub struct Series {
+  vals: List<Float>,
+}
+
+pub fn main(x: Float, y: Float, n: Int) -> Int
+  intent "Float の出力"
+  requires none
+  ensures none
+  effects console
+{
+  let probe = Probe { id: n, w: x };
+  let mut xs = List.new();
+  xs.push(x);
+  xs.push(y);
+  let series = Series { vals: xs };
+  console.log(&x);
+  console.log(&y);
+  let sum = x + y;
+  console.log(&sum);
+  let third = x / 3.0;
+  console.log(&third);
+  let big = x * 1000000.0;
+  console.log(&big);
+  console.log(&probe.id);
+  console.log(&probe.w);
+  return n + 1;
+}
+"#,
+            cases: vec![
+                vec![Arg::Float(1.5), Arg::Float(0.1), i(3)],
+                vec![Arg::Float(-0.0), Arg::Float(0.0), i(0)],
+                vec![Arg::Float(f64::NAN), Arg::Float(f64::INFINITY), i(1)],
+                vec![Arg::Float(f64::NEG_INFINITY), Arg::Float(-2.5e-10), i(-1)],
+                vec![
+                    Arg::Float(5e-324),
+                    Arg::Float(2.2250738585072014e-308),
+                    i(2),
+                ],
+                vec![Arg::Float(f64::MAX), Arg::Float(f64::MIN_POSITIVE), i(4)],
+                vec![Arg::Float(1e21), Arg::Float(1e-7), i(5)],
+                vec![Arg::Float(245010723912258.0 + 0.125), Arg::Float(0.3), i(6)],
+                vec![
+                    Arg::Float(2.9802322387695312e-8),
+                    Arg::Float(9.999999999999998),
+                    i(7),
+                ],
+                vec![
+                    Arg::Float(9007199254740993.0),
+                    Arg::Float(123456789.12345679),
+                    i(8),
+                ],
+                vec![Arg::Float(0.1), Arg::Float(0.2), i(i64::MAX)],
+            ],
+        },
     ]
 }
 
-/// Wasm で未対応の `console.log` の Float（生成前に拒否されることの確認用）。JS 出力では生成できる。
-const FLOAT_LOG_SRC: &str = r#"
-pub fn main(x: Float) -> Int
+/// Wasm で未対応の `console.log` の Unit（`&Unit` の借用が Wasm 未対応。生成前に拒否されることの確認用）。JS 出力では生成できる。
+/// `Displayable` は Int・Float・Bool・Unit・String だけ（集成値の `console.log` は検査器が実行前に拒否する）。
+const UNIT_LOG_SRC: &str = r#"
+fn noop(n: Int)
+  intent "何もしない"
+  requires none
+  ensures none
+  effects none
+{
+  return;
+}
+
+pub fn main(n: Int) -> Int
   intent "未対応の外部作用の引数"
   requires none
   ensures none
   effects console
 {
-  console.log(&x);
+  let u = noop(n);
+  console.log(&u);
   return 0;
 }
 "#;
@@ -1136,11 +1215,11 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
     let _ = std::fs::remove_dir_all(&work);
 }
 
-/// Wasm 出力が拒否する外部作用（Float の `console.log`）・標準操作は、生成が終了コード 1 で失敗し、出力ファイルを残さない（JS へは切り替えない）。
+/// Wasm 出力が拒否する外部作用（Unit の `console.log`）・標準操作は、生成が終了コード 1 で失敗し、出力ファイルを残さない（JS へは切り替えない）。
 #[test]
 fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
     for (tag, src, needle) in [
-        ("console_float", FLOAT_LOG_SRC, "console.log"),
+        ("console_unit", UNIT_LOG_SRC, "借用の対象"),
         ("trim", TRIM_SRC, "StrTrim"),
     ] {
         let dir = base(&format!("reject_{tag}"));

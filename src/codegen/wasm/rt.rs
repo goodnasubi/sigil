@@ -20,7 +20,9 @@ pub const G_PRESSURE: u32 = 8;
 /// 1 のあいだ（列の伸長）、割り当てが `memory.grow` の失敗で満たせないとき、trap せず 0 を返す（呼び出し側が失敗を扱う）。
 /// 2 のあいだ（破棄の作業スタックの伸長）は、`memory.grow` の失敗のあとも予備の全体から取れる（cleanup が進められるように）。
 pub const G_SOFT: u32 = 9;
-pub const N_GLOBALS: u32 = 10;
+/// 文字列化の出力先（`show.rs` の `sink`）の番地。0 のあいだは出力先なし（検証用の記録 `trace_byte` へ流す）。
+pub const G_SINK: u32 = 10;
+pub const N_GLOBALS: u32 = 11;
 
 /// 割り当て器が常に空けておく末尾の予備（バイト）。通常の伸長は予備を除いた範囲で行い、`memory.grow` が失敗したときだけ
 /// 小さな割り当て（`RESERVE_SMALL` 以下）がこの予備から取れる。cleanup（破棄の作業スタック）と停止までの小さな割り当てのため。

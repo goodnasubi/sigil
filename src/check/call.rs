@@ -383,6 +383,14 @@ impl Ck {
         what: &str,
     ) -> R<Ty> {
         let m = self.instantiate(&sig.generics, what)?;
+        // 利用者定義の総称メソッド（標準の入れ物 `List`・`Option` などの組み込みメソッドは除く）にも、
+        // `UiMount` を持つ型は渡せない（`fn_type` と同じ契約。ADR 0040 決定 3）。
+        if !super::PRELUDE_TYPES.contains(&owner) {
+            for (n, _) in &sig.generics {
+                self.mount_inst
+                    .push((m[n].clone(), self.span, what.to_string()));
+            }
+        }
         self.require_traits(&m, &sig.trait_bounds, what);
         let targs = std::mem::take(&mut self.last_inst);
         self.poly_check(&m, name)?;

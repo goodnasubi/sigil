@@ -25,7 +25,78 @@ impl Ck {
         self.fn_borrowed.retain(|k| live.contains(k));
     }
 
+    /// `std.ui` の `UiMount` を値として持つ型か（暗黙の破棄が DOM の切り離しを伴うので `dom`。ADR 0040 決定 3）。
+    pub(super) fn owns_mount(&self, t: &Ty, seen: &mut Vec<String>) -> bool {
+        match self.shallow(t) {
+            Ty::Named(n, args) => {
+                if n == "UiMount" {
+                    return true;
+                }
+                // 篩型（別名）は基の型へ展開する（`holds` と同じ）。
+                if let Some(super::TypeDef::Alias(b)) = self.types.get(&n) {
+                    let b = b.clone();
+                    return self.owns_mount(&b, seen);
+                }
+                // `Shared<UiMount>` は複製を落とすたびに数える（実際の切り離しは最後の持ち主の破棄だけだが、
+                // 過剰側に数える近似）。
+                if args.iter().any(|a| self.owns_mount(a, seen)) {
+                    return true;
+                }
+                if seen.contains(&n) {
+                    return false;
+                }
+                seen.push(n.clone());
+                self.component_types(&n, &args)
+                    .iter()
+                    .any(|c| self.owns_mount(c, seen))
+            }
+            Ty::Tuple(ts) => ts.iter().any(|x| self.owns_mount(x, seen)),
+            _ => false,
+        }
+    }
+
+    /// 暗黙の破棄の `dom`（ADR 0040 決定 3）。`from` 番目以降の見える範囲にある、`UiMount` を持つ未移動の変数を
+    /// 破棄する地点で、効果 `dom` を起こしたものとして数える（宣言との完全一致検査は通常どおり）。
+    pub(super) fn implicit_mount_drop(&mut self, from: usize) {
+        if !self.track || self.refine {
+            return;
+        }
+        let mut hit = false;
+        for sc in self.scopes[from..].iter() {
+            for (n, l) in sc {
+                if !self.flow.moved.contains_key(n) && self.owns_mount(&l.ty, &mut Vec::new()) {
+                    hit = true;
+                }
+            }
+        }
+        if hit {
+            self.add_eff(super::Atom::Cat("dom".into()));
+        }
+    }
+
+    /// 代入で上書きされる旧値の暗黙の破棄（移動済みの場所なら破棄ではない）。
+    pub(super) fn implicit_mount_overwrite(&mut self, target: &Expr, tt: &Ty) {
+        if !self.track || self.refine || !self.owns_mount(tt, &mut Vec::new()) {
+            return;
+        }
+        let moved = match place_path(target) {
+            Some((_, p)) => self
+                .flow
+                .moved
+                .keys()
+                .any(|k| *k == p || p.starts_with(&format!("{k}."))),
+            None => false,
+        };
+        if !moved {
+            self.add_eff(super::Atom::Cat("dom".into()));
+        }
+    }
+
     pub(super) fn pop_scope(&mut self) {
+        if !self.flow.dead {
+            let top = self.scopes.len().saturating_sub(1);
+            self.implicit_mount_drop(top);
+        }
         self.scopes.pop();
         self.sync_borrowed();
         // 見えなくなった変数の移動の記録は捨てる

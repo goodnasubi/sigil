@@ -529,7 +529,11 @@ fn ui_types_reject_clone_compare_share_and_send() {
         );
         let (c, m) = check_in("browser", &format!("spawn_{ty}"), &src);
         assert_eq!(c, 1, "{ty}: タスクへ送れた: {m}");
-        assert!(m.contains("Sendable") || m.contains("移せ"), "{ty}: {m}");
+        // `UiMount` は値でとらえること自体を先に拒否する（ADR 0040 決定 3。#890）。
+        assert!(
+            m.contains("Sendable") || m.contains("移せ") || m.contains("値でとらえられない"),
+            "{ty}: {m}"
+        );
     }
 }
 

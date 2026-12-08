@@ -16,6 +16,9 @@ impl<'a, 'p> Fx<'a, 'p> {
     pub(crate) fn eq_val(&mut self, ty: &Ty, x: Value, y: Value) -> Value {
         let ty = norm_with(ty, true);
         match &ty {
+            Ty::Ui(..) => unreachable!(
+                "`std.ui` は `Program::ui_use` で入口が拒否済み（ADR 0040、Issue #889）"
+            ),
             Ty::Unit | Ty::ParseError => self.ic(1),
             Ty::Int | Ty::Bool | Ty::Addr => {
                 let c = self.b.ins().icmp(IntCC::Equal, x, y);

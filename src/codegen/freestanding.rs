@@ -65,6 +65,9 @@ fn check_ty(p: &Program, fname: &str, ty: &Ty) -> Result<(), CgError> {
         Ty::Path => Err(CgError::Unsupported(format!(
             "freestanding 出力では OS 層の型 Path（{fname}）を使えない"
         ))),
+        Ty::Ui(..) => Err(CgError::Unsupported(format!(
+            "freestanding 出力では `std.ui` の型（{fname}）を使えない（ADR 0040）"
+        ))),
         Ty::Adt(id) => {
             let tname = &p.types[*id].name;
             if tname.starts_with("std.os.")
@@ -272,7 +275,18 @@ fn check_builtin(
     needs_mem: &mut bool,
 ) -> Result<(), CgError> {
     use Builtin::*;
+    if b.is_ui() {
+        return Err(CgError::Unsupported(format!(
+            "freestanding 出力では `std.ui` の操作（{fname}）を使えない（ADR 0040）"
+        )));
+    }
     match b {
+        UiText | UiDisplay | UiElement | UiFragment | UiAttrId | UiAttrClassName | UiAttrTitle
+        | UiAttrLabelFor | UiAttrName | UiAttrPlaceholder | UiAttrDisabled | UiAttrChecked
+        | UiAttrRequired | UiAttrValue | UiAttrInputKind | UiAttrHref | UiOnClick | UiOnSubmit
+        | UiOnInput | UiOnCheck | UiUrl | UiMount | UiUnmount => {
+            unreachable!("`std.ui` は直前で拒否済み")
+        }
         IntMinValue | ToFloat | IntAshr | FloatToBits | FloatFromBits | RawAddrNull
         | RawAddrToInt | RawIntToAddr | RawOffset | RawLoadU8 | RawStoreU8 | RawLoadI64
         | RawStoreI64 | RawLoadAddr | RawStoreAddr | RawAtomicLoadI64 | RawAtomicStoreI64

@@ -57,6 +57,45 @@ pub fn verify(prog: &Program) -> Result<(), Vec<String>> {
     if prog.entry >= prog.funcs.len() {
         errs.push(format!("入口の関数の番号 {} が範囲外", prog.entry));
     }
+    // `Ty::Ui` の形: Node・Attr は型引数（イベントの型 `E`）を 1 つ、ほかは持たない（ADR 0040 補足）。
+    fn ui_shape(t: &Ty) -> Option<String> {
+        match t {
+            Ty::Ui(k, args) => {
+                let want = usize::from(matches!(k, UiKind::Node | UiKind::Attr));
+                if args.len() != want {
+                    return Some(format!(
+                        "型 Ui({k:?}) の型引数は {want} 個だが {} 個ある",
+                        args.len()
+                    ));
+                }
+                args.iter().find_map(ui_shape)
+            }
+            Ty::List(i) | Ty::Ref(i) | Ty::MutRef(i) | Ty::Shared(i) | Ty::Cell(i) => ui_shape(i),
+            Ty::Tuple(ts) => ts.iter().find_map(ui_shape),
+            Ty::FnRef(ps, r) => ps.iter().find_map(ui_shape).or_else(|| ui_shape(r)),
+            _ => None,
+        }
+    }
+    for g in &prog.globals {
+        if let Some(m) = ui_shape(&g.ty) {
+            errs.push(format!("global {}: {m}", g.name));
+        }
+    }
+    for t in &prog.types {
+        let tys: Vec<&Ty> = match &t.kind {
+            TypeKind::Struct { fields } => fields.iter().map(|(_, t)| t).collect(),
+            TypeKind::Enum { variants } => variants.iter().flat_map(|v| &v.fields).collect(),
+        };
+        if let Some(m) = tys.into_iter().find_map(ui_shape) {
+            errs.push(format!("型 {}: {m}", t.name));
+        }
+    }
+    for f in &prog.funcs {
+        if let Some(m) = ui_shape(&f.ret).or_else(|| f.locals.iter().find_map(|l| ui_shape(&l.ty)))
+        {
+            errs.push(format!("fn {}: {m}", f.name));
+        }
+    }
     for (gi, g) in prog.globals.iter().enumerate() {
         if !global_ty_ok(prog, &g.ty) {
             errs.push(format!(

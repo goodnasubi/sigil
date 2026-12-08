@@ -53,6 +53,7 @@ impl Ck {
     pub(super) fn begin(&mut self) {
         self.subst.clear();
         self.pending.clear();
+        self.mount_inst.clear();
         self.trait_pending.clear();
         self.must_know.clear();
         self.skipped = None;
@@ -125,6 +126,16 @@ impl Ck {
                     ))
                 }
                 None => unknown = Some(p.span),
+            }
+        }
+        for (t, span, what) in std::mem::take(&mut self.mount_inst) {
+            let t = self.zonk(&t);
+            if self.owns_mount(&t, &mut Vec::new()) {
+                return Err(Error::new(
+                    ErrorKind::ConstraintUnsatisfied,
+                    span,
+                    format!("{what}の型引数に `UiMount` を持つ型 `{}` は渡せない（総称の中での破棄が DOM の切り離し `dom` を隠してしまう。ADR 0040 決定 3）", self.sh(&t)),
+                ));
             }
         }
         let tpend = std::mem::take(&mut self.trait_pending);

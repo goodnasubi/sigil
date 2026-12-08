@@ -732,6 +732,11 @@ impl<'a> Gen<'a> {
     }
 
     fn run(&mut self) -> Result<(), JsBuildError> {
+        if let Some(m) = self.p.client_use() {
+            return Err(JsBuildError::Unsupported(vec![format!(
+                "`std.web.client` は JS 出力にできない（{m}。実装は P2-3 段 2 の後続 PR。ADR 0041）"
+            )]));
+        }
         if let Some(m) = self.p.ui_use().filter(|_| !self.ui_mode) {
             return Err(JsBuildError::Unsupported(vec![format!(
                 "`std.ui` は `--ui` の出力でだけ JS にできる（{m}。`sigil build --emit js --ui`。ADR 0040 決定 6）"

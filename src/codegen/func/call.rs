@@ -92,6 +92,11 @@ impl<'a, 'p> Fx<'a, 'p> {
         use Builtin::*;
         let u = Ty::Unit;
         match b {
+            ClientFetch | ClientFetchAuth | ClientMount => {
+                unreachable!(
+                    "`std.web.client` は `Program::client_use` で入口が拒否済み（ADR 0041、Issue #901）"
+                )
+            }
             UiText | UiDisplay | UiElement | UiFragment | UiAttrId | UiAttrClassName
             | UiAttrTitle | UiAttrLabelFor | UiAttrName | UiAttrPlaceholder | UiAttrDisabled
             | UiAttrChecked | UiAttrRequired | UiAttrValue | UiAttrInputKind | UiAttrHref

@@ -215,3 +215,13 @@ Issue #917（段2）のレビューで、`memory.grow` の失敗を既存のリ�
 - JS 出力の入口の検査（`conv(…, 0)`）が、host の値の `tag`・`fields`・`length` を複数回読んでいた。各 1 回だけ読むようにした（Wasm 側は Issue #929 で解消済みだった。試験: `tests/wasm_boundary_925.rs` の `js_entry_check_reads_each_property_once`）。
 - 入口検査の記述子の木の辿り方が JS 出力と Wasm 出力で二重にあったので、`check_desc` に 1 つにした（出力の書式と、篩型の節の中身だけが各出力に残る）。生成物は変わらない。
 - 値表現のコメント（`wasm_boundary.js`・`wasm/types.rs`）に `ParseError`（境界の表現は `null`）を足した（Issue #930 の記載漏れ）。
+
+## 追記: UI 経路の入口での `G_STOP`／`G_PRESSURE` の戻し方（Issue #939、2026-12-09）
+
+PR #938 の範囲外所見として、`entry`・篩型 `check` の包みは入口で `G_STOP` と `G_PRESSURE` を戻すのに、UI 経路の `ui_call` は戻さず、host（`wasm_host.js`）も `G_PRESSURE` を戻せない（export していない）形が残っていた。前の呼び出しや host の割り当て（`ui_str_alloc` など）で立った古い圧力が、次の `ui_call` の最初の呼び出しの直後に今回の資源枯渇の停止として扱われうる。
+
+- **決定**: Wasm 側の入口で戻す。`ui_call` は呼ぶ前に `G_STOP` と `G_PRESSURE` を 0 にする（`entry`・`check` の包みと同じ形）。host に `G_PRESSURE` を export して戻す案は、export の面を増やし、戻し忘れの余地が host ごとに残るので採らなかった。
+- **戻さない export の棚卸し**: `ui_clone`・`ui_alloc`・`ui_str_alloc`・`ui_str_data`・`ui_drop`・`ui_result` は、利用者の関数を呼ばず、`G_STOP`／`G_PRESSURE` を見る停止判定（`after_call`）も持たないので、戻さない。これらが立てた圧力は次の `ui_call`／`entry` の入口で捨てる。枯渇が続くなら、次の `memory.grow` の失敗で立て直される。
+- **`G_STOP` の二重化**: host が `ui_call` の前に `stop` を 0 にする形（と、読んだあとに 0 に戻す形）は残す。host は呼び出しのあとに `stop` を読むので、Wasm 側の入口の戻しと重なっても意味は変わらない（`stop_in_update_is_reported_like_js_and_everything_is_released`〔`wasm_ui_919`〕が、停止の報告と次の操作を確かめている）。
+- **JS 出力との関係**: JS 出力にはメモリの上限がなく、`G_PRESSURE` に当たるものがない。停止の持ち越しは、JS 出力の `S.stop` が呼び出しごとに作り直される形（`S = { …, stop: -1 }`）で起きない。
+- 試験: `tests/wasm_ui_entry_reset_939.rs`（メモリの最大を初期ページ数に絞った Wasm 出力で、host の割り当てが圧力を立てた直後の `ui_call` が停止せず、JS 出力と記録が一致する）。

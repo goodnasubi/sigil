@@ -217,7 +217,7 @@ function uiSet(el, name, v) {
 // `addEventListener`／`removeEventListener` も閉じたアダプターの一部。DOM Event・target は Sigil に渡さない。
 // 登録 `h` は要素・世代・保存値（属性 `a`）と、実際に付けた (種類, 関数) の組 `ls` を持つ。
 function uiNewReg(m, el, a, kind, regs) {
-  const h = { gen: m.nextGen, kind, a, el, id: null, ls: [], composing: false, start: null };
+  const h = { gen: m.nextGen, kind, a, el, id: null, ls: [], composing: false, start: null, cancel: null };
   regs.push(h); // 付ける途中で例外になっても、付けた分は teardown が外す
   return h;
 }
@@ -242,15 +242,18 @@ function uiListenInput(m, el, a, kind, regs, id) {
     return;
   }
   uiAdd(h, "input", (domEv) => uiEvent(m, h, domEv, false));
-  uiAdd(h, "compositionstart", () => { h.composing = true; m.commit = null; h.start = uiPeek(h.el); });
+  uiAdd(h, "compositionstart", () => { h.composing = true; m.commit = null; h.cancel = null; h.start = uiPeek(h.el); });
   uiAdd(h, "compositionend", (domEv) => {
     h.composing = false;
     // 取り消し（Esc 等）と値を変えない composition は、要素の値が `compositionstart` 時点のままなので配送しない
     // （`compositionend.data` はブラウザごとの差があるので使わない。ADR 0040 段 7 のメモ）。続く同じ値の `input` も無視する。
     const start = h.start;
     h.start = null;
-    if (m.state === "running" && start !== null && start !== undefined && uiPeek(h.el) === start) {
-      m.commit = h.id === null ? null : { id: h.id, value: start };
+    // 古い世代（再描画で置き換わった要素）の通知は何も立てずに捨てる（`uiEvent` の世代検査と同じ不変条件）。
+    if (m.state !== "running" || h.gen !== m.gen) return;
+    if (start !== null && start !== undefined && uiPeek(h.el) === start) {
+      // 取り消しは再描画を伴わないので、直後の同じ値の `input` は同じ登録へ届く。id の有無によらず登録単位で見張る。
+      h.cancel = start;
       return;
     }
     const before = m.gen;
@@ -501,6 +504,10 @@ function uiEvent(m, h, domEv, commit) {
     let composing = h.composing;
     try { if (domEv.isComposing === true) composing = true; } catch (e) { /* 読めなければ composition とは見なさない */ }
     if (composing) return;
+    // 取り消し直後の同じ値の `input` は一回だけ配送しない（次の入力は配送する）。
+    const cv = h.cancel;
+    h.cancel = null;
+    if (cv !== null && uiPeek(h.el) === cv) return;
     const c = m.commit;
     m.commit = null;
     if (c !== null && c.id === h.id && c.value !== null && uiPeek(h.el) === c.value) return;

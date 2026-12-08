@@ -534,3 +534,50 @@ Chromium／Firefox／WebKit で最低対応版を記録し、同じ三例を Nod
   }
 }
 ```
+
+## 段 7 追補（Issue #903、PR #902 レビュー P2 のフォローアップ）
+
+- **P2(1) 古い世代の `compositionend`**: 再描画で置き換わった旧要素の `compositionend` が `m.commit` を立てると、新要素への次の同じ値の `input` を黙って捨てうる。`compositionend` の冒頭で `uiEvent` と同じ世代検査（`m.state !== "running" || h.gen !== m.gen`）を行い、古い世代は何も立てずに捨てる。偽 DOM の試験（`stale_generation_compositionend_does_not_swallow_the_next_input`）は修正前の実装で失敗し、修正後に成功する。
+- **P2(2) id の無い入力要素**: 判断の手順（理念 → typesafe-ai jev-1.13.0）で **(a) 登録単位の見張り** を採る。取り消しは再描画を伴わないため、直後の同じ値の `input` は同じ登録 `h` へ届く。`h.cancel` に開始時の値を一つ持ち、次の `input` が同じ値なら一回だけ無視する（id の有無によらない）。これで「取り消し直後の同じ値の `input` を一回無視する」という方針文が id 無し要素でも成り立つ。確定後の二重配送防止（`m.commit`、id キー）は従来どおり。試験 `composition_cancel_is_guarded_per_registration_even_without_an_id` は修正前に失敗し、修正後に成功する。取り消し方針そのものは変えない。
+- 範囲外（未検証）: Firefox / WebKit の実機での取り消し挙動、OS の IME 実測。
+
+### 追補の判断入力（#903 P2(2)）
+
+```json
+{
+  "model": "jev-1.13.0",
+  "state": "評価軸（固定）: SigilはAIが実装し人間は仕様だけをレビューする言語（ADR 0001）。ADR 0040 の UI 記述モデルは、IME の composition 中の中間 input を配送せず、確定を一回だけ配送し、同じ確定を続く input で二重配送しない（決定 1・5）。仕様を増やさず、方針文と実装を食い違わせず、黙って状態を壊さない。ADR 0040 段 7 の方針: compositionend 時点の要素の値が compositionstart 時点と同じなら（取り消し、値を変えない composition）配送・再描画せず、直後の同じ値の input も一回だけ無視する。compositionend.data には依存しない。判断対象（PR #902 レビュー P2(2)）: 現実装は取り消し直後の input の無視を、model 側の m.commit（要素 id をキーにした一回限りの見張り）で行うため、id の無い入力要素（id は木の検査で必須ではない）では無視が成り立たず、同じ値の input が通常配送される。取り消しは再描画を伴わないので、直後の input は同じ要素（同じ登録 h）へそのまま届く。選択肢 (a): 登録（h）単位の見張りにして、id の有無によらず取り消し直後の同じ値の input を一回無視する（次の本物の入力は配送。実装は h に値を一つ持つ小さな変更で、方針文と実装が一致する）。(b): id 無し要素の制限として ADR 0040 に明記し、取り消し直後の input が配送されうることを仕様側に書く（実装は変えないが、id の有無で挙動が分かれる制限が仕様に残り、確定側の二重配送防止にも同じ id 前提がある）。",
+  "questions": {
+    "IdLessCancel": {
+      "type": "choice",
+      "criteria": {
+        "per_registration_guard": "(a) 登録（h）単位の見張りにして、id の有無によらず取り消し直後の同じ値の input を一回無視する",
+        "document_limitation": "(b) id 無し要素の制限として ADR 0040 に明記し、方針文と実装の食い違いを無くす（実装は変えない）"
+      }
+    }
+  }
+}
+```
+
+### 追補の判断応答
+
+```json
+{
+  "model": "jev-1.13.0",
+  "answers": {
+    "IdLessCancel": {
+      "type": "choice",
+      "choice": "per_registration_guard",
+      "confidence": 1.0,
+      "probabilities": {
+        "per_registration_guard": 1.0,
+        "document_limitation": 0.0
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 1017,
+    "output_tokens": 41
+  }
+}
+```

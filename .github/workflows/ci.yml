@@ -192,6 +192,46 @@ jobs:
           SIGIL_REQUIRE_BROWSERS=chromium,firefox,webkit \
             cargo test --test js_browser_879 --test ui_browser_892 --test ui_browser_894 --test ui_browser_896 --test wasm_browser_943 -- --nocapture
 
+  # フルスタック成果物のコンテナ内確認ジョブ（ADR 0041 決定 7 の 4、Issue #947）。
+  # `sigil build --target fullstack` の成果物を P1 コンテナ（FROM scratch、非 root）で起動し、同一オリジンの
+  # 静的配信と型付き API（正常系と境界拒否）を自動化クライアントで確かめる。docker が要る試験は通常 #[ignore] のため、
+  # ここで明示実行する（test ジョブの Docker 互換性テストは Pull Request ではスキップされるので、別ジョブにしている）。
+  container:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Rust stable
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustc --version
+          echo "rustc=$(rustc --version | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: ネイティブ出力の前提
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc libc6-dev
+
+      - uses: actions/cache/restore@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.rustc }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.rustc }}-
+
+      - name: フルスタック成果物のコンテナ内確認（scratch コンテナ）
+        run: |
+          docker --version
+          cargo test --test fullstack_container_947 -- --ignored --nocapture
+
   # 全量ジョブ。マージキューと main への push で実行する（Pull Request ではスキップ＝必須チェックでは成功扱い）。
   # ジョブ名 test は、必須チェック名を変えずに済むよう現行のまま維持する。
   # マージキューではグループ全体の差分にコードの変更が無ければスキップする（検出に失敗したら実行する）。

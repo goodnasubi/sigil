@@ -1153,7 +1153,7 @@ fn cli_usage_describes_emit_js_and_native() {
     let err = String::from_utf8_lossy(&r.stderr);
     assert_eq!(r.status.code(), Some(1));
     for needle in [
-        "sigil build [--emit js|native]",
+        "sigil build [--emit js|wasm|native]",
         "--emit js",
         "invoke(args, host)",
         "終了コード 1",

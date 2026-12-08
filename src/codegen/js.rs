@@ -256,7 +256,7 @@ pub fn build_ui_project(
 }
 
 /// `--ui` の入口の署名の検査（生成前。ADR 0040 決定 6）。
-fn check_ui_entry(d: &crate::ast::FnDecl) -> Result<(), String> {
+pub(crate) fn check_ui_entry(d: &crate::ast::FnDecl) -> Result<(), String> {
     use crate::ast::{Effect, Type};
     let name = &d.name;
     let is = |t: &Type, n: &str| matches!(t, Type::Path { path, args } if path.len() == 1 && path[0] == n && args.is_empty());

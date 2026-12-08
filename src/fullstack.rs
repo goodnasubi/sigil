@@ -61,8 +61,81 @@ const BOOT_MJS: &str = "import { mount } from \"./app.mjs\";\nconst host = {\n  
 
 const INDEX_HTML: &str = "<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Sigil</title>\n</head>\n<body>\n<div id=\"root\"></div>\n<script type=\"module\" src=\"./boot.mjs\"></script>\n</body>\n</html>\n";
 
+/// 出力先を調べる（生成の前。何も書かない）。`-o` に `.`・`..`・`/`・根や入口を含むディレクトリ・
+/// 以前の生成物でない既存の中身のあるディレクトリを渡して、利用者のファイルを消さないようにする。
+fn check_dist(plan: &Plan) -> Result<(), FullstackError> {
+    let bad = |why: &str| {
+        FullstackError::Build(format!("出力先 {} は使えない: {why}", plan.dist.display()))
+    };
+    let Some(name) = plan.dist.file_name() else {
+        return Err(bad(
+            "名前のあるディレクトリを指す（`.`・`..`・`/` では置き換えられない）",
+        ));
+    };
+    let parent = plan
+        .dist
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let parent_c = parent
+        .canonicalize()
+        .map_err(|e| bad(&format!("親のディレクトリを開けない（{e}）")))?;
+    let dist_c = parent_c.join(name);
+    match std::fs::symlink_metadata(&dist_c) {
+        Ok(md) => {
+            if md.file_type().is_symlink() {
+                return Err(bad("シンボリックリンク"));
+            }
+            if !md.is_dir() {
+                return Err(bad("既存のファイル（ディレクトリでない）"));
+            }
+            let empty = std::fs::read_dir(&dist_c)
+                .map(|mut d| d.next().is_none())
+                .unwrap_or(false);
+            let previous = dist_c.join("client").is_dir() && dist_c.join("server/app").is_file();
+            if !empty && !previous {
+                return Err(bad(
+                    "中身のある既存のディレクトリで、以前の生成物（`client/` と `server/app`）ではない。空のディレクトリか、新しい名前を指す",
+                ));
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(bad(&format!("調べられない（{e}）"))),
+    }
+    let mut guarded: Vec<(&str, PathBuf)> = vec![];
+    if let Ok(c) = plan.root.canonicalize() {
+        guarded.push(("根（--root）", c));
+    }
+    if let Ok(c) = std::env::current_dir().and_then(|d| d.canonicalize()) {
+        guarded.push(("現在のディレクトリ", c));
+    }
+    for (what, e) in [
+        ("クライアントの入口", &plan.client.0),
+        ("サーバーの入口", &plan.server.0),
+    ] {
+        let full = if e.is_absolute() {
+            e.clone()
+        } else {
+            plan.root.join(e)
+        };
+        for c in [e.canonicalize(), full.canonicalize()]
+            .into_iter()
+            .flatten()
+        {
+            guarded.push((what, c));
+        }
+    }
+    for (what, c) in guarded {
+        if c.starts_with(&dist_c) {
+            return Err(bad(&format!("{what}（{}）を含む", c.display())));
+        }
+    }
+    Ok(())
+}
+
 /// `sigil build --target fullstack` の本体。
 pub fn build(plan: &Plan) -> Result<(), FullstackError> {
+    check_dist(plan)?;
     diagnose(plan)?;
     let parent = plan
         .dist
@@ -74,20 +147,36 @@ pub fn build(plan: &Plan) -> Result<(), FullstackError> {
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "dist".into());
-    let stage = parent.join(format!(".{name}.tmp-{}", std::process::id()));
+    let pid = std::process::id();
+    let stage = parent.join(format!(".{name}.tmp-{pid}"));
+    let backup = parent.join(format!(".{name}.old-{pid}"));
     let _ = std::fs::remove_dir_all(&stage);
-    let result = build_into(plan, &stage);
-    match result {
+    let _ = std::fs::remove_dir_all(&backup);
+    if let Err(e) = build_into(plan, &stage) {
+        let _ = std::fs::remove_dir_all(&stage);
+        return Err(e);
+    }
+    // 置き換え: 旧い dist は退避名へ移し、新しい dist を置けたら捨てる。置けなければ戻す（同じファイルシステム内）。
+    let had = std::fs::symlink_metadata(&plan.dist).is_ok();
+    if had {
+        if let Err(e) = std::fs::rename(&plan.dist, &backup) {
+            let _ = std::fs::remove_dir_all(&stage);
+            return Err(FullstackError::Io(format!("{}: {e}", plan.dist.display())));
+        }
+    }
+    match std::fs::rename(&stage, &plan.dist) {
         Ok(()) => {
-            let _ = std::fs::remove_dir_all(&plan.dist);
-            std::fs::rename(&stage, &plan.dist).map_err(|e| {
-                let _ = std::fs::remove_dir_all(&stage);
-                FullstackError::Io(format!("{}: {e}", plan.dist.display()))
-            })
+            if had {
+                let _ = std::fs::remove_dir_all(&backup);
+            }
+            Ok(())
         }
         Err(e) => {
+            if had {
+                let _ = std::fs::rename(&backup, &plan.dist);
+            }
             let _ = std::fs::remove_dir_all(&stage);
-            Err(e)
+            Err(FullstackError::Io(format!("{}: {e}", plan.dist.display())))
         }
     }
 }
@@ -179,16 +268,18 @@ fn diagnose(plan: &Plan) -> Result<(), FullstackError> {
             plan.server.0.display()
         )));
     }
-    let registered = registrations(&server);
-    if let Some(regs) = &registered {
-        for req in requests(&client) {
-            if !regs.contains(&req) {
+    if let Some(regs) = registrations(&server, &plan.server.1) {
+        for (method, path, auth) in requests(&client, &plan.client.1) {
+            let hit = regs.iter().find(|r| r.0 == method && r.1 == path);
+            let why = match hit {
+                None => Some("サーバー（入口から呼ばれる登録）に登録されていない（`server.handle`／`server.handle_auth` で登録する）"),
+                Some(r) if r.2 && !auth => Some("認証必須（`server.handle_auth`）なのに、認証なしの `client.fetch` で要求している（`client.fetch_auth` を使う）"),
+                _ => None,
+            };
+            if let Some(why) = why {
                 return Err(FullstackError::Build(format!(
-                    "{}: クライアントが要求するエンドポイント {} {} は、サーバー（{}）に登録されていない（`server.handle`／`server.handle_auth` で登録する）",
+                    "{}: クライアントが要求するエンドポイント {method} {path} は{why}",
                     plan.client.0.display(),
-                    req.0,
-                    req.1,
-                    plan.server.0.display()
                 )));
             }
         }
@@ -197,46 +288,87 @@ fn diagnose(plan: &Plan) -> Result<(), FullstackError> {
 }
 
 type Ep = (String, String);
+type Fns<'a> = std::collections::HashMap<&'a str, &'a crate::ast::FnDecl>;
+type Locals<'a> = std::collections::HashMap<&'a str, &'a Expr>;
 
-/// サーバーの `server.handle`／`handle_auth` が登録するエンドポイント。引数を静的に読めない登録が
+/// 入口の関数から到達できる関数（呼び出しと、値として渡される関数の名前を辿る）。入口が見つからなければ全関数。
+fn reachable<'a>(fns: &Fns<'a>, entry: &str) -> Vec<&'a crate::ast::FnDecl> {
+    let Some(first) = fns.get(entry) else {
+        return fns.values().copied().collect();
+    };
+    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    seen.insert(first.name.as_str());
+    let mut order = vec![*first];
+    let mut i = 0;
+    while i < order.len() {
+        let d = order[i];
+        i += 1;
+        let mut names: Vec<&str> = vec![];
+        visit_block(&d.body, &mut |e| {
+            if let Expr::Name(n) = e {
+                names.push(n.as_str());
+            }
+        });
+        for n in names {
+            if let Some(f) = fns.get(n) {
+                if seen.insert(f.name.as_str()) {
+                    order.push(*f);
+                }
+            }
+        }
+    }
+    order
+}
+
+/// 入口から到達できる `server.handle`／`handle_auth` の登録（メソッド・経路・認証必須か）。引数を静的に読めない登録が
 /// 1 つでもあれば `None`（登録の有無を証明できないので、この診断は行わない。実行時は 404 で fail-closed）。
-fn registrations(file: &File) -> Option<Vec<Ep>> {
+fn registrations(file: &File, entry: &str) -> Option<Vec<(String, String, bool)>> {
     let fns = fn_table(file);
     let mut out = vec![];
-    for d in fns.values() {
+    for d in reachable(&fns, entry) {
         let locals = locals(d);
         let mut cs = vec![];
-        walk_block(&d.body, &mut cs);
+        visit_block(&d.body, &mut |e| {
+            if let Expr::Call { callee, args } = e {
+                if let Some(n) = callee_name(callee) {
+                    cs.push((n, args.iter().collect::<Vec<_>>()));
+                }
+            }
+        });
         for (callee, args) in cs {
             if callee == "server.handle" || callee == "server.handle_auth" {
-                out.push(resolve(args.get(1)?, &fns, &locals, 0)?);
+                let (m, p) = resolve(args.get(1)?, &fns, &locals, 0)?;
+                out.push((m, p, callee == "server.handle_auth"));
             }
         }
     }
     Some(out)
 }
 
-/// クライアントの `client.fetch`／`client.fetch_auth` が要求する、静的に読めるエンドポイント。
-fn requests(file: &File) -> Vec<Ep> {
+/// 入口から到達できる `client.fetch`／`client.fetch_auth` が要求する、静的に読めるエンドポイント（認証つきか）。
+fn requests(file: &File, entry: &str) -> Vec<(String, String, bool)> {
     let fns = fn_table(file);
     let mut out = vec![];
-    for d in fns.values() {
+    for d in reachable(&fns, entry) {
         let locals = locals(d);
         let mut cs = vec![];
-        walk_block(&d.body, &mut cs);
+        visit_block(&d.body, &mut |e| {
+            if let Expr::Call { callee, args } = e {
+                if let Some(n) = callee_name(callee) {
+                    cs.push((n, args.iter().collect::<Vec<_>>()));
+                }
+            }
+        });
         for (callee, args) in cs {
             if callee == "client.fetch" || callee == "client.fetch_auth" {
-                if let Some(ep) = args.first().and_then(|a| resolve(a, &fns, &locals, 0)) {
-                    out.push(ep);
+                if let Some((m, p)) = args.first().and_then(|a| resolve(a, &fns, &locals, 0)) {
+                    out.push((m, p, callee == "client.fetch_auth"));
                 }
             }
         }
     }
     out
 }
-
-type Fns<'a> = std::collections::HashMap<&'a str, &'a crate::ast::FnDecl>;
-type Locals<'a> = std::collections::HashMap<&'a str, &'a Expr>;
 
 /// 関数の本体の先頭の階層の `let 名前 = 式;`。
 fn locals(d: &crate::ast::FnDecl) -> Locals<'_> {
@@ -313,69 +445,67 @@ fn callee_name(e: &Expr) -> Option<String> {
     }
 }
 
-fn walk_block<'a>(b: &'a Block, out: &mut Vec<(String, Vec<&'a Expr>)>) {
+/// 本体のすべての式を（入れ子の中まで）たどる。
+fn visit_block<'a>(b: &'a Block, f: &mut dyn FnMut(&'a Expr)) {
     for s in &b.stmts {
         match &s.kind {
-            StmtKind::Let { value, .. } => walk_expr(value, out),
+            StmtKind::Let { value, .. } => visit_expr(value, f),
             StmtKind::Assign { target, value } => {
-                walk_expr(target, out);
-                walk_expr(value, out);
+                visit_expr(target, f);
+                visit_expr(value, f);
             }
-            StmtKind::Expr(e) => walk_expr(e, out),
-            StmtKind::Return(Some(e)) => walk_expr(e, out),
+            StmtKind::Expr(e) | StmtKind::Return(Some(e)) => visit_expr(e, f),
             StmtKind::Return(None) => {}
-            StmtKind::If(i) => walk_if(i, out),
+            StmtKind::If(i) => visit_if(i, f),
             StmtKind::While { cond, body } => {
-                walk_expr(cond, out);
-                walk_block(body, out);
+                visit_expr(cond, f);
+                visit_block(body, f);
             }
             StmtKind::Match {
                 scrutinee, arms, ..
             } => {
-                walk_expr(scrutinee, out);
-                arms.iter().for_each(|a| walk_block(&a.body, out));
+                visit_expr(scrutinee, f);
+                arms.iter().for_each(|a| visit_block(&a.body, f));
             }
         }
     }
 }
 
-fn walk_if<'a>(i: &'a crate::ast::IfStmt, out: &mut Vec<(String, Vec<&'a Expr>)>) {
-    walk_expr(&i.cond, out);
-    walk_block(&i.then, out);
+fn visit_if<'a>(i: &'a crate::ast::IfStmt, f: &mut dyn FnMut(&'a Expr)) {
+    visit_expr(&i.cond, f);
+    visit_block(&i.then, f);
     match i.otherwise.as_deref() {
-        Some(crate::ast::Else::If(n)) => walk_if(n, out),
-        Some(crate::ast::Else::Block(b)) => walk_block(b, out),
+        Some(crate::ast::Else::If(n)) => visit_if(n, f),
+        Some(crate::ast::Else::Block(b)) => visit_block(b, f),
         None => {}
     }
 }
 
-fn walk_expr<'a>(e: &'a Expr, out: &mut Vec<(String, Vec<&'a Expr>)>) {
+fn visit_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
+    f(e);
     match e {
         Expr::Call { callee, args } => {
-            if let Some(n) = callee_name(callee) {
-                out.push((n, args.iter().collect()));
-            }
-            walk_expr(callee, out);
-            args.iter().for_each(|a| walk_expr(a, out));
+            visit_expr(callee, f);
+            args.iter().for_each(|a| visit_expr(a, f));
         }
-        Expr::Old(x) | Expr::Paren(x) | Expr::Try(x) => walk_expr(x, out),
-        Expr::Tuple(xs) => xs.iter().for_each(|x| walk_expr(x, out)),
-        Expr::Unary { expr, .. } => walk_expr(expr, out),
+        Expr::Old(x) | Expr::Paren(x) | Expr::Try(x) => visit_expr(x, f),
+        Expr::Tuple(xs) => xs.iter().for_each(|x| visit_expr(x, f)),
+        Expr::Unary { expr, .. } => visit_expr(expr, f),
         Expr::Binary { lhs, rhs, .. } => {
-            walk_expr(lhs, out);
-            walk_expr(rhs, out);
+            visit_expr(lhs, f);
+            visit_expr(rhs, f);
         }
-        Expr::Field { expr, .. } => walk_expr(expr, out),
-        Expr::StructLit { fields, .. } => fields.iter().for_each(|(_, x)| walk_expr(x, out)),
+        Expr::Field { expr, .. } => visit_expr(expr, f),
+        Expr::StructLit { fields, .. } => fields.iter().for_each(|(_, x)| visit_expr(x, f)),
         Expr::Match {
             scrutinee, arms, ..
         } => {
-            walk_expr(scrutinee, out);
-            arms.iter().for_each(|a| walk_expr(&a.body, out));
+            visit_expr(scrutinee, f);
+            arms.iter().for_each(|a| visit_expr(&a.body, f));
         }
         Expr::Closure { body, .. } => match body {
-            ClosureBody::Expr(x) => walk_expr(x, out),
-            ClosureBody::Block(b) => walk_block(b, out),
+            ClosureBody::Expr(x) => visit_expr(x, f),
+            ClosureBody::Block(b) => visit_block(b, f),
         },
         _ => {}
     }
@@ -462,28 +592,52 @@ fn secret_rule(line: &str) -> Option<&'static str> {
     None
 }
 
-/// 1 つのテキストを走査する。
-pub fn scan_text(name: &str, text: &str) -> Vec<Finding> {
+/// 名前・環境変数名・接続文字列の規則（大文字小文字を区別せず照合する）。
+fn name_rules(hay: &str) -> Vec<&'static str> {
+    let low = hay.to_ascii_lowercase();
+    let any = |xs: &[&str]| xs.iter().any(|m| low.contains(&m.to_ascii_lowercase()));
     let mut out = vec![];
+    if any(SERVER_MODULES) {
+        out.push("サーバー専用モジュール名");
+    }
+    if any(ENV_NAMES) {
+        out.push("サーバーの環境変数名");
+    }
+    if any(CONNECTION_SCHEMES) {
+        out.push("DB・基盤の接続文字列");
+    }
+    out
+}
+
+/// 1 つのテキストを走査する。大文字小文字を区別しない。さらに、文字列の分割・連結（引用符・`+`・空白・改行・
+/// バックスラッシュを除いた形）でも名前の規則を照合する（行 0 で報告する。すべてを防ぐものではなく、
+/// 段 1・2 の境界検査が主防御で、これは最後の層）。
+pub fn scan_text(name: &str, text: &str) -> Vec<Finding> {
+    let mut out: Vec<Finding> = vec![];
     for (n, line) in text.lines().enumerate() {
-        let mut add = |rule: &'static str| {
+        let mut rules = name_rules(line);
+        if let Some(r) = secret_rule(line) {
+            rules.push(r);
+        }
+        for rule in rules {
             out.push(Finding {
                 file: name.to_string(),
                 line: n + 1,
                 rule,
-            })
-        };
-        if SERVER_MODULES.iter().any(|m| line.contains(m)) {
-            add("サーバー専用モジュール名");
+            });
         }
-        if ENV_NAMES.iter().any(|m| line.contains(m)) {
-            add("サーバーの環境変数名");
-        }
-        if CONNECTION_SCHEMES.iter().any(|m| line.contains(m)) {
-            add("DB・基盤の接続文字列");
-        }
-        if let Some(r) = secret_rule(line) {
-            add(r);
+    }
+    let joined: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(c, '"' | '\'' | '`' | '+' | '\\'))
+        .collect();
+    for rule in name_rules(&joined) {
+        if !out.iter().any(|f| f.rule == rule) {
+            out.push(Finding {
+                file: name.to_string(),
+                line: 0,
+                rule,
+            });
         }
     }
     out

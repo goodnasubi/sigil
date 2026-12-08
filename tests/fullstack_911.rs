@@ -252,6 +252,13 @@ fn fullstack_build_serves_static_assets_and_typed_api() {
 #[test]
 fn fullstack_server_rejects_unauthenticated_requests() {
     let dir = project("auth");
+    // 認証必須の経路には、認証つきの要求（`client.fetch_auth`）だけを出すクライアントを使う。
+    let authed = CLIENT.replace(
+        "client.fetch(&ep, greet_req(m.name.clone()), to_done);",
+        "client.fetch_auth(&ep, &m.token, greet_req(m.name.clone()), to_done);",
+    );
+    assert_ne!(authed, CLIENT);
+    std::fs::write(dir.join("app/client.sigil"), authed).unwrap();
     let (c, m) = fullstack(&dir, "serve_auth");
     assert_eq!(c, 0, "{m}");
     let exe = dir.join("dist/server/app");
@@ -309,6 +316,13 @@ fn scan_flags_server_only_names_secrets_and_connection_strings() {
         ("x = 'DATABASE_URL'", "サーバーの環境変数名"),
         ("u = 'postgres://user:pw@db/app'", "DB・基盤の接続文字列"),
         ("u = 'redis://cache:6379'", "DB・基盤の接続文字列"),
+        ("u = 'POSTGRES://user:pw@db/app'", "DB・基盤の接続文字列"),
+        ("k = 'sigil_auth_hmac_key_hex'", "サーバーの環境変数名"),
+        (
+            "k = \"SIGIL_AUTH_\" + \"HMAC_KEY_HEX\";",
+            "サーバーの環境変数名",
+        ),
+        ("k = 'post' + 'gres://u:p@h/d';", "DB・基盤の接続文字列"),
         ("-----BEGIN RSA PRIVATE KEY-----", "秘密鍵（PEM）"),
         ("id = 'AKIAABCDEFGHIJKLMNOP'", "アクセスキー ID"),
         (
@@ -508,4 +522,113 @@ fn fullstack_flags_are_validated() {
         assert_no_output(&dir);
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------- 出力先の検査・診断の到達範囲
+
+fn fullstack_to(dir: &Path, dist: &str) -> (i32, String) {
+    let o = Command::new(SIGIL)
+        .current_dir(dir)
+        .args([
+            "build",
+            "--target",
+            "fullstack",
+            "--root",
+            ".",
+            "--client",
+            "app/client.sigil",
+            "start",
+            "--server",
+            "app/server_main.sigil",
+            "serve_public",
+            "-o",
+            dist,
+        ])
+        .output()
+        .unwrap();
+    (
+        o.status.code().unwrap_or(-1),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        ),
+    )
+}
+
+/// `-o` に、利用者のファイルを含むディレクトリや、以前の生成物でない既存の中身を渡しても、何も消さない。
+#[test]
+fn output_directory_never_deletes_user_files() {
+    let dir = project("dist-guard");
+    std::fs::write(dir.join("keep.txt"), "KEEP").unwrap();
+    std::fs::create_dir_all(dir.join("other")).unwrap();
+    std::fs::write(dir.join("other/data.txt"), "KEEP").unwrap();
+    std::fs::write(dir.join("afile"), "KEEP").unwrap();
+    for dist in [".", "..", "./", "/", "app", "other", "afile", "app/.."] {
+        let (c, m) = fullstack_to(&dir, dist);
+        assert_eq!(c, 1, "-o {dist}: {m}");
+        assert!(m.contains("出力先"), "-o {dist}: {m}");
+    }
+    for f in [
+        "keep.txt",
+        "other/data.txt",
+        "afile",
+        "app/client.sigil",
+        "app/server_main.sigil",
+    ] {
+        assert!(dir.join(f).exists(), "{f} が消えた");
+    }
+    assert_eq!(
+        std::fs::read_to_string(dir.join("keep.txt")).unwrap(),
+        "KEEP"
+    );
+    // 空のディレクトリ・以前の生成物は置き換えられる。
+    std::fs::create_dir_all(dir.join("empty")).unwrap();
+    let (c, m) = fullstack_to(&dir, "empty");
+    assert_eq!(c, 0, "{m}");
+    assert!(dir.join("empty/server/app").is_file());
+    let (c, m) = fullstack_to(&dir, "empty");
+    assert_eq!(c, 0, "{m}");
+    let stray = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .any(|e| e.file_name().to_string_lossy().starts_with(".empty"));
+    assert!(!stray, "退避・一時のディレクトリが残っている");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 登録・要求の診断は、入口から到達できるものだけを数える。認証の有無も組で照合する。
+#[test]
+fn endpoint_diagnostic_follows_reachability_and_authentication() {
+    let unused = "\nfn unused_registration() -> Int\n  intent \"どの入口からも呼ばれない登録\"\n  requires none\n  ensures none\n  effects none\n{\n  let mut r = server.router();\n  server.handle(&mut r, client.endpoint(\"/api/other\", HttpMethod.Post), greet);\n  return 1;\n}\n";
+    // サーバーの未使用関数だけが登録する経路への要求は、診断が拒否する。
+    rejected(
+        "unreachable-registration",
+        |d| {
+            let s = std::fs::read_to_string(d.join("app/server_main.sigil")).unwrap();
+            std::fs::write(d.join("app/server_main.sigil"), format!("{s}{unused}")).unwrap();
+            let c = std::fs::read_to_string(d.join("app/client.sigil")).unwrap();
+            std::fs::write(
+                d.join("app/client.sigil"),
+                c.replace(
+                    "let ep = greet_endpoint();",
+                    "let ep = client.endpoint(\"/api/other\", HttpMethod.Post);",
+                )
+                .replace("use app.shared_dto.greet_endpoint;\n", ""),
+            )
+            .unwrap();
+        },
+        "serve_public",
+        "/api/other",
+    );
+    // クライアントの未使用関数の要求は数えない（ビルドが通る）。
+    let dir = project("unreachable-request");
+    let unused_fetch = "\nfn unused_request(m: &Model) -> Unit\n  intent \"どこからも呼ばれない要求\"\n  requires none\n  ensures none\n  effects net.client\n{\n  let ep = client.endpoint(\"/api/nowhere\", HttpMethod.Post);\n  client.fetch(&ep, greet_req(m.name.clone()), to_done);\n}\n";
+    let c = std::fs::read_to_string(dir.join("app/client.sigil")).unwrap();
+    std::fs::write(dir.join("app/client.sigil"), format!("{c}{unused_fetch}")).unwrap();
+    let (code, m) = fullstack(&dir, "serve_public");
+    assert_eq!(code, 0, "{m}");
+    let _ = std::fs::remove_dir_all(&dir);
+    // 認証必須の経路に、認証なしの要求。
+    rejected("auth-mismatch", |_| {}, "serve_auth", "client.fetch_auth");
 }

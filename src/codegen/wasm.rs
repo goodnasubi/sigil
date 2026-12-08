@@ -115,6 +115,9 @@ pub struct Prog<'a> {
     f_bool_str: u32,
     /// 段 4: `client.fetch` の発行地点と型記述子。
     client: client::Client,
+    /// 呼び出しの停止地点（`Term::Call` の `stop`）→ 同じ関数・行の資源枯渇の停止地点（Wasm 出力が足す。`memory.grow` の失敗。
+    /// 番号は `p.stop_sites.len()` から続く。Issue #935）。
+    pub exhaust: BTreeMap<StopId, StopId>,
 }
 
 impl Prog<'_> {
@@ -475,7 +478,7 @@ pub(crate) fn generate_report_checked(
     }
     let stack_lo = (rt::DATA_START + data.len() as u32 + 7) & !7;
     let stack_hi = stack_lo + rt::STACK_BYTES;
-    let pages = stack_hi.div_ceil(65536) + 1;
+    let pages = stack_hi.div_ceil(65536) + 1 + rt::RESERVE / 65536;
 
     let trace_n: u32 = if opts.trace_drops { 2 } else { 0 };
     let order_ids: Vec<FuncId> = order.iter().map(|(f, _)| *f).collect();
@@ -568,6 +571,16 @@ pub(crate) fn generate_report_checked(
     } else {
         (u32::MAX, u32::MAX, u32::MAX, u32::MAX, u32::MAX)
     };
+    // 呼び出しの直後に、`memory.grow` の失敗を資源枯渇の停止として扱うための地点（呼び出しごとの位置を保つ）。
+    let mut exhaust: BTreeMap<StopId, StopId> = BTreeMap::new();
+    for &(f, _) in &order {
+        for b in &p.funcs[f].blocks {
+            if let Term::Call { stop, .. } = &b.term {
+                let n = p.stop_sites.len() + exhaust.len();
+                exhaust.entry(*stop).or_insert(n);
+            }
+        }
+    }
     let pg = Prog {
         p,
         opts,
@@ -594,6 +607,7 @@ pub(crate) fn generate_report_checked(
         f_int_str,
         f_bool_str,
         client,
+        exhaust,
     };
     let _ = after_show;
 
@@ -703,6 +717,7 @@ pub(crate) fn generate_report_checked(
     );
     let mut w = Asm::new();
     w.i32c(0).gset(rt::G_STOP);
+    w.i32c(0).gset(rt::G_PRESSURE);
     for i in 0..entry_sig.0.len() as u32 {
         w.lget(i);
     }
@@ -757,6 +772,7 @@ pub(crate) fn generate_report_checked(
             let n = params.len() as u32;
             let mut w = Asm::new();
             w.i32c(0).gset(rt::G_STOP);
+            w.i32c(0).gset(rt::G_PRESSURE);
             for k in 0..n {
                 w.lget(k);
             }
@@ -873,7 +889,7 @@ pub(crate) fn generate_report_checked(
     // 大域。
     let mut b = vec![];
     uleb(&mut b, rt::N_GLOBALS as u64);
-    let inits: [u32; 8] = [0, stack_hi, 0, stack_hi, 0, 0, 0, stack_lo];
+    let inits: [u32; 10] = [0, stack_hi, 0, stack_hi, 0, 0, 0, stack_lo, 0, 0];
     for v in inits {
         b.push(I32);
         b.push(1);
@@ -940,7 +956,7 @@ pub(crate) fn generate_report_checked(
     // 停止地点の表（カスタムセクション）。
     let mut b = vec![];
     name(&mut b, "sigil.stops");
-    b.extend(stops_json(p, &order).as_bytes());
+    b.extend(stops_json(p, &order, &pg.exhaust).as_bytes());
     section(&mut out, 0, &b);
     Ok((out, host_names))
 }
@@ -960,8 +976,13 @@ fn json_str(s: &str) -> String {
     o
 }
 
-/// 入口から辿れる関数が参照する停止地点だけを、番号つきで JSON にする（番号は `Program::stop_sites` の添字）。
-fn stops_json(p: &Program, order: &[(FuncId, Option<FuncId>)]) -> String {
+/// 入口から辿れる関数が参照する停止地点だけを、番号つきで JSON にする（番号は `Program::stop_sites` の添字。`exhaust` の
+/// 地点は `p.stop_sites.len()` から続く資源枯渇の停止地点で、元の呼び出しの地点と同じ関数・行・`during` を持つ）。
+fn stops_json(
+    p: &Program,
+    order: &[(FuncId, Option<FuncId>)],
+    exhaust: &BTreeMap<StopId, StopId>,
+) -> String {
     let mut ids = BTreeSet::new();
     for &(f, _) in order {
         for b in &p.funcs[f].blocks {
@@ -975,21 +996,30 @@ fn stops_json(p: &Program, order: &[(FuncId, Option<FuncId>)]) -> String {
             }
         }
     }
+    let mut entries: Vec<(StopId, &StopSite, StopKind)> = vec![];
+    for id in &ids {
+        if let Some(site) = p.stop_sites.get(*id) {
+            entries.push((*id, site, site.kind));
+        }
+    }
+    for (orig, syn) in exhaust {
+        if let Some(site) = p.stop_sites.get(*orig) {
+            entries.push((*syn, site, StopKind::ResourceExhausted));
+        }
+    }
     let mut s = String::from("[");
-    for (n, id) in ids.iter().enumerate() {
-        let Some(site) = p.stop_sites.get(*id) else {
-            continue;
-        };
+    for (n, (id, site, kind)) in entries.iter().enumerate() {
         if n > 0 {
             s.push(',');
         }
-        let kind = match site.kind {
+        let kind = match kind {
             StopKind::RequiresViolated => "RequiresViolated",
             StopKind::EnsuresViolated => "EnsuresViolated",
             StopKind::StdRequiresViolated => "StdRequiresViolated",
             StopKind::Overflow => "Overflow",
             StopKind::DivisionByZero => "DivisionByZero",
             StopKind::StackExhausted => "StackExhausted",
+            StopKind::ResourceExhausted => "ResourceExhausted",
         };
         let during = match &site.during {
             Some((f, c)) => format!(

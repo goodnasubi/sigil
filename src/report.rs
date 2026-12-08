@@ -23,6 +23,7 @@ pub fn stop_message(
         StopKind::Overflow => "Int の桁あふれ".to_string(),
         StopKind::DivisionByZero => "0 での除算".to_string(),
         StopKind::StackExhausted => "スタックの枯渇".to_string(),
+        StopKind::ResourceExhausted => "資源の枯渇（メモリの上限）".to_string(),
     };
     let mut out = format!("異常停止: {what}（関数 {func}、{line} 行目）");
     if let Some((f, clause)) = during {

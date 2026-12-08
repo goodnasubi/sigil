@@ -28,6 +28,7 @@ export function makeDom() {
   win.Element = Element;
   const doc = {
     defaultView: win,
+    location: { origin: "http://127.0.0.1:8080", href: "http://127.0.0.1:8080/app/index.html" },
     createElement(t) { calls.push("createElement"); return new Element(doc, t); },
     createTextNode(t) { calls.push("createTextNode"); return new Text(doc, t); },
   };
@@ -482,7 +483,7 @@ fn initial_render_uses_only_the_closed_adapter() {
         "{dom}"
     );
     assert!(
-        dom.contains(r#"<a href="/docs?a=1#top">"docs"</a>"#),
+        dom.contains(r#"<a href="http://127.0.0.1:8080/docs?a=1#top">"docs"</a>"#),
         "{dom}"
     );
     assert!(dom.contains("<span></span>"), "{dom}");

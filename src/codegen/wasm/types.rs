@@ -37,17 +37,10 @@ pub fn vt(t: &Ty) -> Option<u8> {
 /// 入口の境界（引数・戻り値）に出せる型か（外なら理由）。値として持てる型（スカラー・`String`・`Bytes`・`List`・組・
 /// 利用者の構造体・列挙型・`Option`・`Result`）だけ。関数値・借用・`ParseError`・`std.ui` の値・`Secret` は出せない。
 pub fn boundary_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), String> {
-    boundary_ty_in(p, t, seen, false)
-}
-
-/// `nested` は、集成型の欄・要素の中（`Unit` は値を持たず、集成型の補助関数が不正な Wasm になる既知の不具合があるため、
-/// 集成型の中の `Unit` は出さない。後続 Issue で追跡する）。
-fn boundary_ty_in(p: &Program, t: &Ty, seen: &mut Vec<TypeId>, nested: bool) -> Result<(), String> {
     match t {
-        Ty::Unit if nested => Err("集成型の中の `Unit`（未対応）".to_string()),
         Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str | Ty::Bytes => Ok(()),
-        Ty::List(i) => boundary_ty_in(p, i, seen, true),
-        Ty::Tuple(ts) => ts.iter().try_for_each(|x| boundary_ty_in(p, x, seen, true)),
+        Ty::List(i) => boundary_ty(p, i, seen),
+        Ty::Tuple(ts) => ts.iter().try_for_each(|x| boundary_ty(p, x, seen)),
         Ty::Adt(id) => {
             if seen.contains(id) {
                 return Ok(());
@@ -58,13 +51,13 @@ fn boundary_ty_in(p: &Program, t: &Ty, seen: &mut Vec<TypeId>, nested: bool) -> 
                 return Err(format!("型 {}（`Secret`）", d.name));
             }
             match &d.kind {
-                TypeKind::Struct { fields } => fields
-                    .iter()
-                    .try_for_each(|(_, x)| boundary_ty_in(p, x, seen, true)),
+                TypeKind::Struct { fields } => {
+                    fields.iter().try_for_each(|(_, x)| boundary_ty(p, x, seen))
+                }
                 TypeKind::Enum { variants } => variants
                     .iter()
                     .flat_map(|v| &v.fields)
-                    .try_for_each(|x| boundary_ty_in(p, x, seen, true)),
+                    .try_for_each(|x| boundary_ty(p, x, seen)),
             }
         }
         other => Err(format!("型 {other:?}")),

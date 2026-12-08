@@ -85,35 +85,57 @@ class Handles {
 }
 
 // ---- Wasm の値の破棄（待ち行列）----
-function dropVal(tid, ptr) {
-  if (ptr !== 0 && ptr !== undefined) H.q.push([tid, ptr]);
+// `hh` は host の状態（`m.H`）。イベントの取り消し（`uiFail`）のように、現在の `H` が別の mount を指す場面でも正しい待ち行列に積む。
+function dropVal(hh, tid, ptr) {
+  if (ptr !== 0 && ptr !== undefined) hh.q.push([tid, ptr]);
 }
 
-function flush() {
-  while (H.q.length > 0) {
-    const [tid, ptr] = H.q.shift();
-    H.ex.ui_drop(tid, ptr);
+function flush(hh = H) {
+  hh.busy++;
+  try {
+    while (hh.q.length > 0) {
+      const [tid, ptr] = hh.q.shift();
+      hh.ex.ui_drop(tid, ptr);
+    }
+  } finally {
+    hh.busy--;
+  }
+}
+
+// Wasm の実行の外（host からの操作の途中）なら、待ち行列の破棄を今行う。Wasm の中なら、Wasm 側の `drain` が行う。
+function flushIfIdle(hh = H) {
+  if (hh.busy === 0) flush(hh);
+}
+
+// Wasm の export を呼ぶ間は busy（この間に積まれた破棄は Wasm 側の `drain` に任せる）。
+function inWasm(f) {
+  H.busy++;
+  try {
+    return f();
+  } finally {
+    H.busy--;
   }
 }
 
 // 木が持つ保存済みのイベント値・変換関数を一度だけ破棄する（前順）。
 function uiDropTree(m, root) {
   if (root === null || root === undefined) return;
+  const hh = m ? m.H : H;
   const st = [root];
   while (st.length > 0) {
     const n = st.pop();
     if (n.t === "text") continue;
-    if (n.t === "el") uiDropAttrs(n.at);
+    if (n.t === "el") uiDropAttrs(n.at, hh);
     for (let i = n.ch.length - 1; i >= 0; i--) st.push(n.ch[i]);
   }
 }
 
-function uiDropAttrs(attrs) {
+function uiDropAttrs(attrs, hh) {
   for (const a of attrs) {
     if (a.k === "click" || a.k === "submit" || a.k === "input" || a.k === "check") {
       const v = a.v;
       a.v = 0;
-      dropVal(a.tid, v);
+      dropVal(hh, a.tid, v);
     }
   }
 }
@@ -124,9 +146,10 @@ function uiDropValues(m) {
   m.view = 0;
   m.update = 0;
   m.slot = 0;
-  dropVal(m.vtid, view);
-  dropVal(m.utid, update);
-  dropVal(m.stid, slot);
+  dropVal(m.H, m.vtid, view);
+  dropVal(m.H, m.utid, update);
+  dropVal(m.H, m.stid, slot);
+  flushIfIdle(m.H);
 }
 
 // ---- Wasm の呼び出し ----
@@ -143,7 +166,7 @@ function stopFailure(st) {
 // 関数値（型番号 tid、ブロック clos）を呼ぶ。停止は fail、エンジンの trap と host の例外は呼び出し側へ投げる。
 function wcall(tid, clos, a, b) {
   H.stopG.value = 0;
-  const v = H.ex.ui_call(tid, clos, a, b);
+  const v = inWasm(() => H.ex.ui_call(tid, clos, a, b));
   const st = H.stopG.value;
   if (st !== 0) {
     H.stopG.value = 0;
@@ -154,7 +177,7 @@ function wcall(tid, clos, a, b) {
 
 function strNew(s) {
   const bytes = new TextEncoder().encode(s);
-  const blk = H.ex.ui_str_alloc(bytes.length);
+  const blk = inWasm(() => H.ex.ui_str_alloc(bytes.length));
   const addr = H.ex.ui_str_data(blk);
   new Uint8Array(H.mem.buffer, addr, bytes.length).set(bytes);
   return blk;
@@ -183,10 +206,10 @@ function uiStep(m, h) {
       if (r.fail) return r.fail;
       ev = r.value;
     } else {
-      ev = H.ex.ui_clone(h.a.tid, h.a.v);
+      ev = inWasm(() => H.ex.ui_clone(h.a.tid, h.a.v));
     }
     const r = uiStepCore(m, ev);
-    flush();
+    flushIfIdle();
     return r;
   } catch (e) {
     try { flush(); } catch (e2) { /* 最初の失敗を優先する */ }
@@ -310,7 +333,7 @@ function makeImports() {
       const v = hs().take(h, kind);
       if (kind === "root") UI_ACTIVE.delete(v.el);
       else if (kind === "node") uiDropTree(null, v);
-      else if (kind === "attr") uiDropAttrs([v]);
+      else if (kind === "attr") uiDropAttrs([v], H);
     },
     unmount: (h) => {
       const m = hs().take(h, "mount");
@@ -378,7 +401,7 @@ export function mountWasm(module, rootElement, host) {
   let inst;
   const hs = new Handles();
   const prev = H;
-  H = { hs, q: [], cur: 0, stops, ex: null, mem: null, stopG: null, prep };
+  H = { hs, q: [], cur: 0, busy: 0, stops, ex: null, mem: null, stopG: null, prep };
   const imports = makeImports();
   try {
     const memory = new WebAssembly.Memory({ initial: mem.initial, maximum: mem.maximum });
@@ -407,13 +430,13 @@ export function mountWasm(module, rootElement, host) {
   try {
     const rootH = H.hs.add("root", { el: rootElement, doc });
     H.stopG.value = 0;
-    const rp = H.ex.entry(rootH);
+    const rp = inWasm(() => H.ex.entry(rootH));
     const st = H.stopG.value;
     if (st !== 0) {
       H.stopG.value = 0;
       res = { ok: false, failure: stopFailure(st) };
     } else {
-      const code = H.ex.ui_result(rp);
+      const code = inWasm(() => H.ex.ui_result(rp));
       if (code > 0) {
         const m = H.hs.get(code, "mount");
         res = { ok: true, controller: uiController(m, prep) };
@@ -425,6 +448,7 @@ export function mountWasm(module, rootElement, host) {
     flush();
   } catch (e) {
     res = { ok: false, failure: failOf(e) };
+    try { flush(); } catch (e2) { /* 最初の失敗を優先する */ }
   } finally {
     S = null;
   }

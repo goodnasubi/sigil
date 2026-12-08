@@ -217,7 +217,7 @@ function uiSet(el, name, v) {
 // `addEventListener`／`removeEventListener` も閉じたアダプターの一部。DOM Event・target は Sigil に渡さない。
 // 登録 `h` は要素・世代・保存値（属性 `a`）と、実際に付けた (種類, 関数) の組 `ls` を持つ。
 function uiNewReg(m, el, a, kind, regs) {
-  const h = { gen: m.nextGen, kind, a, el, id: null, ls: [], composing: false };
+  const h = { gen: m.nextGen, kind, a, el, id: null, ls: [], composing: false, start: null };
   regs.push(h); // 付ける途中で例外になっても、付けた分は teardown が外す
   return h;
 }
@@ -242,9 +242,17 @@ function uiListenInput(m, el, a, kind, regs, id) {
     return;
   }
   uiAdd(h, "input", (domEv) => uiEvent(m, h, domEv, false));
-  uiAdd(h, "compositionstart", () => { h.composing = true; m.commit = null; });
+  uiAdd(h, "compositionstart", () => { h.composing = true; m.commit = null; h.start = uiPeek(h.el); });
   uiAdd(h, "compositionend", (domEv) => {
     h.composing = false;
+    // 取り消し（Esc 等）と値を変えない composition は、要素の値が `compositionstart` 時点のままなので配送しない
+    // （`compositionend.data` はブラウザごとの差があるので使わない。ADR 0040 段 7 のメモ）。続く同じ値の `input` も無視する。
+    const start = h.start;
+    h.start = null;
+    if (m.state === "running" && start !== null && start !== undefined && uiPeek(h.el) === start) {
+      m.commit = h.id === null ? null : { id: h.id, value: start };
+      return;
+    }
     const before = m.gen;
     uiEvent(m, h, domEv, true);
     // 確定値の配送で再描画されたら、直後に届く同じ値の `input` を一回だけ無視する。Safari 系は確定の後の `input` が

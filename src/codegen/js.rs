@@ -2804,8 +2804,9 @@ const HOF_FRAMES: &[(&str, &str, &str)] = &[
   const l = fr.l;
   switch (fr.bb) {
     case 0: return hofCall(fr, l[1], 6, 1, 2);
-    case 1: l[0] = uiInit(l[4], l[6], l[1], l[3], l[8]); return 0;
-    case 2: uiAbort(l[4], l[1], l[3], l[8]); return 2;
+    // `view` はマウントが所有する（枠を畳むときの汎用の破棄と二重にならないよう、局所を空にして渡す）。
+    case 1: { const v = l[2]; l[2] = undefined; l[0] = uiInit(l[4], l[6], l[1], v, l[3], l[8]); return 0; }
+    case 2: { const v = l[2]; l[2] = undefined; uiAbort(l[4], l[1], v, l[3], l[8]); return 2; }
     default: return 2;
   }
 }"#,

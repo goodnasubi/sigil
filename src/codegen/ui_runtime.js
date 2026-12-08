@@ -215,13 +215,17 @@ function uiRender(m, node) {
 }
 
 // ---- マウントの寿命 ----
+// 捕捉値（view・update の環境）→ program → model の順に、一度だけ破棄する。
 function uiDropValues(m) {
-  const model = m.model;
+  const view = m.view;
   const update = m.update;
-  m.model = undefined;
+  const model = m.model;
+  m.view = undefined;
   m.update = undefined;
-  dropVal(m.mdrop, model);
+  m.model = undefined;
+  dropVal(FN_DROP, view);
   dropVal(FN_DROP, update);
+  dropVal(m.mdrop, model);
 }
 
 // cleanup: DOM の切り離し → model・program の破棄 → root の権利の解放。冪等（二重実行しない）。
@@ -245,8 +249,8 @@ function uiUnmount(m) {
 }
 
 // `ui.mount` の初期化: 木の検査 → 描画。失敗は Result の Err で返し、消費した値を破棄して root を空にする。
-function uiInit(root, node, model, update, mdrop) {
-  const m = { el: root.el, doc: root.doc, state: "running", model, mdrop, update, failure: null };
+function uiInit(root, node, model, view, update, mdrop) {
+  const m = { el: root.el, doc: root.doc, state: "running", model, mdrop, view, update, failure: null };
   let code = uiValidate(node);
   if (code === null) {
     try {
@@ -266,8 +270,8 @@ function uiInit(root, node, model, update, mdrop) {
 }
 
 // `view` の中で停止したとき: 消費した値を破棄し、root の権利を解放する（描画はまだ起きていない）。
-function uiAbort(root, model, update, mdrop) {
-  const m = { el: root.el, doc: root.doc, state: "disposed", model, mdrop, update };
+function uiAbort(root, model, view, update, mdrop) {
+  const m = { el: root.el, doc: root.doc, state: "disposed", model, mdrop, view, update };
   uiDropValues(m);
   UI_ACTIVE.delete(root.el);
 }

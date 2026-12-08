@@ -802,3 +802,52 @@ fn dom_exception_and_view_stop_leave_the_root_empty() {
     // 二度目も「既にマウント」ではなく同じ停止になる（root が解放されている）。
     v.eq("again.failure.kind", "\"stop\"");
 }
+
+/// `move` クロージャの `view` が捕捉した構造体は、マウントが所有し、cleanup でちょうど一度だけ破棄される。
+#[test]
+fn captured_values_of_view_are_owned_by_the_mount() {
+    let dir = base("captured");
+    let src = |view_body: &str| {
+        let p = prog("  return ui.text(\"x\");", "");
+        let start = format!(
+            r#"  let cfg = Cfg {{ n: 7 }};
+  return ui.mount(root, Model {{ n: 1 }}, UiProgram {{ view: move |m| {{
+{view_body}
+  }}, update: update }});"#
+        );
+        let p = p.replace("{\n\n}\n", "{\n}\n"); // 見本の `start` は後で差し替える
+        let head = p.split("fn start").next().unwrap().to_string();
+        format!(
+            "{head}struct Cfg {{\n  n: Int\n}}\n\nfn start(root: UiRoot) -> Result<UiMount, UiError>\n  intent \"マウントする\"\n  requires none\n  ensures none\n  effects dom\n{{\n{start}\n}}\n"
+        )
+    };
+    let ok_view = "    return ui.text(ui.display(&cfg.n));";
+    let mjs = build_ui(&dir, &src(ok_view), &["--trace-drops"]);
+    let v = run_scene(&dir, &mjs, "trace");
+    v.eq("ok", "true");
+    // マウント中は何も破棄されず、dispose で `Cfg` と `Model` がそれぞれ一度だけ破棄される（捕捉値 → model の順）。
+    v.eq("before", "0");
+    let first = v.raw("afterFirst");
+    assert_eq!(first.matches("Cfg").count(), 1, "{:?}", v.0);
+    assert_eq!(first.matches("Model").count(), 1, "{:?}", v.0);
+    assert!(
+        first.find("Cfg").unwrap() < first.find("Model").unwrap(),
+        "{first}"
+    );
+    v.eq("afterSecond", "2");
+    // 木の検査の失敗でも、捕捉値は一度だけ破棄される。
+    let dup = "    let mut a1 = List.new();\n    a1.push(ui.id(\"a\"));\n    let mut a2 = List.new();\n    a2.push(ui.id(\"a\"));\n    let mut kids = List.new();\n    kids.push(ui.element(UiTag.Span, a1, List.new()));\n    kids.push(ui.element(UiTag.Span, a2, List.new()));\n    return ui.fragment(kids);";
+    let mjs = build_ui(&dir, &src(dup), &["--trace-drops"]);
+    let v = run_scene(&dir, &mjs, "fail");
+    v.eq("failure.error", "\"InvalidTree\"");
+    let d = v.raw("drops");
+    assert_eq!(d.matches("Cfg").count(), 2, "{:?}", v.0); // 2 回の mount 試行で 1 回ずつ
+    assert_eq!(d.matches("Model").count(), 2, "{:?}", v.0);
+    // `view` の中の停止でも同じ。
+    let stop = "    let z = cfg.n - cfg.n;\n    let q = 1 / z;\n    return ui.text(\"x\");";
+    let mjs = build_ui(&dir, &src(stop), &["--trace-drops"]);
+    let v = run_scene(&dir, &mjs, "fail");
+    v.eq("failure.kind", "\"stop\"");
+    let d = v.raw("drops");
+    assert_eq!(d.matches("Model").count(), 2, "{:?}", v.0);
+}

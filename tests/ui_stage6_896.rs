@@ -706,3 +706,76 @@ fn generated_code_has_no_html_or_eval_entry_points() {
         assert!(!code.contains("baseURI"), "{name}");
     }
 }
+
+// ---------------------------------------------------------------- composition の取り消し（Issue #899、ADR 0040 段 7 のメモ）
+
+#[test]
+fn composition_cancel_is_not_delivered_but_commit_and_later_input_are() {
+    let dir = base("imecancel");
+    let mjs = build_ui(&dir, FORM, &[]);
+    let v = run(
+        &dir,
+        &mjs,
+        r#"
+export default async ({ mod, d, host, out, byId, fire }) => {
+  const r = mod.mount(d.root, host);
+  const n = () => byId(d.root, "out").kids.map((k) => k.data).join("");
+  // 最初の入力 "ab"（配送 1 回）。
+  let el = byId(d.root, "name");
+  el.value = "ab"; fire(el, "input");
+  out.typed = n();
+  // 取り消し: 開始時の値 "ab" のまま compositionend（data は空）。配送されず、再描画もされない。
+  el = byId(d.root, "name");
+  fire(el, "compositionstart");
+  el.value = "abx"; fire(el, "input", { isComposing: true });
+  el.value = "ab"; fire(el, "input", { isComposing: true });
+  fire(el, "compositionend", { data: "" });
+  out.cancel = n();
+  out.sameEl = byId(d.root, "name") === el;
+  // 取り消しの直後に届く、値が同じ input も配送しない（一回だけ）。
+  fire(el, "input", { isComposing: false });
+  out.cancelTrailing = n();
+  // 次の本物の入力は配送される。
+  el.value = "abc"; fire(el, "input");
+  out.next = n();
+  // 値を変えない composition（開始値と同じ確定）も配送しない。
+  el = byId(d.root, "name");
+  fire(el, "compositionstart");
+  fire(el, "compositionend", { data: "abc" });
+  out.noop = n();
+  // 取り消しの後の確定は配送される（確定は一回だけ）。
+  el = byId(d.root, "name");
+  fire(el, "compositionstart");
+  el.value = "abcに"; fire(el, "input", { isComposing: true });
+  el.value = "abc"; fire(el, "compositionend", { data: "" });
+  fire(byId(d.root, "name"), "compositionstart");
+  const e2 = byId(d.root, "name");
+  e2.value = "abc日本"; fire(e2, "compositionend", { data: "日本" });
+  out.commit = n();
+  fire(byId(d.root, "name"), "input", { isComposing: false });
+  out.commitTrailing = n();
+  // 空の値から始めた取り消しも配送しない。
+  e2.value = "";
+  el = byId(d.root, "name");
+  el.value = ""; fire(el, "input");
+  const before = n();
+  el = byId(d.root, "name");
+  fire(el, "compositionstart");
+  el.value = "あ"; fire(el, "input", { isComposing: true });
+  el.value = ""; fire(el, "compositionend", { data: "" });
+  out.emptyStart = (n() === before) + ":" + (byId(d.root, "name") === el);
+  out.status = r.controller.status().state;
+};
+"#,
+    );
+    v.eq("typed", "\"1|ab\"");
+    v.eq("cancel", "\"1|ab\"");
+    v.eq("sameEl", "true");
+    v.eq("cancelTrailing", "\"1|ab\"");
+    v.eq("next", "\"2|abc\"");
+    v.eq("noop", "\"2|abc\"");
+    v.eq("commit", "\"3|abc日本\"");
+    v.eq("commitTrailing", "\"3|abc日本\"");
+    v.eq("emptyStart", "\"true:true\"");
+    v.eq("status", "\"running\"");
+}

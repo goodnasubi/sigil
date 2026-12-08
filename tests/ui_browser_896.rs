@@ -105,6 +105,14 @@ try {
     out.push("v.imeDup=" + err() + ":" + el("age").value);
     type("7");
     out.push("v.after=[" + err() + "]");
+    // 取り消し: 値が compositionstart 時点のままの compositionend は配送されず、再描画（要素の置き換え）も起きない。
+    const c0 = el("age");
+    c0.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    c0.value = "79"; c0.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+    c0.value = "7"; c0.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+    c0.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" }));
+    c0.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: false }));
+    out.push("v.cancel=" + (el("age") === c0) + ":" + err() + ":" + el("age").value);
     out.push("v.dispose=" + JSON.stringify(r.controller.dispose()));
   }
   // ---- 一覧更新
@@ -513,6 +521,7 @@ fn validation_and_list_examples_work_in_real_browsers() {
             "v.imeEnd=範囲外:999",
             "v.imeDup=範囲外:999",
             "v.after=[]",
+            "v.cancel=true::7",
             "v.dispose={\"ok\":true}",
             "l.mount=true",
             "l.added=1,2,3,4",

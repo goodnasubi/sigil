@@ -227,8 +227,62 @@ Chromium／Firefox／WebKit で最低対応版を記録し、同じ三例を Nod
 - **href の解決（決定 4）**: 実行時に `document.location` の origin・href を基準に絶対化する。`<base href>`・`baseURI` は使わない。解決結果の origin が document の origin と一致しない場合、および origin が不透明（`"null"`、`file://` 等）の場合は、描画の前に `InvalidUrl` で失敗する（DOM を一切作らない）。
 - **checkbox（PR #895 レビュー P2(1)）**: `checked` が真偽値でなければ、`false` に丸めず境界失敗（host）にする。
 - **composition 直後の `input`（P2(2)）**: `compositionend` で確定値を記録し、同じ要素 id への直後の `input` が同じ値なら一回だけ無視する（旧要素・focus 復元後の新要素のどちらへ届いても二重配送しない）。値が変わった `input` は通常どおり配送する。
-- **composition の取り消し（P2(3)）**: 取り消し（Esc 等）と確定は `compositionend` だけでは区別できず（`data` の扱いがブラウザごとに異なる）、ADR の文面から一意に決まらない。現状は「`compositionend` 時点の要素の値を確定値として配送する」。変更する場合は別 Issue で決める。
+- **composition の取り消し（P2(3)）**: 取り消し（Esc 等）と確定は `compositionend` だけでは区別できず（`data` の扱いがブラウザごとに異なる）、ADR の文面から一意に決まらない。現状は「`compositionend` 時点の要素の値を確定値として配送する」。段 7（Issue #899）で方針を決めた（下記）。
 - **完了確認（決定 7）**: カウンター（`ui_browser_892`）・入力検証・一覧更新（`ui_browser_896`）の三例を Chromium／Firefox／WebKit の実ブラウザで確認する（CI の browser ジョブ）。最低対応版（Chromium 67／Firefox 68／Safari 14）は机上見積りで、実測した版はジョブログの User-Agent に残る。古い版と OS レベルの IME は未確認。
+
+## 補足: 段 7（composition 取り消しの方針）（Issue #899）
+
+段 6 で記録のみとした P2(3)（composition の取り消し）を、判断の手順（理念 → typesafe-ai 正式判定 `jev-1.13.0`）で決めた。
+
+- **決定**: `compositionend` の時点で要素の値が `compositionstart` 時点の値と同じなら（取り消し、または値を変えない composition）、**配送しない**（再描画もしない）。値が違えば確定として一回配送する（段 5・6 の動作のまま）。`compositionend.data` には依存しない。取り消しの直後に届く同じ値の `input` も一回だけ無視する（P2(2) の二重配送防止と同じ仕組み）。
+- **判定**: `skip_unchanged` が確率 0.97、confidence 0.96（他案: 現状維持 0.02、`data` が空なら取り消し 0.01、開始値の強制配送 0.00）。
+- **根拠（実測）**: Chromium 158 を CDP の `Input.imeSetComposition` で駆動した。確定は `compositionend.data` が確定文字列で値は確定後の値。取り消しは `data` が空で、値は `compositionstart` 時点の値へ戻る（中間の `input` は配送しないので model は開始時点のまま）。blur は確定として扱われ `data` は確定文字列。Firefox・WebKit の取り消しの実挙動は、この環境に実 IME を駆動する手段がなく**未実測**。そのため、ブラウザ差のある `data` ではなく、値の比較だけに依存する方針にした。取り消しで値が戻らないブラウザがあれば、確定として配送される（取りこぼさない側に倒れる）。
+- **試験**: Node の fake DOM（`tests/ui_stage6_896.rs`）で、取り消しの非配送・再描画なし・直後の同じ値の `input` の非配送・次の入力の配送・値を変えない composition・取り消し後の確定の一回配送・空の開始値を確認。実ブラウザ（`tests/ui_browser_896.rs`）では、取り消しで要素が置き換わらないことを確認（イベントはスクリプトからの発火で、OS レベルの IME ではない）。
+
+### 判定の入力
+
+```json
+{
+  "model": "jev-1.13.0",
+  "state": "評価軸（固定）: SigilはAIが実装し人間は仕様だけをレビューする言語（ADR 0001）。ADR 0040 の UI 記述モデルは、入力を『入力→event→update→再描画で表示が model と一致』させ（決定 1・3）、IME は『composition 中の中間 input は配送せず、確定を一回だけ配送し、同じ確定を続く input で二重配送しない』（決定 1・5、実装段 5・6）。仕様を増やさず、黙って状態を壊さず、3 ブラウザ（Chromium・Firefox・WebKit）の差を実測できる範囲でだけ依存し、実測できない差には依存しない。判断対象: composition の取り消し（Esc 等）時の配送。実測（Chromium 158、CDP の Input.imeSetComposition で再現）: 確定では compositionend.data=確定文字列・要素の値=確定後の値。取り消しでは compositionend.data='' ・要素の値は compositionstart 時点の値へ戻る（中間 input は配送しないので model は compositionstart 時点の値のまま）。blur では確定として扱われ data=確定文字列。Firefox・WebKit は環境に実 IME を駆動する手段がなく取り消しの実挙動は未実測（data の扱いがブラウザごとに異なるという一般的な報告はあるが、本リポジトリでは未検証）。現状実装は『compositionend 時点の要素の値を確定値として常に一回配送』で、取り消しでも値が変わっていない update を一回発生させる（model は変わらないが update が呼ばれ、利用者の update が回数等を数える場合に不要な event になる）。",
+  "questions": {
+    "CancelPolicy": {
+      "type": "choice",
+      "criteria": {
+        "keep_current": "現状維持: compositionend 時点の要素の値を常に確定値として一回配送する。取り消しでも値が未変更の event を一回配送する",
+        "skip_unchanged": "compositionend 時点の要素の値が compositionstart 時点の値と同じ（取り消し、または値を変えない composition）なら配送しない。値が違えば確定として一回配送する。compositionend.data には依存しない",
+        "data_empty_is_cancel": "compositionend.data が空文字なら取り消しとみなして配送しない。それ以外は確定として配送する（data の扱いがブラウザごとに異なるため、実測していないブラウザでは確定を取りこぼしうる）",
+        "force_restore_start": "取り消しを検知したら compositionstart 時点の値を明示的に配送し、要素の値も強制的に戻す"
+      }
+    }
+  }
+}
+```
+
+### 判定の応答
+
+```json
+{
+  "model": "jev-1.13.0",
+  "answers": {
+    "CancelPolicy": {
+      "type": "choice",
+      "choice": "skip_unchanged",
+      "confidence": 0.96,
+      "probabilities": {
+        "keep_current": 0.02,
+        "skip_unchanged": 0.97,
+        "data_empty_is_cancel": 0.01,
+        "force_restore_start": 0.0
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 1154,
+    "output_tokens": 60
+  }
+}
+```
 
 ## 影響
 

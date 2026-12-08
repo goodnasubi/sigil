@@ -343,6 +343,11 @@ pub fn main(n: Int, s: String, ok: Bool) -> Int
             src: r#"
 pub struct Probe {
   id: Int,
+  w: Float,
+}
+
+pub struct Series {
+  vals: List<Float>,
 }
 
 pub fn main(x: Float, y: Float, n: Int) -> Int
@@ -351,7 +356,11 @@ pub fn main(x: Float, y: Float, n: Int) -> Int
   ensures none
   effects console
 {
-  let probe = Probe { id: n };
+  let probe = Probe { id: n, w: x };
+  let mut xs = List.new();
+  xs.push(x);
+  xs.push(y);
+  let series = Series { vals: xs };
   console.log(&x);
   console.log(&y);
   let sum = x + y;
@@ -361,6 +370,7 @@ pub fn main(x: Float, y: Float, n: Int) -> Int
   let big = x * 1000000.0;
   console.log(&big);
   console.log(&probe.id);
+  console.log(&probe.w);
   return n + 1;
 }
 "#,
@@ -1205,7 +1215,7 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
     let _ = std::fs::remove_dir_all(&work);
 }
 
-/// Wasm 出力が拒否する外部作用（Float の `console.log`）・標準操作は、生成が終了コード 1 で失敗し、出力ファイルを残さない（JS へは切り替えない）。
+/// Wasm 出力が拒否する外部作用（Unit の `console.log`）・標準操作は、生成が終了コード 1 で失敗し、出力ファイルを残さない（JS へは切り替えない）。
 #[test]
 fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
     for (tag, src, needle) in [

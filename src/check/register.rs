@@ -351,6 +351,10 @@ impl Ck {
     /// `std.ui` の項目 `name`（型名または `ui.操作`）を、`targets browser` のないモジュールで名指ししたときのエラー
     /// （ADR 0040 決定 1。既存の `targets` の仕組みで、生成の前に拒否する）。標準ライブラリの表を読む間は検査しない。
     pub(super) fn ui_browser_only(&self, name: &str) -> R<()> {
+        if self.ui_gate {
+            let line = self.span.line;
+            self.ui_uses.borrow_mut().push((line, name.to_string()));
+        }
         if self.ui_gate && !self.targets.iter().any(|t| t == "browser") {
             return self.err(
                 ErrorKind::TargetMismatch,

@@ -277,6 +277,11 @@ pub const UI_ERROR_ARMS: &[&str] = &["InvalidTree", "InvalidUrl", "LimitExceeded
 /// 関数の値を保存する入れ物（ADR 0040 決定 1）。実体は検査器が前置きで登録する。
 pub const UI_CONTAINERS: &[&str] = &["UiProgram", "UiInputMap", "UiCheckMap"];
 
+/// 複製・比較・共有・送信を持たない `std.ui` の型か（中身を見せない 5 つ。ADR 0040 決定 1）。
+pub fn is_ui_value_type(n: &str) -> bool {
+    UI_OPAQUE_TYPES.iter().any(|(t, _)| *t == n)
+}
+
 /// `std.ui` の型と入れ物の名前か（`targets browser` の検査に使う）。
 pub fn is_ui_type(n: &str) -> bool {
     UI_OPAQUE_TYPES.iter().any(|(t, _)| *t == n)
@@ -309,8 +314,8 @@ pub const UI_FNS: &[Entry] = &[
     ("value<E>(value: String) -> UiAttr<E>", "none"),
     ("input_kind<E>(value: UiInputKind) -> UiAttr<E>", "none"),
     ("href<E>(value: UiUrl) -> UiAttr<E>", "none"),
-    ("on_click<E: Copyable>(event: E) -> UiAttr<E>", "none"),
-    ("on_submit<E: Copyable>(event: E) -> UiAttr<E>", "none"),
+    ("on_click<E>(event: E) -> UiAttr<E>", "none"),
+    ("on_submit<E>(event: E) -> UiAttr<E>", "none"),
     ("on_input<E>(map: UiInputMap<E>) -> UiAttr<E>", "none"),
     ("on_check<E>(map: UiCheckMap<E>) -> UiAttr<E>", "none"),
     ("url(value: String) -> Result<UiUrl, UiError>", "none"),

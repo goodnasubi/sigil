@@ -491,6 +491,12 @@ impl Ck {
                     format!("`{shown}` には `clone` がない（タスクの持ち手・スコープ・ロックの持ち手は複製できない。ADR 0026 決定 3）"),
                 )
             }
+            Ty::Named(n, _) if crate::stdlib::is_ui_value_type(&n) => {
+                return self.err(
+                    ErrorKind::NoSuchMember,
+                    format!("`{shown}` には `clone` がない（`std.ui` の型は複製できない。ADR 0040 決定 1）"),
+                )
+            }
             _ => {}
         }
         // fd・容量の一枠・lease を排他所有する値は複製できない。中に持つ型（構造体・列挙型・組・標準の入れ物）も同じ

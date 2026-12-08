@@ -353,6 +353,7 @@ pub struct Router {
   router_invalid: Bool,
   router_mounts: List<StaticMount>,
   router_files: List<StaticFile>,
+  router_wasm: Bool,
 }
 
 pub struct StaticDir {
@@ -531,6 +532,7 @@ fn load_static_inner(router: Router) -> Option<Router>
     }
     m = m + 1;
   }
+  r.router_wasm = static_any_wasm(&files);
   r.router_files = files;
   return Some(r);
 }
@@ -878,6 +880,9 @@ fn static_mime(name: &String) -> String
   if has_suffix(&name, &".mjs") || has_suffix(&name, &".js") {
     return "text/javascript; charset=utf-8".clone();
   }
+  if has_suffix(&name, &".wasm") {
+    return "application/wasm".clone();
+  }
   if has_suffix(&name, &".css") {
     return "text/css; charset=utf-8".clone();
   }
@@ -899,13 +904,38 @@ fn static_mime(name: &String) -> String
   return "application/octet-stream".clone();
 }
 
-fn static_response(file: &StaticFile) -> HttpResponse
-  intent "静的応答: MIME・nosniff・CSP を必ず付ける（ADR 0041 決定 4）"
+fn static_any_wasm(files: &List<StaticFile>) -> Bool
+  intent "静的資産の集合に .wasm があるか（ADR 0041 補足の規則 2。Wasm を使うページにだけ wasm-unsafe-eval を許す判定）"
   requires none
   ensures none
   effects none
 {
-  return HttpResponse.new(200, file.file_body.clone()).with_header(&"content-type", &file.file_mime.as_bytes()).with_header(&"x-content-type-options", &"nosniff".as_bytes()).with_header(&"content-security-policy", &"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none';".as_bytes());
+  let mut i = 0;
+  while i < files.len() {
+    match files.get(i) {
+      Some(file) => {
+        if file.file_mime == "application/wasm" {
+          return true;
+        }
+      }
+      None => {}
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn static_response(file: &StaticFile, wasm: Bool) -> HttpResponse
+  intent "静的応答: MIME・nosniff・CSP を必ず付ける（ADR 0041 決定 4・補足）。wasm-unsafe-eval は .wasm があるときの text/html の応答にだけ許し、unsafe-eval は許さない"
+  requires none
+  ensures none
+  effects none
+{
+  let mut csp = "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none';".clone();
+  if wasm && file.file_mime == "text/html; charset=utf-8" {
+    csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; object-src 'none';".clone();
+  }
+  return HttpResponse.new(200, file.file_body.clone()).with_header(&"content-type", &file.file_mime.as_bytes()).with_header(&"x-content-type-options", &"nosniff".as_bytes()).with_header(&"content-security-policy", &csp.as_bytes());
 }
 
 fn hex_digit(b: Int) -> Int
@@ -1383,7 +1413,7 @@ impl Router {
     ensures none
     effects none
   {
-    return Router { router_routes: List.new(), router_before: List.new(), router_after: List.new(), router_verifier: None, router_query_max: 100, router_invalid: false, router_mounts: List.new(), router_files: List.new() };
+    return Router { router_routes: List.new(), router_before: List.new(), router_after: List.new(), router_verifier: None, router_query_max: 100, router_invalid: false, router_mounts: List.new(), router_files: List.new(), router_wasm: false };
   }
 
   pub fn with_limits(self: Router, limits: &AppLimits) -> Router
@@ -1573,7 +1603,7 @@ impl Router {
     while i < self.router_files.len() {
       let file = self.router_files.get(i)?;
       if file.file_url == path {
-        return Some(static_response(&file));
+        return Some(static_response(&file, self.router_wasm));
       }
       i = i + 1;
     }

@@ -40,6 +40,8 @@ mod rt;
 mod types;
 mod ui;
 
+pub mod cli;
+
 use asm::*;
 use types::*;
 
@@ -283,6 +285,15 @@ pub fn generate(p: &Program) -> Result<Vec<u8>, WasmBuildError> {
 }
 
 pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildError> {
+    generate_report(p, opts).map(|(b, _)| b)
+}
+
+/// `generate_with` に、生成物が import する `sigil_host.*` の名前（依存閉包から決まる一覧）を添えて返す。
+/// CLI 段の生成後検査（import ⊆ 依存閉包の一覧）が使う。
+pub fn generate_report(
+    p: &Program,
+    opts: &Options,
+) -> Result<(Vec<u8>, Vec<String>), WasmBuildError> {
     if p.entry >= p.funcs.len() {
         return Err(WasmBuildError::Internal("入口の関数がない".into()));
     }
@@ -418,6 +429,7 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
     let trace_n: u32 = if opts.trace_drops { 2 } else { 0 };
     let order_ids: Vec<FuncId> = order.iter().map(|(f, _)| *f).collect();
     let hosts = ui::needed(p, &order_ids, &tys.list);
+    let host_names: Vec<String> = hosts.iter().map(|s| s.to_string()).collect();
     let client = match client::scan(p, &order, &tys) {
         Ok(c) => c,
         Err(es) => {
@@ -829,7 +841,7 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
     name(&mut b, "sigil.stops");
     b.extend(stops_json(p, &order).as_bytes());
     section(&mut out, 0, &b);
-    Ok(out)
+    Ok((out, host_names))
 }
 
 fn json_str(s: &str) -> String {

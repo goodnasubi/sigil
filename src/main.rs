@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-const USAGE: &str = "使い方:\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build --target fullstack [--root <根>] --client <ファイル> <関数> --server <ファイル> <関数> -o <出力ディレクトリ>  クライアント（`--emit js --ui` 相当）とサーバー（ネイティブ）を作り、生成後に秘密の混入を走査する（<出力>/client/app.mjs・boot.mjs・index.html と <出力>/server/app。全部成功したときだけ置き換える）\n  sigil build [--emit js|native] [--ui] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops・--ui 以外の指定は不可。`--emit js --ui` は入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 dom）から `mount(rootElement, host)` を export する module を作る）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
+const USAGE: &str = "使い方:\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build --target fullstack [--emit js|wasm] [--root <根>] --client <ファイル> <関数> --server <ファイル> <関数> -o <出力ディレクトリ>  クライアント（`--emit js --ui` 相当）とサーバー（ネイティブ）を作り、生成後に秘密の混入を走査する（<出力>/client/app.mjs・boot.mjs・index.html と <出力>/server/app。全部成功したときだけ置き換える）\n  sigil build [--emit js|wasm|native] [--ui] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops・--ui 以外の指定は不可。`--emit js --ui` は入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 dom）から `mount(rootElement, host)` を export する module を作る）。`--emit wasm [--ui]` は <出力>.mjs（`load(host)` を export する ES module。.wasm の SHA-256 を持つ）と同じ名前の .wasm を作る（-o は .mjs。--root・--trace-drops・--ui 以外の指定は不可。非 UI の入口の引数・戻り値は Int・Float・Bool・Unit・String・Bytes・List<Int>。対応外は生成前に拒否し JS へは切り替えない。Node.js での成功はブラウザ対応を意味しない）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
 
 fn read_text(path: &str) -> Result<String, String> {
     sigil::modpath::read_source(std::path::Path::new(path))
@@ -498,15 +498,15 @@ fn main() -> ExitCode {
                 match rest.first().map(|s| s.as_str()) {
                     Some("--emit") => {
                         let Some(v) = rest.get(1).map(|s| s.to_string()) else {
-                            eprintln!("--emit には js か native が要る");
+                            eprintln!("--emit には js・wasm・native のどれかが要る");
                             return ExitCode::FAILURE;
                         };
                         if let Some(prev) = &emit {
                             eprintln!("--emit が重複している（{prev} と {v}）");
                             return ExitCode::FAILURE;
                         }
-                        if v != "js" && v != "native" {
-                            eprintln!("未知の出力器 --emit {v}（js か native）");
+                        if v != "js" && v != "native" && v != "wasm" {
+                            eprintln!("未知の出力器 --emit {v}（js・wasm・native）");
                             return ExitCode::FAILURE;
                         }
                         emit = Some(v);
@@ -600,9 +600,14 @@ fn main() -> ExitCode {
             }
             if target.is_some() {
                 // `--target fullstack`（ADR 0041 決定 6）。入口は `--client`・`--server` で指す。
-                if emit.is_some() || ui || raw_argv || fs_double || trace || !trust_base.is_empty()
+                if matches!(emit.as_deref(), Some("native"))
+                    || ui
+                    || raw_argv
+                    || fs_double
+                    || trace
+                    || !trust_base.is_empty()
                 {
-                    eprintln!("--target fullstack は --emit・--ui・--raw-argv・--fs-double・--trace-drops・--trust-base と併用できない");
+                    eprintln!("--target fullstack は --emit native・--ui・--raw-argv・--fs-double・--trace-drops・--trust-base と併用できない（--emit js|wasm はクライアントの出力の選択）");
                     return ExitCode::FAILURE;
                 }
                 let (Some(c), Some(s)) = (client, server) else {
@@ -619,6 +624,7 @@ fn main() -> ExitCode {
                     client: (std::path::PathBuf::from(c.0), c.1),
                     server: (std::path::PathBuf::from(s.0), s.1),
                     dist: std::path::PathBuf::from(rest[1].as_str()),
+                    client_wasm: emit.as_deref() == Some("wasm"),
                 };
                 return match sigil::fullstack::build(&plan) {
                     Ok(()) => ExitCode::SUCCESS,
@@ -642,11 +648,42 @@ fn main() -> ExitCode {
             let func = rest[n - 3].clone();
             let file = rest[0];
             let root_dir = root_dir(root.as_deref());
-            if ui && emit.as_deref() != Some("js") {
+            if ui && !matches!(emit.as_deref(), Some("js") | Some("wasm")) {
                 eprintln!(
-                    "--ui は --emit js でだけ使える（ネイティブ出力は未対応。ADR 0040 決定 6）"
+                    "--ui は --emit js か --emit wasm でだけ使える（ネイティブ出力は未対応。ADR 0040 決定 6）"
                 );
                 return ExitCode::FAILURE;
+            }
+            if emit.as_deref() == Some("wasm") {
+                // Wasm 出力も `--root`・`--trace-drops`・`--ui` だけを受け付ける（ADR 0042 決定 6）。
+                if raw_argv || fs_double || !trust_base.is_empty() {
+                    eprintln!(
+                        "--emit wasm は --raw-argv・--fs-double・--trust-base と併用できない"
+                    );
+                    return ExitCode::FAILURE;
+                }
+                return match sigil::codegen::wasm::cli::build_project(
+                    &root_dir,
+                    std::path::Path::new(file),
+                    &func,
+                    std::path::Path::new(&out),
+                    trace,
+                    ui,
+                ) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(
+                        e @ sigil::codegen::wasm::cli::WasmCliError::Run(
+                            sigil::exec::RunError::Module { .. },
+                        ),
+                    ) => {
+                        eprintln!("{e}");
+                        ExitCode::FAILURE
+                    }
+                    Err(e) => {
+                        eprintln!("{file}:{e}");
+                        ExitCode::FAILURE
+                    }
+                };
             }
             if emit.as_deref() == Some("js") {
                 // JS 出力は `--root` と `--trace-drops` だけを受け付ける（ADR 0039 決定 5。矛盾する指定は 1 で終わる）。

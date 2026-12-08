@@ -20,6 +20,8 @@ pub struct Plan {
     pub server: (PathBuf, String),
     /// 出力先（`dist`）。`<dist>/client/` と `<dist>/server/app` を作る。
     pub dist: PathBuf,
+    /// クライアントの出力を Wasm にする（`--emit wasm`）。既定（false）は JS。Wasm で対応外なら、JS へ切り替えずビルドを失敗させる。
+    pub client_wasm: bool,
 }
 
 /// 生成後走査の指摘（秘密の値そのものは持たない）。
@@ -58,6 +60,8 @@ impl fmt::Display for FullstackError {
 }
 
 const BOOT_MJS: &str = "import { mount } from \"./app.mjs\";\nconst host = {\n  log() {},\n  traceDrop() {},\n  fetch: (url, init) => fetch(url, init),\n};\nconst r = mount(document.getElementById(\"root\"), host);\nif (!r.ok) {\n  console.error(r.failure);\n}\n";
+
+const BOOT_WASM_MJS: &str = "import { load } from \"./app.mjs\";\nconst host = {\n  log() {},\n  traceDrop() {},\n  fetch: (url, init) => fetch(url, init),\n};\nconst l = await load(host);\nconst r = l.mount(document.getElementById(\"root\"), host);\nif (!r.ok) {\n  console.error(r.failure);\n}\n";
 
 const INDEX_HTML: &str = "<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Sigil</title>\n</head>\n<body>\n<div id=\"root\"></div>\n<script type=\"module\" src=\"./boot.mjs\"></script>\n</body>\n</html>\n";
 
@@ -189,16 +193,41 @@ fn build_into(plan: &Plan, stage: &Path) -> Result<(), FullstackError> {
     std::fs::create_dir_all(&server_dir).map_err(|e| io(&server_dir, e))?;
     // クライアント: ES module と最小の HTML。
     let app = client_dir.join("app.mjs");
-    crate::codegen::js::build_ui_project(&plan.root, &plan.client.0, &plan.client.1, &app, false)
+    let (boot, index) = if plan.client_wasm {
+        crate::codegen::wasm::cli::build_project(
+            &plan.root,
+            &plan.client.0,
+            &plan.client.1,
+            &app,
+            false,
+            true,
+        )
         .map_err(|e| {
-        FullstackError::Build(format!(
-            "クライアントのビルドに失敗: {}:{e}",
-            plan.client.0.display()
-        ))
-    })?;
-    std::fs::write(client_dir.join("boot.mjs"), BOOT_MJS)
+            FullstackError::Build(format!(
+                "クライアントのビルドに失敗（--emit wasm。JS へは切り替えない）: {}:{e}",
+                plan.client.0.display()
+            ))
+        })?;
+        (BOOT_WASM_MJS, INDEX_HTML.to_string())
+    } else {
+        crate::codegen::js::build_ui_project(
+            &plan.root,
+            &plan.client.0,
+            &plan.client.1,
+            &app,
+            false,
+        )
+        .map_err(|e| {
+            FullstackError::Build(format!(
+                "クライアントのビルドに失敗: {}:{e}",
+                plan.client.0.display()
+            ))
+        })?;
+        (BOOT_MJS, INDEX_HTML.to_string())
+    };
+    std::fs::write(client_dir.join("boot.mjs"), boot)
         .map_err(|e| io(&client_dir.join("boot.mjs"), e))?;
-    std::fs::write(client_dir.join("index.html"), INDEX_HTML)
+    std::fs::write(client_dir.join("index.html"), index)
         .map_err(|e| io(&client_dir.join("index.html"), e))?;
     // サーバー: ネイティブの実行ファイル。
     let mut trust_base = vec![];

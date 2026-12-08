@@ -151,6 +151,11 @@ impl<'p> M<'p> {
     ) -> Result<Val, Escape> {
         use Builtin::*;
         Ok(match b {
+            ClientFetch | ClientFetchAuth | ClientMount => {
+                unreachable!(
+                    "`std.web.client` は `Program::client_use` で入口が拒否済み（ADR 0041、Issue #901）"
+                )
+            }
             UiText | UiDisplay | UiElement | UiFragment | UiAttrId | UiAttrClassName
             | UiAttrTitle | UiAttrLabelFor | UiAttrName | UiAttrPlaceholder | UiAttrDisabled
             | UiAttrChecked | UiAttrRequired | UiAttrValue | UiAttrInputKind | UiAttrHref

@@ -448,6 +448,11 @@ fn execute_roots(
         Err(e) => return Err(fail(RunError::Unsupported(e.0))),
     };
     drop(typed);
+    if let Some(m) = program.client_use() {
+        return Err(fail(RunError::Unsupported(format!(
+            "`std.web.client` は評価器で実行できない（{m}。ADR 0041）"
+        ))));
+    }
     if let Some(m) = program.ui_use() {
         return Err(fail(RunError::Unsupported(format!(
             "`std.ui` は評価器で実行できない（{m}。ADR 0040）"

@@ -120,6 +120,27 @@ impl Program {
     }
 }
 
+impl Program {
+    /// `std.web.client` の操作（`client.fetch`・`client.fetch_auth`・`client.mount`）を呼ぶか（Issue #901 の契約変更）。
+    /// 呼ぶなら、最初の出所を説明する文字列を返す。段 2 の実装 PR までどの実行系も実行できないので、各入口がこれで拒否する。
+    pub fn client_use(&self) -> Option<String> {
+        for f in &self.funcs {
+            for b in &f.blocks {
+                if let Term::Call {
+                    func: Callee::Builtin(bi),
+                    ..
+                } = &b.term
+                {
+                    if bi.is_client() {
+                        return Some(format!("関数 {} が `std.web.client` の操作を呼ぶ", f.name));
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Func {
     /// 報告に出す関数名（クロージャは持ち主の関数、篩型の `check` は型の名前）。
@@ -373,9 +394,35 @@ impl Builtin {
 
     /// 実行すると DOM を変える操作か（効果 `dom`）。
     pub fn is_dom(self) -> bool {
-        matches!(self, Builtin::UiMount | Builtin::UiUnmount)
+        matches!(
+            self,
+            Builtin::UiMount | Builtin::UiUnmount | Builtin::ClientMount
+        )
+    }
+
+    /// `std.web.client` の標準操作 `client.<name>` に対応する `Builtin`（`CLIENT_OPS` の表）。
+    pub fn client_op(name: &str) -> Option<Builtin> {
+        CLIENT_OPS.iter().find(|(n, _)| *n == name).map(|(_, b)| *b)
+    }
+
+    /// `std.web.client` の実行を伴う操作か。
+    pub fn is_client(self) -> bool {
+        CLIENT_OPS.iter().any(|(_, b)| *b == self)
+    }
+
+    /// 実行すると同一オリジンへ非同期要求を発行する操作か（効果 `net.client`）。
+    pub fn is_net_client(self) -> bool {
+        matches!(self, Builtin::ClientFetch | Builtin::ClientFetchAuth)
     }
 }
+
+/// `client.<名前>` と `Builtin` の対応（ADR 0041 決定 5 の表のうち、実行を伴う 3 つ。`client.endpoint` は通常の構造体の
+/// 構築として表すので `Builtin` を持たない）。効果は `fetch`・`fetch_auth` が `net.client`、`mount` が `dom`。
+pub const CLIENT_OPS: &[(&str, Builtin)] = &[
+    ("fetch", Builtin::ClientFetch),
+    ("fetch_auth", Builtin::ClientFetchAuth),
+    ("mount", Builtin::ClientMount),
+];
 
 /// `ui.<名前>` と `Builtin` の対応（ADR 0040 決定 1 の表と同じ 23 個）。
 pub const UI_OPS: &[(&str, Builtin)] = &[
@@ -571,6 +618,12 @@ pub enum Builtin {
     UiUrl,
     UiMount,
     UiUnmount,
+    /// `std.web.client` の標準操作（ADR 0041 決定 5、Issue #901 の契約変更）。`client.<名前>` に 1 対 1 で対応する
+    /// （`CLIENT_OPS`）。効果は `ClientFetch`・`ClientFetchAuth` が `net.client`、`ClientMount` が `dom`。
+    /// 段 2 の実装 PR までどの実行系にも実体がなく、評価器・ネイティブ・JS 出力は未対応として拒否する。
+    ClientFetch,
+    ClientFetchAuth,
+    ClientMount,
     /// 組・一覧・構造体・列挙型の比較（深い入れ子で止まりうるので `Call` を通す）。
     Compare(BinOp),
 }

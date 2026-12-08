@@ -249,6 +249,14 @@ sigil build --target fullstack
 - **トレイト・`impl ... for ...`（同レビュー）**: サーバー専用の型の検査は、トレイト宣言と `impl ... for ...` のシグネチャ・本体にもかける。
 - **未対応の明示拒否**: `client.fetch`／`client.fetch_auth`／`client.mount` と `ClientProgram` は検査の時点で「未対応」として拒否する。`Endpoint`・`client.endpoint` を含むプログラムも、検査は通るが生成・実行は拒否する（`std.ui` の段 1 と同じ。代替や空実装を作らない）。
 
+## 補足: SIR の契約変更の中身（Issue #901 の先行 PR）
+
+段 2 の実装が使う表現の追加で、挙動の追加ではない。実装 PR より前はどの実行系も実行せず、未対応として拒否する。
+
+- `ir::Builtin` に `ClientFetch`・`ClientFetchAuth`・`ClientMount`（`client.fetch`・`client.fetch_auth`・`client.mount` と 1 対 1。`ir::CLIENT_OPS`）。効果は `fetch`・`fetch_auth` が `net.client`、`mount` が `dom`（`Builtin::is_dom` は `ClientMount` を含む）。
+- `client.endpoint` と `ClientProgram<M, E>` は通常の構造体の構築・型として表し、`Builtin` や `Ty` を足さない。
+- `Program::client_use` が上記の操作の呼び出しを検出し、評価器・ネイティブ・freestanding・JS 出力の入口が拒否する。`verify` は形として正しい SIR を受け入れる。
+
 ## 影響
 
 - P1 の `std.http`、`std.web`、および認証基盤をそのまま再利用するため、サーバー側の仕様追加を最小限に抑えられる。

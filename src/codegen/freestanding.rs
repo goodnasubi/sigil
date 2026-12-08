@@ -280,7 +280,15 @@ fn check_builtin(
             "freestanding 出力では `std.ui` の操作（{fname}）を使えない（ADR 0040）"
         )));
     }
+    if b.is_client() {
+        return Err(CgError::Unsupported(format!(
+            "freestanding 出力では `std.web.client` の操作（{fname}）を使えない（ADR 0041）"
+        )));
+    }
     match b {
+        ClientFetch | ClientFetchAuth | ClientMount => {
+            unreachable!("`std.web.client` は直前で拒否済み")
+        }
         UiText | UiDisplay | UiElement | UiFragment | UiAttrId | UiAttrClassName | UiAttrTitle
         | UiAttrLabelFor | UiAttrName | UiAttrPlaceholder | UiAttrDisabled | UiAttrChecked
         | UiAttrRequired | UiAttrValue | UiAttrInputKind | UiAttrHref | UiOnClick | UiOnSubmit

@@ -65,6 +65,11 @@ pub fn compile_for(p: &Program, opts: &Opts, target: Target) -> Result<Vec<u8>, 
             "`std.ui` はネイティブ出力にできない（{m}。ADR 0040）"
         )));
     }
+    if let Some(m) = p.client_use() {
+        return Err(CgError::Unsupported(format!(
+            "`std.web.client` はネイティブ出力にできない（{m}。ADR 0041）"
+        )));
+    }
     if target == Target::X86_64Freestanding {
         return freestanding::compile(p, opts);
     }
@@ -729,6 +734,11 @@ pub(crate) fn compile_linux(p: &Program, opts: &Opts, raw_argv: bool) -> Result<
     if let Some(m) = p.ui_use() {
         return Err(CgError::Unsupported(format!(
             "`std.ui` はネイティブ出力にできない（{m}。ADR 0040）"
+        )));
+    }
+    if let Some(m) = p.client_use() {
+        return Err(CgError::Unsupported(format!(
+            "`std.web.client` はネイティブ出力にできない（{m}。ADR 0041）"
         )));
     }
     let entry: &Func = &p.funcs[p.entry];

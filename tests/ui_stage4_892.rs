@@ -548,59 +548,8 @@ fn dom_exception_during_rerender_stops_and_clears() {
     v.eq("dropCount", "1");
 }
 
-#[test]
-fn input_events_are_rejected_with_a_location() {
-    let dir = base("inputs");
-    let cases = [
-        (
-            "on_input",
-            "ui.on_input(UiInputMap { event: on_text })",
-            "UiTag.Input",
-        ),
-        (
-            "on_check",
-            "ui.on_check(UiCheckMap { event: on_flag })",
-            "UiTag.Input",
-        ),
-    ];
-    for (name, attr, tag) in cases {
-        let view = format!(
-            "  let mut a = List.new();\n  a.push({attr});\n  return ui.element({tag}, a, List.new());"
-        );
-        let types = "enum Event {\n  Inc\n}\n\nfn on_text(s: String) -> Event\n  intent \"文字列から Event を作る\"\n  requires none\n  ensures none\n  effects none\n{\n  return Event.Inc;\n}\n\nfn on_flag(b: Bool) -> Event\n  intent \"真偽から Event を作る\"\n  requires none\n  ensures none\n  effects none\n{\n  return Event.Inc;\n}";
-        std::fs::write(
-            dir.join("app/main.sigil"),
-            prog(types, "Model { n: 0 }", "none", &view, SIMPLE_UPDATE),
-        )
-        .unwrap();
-        std::fs::write(dir.join("out.mjs"), "SENTINEL").unwrap();
-        let o = cli(
-            &dir,
-            &[
-                "build",
-                "--emit",
-                "js",
-                "--ui",
-                "--root",
-                ".",
-                "app/main.sigil",
-                "start",
-                "-o",
-                "out.mjs",
-            ],
-        );
-        assert_eq!(o.status.code(), Some(1), "{name}: {}", text(&o));
-        let t = text(&o);
-        assert!(t.contains(&format!("ui.{name}")), "{name}: {t}");
-        assert!(t.contains("未対応"), "{name}: {t}");
-        assert!(t.contains("行付近"), "{name}: 位置がない: {t}");
-        assert_eq!(
-            std::fs::read_to_string(dir.join("out.mjs")).unwrap(),
-            "SENTINEL",
-            "{name}: 既存の出力を上書きした"
-        );
-    }
-}
+// `ui.on_input`／`ui.on_check` は段 5（Issue #894）で実装され、拒否試験は `tests/ui_stage5_894.rs` の
+// `inputs_on_unsuitable_elements_are_rejected_before_rendering`（不適合要素への付与）へ置き換えた。
 
 #[test]
 fn ui_programs_are_still_rejected_outside_ui_mode() {

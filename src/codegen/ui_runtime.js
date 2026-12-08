@@ -1,5 +1,5 @@
 
-// ---- std.ui（ADR 0040 決定 2・3・4・6。Issue #889 段 3: 初期描画・cleanup、Issue #892 段 4: イベント配送・再描画）----
+// ---- std.ui（ADR 0040 決定 2・3・4・6。Issue #889 段 3: 初期描画・cleanup、Issue #892 段 4: イベント配送・再描画、Issue #894 段 5: 入力取り込み・focus・IME）----
 const UI_TAGS = ["div", "span", "p", "h1", "h2", "ul", "ol", "li", "button", "label", "input", "textarea", "form", "a"];
 const UI_KINDS = ["text", "password", "checkbox", "submit", "button"];
 const UI_ERRORS = ["InvalidTree", "InvalidUrl", "LimitExceeded", "HostFailure"];
@@ -120,6 +120,8 @@ function uiAttrAllowed(tag, kind, a) {
     case "href": return tag === 13;
     case "click": return tag === 8;
     case "submit": return tag === 12;
+    case "input": return textLike || area;
+    case "check": return input && kind === 2;
     default: return false;
   }
 }
@@ -153,7 +155,7 @@ function uiValidate(root) {
       for (const a of attrs) {
         if (seen.has(a.k) || !uiAttrAllowed(node.tag, kind, a)) invalid = true;
         seen.add(a.k);
-        // click／submit の値は保存する E で、文字列の上限には数えない（`src/ui_check.rs` の `attr_string` と同じ）。
+        // イベント属性の値は保存する E・変換関数で、文字列の上限には数えない（`src/ui_check.rs` の `attr_string` と同じ）。
         if (typeof a.v === "string" && a.k !== "click" && a.k !== "submit") {
           const n = utf8Len(a.v);
           if (n > UI_LIM.str) exceeded = true;
@@ -180,12 +182,43 @@ function uiSet(el, name, v) {
 }
 
 // `addEventListener`／`removeEventListener` も閉じたアダプターの一部。DOM Event・target は Sigil に渡さない。
+// 登録 `h` は要素・世代・保存値（属性 `a`）と、実際に付けた (種類, 関数) の組 `ls` を持つ。
+function uiNewReg(m, el, a, kind, regs) {
+  const h = { gen: m.nextGen, kind, a, el, ls: [], composing: false, committed: null };
+  regs.push(h); // 付ける途中で例外になっても、付けた分は teardown が外す
+  return h;
+}
+
+function uiAdd(h, type, fn) {
+  h.el.addEventListener(type, fn);
+  h.ls.push([type, fn]);
+}
+
 function uiListen(m, el, a, kind, regs) {
-  const h = { gen: m.nextGen, kind, a, el, fn: null, on: false };
-  h.fn = (domEv) => uiEvent(m, h, domEv);
-  el.addEventListener(kind, h.fn);
-  h.on = true;
-  regs.push(h);
+  const h = uiNewReg(m, el, a, kind, regs);
+  uiAdd(h, kind, (domEv) => uiEvent(m, h, domEv, false));
+}
+
+// 入力の取り込み。text 系は `input`（IME の composition 中は配送せず、`compositionend` の確定値を一回だけ配送）、
+// checkbox は `change`。
+function uiListenInput(m, el, a, kind, regs) {
+  const h = uiNewReg(m, el, a, kind, regs);
+  if (kind === "check") {
+    uiAdd(h, "change", (domEv) => uiEvent(m, h, domEv, false));
+    return;
+  }
+  uiAdd(h, "input", (domEv) => uiEvent(m, h, domEv, false));
+  uiAdd(h, "compositionstart", () => { h.composing = true; });
+  uiAdd(h, "compositionend", (domEv) => {
+    h.composing = false;
+    h.committed = uiPeek(h.el);
+    uiEvent(m, h, domEv, true);
+  });
+}
+
+// 確定値の二重配送の判定用に値を読む（読めなければ null。失敗の扱いは配送の側が行う）。
+function uiPeek(el) {
+  try { const v = el.value; return typeof v === "string" ? v : null; } catch (e) { return null; }
 }
 
 function uiBuild(m, node, out, regs) {
@@ -213,8 +246,14 @@ function uiBuild(m, node, out, regs) {
         case "checked": el.checked = a.v; break;
         case "click": uiListen(m, el, a, "click", regs); break;
         case "submit": uiListen(m, el, a, "submit", regs); break;
+        case "input": uiListenInput(m, el, a, "input", regs); break;
+        case "check": uiListenInput(m, el, a, "check", regs); break;
         default: break;
       }
+    }
+    // focus の復元のために、入力要素の id → (要素, タグ, 種類) を控える（id の一意は木の検査済み）。
+    if (node.tag === 10 || node.tag === 11) {
+      for (const a of node.at) if (a.k === "id") m.buildIds.set(a.v, { el, tag: node.tag, kind });
     }
     const kids = [];
     for (const c of node.ch) uiBuild(m, c, kids, regs);
@@ -225,7 +264,7 @@ function uiBuild(m, node, out, regs) {
 
 // 木が持つ保存済みのイベント値 E を一度だけ破棄する（前順。破棄後は値を空にして二重にしない）。
 function uiDropTree(m, root) {
-  if (root === null || root === undefined || m.edrop === 0) return;
+  if (root === null || root === undefined) return;
   const st = [root];
   while (st.length > 0) {
     const n = st.pop();
@@ -236,6 +275,10 @@ function uiDropTree(m, root) {
           const v = a.v;
           a.v = undefined;
           dropVal(m.edrop, v);
+        } else if (a.k === "input" || a.k === "check") {
+          const v = a.v;
+          a.v = undefined;
+          dropVal(FN_DROP, v);
         }
       }
     }
@@ -247,9 +290,11 @@ function uiDropTree(m, root) {
 function uiUnregister(regs) {
   let err = null;
   for (const h of regs) {
-    if (!h.on) continue;
-    h.on = false;
-    try { h.el.removeEventListener(h.kind, h.fn); } catch (e) { if (err === null) err = e; }
+    const ls = h.ls;
+    h.ls = [];
+    for (const [type, fn] of ls) {
+      try { h.el.removeEventListener(type, fn); } catch (e) { if (err === null) err = e; }
+    }
   }
   return err;
 }
@@ -261,8 +306,11 @@ function uiRender(m, node) {
   const regs = [];
   m.nextGen = m.gen + 1;
   m.pendingRegs = regs;
+  const ids = new Map();
+  m.buildIds = ids;
   uiBuild(m, node, top, regs);
-  return { top, regs };
+  m.buildIds = null;
+  return { top, regs, ids };
 }
 
 // 捕捉値（view・update の環境）→ program → model の順に、一度だけ破棄する。
@@ -332,7 +380,7 @@ function uiInit(root, node, model, view, update, mdrop, ety) {
   const m = {
     el: root.el, doc: root.doc, state: "running", model, mdrop, view, update, failure: null,
     edesc: ety[0], edrop: ety[1], gen: 0, nextGen: 1, regs: [], pendingRegs: null, tree: null, pendingTree: node,
-    busy: false, pending: null, cleaned: false, prep: null,
+    busy: false, pending: null, cleaned: false, prep: null, ids: new Map(), buildIds: null,
   };
   let code = uiValidate(node);
   if (code === null) {
@@ -340,6 +388,7 @@ function uiInit(root, node, model, view, update, mdrop, ety) {
       const r = uiRender(m, node);
       m.el.replaceChildren(...r.top);
       m.regs = r.regs;
+      m.ids = r.ids;
       m.pendingRegs = null;
       m.gen = m.nextGen;
       m.tree = node;
@@ -381,12 +430,24 @@ function uiStopFailure() {
 }
 
 // 登録 `h` の発火。DOM Event は読まない（submit の `preventDefault` だけ）。戻りは無し。
-function uiEvent(m, h, domEv) {
+// `commit` は IME の `compositionend` からの配送（確定値を一回だけ配送する）。
+function uiEvent(m, h, domEv, commit) {
   if (h.kind === "submit") {
     try { domEv.preventDefault(); } catch (e) { /* 失敗しても Sigil には渡さない */ }
   }
   // 解除済み・古い世代・停止後・dispose 後のイベントは model に届かない。
   if (m.state !== "running" || h.gen !== m.gen) return;
+  if (h.kind === "input" && !commit) {
+    // composition 中の中間の input は配送しない。直前の compositionend で配送済みの確定値と同じ input も配送しない。
+    let composing = h.composing;
+    try { if (domEv.isComposing === true) composing = true; } catch (e) { /* 読めなければ composition とは見なさない */ }
+    if (composing) return;
+    if (h.committed !== null) {
+      const same = uiPeek(h.el) === h.committed;
+      h.committed = null;
+      if (same) return;
+    }
+  }
   if (m.busy) {
     // 処理中の同期的な再入は host failure として、実行中の処理の終わりに停止する。
     if (m.pending === null) m.pending = "同じマウントへのイベントの再入";
@@ -410,9 +471,63 @@ function uiEvent(m, h, domEv) {
   }
 }
 
+// 入力値の取り込み（ADR 0040 決定 3・5）。text 系は妥当な UTF-16 の String（孤立サロゲートは置換せず境界失敗、
+// 上限超過は割り当てる前に拒否）、checkbox は Bool にコピーする。検証（parse_int・篩型等）は update 側の責務。
+function uiReadInput(h) {
+  let v;
+  try {
+    v = h.kind === "check" ? h.el.checked : h.el.value;
+  } catch (e) {
+    return { fail: { kind: "host", message: "入力値の読み取りで例外" } };
+  }
+  if (h.kind === "check") return { v: v === true };
+  if (typeof v !== "string") return { fail: { kind: "host", message: "入力値が文字列でない" } };
+  // UTF-16 の単位数が上限を超えれば UTF-8 でも超える（1 単位は 1 バイト以上）。数える前に拒否する。
+  if (v.length > UI_LIM.str || utf8Len(v) > UI_LIM.str) {
+    return { fail: { kind: "stop", error: "LimitExceeded", message: "UiError.LimitExceeded" } };
+  }
+  if (!wellFormed(v)) return { fail: { kind: "host", message: "入力値が妥当な UTF-16 でない" } };
+  return { v };
+}
+
+// focus と選択範囲（ADR 0040 決定 3）。再描画の前に、root 内の木が持つ入力要素のうち focus 中のものと選択範囲を読む。
+// 選択範囲の添字は DOM の UTF-16 の値のまま不透明に扱い、Sigil の String.len／Int とは混ぜない。
+function uiReadFocus(m) {
+  const act = m.doc.activeElement;
+  if (act === null || act === undefined) return null;
+  for (const [id, e] of m.ids) {
+    if (e.el !== act) continue;
+    const text = e.tag === 11 || e.kind === 0 || e.kind === 1;
+    if (!text) return { id, tag: e.tag, kind: e.kind, sel: null };
+    return { id, tag: e.tag, kind: e.kind, sel: { start: act.selectionStart, end: act.selectionEnd, dir: act.selectionDirection } };
+  }
+  return null; // マウント外・木の外の focus は変えない
+}
+
+// 新しい木に、同じ id で同じ要素・入力型のものがあるときだけ focus と選択範囲を戻す。
+function uiRestoreFocus(f, ids) {
+  if (f === null) return;
+  const n = ids.get(f.id);
+  if (n === undefined || n.tag !== f.tag || n.kind !== f.kind) return;
+  n.el.focus({ preventScroll: true });
+  if (f.sel !== null && typeof f.sel.start === "number" && typeof f.sel.end === "number") {
+    n.el.setSelectionRange(f.sel.start, f.sel.end, typeof f.sel.dir === "string" ? f.sel.dir : "none");
+  }
+}
+
 // 一件の処理: 複製 → update → view → 木の検査 → 描画。失敗は failure オブジェクトで返す（成功は null）。
 function uiStep(m, h) {
-  const ev = conv(m.edesc, h.a.v, 2);
+  let ev;
+  if (h.kind === "input" || h.kind === "check") {
+    // DOM の現在値（検査済みの String／Bool）を保存した変換関数に渡して E を作る。
+    const got = uiReadInput(h);
+    if (got.fail) return got.fail;
+    const mapped = uiCall(h.a.v, [got.v]);
+    if (!mapped.ok || S.hostFail !== null) return uiStopFailure();
+    ev = mapped.value;
+  } else {
+    ev = conv(m.edesc, h.a.v, 2);
+  }
   let r = uiCall(m.update, [{ c: m, k: "model" }, ev]);
   if (!r.ok || S.hostFail !== null) return uiStopFailure();
   if (m.pending !== null) return { kind: "host", message: m.pending };
@@ -433,15 +548,18 @@ function uiStep(m, h) {
   try {
     built = uiRender(m, node);
     if (m.pending !== null) return { kind: "host", message: m.pending };
+    const focus = uiReadFocus(m);
     const err = uiUnregister(m.regs);
     if (err !== null) throw err;
     m.el.replaceChildren(...built.top);
+    uiRestoreFocus(focus, built.ids);
   } catch (e) {
     return { kind: "host", message: "DOM の操作で例外" };
   }
   // 成功: 古い世代を破棄し、新しい世代を現行にする。
   const old = m.tree;
   m.regs = built.regs;
+  m.ids = built.ids;
   m.pendingRegs = null;
   m.gen = m.nextGen;
   m.tree = node;

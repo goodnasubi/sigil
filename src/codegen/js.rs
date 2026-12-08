@@ -1876,7 +1876,7 @@ impl<'a> Gen<'a> {
     }
 
     /// `std.ui` の標準操作（ADR 0040 決定 1）。値を作る操作は呼び出しの場で即時に作り、`ui.mount` は `view` を呼ぶ
-    /// 枠（`hofUiMount`）を積む。`ui.on_input`／`ui.on_check` は本段では未対応として拒否する（Issue #892 範囲 5）。
+    /// 枠（`hofUiMount`）を積む。`ui.on_input`／`ui.on_check` は変換関数を属性に保存する（Issue #894）。
     #[allow(clippy::too_many_arguments)]
     fn ui_call(
         &mut self,
@@ -1890,19 +1890,6 @@ impl<'a> Gen<'a> {
         line: Option<u32>,
     ) -> String {
         use Builtin::*;
-        if matches!(b, UiOnInput | UiOnCheck) {
-            let name = crate::ir::UI_OPS
-                .iter()
-                .find(|(_, x)| *x == b)
-                .map(|(n, _)| *n)
-                .unwrap_or("");
-            self.unsupported(
-                f,
-                line,
-                format!("`ui.{name}`（入力値の読み取り）は未対応（次段で実装。この段の `--ui` は ui.on_click／ui.on_submit のイベント配送まで。ADR 0040 決定 3、Issue #892）"),
-            );
-            return String::new();
-        }
         let Some(d) = self.dest(f, dest) else {
             return String::new();
         };
@@ -1910,7 +1897,7 @@ impl<'a> Gen<'a> {
             UiText | UiFragment | UiAttrId | UiAttrClassName | UiAttrTitle | UiAttrLabelFor
             | UiAttrName | UiAttrPlaceholder | UiAttrDisabled | UiAttrChecked | UiAttrRequired
             | UiAttrValue | UiAttrInputKind | UiAttrHref | UiUrl | UiUnmount | UiDisplay
-            | UiOnClick | UiOnSubmit => 1,
+            | UiOnClick | UiOnSubmit | UiOnInput | UiOnCheck => 1,
             UiElement | UiMount => 3,
             _ => 0,
         };
@@ -1980,6 +1967,14 @@ impl<'a> Gen<'a> {
             UiAttrValue => attr(self, "value", ""),
             UiAttrInputKind => attr(self, "kind", ".a"),
             UiAttrHref => attr(self, "href", ""),
+            UiOnInput | UiOnCheck => {
+                // 保存するのは変換関数（`UiInputMap`／`UiCheckMap` の唯一の欄）。属性が所有し、世代の破棄で一度だけ破棄する。
+                let key = if b == UiOnInput { "input" } else { "check" };
+                match self.operand_full(f, &args[0], false) {
+                    Some((x, _, _)) => simple(format!("{{ k: \"{key}\", v: {x}[0] }}")),
+                    None => String::new(),
+                }
+            }
             UiOnClick | UiOnSubmit => {
                 // 保存する `E` は属性が所有する（描画した世代の破棄で一度だけ破棄する）。
                 let key = if b == UiOnClick { "click" } else { "submit" };

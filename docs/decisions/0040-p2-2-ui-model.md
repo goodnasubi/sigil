@@ -211,6 +211,15 @@ Chromium／Firefox／WebKit で最低対応版を記録し、同じ三例を Nod
 - 再入のうち、同じマウントの処理中に届いたイベント・dispose は、無視して host failure として記録し、処理の区切りで停止する。他のマウントの実行中に届いたイベントは host failure としてそのマウントを停止する。他のマウントの実行中に呼ばれた dispose は、段 3 から変わらず `ok: false`（host failure の結果）を返すだけでそのマウントは止めない（dispose は何も破棄しないので、後で改めて呼べる）。
 - `ui.mount` のイベントの型 `E` が借用・関数・共有／可変の入れ物・`std.ui` の型・ホスト資源を（構造体・列挙型・組・List の中を含めて）含む場合は、生成前に位置情報付きで拒否する（決定 1・改訂 1。複製の意味を持てない型を発火ごとの `clone` へ渡さない）。
 
+## 補足: 段 5（入力取り込み・focus・IME）の実装メモ（Issue #894）
+
+決定 1・3・5・6 の実装で、文面から一意に決まる範囲の具体化を記録する（仕様の変更ではない）。
+
+- `ui.on_input`（Input(Text/Password)／Textarea）は DOM の `input`、`ui.on_check`（Input(Checkbox)）は `change` を購読する。属性は変換関数（`UiInputMap`／`UiCheckMap` の唯一の欄）を所有し、世代を捨てるとき一度だけ破棄する。発火時は現在値を検査してから変換関数に渡し、返った `E` を段 4 と同じく一件ずつ同期配送する（変換関数は新しく作る値なので複製は要らない）。
+- 値の検査は、UTF-16 の単位数が上限（1 MiB）を超えれば UTF-8 の数え上げの前に拒否し、孤立サロゲートは置換せず境界失敗（`kind: "host"`）にする。上限超過は木の失敗と同じく `kind: "stop"` + `error: "LimitExceeded"` とする。いずれもイベント中の停止（`failed`、登録解除・root の空化・所有値の破棄を一度だけ）で、DOM は更新しない。
+- IME: composition 中（`compositionstart` から `compositionend` まで、または `isComposing` が真）の `input` は配送しない。`compositionend` の確定値を一回配送し、続く同じ値の `input` は配送しない（再描画で要素が置き換わるため、古い世代の通知としても届かない）。
+- focus・選択範囲: 再描画の前に、現行の木の入力要素（一意な `id` を持つ Input／Textarea）のうち `document.activeElement` と一致するものと、text 系ならその選択範囲（`selectionStart`／`selectionEnd`／`selectionDirection`、UTF-16 添字の不透明な値）を読み、置換後に同じ `id`・同じ要素・同じ入力型の要素があるときだけ `focus({preventScroll: true})` と `setSelectionRange` で戻す。マウント外の focus、木にない要素の focus、不一致の場合は何も変えない。復元中の DOM 例外は停止にする。
+
 ## 影響
 
 標準 ui の型と効果付き資源破棄、JS の対応集合・閉じた DOM アダプター・ブラウザ適合試験が必要になる。新しい信頼基盤や依存の包括承認ではない。必要な AST／SIR 契約変更は別 PR とし、契約変更→ADR→実装→サンプル・テストの順を守る。本 Issue は ADR だけの PR 作成で完了し、この検証表の実装は含めない。P2-3 以降や既存 ADR の改訂、P1 の公開前課題 #547〜#552 は本 PR で変更・再起票しない。

@@ -274,6 +274,9 @@ impl Ck {
 
     /// 列挙型の値（`Some`・`Shape.Circle` など）を値として使うときの型。
     pub(super) fn variant_value(&mut self, tn: &str, vn: &str) -> R<Ty> {
+        if crate::stdlib::is_ui_type(tn) {
+            self.ui_browser_only(tn)?;
+        }
         let Some(TypeDef::Enum { variants, .. }) = self.types.get(tn).cloned() else {
             return self.err(
                 ErrorKind::UnknownType,
@@ -648,6 +651,9 @@ impl Ck {
 
     fn struct_lit(&mut self, path: &[String], fields: &[(String, Expr)]) -> R<Ty> {
         let name = path.join(".");
+        if path.len() == 1 && crate::stdlib::is_ui_type(&path[0]) {
+            self.ui_browser_only(&path[0])?;
+        }
         if path.len() == 1 && self.extern_types.contains(&path[0]) {
             return self.err(
                 ErrorKind::PrivateConstruction,

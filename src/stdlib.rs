@@ -255,6 +255,77 @@ pub const ECDSA_P256_ERROR_ARMS: &[&str] = &[
 /// `EcdhP256Error` の腕（ADR 0065 決定 1）。並びは `std.crypto` の宣言と同じ。
 pub const ECDH_P256_ERROR_ARMS: &[&str] = &["InvalidPrivateKey", "InvalidPublicKey"];
 
+/// `std.ui` の中身を見せない型（名前, 型引数の数。ADR 0040 決定 1）。`UiRoot`・`UiMount` は複製・比較・共有・送信できない
+/// 所有資源、`UiNode<E>`・`UiAttr<E>`・`UiUrl` は所有された宣言値で、どれも内部表現を公開しない。
+/// browser 専用なので `OPAQUE_TYPES`（層の表）には置かず、検査器が前置きで登録する（`targets browser` の検査は検査器が持つ）。
+pub const UI_OPAQUE_TYPES: &[(&str, usize)] = &[
+    ("UiRoot", 0),
+    ("UiMount", 0),
+    ("UiNode", 1),
+    ("UiAttr", 1),
+    ("UiUrl", 0),
+];
+/// `UiTag` の腕（ADR 0040 決定 1）。
+pub const UI_TAG_ARMS: &[&str] = &[
+    "Div", "Span", "P", "H1", "H2", "Ul", "Ol", "Li", "Button", "Label", "Input", "Textarea",
+    "Form", "A",
+];
+/// `UiInputKind` の腕（ADR 0040 決定 1）。
+pub const UI_INPUT_KIND_ARMS: &[&str] = &["Text", "Password", "Checkbox", "Submit", "Button"];
+/// `UiError` の腕（ADR 0040 決定 1）。
+pub const UI_ERROR_ARMS: &[&str] = &["InvalidTree", "InvalidUrl", "LimitExceeded", "HostFailure"];
+/// 関数の値を保存する入れ物（ADR 0040 決定 1）。実体は検査器が前置きで登録する。
+pub const UI_CONTAINERS: &[&str] = &["UiProgram", "UiInputMap", "UiCheckMap"];
+
+/// 複製・比較・共有・送信を持たない `std.ui` の型か（中身を見せない 5 つ。ADR 0040 決定 1）。
+pub fn is_ui_value_type(n: &str) -> bool {
+    UI_OPAQUE_TYPES.iter().any(|(t, _)| *t == n)
+}
+
+/// `std.ui` の型と入れ物の名前か（`targets browser` の検査に使う）。
+pub fn is_ui_type(n: &str) -> bool {
+    UI_OPAQUE_TYPES.iter().any(|(t, _)| *t == n)
+        || UI_CONTAINERS.contains(&n)
+        || matches!(n, "UiTag" | "UiInputKind" | "UiError")
+}
+
+/// `std.ui` の標準操作（名前空間は `ui`。シグネチャ, 効果）。ADR 0040 決定 1 の表と同じ並び。
+/// `dom` を持つのは `mount`・`unmount` だけで、ほかは `none`。引数名を省略した単一型引数は `value`。
+pub const UI_FNS: &[Entry] = &[
+    ("text<E>(value: String) -> UiNode<E>", "none"),
+    ("display<T: Displayable>(value: &T) -> String", "none"),
+    (
+        "element<E>(tag: UiTag, attrs: List<UiAttr<E>>, children: List<UiNode<E>>) -> UiNode<E>",
+        "none",
+    ),
+    (
+        "fragment<E>(children: List<UiNode<E>>) -> UiNode<E>",
+        "none",
+    ),
+    ("id<E>(value: String) -> UiAttr<E>", "none"),
+    ("class_name<E>(value: String) -> UiAttr<E>", "none"),
+    ("title<E>(value: String) -> UiAttr<E>", "none"),
+    ("label_for<E>(value: String) -> UiAttr<E>", "none"),
+    ("name<E>(value: String) -> UiAttr<E>", "none"),
+    ("placeholder<E>(value: String) -> UiAttr<E>", "none"),
+    ("disabled<E>(value: Bool) -> UiAttr<E>", "none"),
+    ("checked<E>(value: Bool) -> UiAttr<E>", "none"),
+    ("required<E>(value: Bool) -> UiAttr<E>", "none"),
+    ("value<E>(value: String) -> UiAttr<E>", "none"),
+    ("input_kind<E>(value: UiInputKind) -> UiAttr<E>", "none"),
+    ("href<E>(value: UiUrl) -> UiAttr<E>", "none"),
+    ("on_click<E>(event: E) -> UiAttr<E>", "none"),
+    ("on_submit<E>(event: E) -> UiAttr<E>", "none"),
+    ("on_input<E>(map: UiInputMap<E>) -> UiAttr<E>", "none"),
+    ("on_check<E>(map: UiCheckMap<E>) -> UiAttr<E>", "none"),
+    ("url(value: String) -> Result<UiUrl, UiError>", "none"),
+    (
+        "mount<M, E>(root: UiRoot, model: M, program: UiProgram<M, E>) -> Result<UiMount, UiError>",
+        "dom",
+    ),
+    ("unmount(mount: UiMount) -> Unit", "dom"),
+];
+
 /// `NetError` の腕（ADR 0031 決定 3-3、判断点 B）。並びは `std.os.net` の宣言と同じ。
 pub const NET_ERROR_ARMS: &[&str] = &["AddrInUse", "PermissionDenied", "Closed", "Other"];
 /// `ClockAdjustError` の腕（ADR 0075 決定 2）。並びは `std.os.clock` の宣言と同じ。`Other` だけが `Int` を 1 つ持つ

@@ -52,7 +52,7 @@ struct UiCheckMap<E> {
 | 一覧 | `ui.fragment<E>(children: List<UiNode<E>>) -> UiNode<E>` | none。List の `map` やループで作る。key／差分 API は加えない |
 | 通常属性 | `ui.id<E>(String)`、`ui.class_name<E>(String)`、`ui.title<E>(String)`、`ui.label_for<E>(String)`、`ui.name<E>(String)`、`ui.placeholder<E>(String)` | すべて `-> UiAttr<E>`、none |
 | 型付き属性 | `ui.disabled<E>(Bool)`、`ui.checked<E>(Bool)`、`ui.required<E>(Bool)`、`ui.value<E>(String)`、`ui.input_kind<E>(UiInputKind)`、`ui.href<E>(UiUrl)` | すべて `-> UiAttr<E>`、none |
-| クリック／送信 | `ui.on_click<E>(event: E)`、`ui.on_submit<E>(event: E)` | `-> UiAttr<E>`、none。`E: Copyable`、発火ごとにイベントを複製 |
+| クリック／送信 | `ui.on_click<E>(event: E)`、`ui.on_submit<E>(event: E)` | `-> UiAttr<E>`、none。`E` に `Copyable` は要求しない。発火ごとに保存した `E` を標準の `clone` の意味で複製する（改訂 1） |
 | 入力／チェック | `ui.on_input<E>(map: UiInputMap<E>)`、`ui.on_check<E>(map: UiCheckMap<E>)` | `-> UiAttr<E>`、none。保存した変換関数の上限は none |
 | URL の検査 | `ui.url(value: String) -> Result<UiUrl, UiError>` | none。許可規則は決定 4 |
 | 描画開始 | `ui.mount<M,E>(root: UiRoot, model: M, program: UiProgram<M,E>) -> Result<UiMount, UiError>` | dom。成功なら root・model・program を所有、失敗なら消費した値を破棄 |
@@ -115,7 +115,7 @@ fn main(root: UiRoot) -> Result<UiMount, UiError>
 
 ## 決定 3: イベントの寿命・再描画・破棄
 
-`UiMount` が model・program・現行の木・イベント変換関数と捕捉値・DOM 登録を一意に所有する。DOM Event、target、JS の関数、借用は Sigil に渡さない。input の現在値を妥当性検査した String、checkbox を Bool にコピーする。クリックと submit は保存した E の複製を渡す。submit は常に `preventDefault` し、ブラウザの暗黙のフォーム送信を起こさない。on_click は Button、on_submit は Form、on_input は Input(Text/Password)／Textarea、on_check は Input(Checkbox) にだけ許可する。
+`UiMount` が model・program・現行の木・イベント変換関数と捕捉値・DOM 登録を一意に所有する。DOM Event、target、JS の関数、借用は Sigil に渡さない。input の現在値を妥当性検査した String、checkbox を Bool にコピーする。クリックと submit は保存した E の複製を渡す（複製は標準の `clone` の意味で ui 側が行う。`Copyable` な `E` は暗黙の複製、それ以外は `.clone()` 相当で、複製が起きること自体がこの仕様に現れる。改訂 1）。submit は常に `preventDefault` し、ブラウザの暗黙のフォーム送信を起こさない。on_click は Button、on_submit は Form、on_input は Input(Text/Password)／Textarea、on_check は Input(Checkbox) にだけ許可する。
 
 初版は差分描画・key による同一性を保証しない。木を前順に描画し、更新時は古い登録を解除して root の子を置換する。入力中の操作を成立させるため、フォーカスと選択範囲は root 内の一意な `id` と適合する入力型が新旧で一致するときだけ復元する。value／checked は model から毎回設定し、入力直後に model へ反映する。IME の composition 中は中間 input を配送せず、compositionend の確定値を一回配送し、同じ確定を続く input で二重配送しない。マウント外のフォーカスを変更しない。
 
@@ -176,6 +176,15 @@ DOM ホスト呼び出しは生成した閉じたアダプター内の createEle
 | 核の一致 | P2-1 の数値・文字列・契約・所有権の比較試験を維持。純粋 update/view の結果（木を標準の型付き構造へ正規化）と破棄列を SIR 側の期待値・実行結果と比較。DOM 統合は実ブラウザで別に検証 |
 
 Chromium／Firefox／WebKit で最低対応版を記録し、同じ三例を Node.js・Wasm なしで操作できることを要求する。UI 操作と拒否例は自動ブラウザ試験、標準操作の全許可一覧は正常例と必要な失敗例で確かめる。表示画面だけや Node.js での成功だけを完了としない。P2-4 で流用できるホスト境界と例を残すが、Wasm の実装を先取りしない。
+
+## 改訂 1: `ui.on_click` / `ui.on_submit` の `E: Copyable` を外す（2026-12-08、Issue #883）
+
+決定 1 の表は `ui.on_click` / `ui.on_submit` に `E: Copyable` を要求していたが、[ADR 0011](0011-type-system-scope.md) 決定 6 は構造体・列挙型に `Copyable` を持たせない（フィールドの追加で移動と複製の意味が黙って変わるのを避けるため）。決定 2 のカウンター例の `enum Event` は `Copyable` にならず、両立しなかった。実装段 1（Issue #883）で判明し、判断の手順（理念→typesafe-ai 正式判定）で決めた: [決定記録コメント](https://github.com/goodnasubi/sigil/issues/883#issuecomment-7500390088)（typesafe-ai jev-1.13.0、候補 1 を 0.97、confidence 0.96）。
+
+- `E: Copyable` の制約を外す。発火ごとの複製は標準の `clone` の意味で行う（決定 1 の表・決定 3 に明記した）。`clone` は関数の型を除くすべての型に付く標準メソッド（[ADR 0013](0013-termination-stdlib-and-function-values.md) 追記）なので、新しい性質・構文は増えない。ペイロードを持つ腕（例: `Event.Select(Int)`）も渡せる。
+- ADR 0011 決定 6 は変更しない。決定 2 のカウンター例（`enum Event { Increment }`）はそのまま成立する。
+- `E` が借用・関数・ホスト資源を含まない制限（決定 1）は維持する。複製を拒否される所有資源型を `E` に含む場合の拒否は、イベント配送の実装段で扱う（段 1 は登録と検査の土台まで）。
+- 複製のコストや `Shared` の所有者増加が `ui.on_click` の見た目から隠れる点は、複製が起きること自体を仕様に明記することで、仕様のレビューに現れる形にした。
 
 ## 影響
 

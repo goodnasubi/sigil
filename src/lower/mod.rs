@@ -313,6 +313,14 @@ impl<'a> L<'a> {
     }
 
     fn run(&mut self, entry: &str) -> R<ir::Program> {
+        // `std.ui`（ADR 0040）の生成・実行は後続段。型・効果の検査だけが使え、SIR・各出力へはダミー値や代替を作らず
+        // ここで拒否する（JS・ネイティブ・`sigil run` はどれもこの入口を通る）。
+        if let Some((line, name)) = self.t.ui_uses.first() {
+            return bail(format!(
+                "`std.ui` は生成・実行にまだ対応していない（ADR 0040 段 1 は型・効果の検査まで）。{line} 行目の `{name}` ほか、使用 {} 件",
+                self.t.ui_uses.len()
+            ));
+        }
         let Some(&decl) = self.fns.get(entry) else {
             return bail(format!("関数 {entry} がない"));
         };

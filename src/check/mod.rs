@@ -86,6 +86,8 @@ pub struct Typed<'a> {
     pub(crate) moves: HashSet<usize>,
     /// `let` の文（`&Stmt`）の番地 -> 束縛した型。
     pub(crate) let_ty: HashMap<usize, Ty>,
+    /// `std.ui` の型・標準操作・変種を使った位置（行, 名前）。生成・実行の拒否に使う（ADR 0040、段 1）。
+    pub ui_uses: Vec<(u32, String)>,
 }
 
 #[derive(Default)]
@@ -110,6 +112,7 @@ pub fn typed_with<'a>(file: &'a File, opts: &Options) -> R<Typed<'a>> {
         calls: t.calls,
         moves: t.moves,
         let_ty: t.let_ty,
+        ui_uses: ck.ui_uses.into_inner(),
     })
 }
 
@@ -219,6 +222,18 @@ const PRELUDE_TYPES: &[&str] = &[
     "Shared",
     "Cell",
     "Addr",
+    // `std.ui` の型（ADR 0040 決定 1。`Ui` 接頭辞付きの修飾しない名前。browser 専用）。
+    "UiRoot",
+    "UiMount",
+    "UiNode",
+    "UiAttr",
+    "UiUrl",
+    "UiTag",
+    "UiInputKind",
+    "UiError",
+    "UiProgram",
+    "UiInputMap",
+    "UiCheckMap",
     // 並行処理の前置き型（ADR 0026 の決定 3）。
     "Scope",
     "TaskHandle",
@@ -377,6 +392,10 @@ struct Ck {
     extern_types: HashSet<String>,
     /// `targets` に `bare` を含む核のモジュールか（ADR 0014 の決定 1）。標準ライブラリの表を読む間は偽にする。
     core: bool,
+    /// `std.ui` の browser 専用の検査（ADR 0040 決定 1）を行うか。標準ライブラリの表を読む間は偽にする。
+    ui_gate: bool,
+    /// `std.ui` を使った位置（行, 名前）。型の解決は `&self` なので `RefCell`。
+    ui_uses: std::cell::RefCell<Vec<(u32, String)>>,
     os_items: OsItems,
     types: HashMap<String, TypeDef>,
     fns: HashMap<String, Sig>,
@@ -696,6 +715,8 @@ fn analyze(
             })
             .collect(),
         core: file.module.targets.iter().any(|t| t == "bare"),
+        ui_gate: true,
+        ui_uses: Default::default(),
         os_items: OsItems::default(),
         types: HashMap::new(),
         fns: HashMap::new(),

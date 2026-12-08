@@ -13,6 +13,11 @@ impl Ck {
 
     /// パターンの値の名前（`Some`・`Shape.Circle` など）から、列挙型の名前と値の名前。
     fn variant_of(&self, path: &[String]) -> R<(String, String)> {
+        if let [e, _] = path {
+            if crate::stdlib::is_ui_type(e) {
+                self.ui_browser_only(e)?;
+            }
+        }
         match path {
             [v] => match PRELUDE_VALUES.iter().find(|(n, _)| n == v) {
                 Some((n, t)) => Ok((t.to_string(), n.to_string())),

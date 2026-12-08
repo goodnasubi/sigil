@@ -245,6 +245,8 @@ impl Ck {
                         self.holds(b, p, d)
                     }
                 }
+                // `std.ui` の中身を見せない型（ADR 0040 決定 1）は複製・比較・表示・共有・送信のどれも持たない。
+                Some(TypeDef::Opaque(_)) if crate::stdlib::is_ui_value_type(&n) => Some(false),
                 // 番地は値の複製だけができる（演算子は持たない。ADR 0016 の決定 1）
                 Some(TypeDef::Opaque(_)) if n == "Addr" => Some(p == Prop::Copyable),
                 // 性質を持たない型（ADR 0026 決定 3）。`Scope` は借用の引数としてだけ

@@ -142,10 +142,39 @@ jobs:
           restore-keys: |
             cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.rustc }}-
 
+      # Playwright のパッケージは npm の dist.integrity（sha512。Issue #884）で固定・照合してから使う（npx -y の無検証取得はしない）。
+      # 値は `curl -s https://registry.npmjs.org/<名前>/<版>` の dist.integrity。版を上げるときは版と 2 つの値を同時に更新する。
+      # 照合できるのはパッケージ（playwright・playwright-core）だけで、`install` が配布元から取得するブラウザ本体
+      # （Chromium／Firefox／WebKit）は版固定（パッケージの版に紐づく）のままだが、ハッシュでは固定できない
+      # （Playwright が配布物のハッシュ表を公開しておらず、版ごとの中身も配布元が差し替えうるため）。
+      # 照合に失敗したらジョブを失敗させる（黙って続行しない）。npm は使わず、検証した tarball を展開して直接実行する。
       - name: 実ブラウザの導入（Chromium／Firefox／WebKit）
+        env:
+          PW_VERSION: "1.65.2"
+          PW_INTEGRITY: sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==
+          PW_CORE_INTEGRITY: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==
         run: |
+          set -eu
           node --version
-          npx -y playwright@1.65.2 install --with-deps chromium firefox webkit
+          dir="$RUNNER_TEMP/playwright-pkg"
+          rm -rf "$dir"
+          mkdir -p "$dir"
+          fetch_verified() {
+            name="$1"
+            want="$2"
+            curl -fsSL --retry 3 -o "$dir/$name.tgz" "https://registry.npmjs.org/$name/-/$name-$PW_VERSION.tgz"
+            got="sha512-$(openssl dgst -sha512 -binary "$dir/$name.tgz" | openssl base64 -A)"
+            if [ "$got" != "$want" ]; then
+              echo "::error::$name@$PW_VERSION の sha512 が固定値と一致しない（期待 $want、実際 $got）。取得物を使わず失敗する" >&2
+              exit 1
+            fi
+            mkdir -p "$dir/node_modules/$name"
+            tar -xzf "$dir/$name.tgz" -C "$dir/node_modules/$name" --strip-components=1
+          }
+          fetch_verified playwright "$PW_INTEGRITY"
+          fetch_verified playwright-core "$PW_CORE_INTEGRITY"
+          node "$dir/node_modules/playwright/cli.js" --version
+          node "$dir/node_modules/playwright/cli.js" install --with-deps chromium firefox webkit
           ls "$HOME/.cache/ms-playwright"
 
       - name: 実ブラウザ比較試験

@@ -410,6 +410,21 @@ pub(crate) fn generate_report_checked(
             }
         }
     }
+    // `console.log` は表示した文字列（`String` のブロック）を作って破棄する。プログラムに `String` が無くても型番号を用意する。
+    let uses_console = order.iter().any(|&(f, _)| {
+        p.funcs[f].blocks.iter().any(|b| {
+            matches!(
+                &b.term,
+                Term::Call {
+                    func: Callee::Builtin(Builtin::ConsoleLog),
+                    ..
+                }
+            )
+        })
+    });
+    if uses_console {
+        tys.add(p, &Ty::Str);
+    }
     // 段 3: UI の組み込みが使う型（イベント値・マウントの model を入れる 1 組の入れ物）。
     for &(f, _) in &order {
         let func = &p.funcs[f];
@@ -583,7 +598,8 @@ pub(crate) fn generate_report_checked(
             next += 1;
         }
     }
-    let ui_on = !hosts.is_empty();
+    // `log`（`console.log`）だけの import は UI の仕組み（描画領域・待ち行列）を要しない。
+    let ui_on = hosts.iter().any(|h| *h != "log");
     // `ui.display` は host を呼ばないが、Int・Bool の文字列化の補助関数が要る（host import は増やさない）。
     let display_only = !ui_on
         && order_ids.iter().any(|&f| {
@@ -591,7 +607,7 @@ pub(crate) fn generate_report_checked(
                 matches!(
                     &b.term,
                     Term::Call {
-                        func: Callee::Builtin(Builtin::UiDisplay),
+                        func: Callee::Builtin(Builtin::UiDisplay | Builtin::ConsoleLog),
                         ..
                     }
                 )

@@ -1116,6 +1116,51 @@ impl<'a> FnGen<'a> {
                     .lget(self.a0)
                     .call(self.pg.f_drop());
             }
+            ConsoleLog => {
+                // `console.log` は非 UI の入口の境界だけ（host の `log(text)` へ渡す。UI／フルスタックの Wasm では未対応）。
+                if !self.pg.opts.boundary {
+                    self.bad("console.log（UI・フルスタックの Wasm 出力）".into());
+                    return;
+                }
+                let t = self.operand_deref(&args[0]);
+                match t {
+                    Ty::Int => {
+                        self.code.call(self.pg.f_int_str());
+                    }
+                    Ty::Bool => {
+                        self.code.call(self.pg.f_bool_str());
+                    }
+                    Ty::Str => {
+                        self.code.call(ib + F_STR_CLONE);
+                    }
+                    other => {
+                        self.bad(format!("console.log の {other:?}（Int・Bool・String のみ。Float・集成値の文字列化は後続段）"));
+                        return;
+                    }
+                }
+                self.code.lset(self.a0);
+                self.code
+                    .lget(self.a0)
+                    .i32c(8)
+                    .i32_add()
+                    .lget(self.a0)
+                    .i32_load(0)
+                    .call(self.pg.hi("log"));
+                // host の失敗（例外・Promise・不正な UTF-8）は戻り値 1。表示した文字列を破棄したうえで、通常の実行を続けず cleanup へ進む
+                // （JS 出力の `hostLog` が false のとき cleanup へ進むのと同じ。ホストの失敗として報告するのは host のローダー）。
+                self.code.lset(self.a1);
+                let tid = self.pg.tys.id(&Ty::Str);
+                self.code
+                    .i32c(tid as i32)
+                    .lget(self.a0)
+                    .call(self.pg.f_drop());
+                self.code.lget(self.a1).if_(VOID);
+                self.set_stop(stop);
+                self.jump(cleanup, 1);
+                self.code.end();
+                self.jump(next, 0);
+                return;
+            }
             UiDisplay => {
                 let t = self.operand_deref(&args[0]);
                 match t {

@@ -5,10 +5,10 @@
 //! SIR 評価器（`trace_drops` 有効）の結果と **値・契約／算術／篩型の停止（種類・関数・行・`during`）・破棄の列** の完全一致を比べる。
 //! 事例は `tests/js_browser_879.rs` の共通事例（算術・集成値・List／Bytes・契約・篩型）を Wasm の対応集合に合わせて写したもの。
 //!
-//! **外部作用（`console.log`）**: Wasm 出力は現状 `console.log` を生成前に拒否する（`組み込み ConsoleLog は段 4 の対象外`）ため、
-//! 実行して比べることはできない。JS 出力は実ブラウザで `host.log` の記録を評価器の出力と比べ、Wasm 出力は生成が終了コード 1 で拒否され
-//! 出力ファイルが残らないことを確かめる（拒否の観測であって一致の観測ではない）。`String.trim`／`lines` も Wasm では未対応で、
-//! 該当操作を使う事例は含めない（拒否は下の試験で確認）。
+//! **外部作用（`console.log`）**（Issue #955）: Wasm 出力は非 UI の入口で `console.log`（Int・Bool・String）を host の `log(text)` へ渡せる。
+//! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
+//! `console.log` の Float・集成値の文字列化と UI／フルスタックの Wasm での `console.log` は未対応で、生成前に拒否される
+//! （拒否は下の試験で確認）。`String.trim`／`lines` も Wasm では未対応で、該当操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
 //! ブラウザの発見・起動・必須指定は `tests/js_browser_879.rs` と同じ（`SIGIL_BROWSER_*`、`SIGIL_REQUIRE_BROWSERS`。
@@ -41,7 +41,7 @@ fn i(n: i64) -> Arg {
     Arg::Int(n)
 }
 
-/// Wasm の対応集合（`console.log`・`String.trim`／`lines` を含まない）に合わせた共通事例。
+/// Wasm の対応集合（`String.trim`／`lines` 等を含まない）に合わせた共通事例。
 fn case_modules() -> Vec<CaseModule> {
     vec![
         // 検査算術・ビット演算・ループ。停止: 桁あふれ（i64 最大）・ゼロ除算。
@@ -298,20 +298,53 @@ pub fn main(n: Int, which: Int) -> Int
                 vec![i(500), i(1)],
             ],
         },
-    ]
+        // 外部作用（`console.log`: Int・String・Bool）と破棄・停止の混在。出力の列が評価器・JS・Wasm で一致すること。
+        // 停止例: i64 最大で `n + 1` の桁あふれ（出力と破棄の記録は停止の前までが残る）。
+        CaseModule {
+            tag: "console",
+            spec: "I",
+            src: r#"
+pub struct Probe {
+  id: Int,
 }
 
-/// 外部作用の事例（`console.log`）。JS 出力は評価器の出力と比べ、Wasm 出力は生成が拒否されることを確かめる。
-const CONSOLE_SRC: &str = r#"
-pub fn main(n: Int) -> Int
-  intent "外部作用"
+pub fn main(n: Int, s: String, ok: Bool) -> Int
+  intent "外部作用の出力"
   requires none
   ensures none
   effects console
 {
-  console.log(&n);
-  console.log(&"done");
+  let probe = Probe { id: n };
+  console.log(&probe.id);
+  console.log(&s);
+  console.log(&ok);
+  console.log(&"fixed");
   return n + 1;
+}
+"#,
+            cases: vec![
+                vec![i(7), Arg::Str("hello".into()), Arg::Bool(true)],
+                vec![
+                    i(i64::MAX),
+                    Arg::Str("héllo🌍\n行".into()),
+                    Arg::Bool(false),
+                ],
+                vec![i(-3), Arg::Str("".into()), Arg::Bool(true)],
+            ],
+        },
+    ]
+}
+
+/// Wasm で未対応の `console.log` の Float（生成前に拒否されることの確認用）。JS 出力では生成できる。
+const FLOAT_LOG_SRC: &str = r#"
+pub fn main(x: Float) -> Int
+  intent "未対応の外部作用の引数"
+  requires none
+  ensures none
+  effects console
+{
+  console.log(&x);
+  return 0;
 }
 "#;
 
@@ -746,7 +779,7 @@ fn run_browser(
 }
 
 /// 試験ページ。各モジュールの JS 版と Wasm 版を import し、同じ引数で `invoke` して結果を /result へ POST する。
-/// 事例ごとに 5 行: `jl`（JS の host.log）・`jd`（JS の破棄列）・`jr`（JS の結果）・`wd`・`wr`（Wasm の破棄列・結果）。
+/// 事例ごとに 6 行: `jl`（JS の host.log）・`jd`（JS の破棄列）・`jr`（JS の結果）・`wl`・`wd`・`wr`（Wasm の出力・破棄列・結果）。
 const HARNESS: &str = r#"<!doctype html>
 <meta charset="utf-8">
 <script type="module">
@@ -766,7 +799,7 @@ const decode = (a) => {
     return new DataView(b).getFloat64(0, false);
   }
   if (a.startsWith("s:")) {
-    const bytes = new Uint8Array(a.slice(2).match(/../g).map((h) => parseInt(h, 16)));
+    const bytes = new Uint8Array((a.slice(2).match(/../g) || []).map((h) => parseInt(h, 16)));
     return new TextDecoder().decode(bytes);
   }
   if (a.startsWith("b:")) return a.slice(2) === "true";
@@ -815,7 +848,7 @@ try {
     let w = null;
     if (m.wasm) {
       const wmod = await import("./wasm" + m.i + ".mjs");
-      w = await wmod.load({ traceDrop: (t) => { cur.drops.push(t); } });
+      w = await wmod.load({ log: (t) => { cur.logs.push(t); }, traceDrop: (t) => { cur.drops.push(t); } });
     }
     for (const c of m.cases) {
       const args = () => c.map(decode);
@@ -827,26 +860,48 @@ try {
       cur = { logs: [], drops: [] };
       if (w !== null) {
         const wr = show(spec, w.invoke(args()));
+        out.push("wl=" + cur.logs.map(hex).join(","));
         out.push("wd=" + cur.drops.map(hex).join(","));
         out.push("wr=" + wr);
-      } else {
-        out.push("wd=-");
-        out.push("wr=-");
       }
     }
   }
   // ホスト境界の失敗（型不正な引数は実行前の検査で entry）。JS 版と Wasm 版で比べる。
   const first = manifest[0];
   const jfirst = await import("./js" + first.i + ".mjs");
-  const wfirst = await (await import("./wasm" + first.i + ".mjs")).load({ traceDrop: () => {} });
+  const wfirst = await (await import("./wasm" + first.i + ".mjs")).load({ log: () => {}, traceDrop: () => {} });
   const kinds = (inv) => [() => inv([1, 2n]), () => inv("nope"), () => inv([1n])]
     .map((f) => { const r = f(); return r.ok ? "ok" : r.failure.kind; }).join(",");
   out.push("rawjs=" + kinds((a) => jfirst.invoke(a, { log: () => {}, traceDrop: () => {} })));
   out.push("rawwasm=" + kinds((a) => wfirst.invoke(a)));
+  // host.log の失敗（例外・Promise・getter の例外・欠落）。JS 版と Wasm 版で失敗の種類・出力・破棄の列が一致すること。
+  // 言語上の停止（i64 最大の桁あふれ）が後に控えていても、host の失敗が優先される（失敗した時点で cleanup へ進む）。
+  const cm = manifest.find((m) => m.console);
+  const jc = await import("./js" + cm.i + ".mjs");
+  const wcmod = await import("./wasm" + cm.i + ".mjs");
+  const scen = {
+    throw_first: (r) => ({ log: (t) => { r.logs.push(t); throw new Error("boom"); }, traceDrop: (t) => { r.drops.push(t); } }),
+    throw_second: (r) => ({ log: (t) => { r.logs.push(t); if (r.logs.length >= 2) throw new Error("boom2"); }, traceDrop: (t) => { r.drops.push(t); } }),
+    promise: (r) => ({ log: (t) => { r.logs.push(t); return Promise.resolve(); }, traceDrop: (t) => { r.drops.push(t); } }),
+    getter: (r) => ({ get log() { throw new Error("getter"); }, traceDrop: (t) => { r.drops.push(t); } }),
+    missing: (r) => ({ traceDrop: (t) => { r.drops.push(t); } }),
+  };
+  const kindOf = (r) => (r.ok ? "ok" : r.failure.kind === "stop" ? "stop:" + r.failure.stop.kind : r.failure.kind);
+  for (const [name, mk] of Object.entries(scen)) {
+    for (const [an, a] of [["normal", [7n, "s", true]], ["overflow", [9223372036854775807n, "s", true]]]) {
+      const jr = { logs: [], drops: [] };
+      const jres = jc.invoke(a, mk(jr));
+      const wr = { logs: [], drops: [] };
+      const wl = await wcmod.load(mk(wr));
+      const wres = wl.invoke(a);
+      const f = (x, r) => kindOf(x) + "|" + r.logs.map(hex).join(",") + "|" + r.drops.map(hex).join(",");
+      out.push("hf=" + name + ":" + an + "=" + f(jres, jr) + "=" + f(wres, wr));
+    }
+  }
   // Wasm 固有: .wasm を差し替える（1 バイト足す）と読み込みが拒否される。
   let tamper;
   try {
-    const t = await (await import("./tamper/wasm" + first.i + ".mjs")).load({ traceDrop: () => {} });
+    const t = await (await import("./tamper/wasm" + first.i + ".mjs")).load({ log: () => {}, traceDrop: () => {} });
     tamper = t && t.ok === false ? "rejected" : "loaded";
   } catch (e) {
     tamper = "rejected";
@@ -878,19 +933,11 @@ fn build(dir: &Path, emit: &str, src_rel: &str, func: &str, out: &Path) -> Outpu
 
 #[test]
 fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
-    let mut modules = case_modules();
-    // 外部作用の事例は JS 出力だけ実行できる（Wasm は生成が拒否される。下の試験で確認）。
-    modules.push(CaseModule {
-        tag: "console",
-        spec: "I",
-        src: CONSOLE_SRC,
-        cases: vec![vec![i(7)], vec![i(i64::MAX)]],
-    });
+    let modules = case_modules();
     let work = base("browser");
     let mut files: HashMap<String, (String, Vec<u8>)> = HashMap::new();
     let mut manifest = String::from("[");
     let mut expected: Vec<(String, String, Vec<String>)> = vec![];
-    let mut has_wasm: Vec<bool> = vec![];
     for (mi, m) in modules.iter().enumerate() {
         let dir = work.join(m.tag);
         std::fs::create_dir_all(dir.join("app")).unwrap();
@@ -907,8 +954,7 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
             format!("/js{mi}.mjs"),
             ("text/javascript".into(), std::fs::read(&jsout).unwrap()),
         );
-        let wasm_ok = m.tag != "console";
-        has_wasm.push(wasm_ok);
+        let wasm_ok = true;
         if wasm_ok {
             let wout = dir.join(format!("wasm{mi}.mjs"));
             let b = build(&dir, "wasm", "app/main.sigil", "main", &wout);
@@ -953,7 +999,8 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
             })
             .collect();
         manifest.push_str(&format!(
-            "{{\"i\":{mi},\"wasm\":{wasm_ok},\"spec\":{:?},\"cases\":[{}]}}",
+            "{{\"i\":{mi},\"wasm\":{wasm_ok},\"console\":{},\"spec\":{:?},\"cases\":[{}]}}",
+            m.tag == "console",
             m.spec,
             cases_json.join(",")
         ));
@@ -969,24 +1016,15 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
             HARNESS.replace("__MANIFEST__", &manifest).into_bytes(),
         ),
     );
-    // 事例の網羅の確認: Wasm 対象の事例について、停止・破棄の記録が評価器側に実際にあること（JS のみの事例は数えない）。
-    let wasm_expected: Vec<&(String, String, Vec<String>)> = modules
-        .iter()
-        .enumerate()
-        .flat_map(|(mi, m)| std::iter::repeat_n(has_wasm[mi], m.cases.len()))
-        .zip(expected.iter())
-        .filter(|(w, _)| *w)
-        .map(|(_, e)| e)
-        .collect();
-    let stops = wasm_expected
-        .iter()
-        .filter(|e| e.1.starts_with("stop "))
-        .count();
-    let drops = wasm_expected.iter().filter(|e| !e.2.is_empty()).count();
-    assert!(stops >= 5, "Wasm 対象の停止の事例が少ない: {stops}");
+    // 事例の網羅の確認: 停止・破棄の記録・出力が評価器側に実際にあること。
+    let stops = expected.iter().filter(|e| e.1.starts_with("stop ")).count();
+    let drops = expected.iter().filter(|e| !e.2.is_empty()).count();
+    let outputs = expected.iter().filter(|e| !e.0.is_empty()).count();
+    assert!(stops >= 6, "停止の事例が少ない: {stops}");
+    assert!(drops >= 6, "破棄の記録のある事例が少ない: {drops}");
     assert!(
-        drops >= 6,
-        "Wasm 対象の破棄の記録のある事例が少ない: {drops}"
+        outputs >= 3,
+        "console.log の出力のある事例が少ない: {outputs}"
     );
 
     let required: Vec<String> = std::env::var("SIGIL_REQUIRE_BROWSERS")
@@ -1036,36 +1074,24 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
                 v.split(',').map(unhex).collect()
             }
         };
-        // 事例が属するモジュール（Wasm 版の有無）を事例の通し番号から引く。
-        let mut owner: Vec<usize> = vec![];
-        for (mi, m) in modules.iter().enumerate() {
-            owner.extend(std::iter::repeat_n(mi, m.cases.len()));
-        }
-        let case_lines = &lines[1..1 + expected.len() * 5];
+        let case_lines = &lines[1..1 + expected.len() * 6];
         for (idx, (el, ev, ed)) in expected.iter().enumerate() {
-            let k = idx * 5;
+            let k = idx * 6;
+            let join = |ls: &[String]| -> String { ls.iter().map(|l| format!("{l}\n")).collect() };
             let jl = parse(case_lines[k], "jl=");
             let jd = parse(case_lines[k + 1], "jd=");
             let jr = js_norm(case_lines[k + 2].strip_prefix("jr=").unwrap());
-            let joined: String = jl.iter().map(|l| format!("{l}\n")).collect();
-            assert_eq!(
-                joined,
-                *el,
-                "{}: 事例 {idx} の JS の console.log",
-                kind.name()
-            );
+            assert_eq!(join(&jl), *el, "{}: 事例 {idx} の JS の出力", kind.name());
             assert_eq!(jr, *ev, "{}: 事例 {idx} の JS の値・停止", kind.name());
             assert_eq!(jd, *ed, "{}: 事例 {idx} の JS の破棄の列", kind.name());
-            if has_wasm[owner[idx]] {
-                let wd = parse(case_lines[k + 3], "wd=");
-                let wr = js_norm(case_lines[k + 4].strip_prefix("wr=").unwrap());
-                assert_eq!(wr, *ev, "{}: 事例 {idx} の Wasm の値・停止", kind.name());
-                assert_eq!(wd, *ed, "{}: 事例 {idx} の Wasm の破棄の列", kind.name());
-                // Wasm 版は console を使わない事例なので、評価器の出力は空。
-                assert_eq!(el, "", "{}: 事例 {idx}", kind.name());
-            }
+            let wl = parse(case_lines[k + 3], "wl=");
+            let wd = parse(case_lines[k + 4], "wd=");
+            let wr = js_norm(case_lines[k + 5].strip_prefix("wr=").unwrap());
+            assert_eq!(join(&wl), *el, "{}: 事例 {idx} の Wasm の出力", kind.name());
+            assert_eq!(wr, *ev, "{}: 事例 {idx} の Wasm の値・停止", kind.name());
+            assert_eq!(wd, *ed, "{}: 事例 {idx} の Wasm の破棄の列", kind.name());
         }
-        let rest = &lines[1 + expected.len() * 5..];
+        let rest = &lines[1 + expected.len() * 6..];
         let rawjs = rest[0].strip_prefix("rawjs=").unwrap();
         let rawwasm = rest[1].strip_prefix("rawwasm=").unwrap();
         assert_eq!(rawjs, "entry,entry,entry", "{}: JS の境界", kind.name());
@@ -1075,9 +1101,28 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
             "{}: Wasm の境界は JS と同じ失敗",
             kind.name()
         );
-        assert_eq!(
-            rest[2],
-            "tamper=rejected",
+        // host.log の失敗: JS と Wasm で種類・出力・破棄の列が一致し、期待した種類であること。
+        let hf: Vec<&&str> = rest.iter().filter(|l| l.starts_with("hf=")).collect();
+        assert_eq!(hf.len(), 10, "{}: host 失敗の場面の数", kind.name());
+        for l in hf {
+            let body = l.strip_prefix("hf=").unwrap();
+            let parts: Vec<&str> = body.split('=').collect();
+            assert_eq!(parts.len(), 3, "{}: {l}", kind.name());
+            assert_eq!(
+                parts[1],
+                parts[2],
+                "{}: JS と Wasm の host 失敗が違う: {l}",
+                kind.name()
+            );
+            let name = parts[0].split(':').next().unwrap();
+            let want = match name {
+                "throw_first" | "throw_second" | "promise" => "host|",
+                _ => "entry|",
+            };
+            assert!(parts[1].starts_with(want), "{}: {l}", kind.name());
+        }
+        assert!(
+            rest.contains(&"tamper=rejected"),
             "{}: 改ざんした .wasm",
             kind.name()
         );
@@ -1091,11 +1136,11 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
     let _ = std::fs::remove_dir_all(&work);
 }
 
-/// Wasm 出力が拒否する外部作用・標準操作は、生成が終了コード 1 で失敗し、出力ファイルを残さない（JS へは切り替えない）。
+/// Wasm 出力が拒否する外部作用（Float の `console.log`）・標準操作は、生成が終了コード 1 で失敗し、出力ファイルを残さない（JS へは切り替えない）。
 #[test]
 fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
     for (tag, src, needle) in [
-        ("console", CONSOLE_SRC, "ConsoleLog"),
+        ("console_float", FLOAT_LOG_SRC, "console.log"),
         ("trim", TRIM_SRC, "StrTrim"),
     ] {
         let dir = base(&format!("reject_{tag}"));

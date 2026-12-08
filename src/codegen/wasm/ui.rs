@@ -52,6 +52,8 @@ pub const IMPORTS: &[Imp] = &[
     imp("unmount", &[I32], &[]),
     imp("pending_pop", &[], &[I32]),
     imp("pending_ptr", &[], &[I32]),
+    // `console.log`（非 UI の入口の境界のみ）: 表示した文字列の領域（番地と長さ）を host の `log(text)` へ渡し、host の失敗なら 1 を返す（ADR 0042 決定 5）。
+    imp("log", &[I32, I32], &[I32]),
 ];
 
 /// 属性（文字列）の鍵の番号（host の `UI_STR_KEYS` と同じ並び）。
@@ -85,6 +87,7 @@ pub fn bool_key(b: Builtin) -> Option<i32> {
 pub fn needed(p: &Program, order: &[FuncId], tys: &[Ty]) -> Vec<&'static str> {
     use Builtin::*;
     let mut s: BTreeSet<&'static str> = BTreeSet::new();
+    let mut log = false;
     for &f in order {
         for b in &p.funcs[f].blocks {
             let Term::Call {
@@ -95,6 +98,9 @@ pub fn needed(p: &Program, order: &[FuncId], tys: &[Ty]) -> Vec<&'static str> {
                 continue;
             };
             match bi {
+                ConsoleLog => {
+                    log = true;
+                }
                 UiText => {
                     s.insert("node_text");
                 }
@@ -157,7 +163,7 @@ pub fn needed(p: &Program, order: &[FuncId], tys: &[Ty]) -> Vec<&'static str> {
     IMPORTS
         .iter()
         .map(|i| i.name)
-        .filter(|n| s.contains(n))
+        .filter(|n| s.contains(n) || (*n == "log" && log))
         .collect()
 }
 

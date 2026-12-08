@@ -52,12 +52,12 @@
 | 条件 | 根拠 | 判定 |
 |---|---|---|
 | 値・契約・停止・破棄・外部作用の 3 実行一致（共通適合例の流用） | `tests/wasm_emit_915.rs`・`wasm_emit_917.rs`・`wasm_boundary_925.rs`・`wasm_refined_926.rs`（PR #916・918・925・928〜934） | 満たす（本体）。ただし実行は Node.js 系が中心（下の行を参照） |
-| Wasm と JS の実ブラウザ（3 エンジン）での実行 | CI `browser` ジョブの対象は `js_browser_879`・`ui_browser_89{2,4,6}` で、**Wasm 出力を実ブラウザで走らせる試験は含まれない** | **未達** |
+| Wasm と JS の実ブラウザ（3 エンジン）での実行 | `tests/wasm_browser_943.rs`（Issue #943）が `--emit wasm --ui` と `--emit js --ui` の生成物を実ブラウザの ES module として読み込み、カウンター・update オーバーフロー停止・入力検証・一覧更新の同一操作列を実行して期待値と JS／Wasm 間の一致を比較。CI `browser` ジョブの対象に追加済み（`SIGIL_REQUIRE_BROWSERS=chromium,firefox,webkit`）。本セッションでは **Chromium（HeadlessChrome 158）でのみ実測**し通過を確認。Firefox／WebKit は CI で初めて走る | 一部：Chromium は実測済み、Firefox／WebKit は CI の結果待ち（未確認）。UI 小アプリのみで、フルスタックは範囲外 |
 | 解放の完全性（生きているブロック数 0） | `tests/wasm_emit_917.rs` ほか | 満たす（本体）※根拠の逐項確認は未実施 |
 | 停止（スタック枯渇・`memory.grow` 失敗・`internal` の区別） | `tests/wasm_exhaust_935.rs`（PR #936）、`wasm_ui_entry_reset_939.rs`（PR #940） | 一部：下記「既知の限界」あり |
 | 生成物（validate・import/export・ハッシュ不一致・決定性） | `tests/wasm_cli_923.rs` | 満たす（本体） |
 | 拒否（未対応区分・黙って JS へ切り替えない） | `tests/wasm_cli_923.rs`、`wasm_emit_9*.rs` | 満たす（本体） |
-| 小アプリを同じソースから JS／Wasm の両方で生成し実ブラウザで同じ操作 | `tests/wasm_ui_919.rs`・`wasm_client_921.rs`・`wasm_fullstack_923.rs`・`wasm_client_refined_937.rs`（実ブラウザ参照なし） | **未達**（実ブラウザ同一操作の試験なし） |
+| 小アプリを同じソースから JS／Wasm の両方で生成し実ブラウザで同じ操作 | 上記 `tests/wasm_browser_943.rs`（UI 小アプリ 3 種＋停止例）。Wasm 固有の拒否として `.wasm` を 1 バイト足すと SHA-256 不一致で `mount` が失敗（`ok=false`）することも実ブラウザで確認。P2-3 の型付き要求応答の小アプリは対象外（`tests/wasm_fullstack_923.rs` は実ブラウザ参照なしのまま） | 一部：UI 小アプリは Chromium で実測済み（Firefox／WebKit は CI 待ち）。フルスタック小アプリの実ブラウザ操作は未達 |
 | 性能の記録（合否に含めない） | 本体に記録を見当たらない | 未確認 |
 
 **既知の限界（PR #940）**: ホストの割り当てだけで予備域（reserve）を使い切る経路では、停止の種類より先に Wasm の `unreachable`（`internal` の trap）に当たることがある。#935 で扱った上限と同じ性質。
@@ -70,7 +70,7 @@
 | 画面 1 仕様表示 | `sigil spec` は本体にある。IDE 画面は本体になし | Atelier 側：**未検証**（ADR 0083 は読み取り専用の仕様画面が稼働と述べる。未確認） |
 | 画面 2 仕様差分 | 本体になし | **未検証** |
 | 画面 3 検証結果 | `sigil check` は本体にある。IDE 画面は本体になし | **未検証** |
-| クライアント両出力 `--client js\|wasm` | `sigil build --client` は本体にあるが、`sigil ide` は存在しない（`src/main.rs` の USAGE に無い） | 本体：未達 |
+| クライアント両出力 `--client js\|wasm` | 本体の `--client` はクライアントのソースファイル指定で、ADR 0043 の `--client js\|wasm`（出力形式の選択）に当たるのは `--emit js\|wasm` である。`sigil ide` は存在しない（`src/main.rs` の USAGE に無い） | 本体：未達 |
 | AI 向け LSP の維持 | `sigil lsp` が本体にあり、LSP の試験群は `tests/` にある | 一部：IDE 経由の一致（CLI と IDE の結果の自動一致）は**未検証** |
 | 安全境界の防御（403／traversal） | 本体の `sigil ide` 未実装。決定 4 の上限（4 並行・30 秒・16 MiB・1,000 ファイル／50 MiB）の実装は本体になし | 本体：未達／Atelier：**未検証** |
 | 並行・上限の遮断 | 同上 | 本体：未達／Atelier：**未検証** |
@@ -82,7 +82,7 @@ ADR 0043 の実装分割 5 段は、本体側では未着手（`sigil ide`・仕
 | # | 条件 | 判定 |
 |---|---|---|
 | 1 | P2-1〜P2-5 の各段が完了 | 未達：P2-3 の条件 4、P2-4 の実ブラウザ、P2-5 は上記の通り |
-| 2 | JS と Wasm が同じ UI／フルスタック適合例を実行 | 一部：両出力の生成・Node 系検証はある。実ブラウザでの同一操作は未達 |
+| 2 | JS と Wasm が同じ UI／フルスタック適合例を実行 | 一部：UI 小アプリは実ブラウザで JS／Wasm の同一操作を比較する試験が追加された（Chromium 実測、Firefox／WebKit は CI 待ち）。フルスタックの実ブラウザ同一操作は未達 |
 | 3 | IDE が P1 の Docker/OCI 配布で、仕様表示・二版差分・版に結び付いた検証結果を表示し、出力選択可 | 未検証（Atelier）／本体は未達 |
 | 4 | LSP の AI 診断・仕様参照の維持、CLI と IDE の結果の自動一致 | LSP は本体にあり。IDE との自動一致は未検証 |
 | 5 | 段ごとの検証記録（適合・境界拒否・ブラウザ操作・コンテナ統合・安全承認） | 一部：本記録が棚卸しの初回。各段の PR に試験はあるが、まとまった記録は本記録のみ |
@@ -91,6 +91,7 @@ ADR 0043 の実装分割 5 段は、本体側では未着手（`sigil ide`・仕
 ## 4. 次段の候補（本 Issue では実装しない）
 
 1. **Wasm 出力の実ブラウザ試験**: CI `browser` ジョブに Wasm の UI／フルスタック小アプリを 3 エンジンで追加し、JS 出力と同じ操作・同じ表示・同じ拒否を比較（ADR 0042 決定 7）。
+   - 更新（Issue #943）: UI 小アプリ分は `tests/wasm_browser_943.rs` と CI `browser` ジョブで着手済み。残りはフルスタック小アプリ（候補 3 と共通）と、Firefox／WebKit の CI 実績の確認。
 2. **フルスタック成果物のコンテナ内確認**: `sigil build --target fullstack` の成果物を P1 コンテナで起動し、同一オリジンで静的配信と API を確認（ADR 0041 決定 7 の 4）。
 3. **フルスタックの実ブラウザ操作試験**: UI 操作 → `client.fetch` → 応答 → `update` → 画面更新を実ブラウザで（ADR 0041 決定 7 の 1）。
 4. **PR #940 の既知の限界**: ホスト割り当てのみで予備域を使い切る場合に `unreachable` が先に出る問題。#935 の上限と同性質で、停止の種類を保つ設計の検討が必要。

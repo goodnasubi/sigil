@@ -613,6 +613,24 @@ fn imports_are_a_closed_subset_of_the_dependency_closure() {
 }
 
 #[test]
+fn display_only_programs_are_valid_and_import_nothing() {
+    let dir = base("dispOnly");
+    for (ty, arg, name) in [("Int", "n", "int"), ("Bool", "n", "bool")] {
+        let src = format!(
+            "module app.main\n  targets browser\n  trust none\n\nfn start(n: {ty}) -> String\n  intent \"表示だけ\"\n  requires none\n  ensures none\n  effects none\n{{\n  return ui.display(&{arg});\n}}\n"
+        );
+        let b = build_wasm_checked(&dir, &src).unwrap();
+        // `inspect` は `WebAssembly.validate` が通ることも確かめる。
+        let (imports, _) = inspect(&dir, &b);
+        assert!(
+            imports.is_empty(),
+            "{name}: display だけなら import なし: {imports:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn same_input_gives_same_bytes() {
     let dir = base("det");
     let a = build_wasm(&dir, VALIDATION, &WOpts::default()).unwrap();

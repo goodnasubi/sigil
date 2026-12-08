@@ -454,10 +454,24 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
         }
     }
     let ui_on = !hosts.is_empty();
+    // `ui.display` は host を呼ばないが、Int・Bool の文字列化の補助関数が要る（host import は増やさない）。
+    let display_only = !ui_on
+        && order_ids.iter().any(|&f| {
+            p.funcs[f].blocks.iter().any(|b| {
+                matches!(
+                    &b.term,
+                    Term::Call {
+                        func: Callee::Builtin(Builtin::UiDisplay),
+                        ..
+                    }
+                )
+            })
+        });
     let (f_drain, f_feed_attrs, f_feed_kids, f_int_str, f_bool_str) = if ui_on {
         let base = next;
-        let _ = next + 5;
         (base, base + 1, base + 2, base + 3, base + 4)
+    } else if display_only {
+        (u32::MAX, u32::MAX, u32::MAX, next, next + 1)
     } else {
         (u32::MAX, u32::MAX, u32::MAX, u32::MAX, u32::MAX)
     };
@@ -582,6 +596,9 @@ pub fn generate_with(p: &Program, opts: &Options) -> Result<Vec<u8>, WasmBuildEr
                 }));
             }
         }
+        fns.push(mk(ui::int_str(&pg)));
+        fns.push(mk(ui::bool_str(&pg)));
+    } else if display_only {
         fns.push(mk(ui::int_str(&pg)));
         fns.push(mk(ui::bool_str(&pg)));
     }

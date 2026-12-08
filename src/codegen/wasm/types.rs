@@ -35,10 +35,11 @@ pub fn vt(t: &Ty) -> Option<u8> {
 }
 
 /// 入口の境界（引数・戻り値）に出せる型か（外なら理由）。値として持てる型（スカラー・`String`・`Bytes`・`List`・組・
-/// 利用者の構造体・列挙型・`Option`・`Result`）だけ。関数値・借用・`ParseError`・`std.ui` の値・`Secret` は出せない。
+/// 利用者の構造体・列挙型・`Option`・`Result`・`ParseError`）だけ。値の表現は JS 出力と同じ `null`（`ParseError` は中身を持たない）。
+/// 関数値・借用・`std.ui` の値・`Secret` は出せない。
 pub fn boundary_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), String> {
     match t {
-        Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str | Ty::Bytes => Ok(()),
+        Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str | Ty::Bytes | Ty::ParseError => Ok(()),
         Ty::List(i) => boundary_ty(p, i, seen),
         Ty::Tuple(ts) => ts.iter().try_for_each(|x| boundary_ty(p, x, seen)),
         Ty::Adt(id) => {

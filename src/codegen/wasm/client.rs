@@ -50,6 +50,7 @@ impl Client {
             Ty::Unit => r#"{"k":"unit"}"#.to_string(),
             Ty::Str => r#"{"k":"str"}"#.to_string(),
             Ty::Bytes => r#"{"k":"bytes"}"#.to_string(),
+            Ty::ParseError => r#"{"k":"perr"}"#.to_string(),
             Ty::List(e) => {
                 let e = self.desc(p, e);
                 format!(r#"{{"k":"list","e":{e}}}"#)

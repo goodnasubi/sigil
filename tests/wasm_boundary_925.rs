@@ -206,6 +206,66 @@ fn clone_units(p: (Unit, Int, String)) -> Int
   return n + n2;
 }
 
+struct Fail {
+  n: Int,
+  e: ParseError,
+  s: String
+}
+
+fn parse(s: String) -> Result<Int, ParseError>
+  intent "ParseError を戻り値に出す"
+  requires none
+  ensures none
+  effects none
+{
+  return s.parse_int();
+}
+
+fn perr_res(r: Result<Int, ParseError>) -> Result<Int, ParseError>
+  intent "ParseError を持つ Result をそのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return r;
+}
+
+fn perr_struct(f: Fail) -> Fail
+  intent "ParseError の欄を持つ構造体をそのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return f;
+}
+
+fn perr_list(xs: List<ParseError>) -> List<ParseError>
+  intent "ParseError の列をそのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return xs;
+}
+
+fn perr_pair(p: (ParseError, Int)) -> (ParseError, Int)
+  intent "ParseError を含む組をそのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return p;
+}
+
+fn perr_only(e: ParseError) -> ParseError
+  intent "ParseError そのものを引数と戻り値にする"
+  requires none
+  ensures none
+  effects none
+{
+  return e;
+}
+
 fn some_if(n: Int) -> Option<Int>
   intent "正なら Some"
   requires none
@@ -473,6 +533,15 @@ fn unsupported_boundary_types_are_rejected_before_writing() {
   targets browser
   trust none
 
+fn borrowed(x: &Int) -> Int
+  intent "借用の引数は両出力とも境界に出せない"
+  requires none
+  ensures none
+  effects none
+{
+  return x;
+}
+
 fn takes_fn(f: fn(Int) -> Int) -> Int
   intent "関数値は境界に出せない"
   requires none
@@ -481,19 +550,13 @@ fn takes_fn(f: fn(Int) -> Int) -> Int
 {
   return f(1);
 }
-
-fn parse(s: String) -> Result<Int, ParseError>
-  intent "ParseError は境界に出せない"
-  requires none
-  ensures none
-  effects none
-{
-  return s.parse_int();
-}
 "#,
     )
     .unwrap();
-    for f in ["takes_fn", "parse"] {
+    // 借用の引数は JS 出力も受けない（Issue #930 の確認。差分ではない）。
+    let (c, m) = build(&d, "js", "borrowed");
+    assert_eq!(c, 1, "js borrowed: {m}");
+    for f in ["takes_fn", "borrowed"] {
         let (c, m) = build(&d, "wasm", f);
         assert_eq!(c, 1, "{f}: {m}");
         assert!(
@@ -599,4 +662,43 @@ for (const k of Object.keys(out)) { console.log(k + " js " + out[k][0]); console
     assert!(!w.contains("\"kind\":\"internal\""), "{w}");
     let (_, w) = pair("elem");
     assert!(w.contains("\"ok\":true") && w.contains("\"v0\""), "{w}");
+}
+
+/// Issue #930: `ParseError` を入口の引数・戻り値に出せる。値の表現は JS 出力と同じ `null`（中身を持たない）。
+#[test]
+fn parse_error_matches_js() {
+    let d = dir("perr");
+    let r = same(
+        &d,
+        &[
+            ("parse", r#"["42"]"#),
+            ("parse", r#"["x"]"#),
+            ("parse", r#"[""]"#),
+            ("perr_res", r#"[en(0, 7n)]"#),
+            ("perr_res", r#"[en(1, null)]"#),
+            ("perr_struct", r#"[st([3n, null, "s"])]"#),
+            ("perr_list", r#"[[null, null]]"#),
+            ("perr_list", r#"[[]]"#),
+            ("perr_pair", r#"[[null, 9n]]"#),
+            ("perr_only", r#"[null]"#),
+        ],
+    );
+    assert_eq!(r[0], r#"{"ok":true,"value":{"tag":0,"fields":["42n"]}}"#);
+    assert_eq!(r[1], r#"{"ok":true,"value":{"tag":1,"fields":[null]}}"#);
+    assert_eq!(r[9], r#"{"ok":true,"value":null}"#);
+    // null 以外は入口の失敗（JS 出力と同じ文言）。
+    let bad = same(
+        &d,
+        &[
+            ("perr_only", r#"[0]"#),
+            ("perr_res", r#"[en(1, "e")]"#),
+            ("perr_list", r#"[[null, 1n]]"#),
+        ],
+    );
+    for x in bad {
+        assert!(
+            x.contains("\"kind\":\"entry\"") && x.contains("ParseError"),
+            "{x}"
+        );
+    }
 }

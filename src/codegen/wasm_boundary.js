@@ -9,7 +9,7 @@ function ldCustom(module, name) {
 }
 
 function ldIsHeap(d) {
-  return d.k !== "int" && d.k !== "float" && d.k !== "bool" && d.k !== "unit";
+  return d.k !== "int" && d.k !== "float" && d.k !== "bool" && d.k !== "unit" && d.k !== "perr";
 }
 
 // 入力値 `v0`（型記述子 `di0`）の検査と正規化した複製の作成。JS 出力の `conv(…, 0)` と同じ規則と文言（明示の積みで再帰しない）。
@@ -42,6 +42,10 @@ function ldNormalize(tys, di0, v0) {
         break;
       case "unit":
         if (v !== null) bad("null（Unit）でなければならない");
+        c[k] = v;
+        break;
+      case "perr":
+        if (v !== null) bad("null（ParseError）でなければならない");
         c[k] = v;
         break;
       case "str":
@@ -120,6 +124,7 @@ function ldNew(x, mem) {
       case "float": dv().setFloat64(addr, v, true); return;
       case "bool": dv().setInt32(addr, v ? 1 : 0, true); return;
       case "unit": return;
+      case "perr": dv().setInt32(addr, 0, true); return;
       default: dv().setInt32(addr, block(tys, di, v, q), true);
     }
   };
@@ -181,6 +186,7 @@ function ldPut(x, mem, tys, di, v, out) {
   switch (d.k) {
     case "int": case "float": out.push(v); return;
     case "bool": out.push(v ? 1 : 0); return;
+    case "perr": out.push(0); return;
     case "unit": return;
   }
   const q = [];
@@ -197,7 +203,7 @@ function ldGet(mem, tys, di, raw) {
   switch (d.k) {
     case "int": case "float": return raw;
     case "bool": return raw !== 0;
-    case "unit": return null;
+    case "unit": case "perr": return null;
   }
   const dv = () => new DataView(mem.buffer);
   const dec = new TextDecoder("utf-8", { fatal: true });
@@ -209,7 +215,7 @@ function ldGet(mem, tys, di, raw) {
       case "int": cont[key] = dv().getBigInt64(addr, true); break;
       case "float": cont[key] = dv().getFloat64(addr, true); break;
       case "bool": cont[key] = dv().getInt32(addr, true) !== 0; break;
-      case "unit": cont[key] = null; break;
+      case "unit": case "perr": cont[key] = null; break;
       default: q.push([ei, dv().getInt32(addr, true), cont, key]);
     }
   };

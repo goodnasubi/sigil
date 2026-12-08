@@ -119,7 +119,17 @@ function invokeWasm(module, args, host) {
               const s = new TextDecoder().decode(new Uint8Array(bytes));
               bytes.length = 0;
               if (hostErr !== null) return;
-              try { traceDrop(s); } catch (e) { hostErr = "host.traceDrop の例外: " + String(e); }
+              try {
+                const r = traceDrop.call(host, s);
+                if (r !== undefined && r !== null && typeof r.then === "function") {
+                  try { r.then(undefined, () => {}); } catch (_) {}
+                  hostErr = "host.traceDrop が Promise を返した";
+                }
+              } catch (e) {
+                let m;
+                try { m = String(e); } catch (_) { m = "（文字列にできない例外値）"; }
+                hostErr = "host.traceDrop が例外を投げた: " + m;
+              }
             },
           },
         }

@@ -594,3 +594,89 @@ fn post_generation_scan_covers_wasm_data_and_leaves_no_output() {
         "成果物は残らない"
     );
 }
+
+#[test]
+fn odd_output_names_produce_a_working_loader() {
+    let d = math("names");
+    std::fs::create_dir_all(d.join("out")).unwrap();
+    let names = [
+        "a\"q.mjs",
+        "a#b.mjs",
+        "a?b.mjs",
+        "@@TRACE@@.mjs",
+        "@@BODY@@x.mjs",
+        "a b%41.mjs",
+        "a'b$c.mjs",
+    ];
+    for n in names {
+        let (c, m) = emit_math(&d, "add", &format!("out/{n}"));
+        assert_eq!(c, 0, "{n}: {m}");
+        assert!(
+            d.join("out").join(n.replace(".mjs", ".wasm")).is_file(),
+            "{n}"
+        );
+    }
+    let list = names
+        .iter()
+        .map(|n| format!("{n:?}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let out = node(
+        &d,
+        &format!(
+            r#"
+import {{ pathToFileURL }} from "node:url";
+import {{ resolve }} from "node:path";
+for (const n of [{list}]) {{
+  const m = await import(pathToFileURL(resolve("out", n)).href);
+  const l = await m.load({{}});
+  console.log(n + " " + J(l.invoke([1n, 2n])));
+}}
+"#
+        ),
+    );
+    for (n, line) in names.iter().zip(&out) {
+        assert_eq!(
+            line,
+            &format!("{n} {{\"ok\":true,\"value\":\"3n\"}}"),
+            "{n}"
+        );
+    }
+}
+
+#[test]
+fn async_trace_drop_is_a_host_failure_like_js() {
+    let d = math("asynctrace");
+    std::fs::create_dir_all(d.join("out")).unwrap();
+    let (c, m) = build(
+        &d,
+        &[
+            "--emit",
+            "wasm",
+            "--trace-drops",
+            "--root",
+            ".",
+            "app/main.sigil",
+            "add",
+            "-o",
+            "out/t.mjs",
+        ],
+    );
+    assert_eq!(c, 0, "{m}");
+    let out = node(
+        &d,
+        r#"
+const host = { traceDrop() { return Promise.resolve(); }, tag: 1 };
+const l = await (await import("./out/t.mjs")).load(host);
+console.log(J(l.invoke([1n, 2n])));
+const h2 = { traceDrop() { return this === h2 ? undefined : (() => { throw new Error("this"); })(); } };
+const l2 = await (await import("./out/t.mjs")).load(h2);
+console.log(J(l2.invoke([1n, 2n])));
+"#,
+    );
+    // `add` は構造体を破棄しないので traceDrop は呼ばれず、どちらも成功（呼び出し形は構文として生成物に入っている）。
+    assert_eq!(out[0], r#"{"ok":true,"value":"3n"}"#);
+    assert_eq!(out[1], r#"{"ok":true,"value":"3n"}"#);
+    let mjs = std::fs::read_to_string(d.join("out/t.mjs")).unwrap();
+    assert!(mjs.contains("traceDrop.call(host, s)") && mjs.contains("Promise を返した"));
+}

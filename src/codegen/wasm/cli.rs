@@ -44,6 +44,11 @@ pub fn wasm_path(out: &Path) -> Result<PathBuf, WasmCliError> {
             "--emit wasm の出力 -o は .mjs のファイル名（同じ名前の .wasm を隣に作る）".into(),
         )));
     }
+    if out.file_name().and_then(|n| n.to_str()).is_none() {
+        return Err(WasmCliError::Run(RunError::Entry(
+            "--emit wasm の出力名は UTF-8 でなければならない".into(),
+        )));
+    }
     if out.file_stem().is_none_or(|s| s.is_empty()) {
         return Err(WasmCliError::Run(RunError::Entry(
             "--emit wasm の出力名が空".into(),
@@ -436,14 +441,21 @@ fn loader_text(
         let body = include_str!("../wasm_invoke.js").to_string();
         (String::new(), body, "")
     };
-    let text = include_str!("../wasm_loader.js")
-        .replace("@@SHA@@", &sha256_hex(bytes))
-        .replace("@@WASM@@", wasm_name)
-        .replace("@@TRACE@@", if trace_drops { "true" } else { "false" })
-        .replace("@@PARAMS@@", &format!("[{ps}]"))
-        .replace("@@RET@@", ret)
-        .replace("@@BODY@@", &body)
-        .replace("@@UI_EXPORT@@", ui_export);
+    let sha = sha256_hex(bytes);
+    let url_name = percent_encode(wasm_name);
+    let params = format!("[{ps}]");
+    let text = fill(
+        include_str!("../wasm_loader.js"),
+        &[
+            ("SHA", &sha),
+            ("WASM", &url_name),
+            ("TRACE", if trace_drops { "true" } else { "false" }),
+            ("PARAMS", &params),
+            ("RET", ret),
+            ("BODY", &body),
+            ("UI_EXPORT", ui_export),
+        ],
+    );
     if host.is_empty() {
         text
     } else {
@@ -451,9 +463,60 @@ fn loader_text(
     }
 }
 
+/// URL の 1 要素として安全な形（英数字と `-._~` 以外を `%XX` にする）。JS の文字列の中でも特殊な文字が残らない。
+fn percent_encode(name: &str) -> String {
+    let mut o = String::new();
+    for b in name.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            o.push(b as char);
+        } else {
+            o.push_str(&format!("%{b:02X}"));
+        }
+    }
+    o
+}
+
+/// `@@KEY@@` を、テンプレートの左から 1 回だけ走査して置き換える。置換した値の中は走査しない（値が `@@…@@` を含んでも
+/// 二重に置換されない）。
+fn fill(template: &str, vals: &[(&str, &str)]) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(at) = rest.find("@@") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 2..];
+        let hit = vals
+            .iter()
+            .find(|(k, _)| after.starts_with(k) && after[k.len()..].starts_with("@@"));
+        match hit {
+            Some((k, v)) => {
+                out.push_str(v);
+                rest = &after[k.len() + 2..];
+            }
+            None => {
+                out.push_str("@@");
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 // ---------------------------------------------------------------- 書き出し
 
-/// 2 つの一時ファイルへ書いてから置き換える。どちらかが失敗したら、一時ファイルを消し、既存の出力も元に戻す。
+/// 排他的に（既存のファイルやシンボリックリンクを辿らず）一時ファイルを作って書く。
+fn write_new(p: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(p)?;
+    f.write_all(data)?;
+    f.sync_all()
+}
+
+/// 2 つの一時ファイルへ書いてから置き換える。既存の `.wasm` は読み直さず、名前の付け替えで退避する。
+/// どこかで失敗したら、一時ファイルを消し、既存の出力を元に戻す。
 fn write_pair(
     mjs: &Path,
     mjs_text: &str,
@@ -461,44 +524,58 @@ fn write_pair(
     wasm_bytes: &[u8],
 ) -> Result<(), WasmCliError> {
     let pid = std::process::id();
-    let tmp = |p: &Path| {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = |p: &Path, tag: &str| {
         let n = p
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        p.with_file_name(format!(".{n}.{pid}.tmp"))
+        p.with_file_name(format!(".{n}.{pid}.{nonce}.{tag}"))
     };
-    let (tm, tw) = (tmp(mjs), tmp(wasm));
+    let (tm, tw, bw) = (tmp(mjs, "tmp"), tmp(wasm, "tmp"), tmp(wasm, "old"));
     let cleanup = || {
         let _ = std::fs::remove_file(&tm);
         let _ = std::fs::remove_file(&tw);
     };
     let io = |p: &Path, e: std::io::Error| WasmCliError::Internal(format!("{}: {e}", p.display()));
-    if let Err(e) = std::fs::write(&tw, wasm_bytes) {
+    if let Err(e) = write_new(&tw, wasm_bytes) {
         cleanup();
         return Err(io(&tw, e));
     }
-    if let Err(e) = std::fs::write(&tm, mjs_text) {
+    if let Err(e) = write_new(&tm, mjs_text.as_bytes()) {
         cleanup();
         return Err(io(&tm, e));
     }
-    // 既存の出力は、置き換えに失敗したら戻せるよう退避する。
-    let old_w = std::fs::read(wasm).ok();
+    // 既存の `.wasm` は退避する（無ければ何もしない。それ以外の失敗は書き出す前に止める）。
+    let had = match std::fs::rename(wasm, &bw) {
+        Ok(()) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => {
+            cleanup();
+            return Err(io(wasm, e));
+        }
+    };
+    let restore = || {
+        let _ = std::fs::remove_file(wasm);
+        if had {
+            let _ = std::fs::rename(&bw, wasm);
+        }
+    };
     if let Err(e) = std::fs::rename(&tw, wasm) {
         cleanup();
+        restore();
         return Err(io(wasm, e));
     }
     if let Err(e) = std::fs::rename(&tm, mjs) {
         cleanup();
-        match old_w {
-            Some(b) => {
-                let _ = std::fs::write(wasm, b);
-            }
-            None => {
-                let _ = std::fs::remove_file(wasm);
-            }
-        }
+        restore();
         return Err(io(mjs, e));
+    }
+    if had {
+        let _ = std::fs::remove_file(&bw);
     }
     Ok(())
 }

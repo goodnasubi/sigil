@@ -113,16 +113,6 @@ impl Ck {
 
     /// 本体の終わり: 繰り延べた性質の制約を調べ、決まっていない型変数があれば `CannotInfer`。
     pub(super) fn finish(&mut self) -> R<()> {
-        for (t, span, what) in std::mem::take(&mut self.mount_inst) {
-            let t = self.zonk(&t);
-            if self.owns_mount(&t, &mut Vec::new()) {
-                return Err(Error::new(
-                    ErrorKind::ConstraintUnsatisfied,
-                    span,
-                    format!("{what}の型引数に `UiMount` を持つ型 `{}` は渡せない（総称の中での破棄が DOM の切り離し `dom` を隠してしまう。ADR 0040 決定 3）", self.sh(&t)),
-                ));
-            }
-        }
         let pend = std::mem::take(&mut self.pending);
         let mut unknown = None;
         for p in &pend {
@@ -136,6 +126,16 @@ impl Ck {
                     ))
                 }
                 None => unknown = Some(p.span),
+            }
+        }
+        for (t, span, what) in std::mem::take(&mut self.mount_inst) {
+            let t = self.zonk(&t);
+            if self.owns_mount(&t, &mut Vec::new()) {
+                return Err(Error::new(
+                    ErrorKind::ConstraintUnsatisfied,
+                    span,
+                    format!("{what}の型引数に `UiMount` を持つ型 `{}` は渡せない（総称の中での破棄が DOM の切り離し `dom` を隠してしまう。ADR 0040 決定 3）", self.sh(&t)),
+                ));
             }
         }
         let tpend = std::mem::take(&mut self.trait_pending);

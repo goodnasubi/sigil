@@ -388,3 +388,43 @@ fn verify_fixes_the_shape_of_ui_types_and_scans_globals() {
     });
     assert!(p.ui_use().unwrap().contains("大域"));
 }
+
+#[test]
+fn generic_methods_cannot_take_mount_owning_types() {
+    // 利用者定義の総称型のメソッド（`impl` の型引数）。
+    let holder = "struct Holder<T> {\n  v: T\n}\n\nimpl<T> Holder<T> {\n  fn drop_it(self: Holder<T>) -> Unit\n    intent \"x\"\n    requires none\n    ensures none\n    effects none\n  {\n  }\n}\n\n";
+    let f = func(
+        "f(m: UiMount) -> Unit",
+        "none",
+        "  let h = Holder { v: m };\n  h.drop_it();",
+    );
+    let (c, m) = check_src(&format!("{holder}{f}"));
+    assert_eq!(c, 1, "{m}");
+    assert!(m.contains("UiMount"), "{m}");
+    // `UiMount` を持たない型なら通る。
+    let f = func(
+        "f(n: Int) -> Unit",
+        "none",
+        "  let h = Holder { v: n };\n  h.drop_it();",
+    );
+    let (c, m) = check_src(&format!("{holder}{f}"));
+    assert_eq!(c, 0, "{m}");
+    // メソッド自身の型引数。
+    let sink = "struct Unit1 {\n  n: Int\n}\n\nimpl Unit1 {\n  fn sink<T>(self: Unit1, x: T) -> Unit\n    intent \"x\"\n    requires none\n    ensures none\n    effects none\n  {\n  }\n}\n\n";
+    let f = func(
+        "f(m: UiMount) -> Unit",
+        "none",
+        "  let u = Unit1 { n: 1 };\n  u.sink(m);",
+    );
+    let (c, m) = check_src(&format!("{sink}{f}"));
+    assert_eq!(c, 1, "{m}");
+    assert!(m.contains("UiMount"), "{m}");
+    // 標準の入れ物のメソッドは例外（ADR 補足の限界）。
+    let f = func(
+        "f(m: UiMount) -> Option<UiMount>",
+        "none",
+        "  let o = Some(m);\n  return o;",
+    );
+    let (c, m) = check_src(&f);
+    assert_eq!(c, 0, "{m}");
+}

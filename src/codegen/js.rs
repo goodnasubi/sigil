@@ -983,7 +983,7 @@ impl<'a> Gen<'a> {
 
     /// 入口の引数・戻り値にできる型（借用を含まない値の型）。
     fn boundary_ty(&self, t: &Ty) -> bool {
-        // 共有・可変の入れ物は局所の値としてだけ扱い、入口の境界には出さない（生成前に拒否する）。
+        // 共有・可変の入れ物は入口の境界には出さない（生成前に拒否する。欄・要素に持つ型は `has_ref` が外す）。
         let bare = match t {
             Ty::Ref(x) | Ty::MutRef(x) => &**x,
             x => x,
@@ -1056,14 +1056,15 @@ impl<'a> Gen<'a> {
     /// `Cell<T>`・`Shared<T>`・`Shared<Cell<T>>` のうち、`T` がスカラ・`String`、または対応集合の構造体・列挙型・組・一覧・`Bytes` のもの。
     /// 中身の破棄は `dropVal` が最後の持ち主の破棄で行う。
     fn box_ok(&self, t: &Ty, vis: &mut HashSet<TypeId>) -> bool {
-        let mut payload = |t: &Ty| match t {
-            Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str => true,
-            Ty::Tuple(_) | Ty::Adt(_) | Ty::List(_) | Ty::Bytes => self.ty_ok(t, vis),
-            _ => false,
+        // 中身はスカラ・String・対応集合の集成値、または別の箱（入れ子。ADR 0084 決定 1）。
+        let x = match t {
+            Ty::Shared(x) | Ty::Cell(x) => &**x,
+            _ => return false,
         };
-        match t {
-            Ty::Cell(x) => payload(x),
-            Ty::Shared(x) => payload(x) || matches!(&**x, Ty::Cell(y) if payload(y)),
+        match x {
+            Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str => true,
+            Ty::Tuple(_) | Ty::Adt(_) | Ty::List(_) | Ty::Bytes => self.ty_ok(x, vis),
+            Ty::Shared(_) | Ty::Cell(_) => self.box_ok(x, vis),
             _ => false,
         }
     }
@@ -1080,8 +1081,8 @@ impl<'a> Gen<'a> {
                 self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Agg)
             }
             Ty::FnRef(..) => self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Fun),
-            // `Shared<Cell<T>>`・`Cell<T>`・`Shared<T>`（`T` は値渡しの型）は局所の値としてだけ扱う（構造体の欄・一覧の要素・捕捉・境界には出せない。
-            // `ty_ok` は集成値の中身の検査なので、ここへは含めない）。
+            // `Shared<Cell<T>>`・`Cell<T>`・`Shared<T>` は、局所・構造体の欄・一覧の要素・捕捉に持てる（`ty_ok` が同じ `box_ok` で許す）。
+            // 入口の境界には出せない（`has_ref` が箱を含む型を外す）。入れ子は `box_ok` が許す（ADR 0084 決定 1）。
             Ty::Shared(_) | Ty::Cell(_) => self.box_ok(t, &mut HashSet::new()).then_some(Sc::Agg),
             Ty::Ref(inner) => self.sc(inner),
             // `&mut` は場所への参照 `{ c, k }`（持ち主と鍵。指す先は `c[k]`）。

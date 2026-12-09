@@ -568,8 +568,12 @@ impl<'a> FnGen<'a> {
                 self.agg_block(tag, ops, &ftys);
             }
             Rvalue::Ref(pl) | Rvalue::RefMut(pl) => {
-                let (w, _) = self.resolve(pl);
+                let (w, pty) = self.resolve(pl);
                 match w {
+                    // `Unit` は値を持たない（局所も枠もない）。借用は読まれない番地（0）を積む（`load_addr` が捨てる）。
+                    Where::Local(n) if n == NONE && pty == Ty::Unit => {
+                        self.code.i32c(0);
+                    }
                     Where::Frame(o) => {
                         self.code.lget(self.fp).i32c(o as i32).i32_add();
                     }
@@ -1139,9 +1143,21 @@ impl<'a> FnGen<'a> {
                         self.code.call(self.pg.sh(super::show::E_SHOW_FLOAT));
                         self.code.call(self.pg.sh(super::show::E_SINK_END));
                     }
+                    Ty::Unit => {
+                        // 評価器・JS 出力と同じ `()`。値は持たないので、出力先へ 2 文字だけ渡す。
+                        self.code.call(self.pg.sh(super::show::E_SINK_BEGIN));
+                        for b in *b"()" {
+                            self.code
+                                .i32c(b as i32)
+                                .call(self.pg.sh(super::show::E_EMIT));
+                        }
+                        self.code.call(self.pg.sh(super::show::E_SINK_END));
+                    }
                     other => {
                         // `Displayable` は Int・Float・Bool・Unit・String だけ。ここへ来るのは検査器を通らない型。
-                        self.bad(format!("console.log の {other:?}（Int・Float・Bool・String のみ。Unit は借用の対象が未対応）"));
+                        self.bad(format!(
+                            "console.log の {other:?}（Int・Float・Bool・Unit・String のみ）"
+                        ));
                         return;
                     }
                 }

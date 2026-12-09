@@ -567,7 +567,7 @@ pub(crate) fn generate_report_checked(
     let b_cmp = b_eq + nt;
     let b_clone = b_cmp + nt;
     let b_show = b_clone + nt;
-    // `console.log` の引数が Float なら、文字列化の補助関数（`show.rs`）が要る。`Displayable` は Int・Float・Bool・Unit・String
+    // `console.log` の引数が Float・Unit なら、文字列化の補助関数（`show.rs`）が要る。`Displayable` は Int・Float・Bool・Unit・String
     // だけ（集成値は検査器が拒否する。`check::unify`）。Int・Bool・String は `ui.display` と同じ補助関数で済む。
     let console_show = order_ids.iter().any(|&f| {
         p.funcs[f].blocks.iter().any(|b| match &b.term {
@@ -580,7 +580,7 @@ pub(crate) fn generate_report_checked(
                 while let Ty::Ref(i) | Ty::MutRef(i) = t.clone() {
                     t = *i;
                 }
-                matches!(t, Ty::Float)
+                matches!(t, Ty::Float | Ty::Unit)
             }),
             _ => false,
         })

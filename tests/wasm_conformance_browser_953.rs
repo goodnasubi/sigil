@@ -2322,6 +2322,13 @@ fn path_and_unsupported_shared_cell_shapes_stay_rejected_before_generation() {
             "対",
         ),
         (
+            "shared_string_get",
+            "",
+            "state",
+            "let t = Shared.new(Cell.new(\"a\"));\n  let g = t.get();\n  return n;",
+            "Copyable",
+        ),
+        (
             "shared_captured",
             "",
             "state",
@@ -2345,6 +2352,46 @@ fn path_and_unsupported_shared_cell_shapes_stay_rejected_before_generation() {
                 !dir.join(format!("out_{emit}.wasm")).exists(),
                 "{tag} {emit}: 失敗時に .wasm を残さない"
             );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    // 入口の引数・戻り値が `Shared`／`Cell` の形は、JS・Wasm とも生成前に拒否する（実行時まで持ち越さない）。
+    for (tag, sig, effects, body) in [
+        (
+            "entry_ret_shared",
+            "(n: Int) -> Shared<Cell<Int>>",
+            "none",
+            "return Shared.new(Cell.new(n));",
+        ),
+        (
+            "entry_ret_cell",
+            "(n: Int) -> Cell<Int>",
+            "none",
+            "return Cell.new(n);",
+        ),
+        (
+            "entry_arg_shared",
+            "(c: Shared<Cell<Int>>) -> Int",
+            "state",
+            "return c.get();",
+        ),
+        (
+            "entry_arg_cell",
+            "(c: Cell<Int>) -> Int",
+            "none",
+            "return 0;",
+        ),
+    ] {
+        let dir = base(&format!("reject_{tag}"));
+        let src = format!(
+            "\npub fn main{sig}\n  intent \"未対応の境界\"\n  requires none\n  ensures none\n  effects {effects}\n{{\n  {body}\n}}\n"
+        );
+        write_main(&dir, &src);
+        for emit in ["js", "wasm"] {
+            let out = dir.join(format!("out_{emit}.mjs"));
+            let o = build(&dir, emit, "app/main.sigil", "main", &out);
+            assert_eq!(o.status.code(), Some(1), "{tag} {emit}");
+            assert!(!out.exists(), "{tag} {emit}: 失敗時に .mjs を残さない");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -982,7 +982,14 @@ impl<'a> Gen<'a> {
 
     /// 入口の引数・戻り値にできる型（借用を含まない値の型）。
     fn boundary_ty(&self, t: &Ty) -> bool {
-        self.sc(t).is_some() && !self.has_ref(t, &mut HashSet::new())
+        // 共有・可変の入れ物は局所の値としてだけ扱い、入口の境界には出さない（生成前に拒否する）。
+        let bare = match t {
+            Ty::Ref(x) | Ty::MutRef(x) => &**x,
+            x => x,
+        };
+        !matches!(bare, Ty::Shared(_) | Ty::Cell(_))
+            && self.sc(t).is_some()
+            && !self.has_ref(t, &mut HashSet::new())
     }
 
     /// 型が借用か関数値を含むか（入口の引数・戻り値にはできない）。

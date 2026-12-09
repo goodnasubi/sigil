@@ -127,8 +127,9 @@ pub struct Prog<'a> {
     pub exhaust: BTreeMap<StopId, StopId>,
     /// 組み込みが自分で起こす停止の合成地点（呼び出しの地点と同じ関数・行・`during` で、種類だけが違う）。呼び出しの地点の種類は
     /// 常に `StackExhausted` なので、評価器と同じ種類で報告するのに使う: `List.min`／`max` の空の一覧（`StdRequiresViolated`）、
-    /// `List.sum`（Int）の桁あふれ（`Overflow`）。値は（合成地点の番号、種類）。
-    pub kind_stop: BTreeMap<StopId, (StopId, StopKind)>,
+    /// `List.sum`（Int）の桁あふれ（`Overflow`）。要素は（呼び出しの地点、種類、合成地点の番号）。同じ行の呼び出しは同じ呼び出しの
+    /// 地点を共有するので、呼び出しの地点だけでなく種類でも引く（`kind_site`）。
+    pub kind_stop: Vec<(StopId, StopKind, StopId)>,
 }
 
 impl Prog<'_> {
@@ -181,6 +182,13 @@ impl Prog<'_> {
     /// 文字列化の下回り（`show::E_*`）の関数番号。
     pub fn sh(&self, k: u32) -> u32 {
         self.i_sh + k
+    }
+    /// 呼び出しの地点 `stop` と同じ位置で、種類が `kind` の合成地点の番号。
+    pub fn kind_site(&self, stop: StopId, kind: StopKind) -> Option<StopId> {
+        self.kind_stop
+            .iter()
+            .find(|(o, k, _)| *o == stop && *k == kind)
+            .map(|(_, _, n)| *n)
     }
     pub fn f_disp(&self, tid: u32) -> u32 {
         self.disp[&tid]
@@ -693,7 +701,7 @@ pub(crate) fn generate_report_checked(
             }
         }
     }
-    let mut kind_stop: BTreeMap<StopId, (StopId, StopKind)> = BTreeMap::new();
+    let mut kind_stop: Vec<(StopId, StopKind, StopId)> = vec![];
     for &(f, _) in &order {
         for b in &p.funcs[f].blocks {
             if let Term::Call {
@@ -707,8 +715,10 @@ pub(crate) fn generate_report_checked(
                     Builtin::ListSumInt => StopKind::Overflow,
                     _ => continue,
                 };
-                let n = p.stop_sites.len() + exhaust.len() + kind_stop.len();
-                kind_stop.entry(*stop).or_insert((n, kind));
+                if !kind_stop.iter().any(|(o, k, _)| o == stop && *k == kind) {
+                    let n = p.stop_sites.len() + exhaust.len() + kind_stop.len();
+                    kind_stop.push((*stop, kind, n));
+                }
             }
         }
     }
@@ -1160,7 +1170,7 @@ fn stops_json(
     p: &Program,
     order: &[(FuncId, Option<FuncId>)],
     exhaust: &BTreeMap<StopId, StopId>,
-    kind_stop: &BTreeMap<StopId, (StopId, StopKind)>,
+    kind_stop: &[(StopId, StopKind, StopId)],
 ) -> String {
     let mut ids = BTreeSet::new();
     for &(f, _) in order {
@@ -1186,7 +1196,7 @@ fn stops_json(
             entries.push((*syn, site, StopKind::ResourceExhausted));
         }
     }
-    for (orig, (syn, kind)) in kind_stop {
+    for (orig, kind, syn) in kind_stop {
         if let Some(site) = p.stop_sites.get(*orig) {
             entries.push((*syn, site, *kind));
         }

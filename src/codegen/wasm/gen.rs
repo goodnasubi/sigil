@@ -9,6 +9,7 @@ use super::helpers::slot_cmp;
 use super::rt::*;
 use super::types::*;
 use super::Prog;
+use crate::exec::StopKind;
 use crate::ir::*;
 
 const NONE: u32 = u32::MAX;
@@ -1163,7 +1164,7 @@ impl<'a> FnGen<'a> {
                     self.bad(format!("List.min／max の要素 {et:?}"));
                     return;
                 }
-                let Some(&(std, _)) = self.pg.kind_stop.get(&stop) else {
+                let Some(std) = self.pg.kind_site(stop, StopKind::StdRequiresViolated) else {
                     self.bad("List.min／max の停止地点".into());
                     return;
                 };
@@ -1507,7 +1508,7 @@ impl<'a> FnGen<'a> {
             }
             ListSumInt => {
                 // 評価器と同じ: 先頭から順に検査つきで足し、あふれたら停止。
-                let Some(&(over, _)) = self.pg.kind_stop.get(&stop) else {
+                let Some(over) = self.pg.kind_site(stop, StopKind::Overflow) else {
                     self.bad("List.sum の停止地点".into());
                     return;
                 };

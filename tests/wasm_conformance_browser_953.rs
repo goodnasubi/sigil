@@ -43,6 +43,9 @@ fn i(n: i64) -> Arg {
     Arg::Int(n)
 }
 
+/// 2 つ足すと `Int` が桁あふれする値（2^62）。
+const B: i64 = 1 << 62;
+
 /// Wasm の対応集合（`Option.unwrap_or` 等の未対応の操作を含まない）に合わせた共通事例。
 fn case_modules() -> Vec<CaseModule> {
     vec![
@@ -1007,6 +1010,46 @@ pub fn main(n: Int, k: Int, m: Int) -> (Int, Int, Int)
                 vec![i(3), i(1_600_000_000_000_000_000), i(2)],
                 vec![i(3), i(5), i(2)],
                 vec![i(0), i(0), i(1)],
+            ],
+        },
+        // 同じ行に `List.sum`（Int）と `List.min`／`max` がある場合（呼び出しの停止地点を共有する）: 桁あふれは `Overflow`、空の一覧は
+        // `StdRequiresViolated` のまま、どちらの順序でも評価器・JS と種類が一致する。
+        CaseModule {
+            tag: "list_sum_min_same_line",
+            spec: "I",
+            src: r#"
+pub fn main(a: Int, e: Int, m: Int) -> Int
+  intent "同じ行の sum と min／max"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  xs.push(a);
+  xs.push(a);
+  let mut ys = List.new();
+  if e == 1 {
+    ys.push(3);
+    ys.push(4);
+  }
+  if m == 0 { return xs.sum() + ys.min(); }
+  if m == 1 { return ys.min() + xs.sum(); }
+  if m == 2 { return xs.sum() + ys.max(); }
+  return ys.max() + xs.sum();
+}
+"#,
+            cases: vec![
+                vec![i(1), i(1), i(0)],
+                vec![i(B), i(1), i(0)],
+                vec![i(1), i(0), i(0)],
+                vec![i(B), i(0), i(0)],
+                vec![i(B), i(1), i(1)],
+                vec![i(1), i(0), i(1)],
+                vec![i(B), i(0), i(1)],
+                vec![i(B), i(1), i(2)],
+                vec![i(1), i(0), i(2)],
+                vec![i(B), i(0), i(3)],
+                vec![i(1), i(0), i(3)],
             ],
         },
         // `List.map` の要素が `String`（複製して渡し、関数が受け取って返す）。`List<List<Int>>` の要素も複製して渡す。

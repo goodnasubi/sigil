@@ -207,7 +207,7 @@ function ldGet(mem, tys, di, raw) {
     case "unit": case "perr": return null;
   }
   const dv = () => new DataView(mem.buffer);
-  const dec = new TextDecoder("utf-8", { fatal: true });
+  const dec = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const root = [undefined];
   const q = [[di, raw, root, 0]];
   const slot = (ei, addr, cont, key) => {
@@ -369,7 +369,7 @@ function invokeWasm(module, args, host) {
       imports.sigil_debug = {
         trace_byte: (b) => { bytes.push(b); },
         trace_end: () => {
-          const s = new TextDecoder().decode(new Uint8Array(bytes));
+          const s = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(bytes));
           bytes.length = 0;
           if (traceDead) return;
           try {
@@ -397,7 +397,7 @@ function invokeWasm(module, args, host) {
         }
         let text;
         try {
-          text = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(mem.buffer, p, n));
+          text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(new Uint8Array(mem.buffer, p, n));
         } catch (_) {
           hostErr = "console.log の文字列が妥当な UTF-8 でない";
           logFailed = true;

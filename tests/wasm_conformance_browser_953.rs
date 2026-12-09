@@ -495,6 +495,35 @@ pub fn main(t: String, k: Int) -> (String, List<String>, Int)
                 vec![Arg::Str(" a\nb \n".into()), i(1)],
             ],
         },
+        // 先頭が U+FEFF（BOM と同じ符号位置）の文字列（Issue #967）。入口の引数・戻り値・`console.log`・`List<String>` を境界で往復しても、
+        // 先頭の U+FEFF を失わない（評価器・JS 出力と一致）。U+FEFF は空白ではないので `trim` でも残る。
+        CaseModule {
+            tag: "feff_boundary",
+            spec: "T(S,L(S),I)",
+            src: r#"
+pub fn main(t: String, k: Int) -> (String, List<String>, Int)
+  intent "先頭が U+FEFF の文字列の往復"
+  requires none
+  ensures none
+  effects console
+{
+  console.log(&t);
+  let tr = t.trim();
+  console.log(&tr);
+  let ls = t.lines();
+  return (t, ls, tr.char_count() + k);
+}
+"#,
+            cases: vec![
+                vec![Arg::Str("\u{feff}".into()), i(0)],
+                vec![Arg::Str("\u{feff}abc".into()), i(1)],
+                vec![Arg::Str("\u{feff}\u{feff}x\n\u{feff}y\r\n".into()), i(2)],
+                vec![Arg::Str(" \u{feff} y \u{feff}".into()), i(3)],
+                vec![Arg::Str("\u{feff}héllo🌍".into()), i(4)],
+                vec![Arg::Str("a\u{feff}".into()), i(5)],
+                vec![Arg::Str("\u{feff}".into()), i(i64::MAX)],
+            ],
+        },
     ]
 }
 
@@ -950,7 +979,7 @@ const decode = (a) => {
   }
   if (a.startsWith("s:")) {
     const bytes = new Uint8Array((a.slice(2).match(/../g) || []).map((h) => parseInt(h, 16)));
-    return new TextDecoder().decode(bytes);
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
   }
   if (a.startsWith("b:")) return a.slice(2) === "true";
   throw new Error("bad arg " + a);

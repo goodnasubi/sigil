@@ -193,7 +193,7 @@ function strNew(s) {
 }
 
 function readStr(addr, len) {
-  return new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(H.mem.buffer, addr, len));
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(new Uint8Array(H.mem.buffer, addr, len));
 }
 
 function failOf(e) {
@@ -705,7 +705,7 @@ export function mountWasm(module, rootElement, host) {
     const sigil_debug = {
       trace_byte: (b) => { dbg.trace.push(b); },
       trace_end: () => {
-        const s = new TextDecoder().decode(new Uint8Array(dbg.trace));
+        const s = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(dbg.trace));
         dbg.trace = [];
         if (host && typeof host.traceDrop === "function") host.traceDrop(s);
       },

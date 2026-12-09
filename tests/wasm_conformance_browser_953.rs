@@ -2250,6 +2250,12 @@ fn path_cell_shared_stay_rejected_before_generation_in_js_and_wasm() {
             "let c = Shared.new(Cell.new(1));\n  c.set(2);\n  return c.get();",
             "Cell",
         ),
+        (
+            "shared_only",
+            "none",
+            "let c = Shared.new(1);\n  return n;",
+            "Shared",
+        ),
     ] {
         let dir = base(&format!("reject_{tag}"));
         let src = format!(
@@ -2263,6 +2269,10 @@ fn path_cell_shared_stay_rejected_before_generation_in_js_and_wasm() {
             let err = String::from_utf8_lossy(&o.stderr);
             assert!(err.contains(needle), "{tag} {emit}: {err}");
             assert!(!out.exists(), "{tag} {emit}: 失敗時に .mjs を残さない");
+            assert!(
+                !dir.join(format!("out_{emit}.wasm")).exists(),
+                "{tag} {emit}: 失敗時に .wasm を残さない"
+            );
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

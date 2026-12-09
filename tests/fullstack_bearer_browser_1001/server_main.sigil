@@ -1,0 +1,55 @@
+module app.server_main
+  targets server
+  trust none
+
+use app.shared_dto.GreetReq;
+use app.shared_dto.GreetResp;
+use app.shared_dto.greet_endpoint;
+use app.shared_dto.greet_resp;
+
+fn secret(r: GreetReq, id: AuthIdentity) -> Result<GreetResp, AppError>
+  intent "認証した主体の名前を返す（認証を通った要求だけが届く）"
+  requires none
+  ensures none
+  effects none
+{
+  return Ok(greet_resp(id.subject(), 1));
+}
+
+fn serve_auth_public() -> Int
+  intent "認証つきの経路と静的配信を起動する（待ち受けの番号は標準出力の 1 行目。鍵がなければ起動を拒否する）"
+  requires none
+  ensures none
+  effects clock, console, env, fs, net.server, task.spawn, task.suspend
+{
+  let mut router = server.router();
+  server.handle_auth(&mut router, greet_endpoint(), secret);
+  server.static_dir(&mut router, "/", env.get(&"STATIC_DIR").unwrap_or("static"));
+  match server.serve(router, 0) {
+    Ok(_) => {
+      return 0;
+    }
+    Err(_) => {
+      return 7;
+    }
+  }
+}
+
+fn serve_auth_container() -> Int
+  intent "P1 コンテナで認証つきの経路と静的配信を待ち受ける（0.0.0.0:8080 は環境変数で）"
+  requires none
+  ensures none
+  effects clock, console, env, fs, net.server, task.spawn, task.suspend
+{
+  let mut router = server.router();
+  server.handle_auth(&mut router, greet_endpoint(), secret);
+  server.static_dir(&mut router, "/", env.get(&"STATIC_DIR").unwrap_or("static"));
+  match server.serve(router, 8080) {
+    Ok(_) => {
+      return 0;
+    }
+    Err(_) => {
+      return 7;
+    }
+  }
+}

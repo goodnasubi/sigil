@@ -190,7 +190,24 @@ jobs:
           SIGIL_BROWSER_FIREFOX="$FIREFOX" \
           SIGIL_BROWSER_WEBKIT="$WEBKIT --headless" \
           SIGIL_REQUIRE_BROWSERS=chromium,firefox,webkit \
-            cargo test --test js_browser_879 --test ui_browser_892 --test ui_browser_894 --test ui_browser_896 --test wasm_browser_943 --test fullstack_browser_949 --test wasm_conformance_browser_953 -- --nocapture
+            cargo test --test js_browser_879 --test ui_browser_892 --test ui_browser_894 --test ui_browser_896 --test wasm_browser_943 --test fullstack_browser_949 --test fullstack_bearer_browser_1001 --test wasm_conformance_browser_953 -- --nocapture
+
+      # Bearer 認証経路の実ブラウザ操作（ホスト）は上の一括実行に含む（fullstack_bearer_browser_1001）。ここは、同じ操作を
+      # P1 コンテナ（FROM scratch、非 root）で起動したサーバーに対して行う（Issue #1001）。docker が要るため #[ignore] で、
+      # ランナーの docker と上で導入した 3 ブラウザを使うので browser ジョブに置く（container ジョブにはブラウザが無い）。
+      - name: Bearer 認証の実ブラウザ操作（コンテナ内サーバー）
+        run: |
+          set -eu
+          PW="$HOME/.cache/ms-playwright"
+          CHROMIUM="$(ls -d "$PW"/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell | sort | tail -1)"
+          FIREFOX="$(ls -d "$PW"/firefox-*/firefox/firefox | sort | tail -1)"
+          WEBKIT="$(ls -d "$PW"/webkit-*/pw_run.sh | sort | tail -1)"
+          docker --version
+          SIGIL_BROWSER_CHROMIUM="$CHROMIUM" \
+          SIGIL_BROWSER_FIREFOX="$FIREFOX" \
+          SIGIL_BROWSER_WEBKIT="$WEBKIT --headless" \
+          SIGIL_REQUIRE_BROWSERS=chromium,firefox,webkit \
+            cargo test --test fullstack_bearer_browser_1001 -- --ignored --nocapture
 
   # フルスタック成果物のコンテナ内確認ジョブ（ADR 0041 決定 7 の 4、Issue #947）。
   # `sigil build --target fullstack` の成果物を P1 コンテナ（FROM scratch、非 root）で起動し、同一オリジンの

@@ -1028,10 +1028,10 @@ fn cli_invalid_specifications_exit_1_and_preserve_output() {
     let before = "// 既存の出力\n";
     std::fs::write(&out, before).unwrap();
     let o = out.to_str().unwrap();
-    // Wasm 出力が未対応の入口（`String.trim`。`console.log` は Int・Float・Bool・Unit・String が Wasm でも生成できる）。
+    // Wasm 出力が未対応の入口（`String.as_bytes`。`console.log` は Int・Float・Bool・Unit・String が Wasm でも生成できる）。
     std::fs::write(
         dir.join("app/unsupported.sigil"),
-        "module app.unsupported\n  targets browser\n  trust none\n\npub fn main(t: String) -> Int\n  intent \"Wasm 未対応\"\n  requires none\n  ensures none\n  effects none\n{\n  return t.trim().char_count();\n}\n",
+        "module app.unsupported\n  targets browser\n  trust none\n\npub fn main(t: String) -> Int\n  intent \"Wasm 未対応\"\n  requires none\n  ensures none\n  effects none\n{\n  return t.as_bytes().byte_len();\n}\n",
     )
     .unwrap();
     // ADR 0039 決定 5: 未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1。

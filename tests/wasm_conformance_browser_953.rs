@@ -43,7 +43,7 @@ fn i(n: i64) -> Arg {
     Arg::Int(n)
 }
 
-/// Wasm の対応集合（`String.trim`／`lines` 等を含まない）に合わせた共通事例。
+/// Wasm の対応集合（`List.map`／クロージャ・`Bytes` の一部操作等を含まない）に合わせた共通事例。
 fn case_modules() -> Vec<CaseModule> {
     vec![
         // 検査算術・ビット演算・ループ。停止: 桁あふれ（i64 最大）・ゼロ除算。
@@ -441,10 +441,64 @@ pub fn main(n: Int, x: Float) -> Int
                 vec![i(i64::MAX), Arg::Float(0.1)],
             ],
         },
+        // `String.trim`／`String.lines`（Issue #965）。空白の判定は評価器の `char::is_whitespace`、行の分割は `\n` で分け、最後の空の行は
+        // 落とし、行末の `\r` を 1 つ外す。境界: 空・空白のみ・改行のみ・末尾改行あり／なし・`\r\n`・`\r` だけ・Unicode 空白
+        // （U+0085・U+00A0・U+1680・U+2000–200A・U+2028・U+2029・U+202F・U+205F・U+3000）・空白でない近傍（U+200B・U+FEFF・U+180E）・
+        // 結合文字・絵文字。`List<String>` の破棄の列（`--trace-drops`）も比較する。
+        CaseModule {
+            tag: "str_trim_lines",
+            spec: "T(S,L(S),I)",
+            src: r#"
+pub fn main(t: String, k: Int) -> (String, List<String>, Int)
+  intent "String.trim と String.lines"
+  requires none
+  ensures none
+  effects none
+{
+  let tr = t.trim();
+  let ls = t.lines();
+  let n = ls.len() * 1000 + tr.char_count();
+  if k == 1 {
+    return (tr, ls, n + 7 / (k - 1));
+  }
+  return (tr, ls, n);
+}
+"#,
+            cases: vec![
+                vec![Arg::Str("".into()), i(0)],
+                vec![Arg::Str("   ".into()), i(0)],
+                vec![Arg::Str("\n".into()), i(0)],
+                vec![Arg::Str("\n\n\n".into()), i(0)],
+                vec![Arg::Str("\r".into()), i(0)],
+                vec![Arg::Str("\r\n".into()), i(0)],
+                vec![Arg::Str("a".into()), i(0)],
+                vec![Arg::Str("  a b  ".into()), i(0)],
+                vec![Arg::Str("a\nb".into()), i(0)],
+                vec![Arg::Str("a\nb\n".into()), i(0)],
+                vec![Arg::Str("a\n\nb\n\n".into()), i(0)],
+                vec![Arg::Str("a\r\nb\r\n".into()), i(0)],
+                vec![Arg::Str("a\r\r\nb\r".into()), i(0)],
+                vec![Arg::Str("\t\u{b}\u{c} x \n\r ".into()), i(0)],
+                vec![
+                    Arg::Str(
+                        "\u{85}\u{a0}\u{1680}\u{2000}\u{2005}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}héllo🌍e\u{301}\u{3000}\u{205f}\u{202f}\u{2029}\u{2028}\u{200a}\u{2000}\u{1680}\u{a0}\u{85}"
+                            .into(),
+                    ),
+                    i(0),
+                ],
+                vec![Arg::Str("\u{a0}x\u{200b}\u{a0}".into()), i(0)],
+                vec![Arg::Str(" y\u{feff}z \u{feff}".into()), i(0)],
+                vec![Arg::Str("z\u{180e}".into()), i(0)],
+                vec![Arg::Str("\u{2001}\u{2002}".into()), i(0)],
+                vec![Arg::Str("行1\n 行2 \r\n🌍\u{3000}\n".into()), i(0)],
+                // 停止（ゼロ除算）の直前に `List<String>` が生きている。破棄の列が一致する。
+                vec![Arg::Str(" a\nb \n".into()), i(1)],
+            ],
+        },
     ]
 }
 
-/// Wasm で未対応の `String.trim`（生成前に拒否されることの確認用）。
+/// Wasm で未対応の `String.as_bytes`（生成前に拒否されることの確認用）。
 const TRIM_SRC: &str = r#"
 pub fn main(t: String) -> Int
   intent "未対応の標準操作"
@@ -452,7 +506,7 @@ pub fn main(t: String) -> Int
   ensures none
   effects none
 {
-  return t.trim().char_count();
+  return t.as_bytes().byte_len();
 }
 "#;
 
@@ -1236,7 +1290,7 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
 #[test]
 fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
     {
-        let (tag, src, needle) = ("trim", TRIM_SRC, "StrTrim");
+        let (tag, src, needle) = ("as_bytes", TRIM_SRC, "StrAsBytes");
         let dir = base(&format!("reject_{tag}"));
         write_main(&dir, src);
         let out = dir.join("out.mjs");

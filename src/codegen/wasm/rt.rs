@@ -55,7 +55,11 @@ pub const F_CLOSURE_INC: u32 = 16;
 pub const F_LIVE: u32 = 17;
 pub const F_STR_CLONE: u32 = 18;
 pub const F_STR_PARSE_INT: u32 = 19;
-pub const N_RT: u32 = 20;
+pub const F_WS_LEN: u32 = 20;
+pub const F_STR_TRIM: u32 = 21;
+pub const F_LINES_PUSH: u32 = 22;
+pub const F_STR_LINES: u32 = 23;
+pub const N_RT: u32 = 24;
 
 pub struct RtFn {
     pub params: Vec<u8>,
@@ -495,6 +499,191 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     a.end();
     a.i32c(1).lget(5);
     v.push(f(&[I32], &[I32, I64], &[I32, I32, I32, I32, I64, I64], a));
+    // 20 ws_len(addr) -> len   locals: 1 b0, 2 b1, 3 cp
+    // 番地の UTF-8 の 1 文字が `char::is_whitespace`（評価器の `String.trim`）なら、そのバイト数。違えば 0。
+    // 文字列は正しい UTF-8（検査器と境界が保証）。空白は U+0009–000D・0020・0085・00A0・1680・2000–200A・2028・2029・202F・205F・3000。
+    let mut a = Asm::new();
+    a.lget(0).i32_load8_u(0).lset(1);
+    a.lget(1).i32c(0x80).i32_lt_u().if_(VOID);
+    a.lget(1).i32c(9).i32_sub().i32c(4).i32_le_u();
+    a.lget(1).i32c(0x20).i32_eq().i32_or().ret().end();
+    a.lget(1).i32c(0xE0).i32_lt_u().if_(VOID);
+    a.lget(0).i32_load8_u(1).lset(2);
+    a.lget(1).i32c(0xC2).i32_eq();
+    a.lget(2).i32c(0x85).i32_eq();
+    a.lget(2).i32c(0xA0).i32_eq().i32_or().i32_and();
+    a.i32c(2).i32_mul().ret().end();
+    a.lget(1).i32c(0xF0).i32_lt_u().if_(VOID);
+    a.lget(1)
+        .i32c(0x0F)
+        .i32_and()
+        .i32c(12)
+        .i32_shl()
+        .lget(0)
+        .i32_load8_u(1)
+        .i32c(0x3F)
+        .i32_and()
+        .i32c(6)
+        .i32_shl()
+        .i32_or()
+        .lget(0)
+        .i32_load8_u(2)
+        .i32c(0x3F)
+        .i32_and()
+        .i32_or()
+        .lset(3);
+    a.lget(3).i32c(0x1680).i32_eq();
+    a.lget(3)
+        .i32c(0x2000)
+        .i32_sub()
+        .i32c(10)
+        .i32_le_u()
+        .i32_or();
+    a.lget(3).i32c(0x2028).i32_eq().i32_or();
+    a.lget(3).i32c(0x2029).i32_eq().i32_or();
+    a.lget(3).i32c(0x202F).i32_eq().i32_or();
+    a.lget(3).i32c(0x205F).i32_eq().i32_or();
+    a.lget(3).i32c(0x3000).i32_eq().i32_or();
+    a.i32c(3).i32_mul().ret().end();
+    a.i32c(0);
+    v.push(f(&[I32], &[I32], &[I32; 3], a));
+    // 21 str_trim(s) -> p   locals: 1 base, 2 i, 3 j, 4 l, 5 k, 6 out
+    // 先頭と末尾の空白を落とした新しい文字列。
+    let mut a = Asm::new();
+    a.lget(0).i32c(8).i32_add().lset(1);
+    a.lget(0).i32_load(0).lset(3);
+    a.block(VOID).loop_(VOID);
+    a.lget(2).lget(3).i32_ge_u().br_if(1);
+    a.lget(1)
+        .lget(2)
+        .i32_add()
+        .call(ib + F_WS_LEN)
+        .ltee(4)
+        .i32_eqz()
+        .br_if(1);
+    a.lget(2).lget(4).i32_add().lset(2).br(0);
+    a.end().end();
+    a.block(VOID).loop_(VOID);
+    a.lget(3).lget(2).i32_le_u().br_if(1);
+    a.lget(3).i32c(1).i32_sub().lset(5);
+    a.block(VOID).loop_(VOID);
+    a.lget(5).lget(2).i32_le_u().br_if(1);
+    a.lget(1)
+        .lget(5)
+        .i32_add()
+        .i32_load8_u(0)
+        .i32c(0xC0)
+        .i32_and()
+        .i32c(0x80)
+        .i32_ne()
+        .br_if(1);
+    a.lget(5).i32c(1).i32_sub().lset(5).br(0);
+    a.end().end();
+    a.lget(1)
+        .lget(5)
+        .i32_add()
+        .call(ib + F_WS_LEN)
+        .i32_eqz()
+        .br_if(1);
+    a.lget(5).lset(3).br(0);
+    a.end().end();
+    a.lget(3)
+        .lget(2)
+        .i32_sub()
+        .i32c(8)
+        .i32_add()
+        .call(ib + F_ALLOC)
+        .lset(6);
+    a.lget(6).lget(3).lget(2).i32_sub().i32_store(0);
+    a.lget(6)
+        .i32c(8)
+        .i32_add()
+        .lget(1)
+        .lget(2)
+        .i32_add()
+        .lget(3)
+        .lget(2)
+        .i32_sub()
+        .memory_copy();
+    a.lget(6);
+    v.push(f(&[I32], &[I32], &[I32; 6], a));
+    // 22 lines_push(v, base, start, end) -> ok   locals: 4 str, 5 slot
+    // 行 [start, end) を、行末の `\r` を 1 つ外して新しい文字列にし、列 v の末尾へ積む。列の伸長に失敗したら文字列を解放して 0。
+    let mut a = Asm::new();
+    a.lget(3).lget(2).i32_gt_u().if_(VOID);
+    a.lget(1)
+        .lget(3)
+        .i32_add()
+        .i32c(1)
+        .i32_sub()
+        .i32_load8_u(0)
+        .i32c(13)
+        .i32_eq()
+        .if_(VOID);
+    a.lget(3).i32c(1).i32_sub().lset(3).end().end();
+    a.lget(3)
+        .lget(2)
+        .i32_sub()
+        .i32c(8)
+        .i32_add()
+        .call(ib + F_ALLOC)
+        .lset(4);
+    a.lget(4).lget(3).lget(2).i32_sub().i32_store(0);
+    a.lget(4)
+        .i32c(8)
+        .i32_add()
+        .lget(1)
+        .lget(2)
+        .i32_add()
+        .lget(3)
+        .lget(2)
+        .i32_sub()
+        .memory_copy();
+    a.lget(0).i32c(8).call(ib + F_VEC_PUSH_SLOT).lset(5);
+    a.lget(5).i32_eqz().if_(VOID);
+    a.lget(4).call(ib + F_FREE).i32c(0).ret().end();
+    a.lget(5).lget(4).i32_store(0);
+    a.i32c(1);
+    v.push(f(&[I32; 4], &[I32], &[I32; 2], a));
+    // 23 str_lines(s) -> vec   locals: 1 v, 2 base, 3 n, 4 start, 5 i
+    // `\n` で分け、最後の空の行は落とし、行末の `\r` を外す（`Vec<String>` の列）。伸長に失敗したらそこまでの列を返す
+    // （`G_PRESSURE` が立つので、呼び出し側が資源枯渇の停止として扱い、列を破棄する）。
+    let mut a = Asm::new();
+    a.call(ib + F_VEC_NEW).lset(1);
+    a.lget(0).i32c(8).i32_add().lset(2);
+    a.lget(0).i32_load(0).lset(3);
+    a.block(VOID).loop_(VOID);
+    a.lget(5).lget(3).i32_ge_u().br_if(1);
+    a.lget(2)
+        .lget(5)
+        .i32_add()
+        .i32_load8_u(0)
+        .i32c(10)
+        .i32_eq()
+        .if_(VOID);
+    a.lget(1)
+        .lget(2)
+        .lget(4)
+        .lget(5)
+        .call(ib + F_LINES_PUSH)
+        .i32_eqz()
+        .if_(VOID)
+        .lget(1)
+        .ret()
+        .end();
+    a.lget(5).i32c(1).i32_add().lset(4).end();
+    a.lget(5).i32c(1).i32_add().lset(5).br(0);
+    a.end().end();
+    a.lget(4).lget(3).i32_lt_u().if_(VOID);
+    a.lget(1)
+        .lget(2)
+        .lget(4)
+        .lget(3)
+        .call(ib + F_LINES_PUSH)
+        .drop_();
+    a.end();
+    a.lget(1);
+    v.push(f(&[I32], &[I32], &[I32; 5], a));
     assert_eq!(v.len() as u32, N_RT);
     v
 }

@@ -974,6 +974,14 @@ impl<'a> FnGen<'a> {
                 self.code.lget(self.a1);
                 self.code.end();
             }
+            StrTrim => {
+                self.operand_deref(&args[0]);
+                self.code.call(ib + F_STR_TRIM);
+            }
+            StrLines => {
+                self.operand_deref(&args[0]);
+                self.code.call(ib + F_STR_LINES);
+            }
             StrParseInt => {
                 let rty = self.place_ty(dest);
                 let Ty::Adt(rid) = rty else {
@@ -1529,7 +1537,7 @@ impl<'a> FnGen<'a> {
             }
         }
         self.store_place(dest, true);
-        if b == ListSumInt || b == ListPush || b == BytesPush {
+        if b == ListSumInt || b == ListPush || b == BytesPush || b == StrLines {
             self.after_call(next, cleanup, stop);
         } else {
             self.jump(next, 0);

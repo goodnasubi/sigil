@@ -673,6 +673,7 @@ fn coll_template(b: Builtin) -> Option<(&'static str, usize)> {
         BytesPush => ("bPush({0}, {1})", 2),
         BytesSlice => ("bSlice({0}, {1}, {2})", 3),
         BytesConcat => ("bConcat({0}, {1})", 2),
+        CtEq => ("ctEq({0}, {1})", 2),
         BytesExtend => ("bExtend({0}, {1})", 2),
         BytesToStringUtf8 => ("bToStr({0})", 1),
         BytesPushU16Be => ("bPushN({0}, {1}, 2, false)", 2),
@@ -3959,6 +3960,14 @@ function bConcat(a, b) {
   d.set(a.d.subarray(0, a.n));
   d.set(b.d.subarray(0, b.n), a.n);
   return { d, n: d.length };
+}
+
+// 定数時間の比較（`ct_eq`）: 長さが違えば false。同じ長さなら全バイトを見て（早期終了なし）差の OR を取る。
+function ctEq(a, b) {
+  if (a.n !== b.n) return false;
+  let diff = 0;
+  for (let i = 0; i < a.n; i++) diff |= a.d[i] ^ b.d[i];
+  return diff === 0;
 }
 
 function bExtend(a, b) {

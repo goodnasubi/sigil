@@ -10,7 +10,7 @@
 //! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
 //! `console.log` の引数は `Displayable`（Int・Float・Bool・Unit・String）だけで、集成値は検査器が実行前に拒否する（Wasm 固有の制限ではない）。
 //! Unit の `console.log`（Issue #961。`&Unit` の借用を含む）も、評価器・JS 出力と同じ `()` で実行できる。
-//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find`／`max_by`／`min_by`／`sum`（Float）（Issue #975）も Wasm でも実行でき、事例に含める。`Option`／`Result` の `unwrap_or`／`map`／`ok_or`／`ok`／`map_err`（Issue #978）も Wasm でも実行でき、事例に含める。`Int` の回転・`ashr`（Issue #980）も Wasm でも実行でき、事例に含める。`Float.to_bits`／`from_bits` は JS 出力が未対応なので、`wasm_only_` の事例として評価器と Wasm だけで比べる（JS が生成を拒否することも確かめる）。まだ Wasm で未対応の操作を使う事例は含めない。
+//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find`／`max_by`／`min_by`／`sum`（Float）（Issue #975）も Wasm でも実行でき、事例に含める。`Option`／`Result` の `unwrap_or`／`map`／`ok_or`／`ok`／`map_err`（Issue #978）も Wasm でも実行でき、事例に含める。`Int` の回転・`ashr`（Issue #980）も Wasm でも実行でき、事例に含める。`ct_eq`（Issue #983）も Wasm でも実行でき、事例に含める。`Float.to_bits`／`from_bits` は JS 出力が未対応なので、`wasm_only_` の事例として評価器と Wasm だけで比べる（JS が生成を拒否することも確かめる）。まだ Wasm で未対応の操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
 //! ブラウザの発見・起動・必須指定は `tests/js_browser_879.rs` と同じ（`SIGIL_BROWSER_*`、`SIGIL_REQUIRE_BROWSERS`。
@@ -1342,6 +1342,40 @@ pub fn main(x: Float, b: Int) -> (Int, Float, Int)
                 vec![Arg::Float(-123.456), i(0x4000000000000000)],
             ],
         },
+        // `ct_eq`（Bytes の定数時間比較。長さ違いは false、同じ長さは全バイトを見る）。JS・Wasm・評価器で一致（Issue #983）。
+        CaseModule {
+            tag: "ct_eq",
+            spec: "T(B,B,B,B)",
+            src: r#"
+pub fn main(a: String, b: String) -> (Bool, Bool, Bool, Bool)
+  intent "ct_eq"
+  requires none
+  ensures none
+  effects none
+{
+  let x = a.as_bytes();
+  let y = b.as_bytes();
+  let z = a.as_bytes();
+  let e = ct_eq(&x, &y);
+  let f = ct_eq(&y, &x);
+  let s = ct_eq(&x, &z);
+  let t = ct_eq(&y, &y);
+  return (e, f, s, t);
+}
+"#,
+            cases: vec![
+                vec![Arg::Str("abc".into()), Arg::Str("abc".into())],
+                vec![Arg::Str("abc".into()), Arg::Str("abd".into())],
+                vec![Arg::Str("abc".into()), Arg::Str("xbc".into())],
+                vec![Arg::Str("abc".into()), Arg::Str("ab".into())],
+                vec![Arg::Str("ab".into()), Arg::Str("abc".into())],
+                vec![Arg::Str("".into()), Arg::Str("".into())],
+                vec![Arg::Str("".into()), Arg::Str("a".into())],
+                vec![Arg::Str("héllo🌍".into()), Arg::Str("héllo🌍".into())],
+                vec![Arg::Str("héllo🌍".into()), Arg::Str("héllo🌎".into())],
+                vec![Arg::Str("a\u{0}b".into()), Arg::Str("a\u{0}c".into())],
+            ],
+        },
     ]
 }
 
@@ -2196,6 +2230,41 @@ fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
         ("list_map_tuple", "xs.push((n, Probe { id: n }));"),
     ] {
         reject_case(tag, &map_nested_src(body), "List.map");
+    }
+}
+
+/// `Path`・`Cell`・`Shared` は JS 出力・Wasm 出力とも未対応のまま、生成前に終了コード 1 で拒否し、出力を残さない（Issue #983 の第 1 段は `ct_eq` まで。
+/// 理由は docs/p2-completion-check.md）。拒否の文面には型名が出る。
+#[test]
+fn path_cell_shared_stay_rejected_before_generation_in_js_and_wasm() {
+    for (tag, effects, body, needle) in [
+        (
+            "path",
+            "none",
+            "let s = \"a/b\";\n  let p = Path.new(&s);\n  if p.is_empty() {\n    return 1;\n  }\n  return 0;",
+            "Path",
+        ),
+        (
+            "cell_shared",
+            "state",
+            "let c = Shared.new(Cell.new(1));\n  c.set(2);\n  return c.get();",
+            "Cell",
+        ),
+    ] {
+        let dir = base(&format!("reject_{tag}"));
+        let src = format!(
+            "\npub fn main(n: Int) -> Int\n  intent \"未対応の型\"\n  requires none\n  ensures none\n  effects {effects}\n{{\n  {body}\n}}\n"
+        );
+        write_main(&dir, &src);
+        for emit in ["js", "wasm"] {
+            let out = dir.join(format!("out_{emit}.mjs"));
+            let o = build(&dir, emit, "app/main.sigil", "main", &out);
+            assert_eq!(o.status.code(), Some(1), "{tag} {emit}");
+            let err = String::from_utf8_lossy(&o.stderr);
+            assert!(err.contains(needle), "{tag} {emit}: {err}");
+            assert!(!out.exists(), "{tag} {emit}: 失敗時に .mjs を残さない");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

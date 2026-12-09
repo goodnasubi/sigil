@@ -1602,6 +1602,41 @@ pub fn main(n: Int) -> Int
 "#,
             cases: vec![vec![i(1)], vec![i(-5)], vec![i(i64::MAX - 12)], vec![i(i64::MIN)]],
         },
+        // 循環（再帰する列挙型を介して箱が自分を指す形）を含む構造体の破棄。循環は漏れて（箱の中身は破棄されず記録も出ない）、
+        // 構造体の破棄の記録だけが出る。その表示は箱の入れ子 16 段で打ち切られ、評価器・JS・Wasm で同じ文字列になる
+        // （ADR 0084 補足・Issue #990。以前は評価器が表示で終わらず、JS・Wasm は内部エラーになった）。
+        CaseModule {
+            tag: "shared_cell_cycle",
+            spec: "I",
+            src: r#"
+pub struct Probe {
+  id: Int,
+}
+
+pub enum Link {
+  End,
+  Next(Shared<Cell<Link>>),
+}
+
+pub struct Node {
+  p: Probe,
+  l: Shared<Cell<Link>>,
+}
+
+pub fn main(n: Int) -> Int
+  intent "循環を含む構造体の破棄"
+  requires none
+  ensures none
+  effects state
+{
+  let a = Shared.new(Cell.new(Link.End));
+  a.set(Link.Next(a.clone()));
+  let h = Node { p: Probe { id: n }, l: a.clone() };
+  return n;
+}
+"#,
+            cases: vec![vec![i(1)], vec![i(-5)], vec![i(i64::MAX)], vec![i(i64::MIN)]],
+        },
     ]
 }
 

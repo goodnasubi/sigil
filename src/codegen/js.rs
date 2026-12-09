@@ -3823,9 +3823,11 @@ function conv(ty0, v0, mode) {
 }
 
 // Displayable の表示（Rust 側の評価器と同じ形。`quote` は文字列に引用符をつける）。
+// `Shared`／`Cell` の入れ子は SHOW_BOX_MAX 段までで、上限の段は中身を `…` に省く（循環の表示を有限にする。評価器・Wasm と同じ値）。
+const SHOW_BOX_MAX = 16;
 function show(ty0, v0, quote0) {
   const out = [];
-  const st = [[ty0, v0, quote0]];
+  const st = [[ty0, v0, quote0, 0]];
   while (st.length > 0) {
     const t = st.pop();
     if (typeof t === "string") { out.push(t); continue; }
@@ -3841,14 +3843,14 @@ function show(ty0, v0, quote0) {
       case "str": out.push(t[2] ? debugStr(v) : v); break;
       case "bytes": out.push("Bytes([" + Array.from(v.d.subarray(0, v.n)).join(", ") + "])"); break;
       case "fn": out.push("<関数>"); break;
-      case "cell": pieces = ["Cell(", [d.e, v.x, true], ")"]; break;
-      case "shared": pieces = ["Shared(", [d.e, v.x, true], ")"]; break;
-      case "mref": pieces = [[d.e, v.c[v.k], t[2]]]; break;
+      case "cell": pieces = t[3] >= SHOW_BOX_MAX ? ["Cell(…)"] : ["Cell(", [d.e, v.x, true, t[3] + 1], ")"]; break;
+      case "shared": pieces = t[3] >= SHOW_BOX_MAX ? ["Shared(…)"] : ["Shared(", [d.e, v.x, true, t[3] + 1], ")"]; break;
+      case "mref": pieces = [[d.e, v.c[v.k], t[2], t[3]]]; break;
       case "list": {
         pieces = ["["];
         for (let i = 0; i < v.length; i++) {
           if (i > 0) pieces.push(", ");
-          pieces.push([d.e, v[i], true]);
+          pieces.push([d.e, v[i], true, t[3]]);
         }
         pieces.push("]");
         break;
@@ -3857,7 +3859,7 @@ function show(ty0, v0, quote0) {
         pieces = ["("];
         for (let i = 0; i < d.e.length; i++) {
           if (i > 0) pieces.push(", ");
-          pieces.push([d.e[i], v[i], true]);
+          pieces.push([d.e[i], v[i], true, t[3]]);
         }
         pieces.push(")");
         break;
@@ -3867,7 +3869,7 @@ function show(ty0, v0, quote0) {
         for (let i = 0; i < d.e.length; i++) {
           if (i > 0) pieces.push(", ");
           pieces.push(d.fn[i] + ": ");
-          pieces.push([d.e[i], v[i], true]);
+          pieces.push([d.e[i], v[i], true, t[3]]);
         }
         pieces.push(" }");
         break;
@@ -3879,7 +3881,7 @@ function show(ty0, v0, quote0) {
           pieces.push("(");
           for (let i = 0; i < vd.e.length; i++) {
             if (i > 0) pieces.push(", ");
-            pieces.push([vd.e[i], v.f[i], true]);
+            pieces.push([vd.e[i], v.f[i], true, t[3]]);
           }
           pieces.push(")");
         }

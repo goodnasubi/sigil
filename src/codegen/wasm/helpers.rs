@@ -742,18 +742,32 @@ pub fn show_fn(pg: &Prog, ty: &Ty) -> Fx {
         }
         Ty::FnRef(..) => lit(pg, &mut a, "<関数>"),
         // 評価器の `Shared(中身)`／`Cell(中身)`（中身は slot @8。`Shared<Cell<T>>` の中身は `Cell` のブロック）。
+        // 入れ子の深さが上限（`SHOW_BOX_MAX`）に達したら中身を `…` に省く（循環の表示を有限にする。Issue #990）。
         Ty::Shared(x) | Ty::Cell(x) => {
-            lit(
-                pg,
-                &mut a,
-                if matches!(ty, Ty::Shared(_)) {
-                    "Shared("
-                } else {
-                    "Cell("
-                },
-            );
+            let name = if matches!(ty, Ty::Shared(_)) {
+                "Shared("
+            } else {
+                "Cell("
+            };
+            a.gget(super::rt::G_SHOW_BOX)
+                .i32c(super::rt::SHOW_BOX_MAX)
+                .i32_ge_u()
+                .if_(VOID);
+            lit(pg, &mut a, name);
+            lit(pg, &mut a, "…)");
+            a.else_();
+            lit(pg, &mut a, name);
+            a.gget(super::rt::G_SHOW_BOX)
+                .i32c(1)
+                .i32_add()
+                .gset(super::rt::G_SHOW_BOX);
             show_slot(pg, &mut a, x, 0, 8);
+            a.gget(super::rt::G_SHOW_BOX)
+                .i32c(1)
+                .i32_sub()
+                .gset(super::rt::G_SHOW_BOX);
             lit(pg, &mut a, ")");
+            a.end();
         }
         Ty::Bytes => {
             lit(pg, &mut a, "Bytes([");

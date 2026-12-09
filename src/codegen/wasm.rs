@@ -1074,7 +1074,7 @@ pub(crate) fn generate_report_checked(
     // 大域。
     let mut b = vec![];
     uleb(&mut b, rt::N_GLOBALS as u64);
-    let inits: [u32; 11] = [0, stack_hi, 0, stack_hi, 0, 0, 0, stack_lo, 0, 0, 0];
+    let inits: [u32; 12] = [0, stack_hi, 0, stack_hi, 0, 0, 0, stack_lo, 0, 0, 0, 0];
     for v in inits {
         b.push(I32);
         b.push(1);

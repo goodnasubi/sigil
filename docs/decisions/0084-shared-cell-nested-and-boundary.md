@@ -25,7 +25,7 @@ Issue #983（PR #984〜#987）で、`Shared`・`Cell` を局所・構造体の�
 - 評価器は入れ子を型検査で通し、`Shared<Shared<Cell<T>>>` の `clone` は外側の参照数だけを足し、最後の持ち主の破棄で内側の参照数を引いて中身を 1 回だけ破棄する（`--trace-drops` で確認）。JS・Wasm の複製・破棄・表示は型ごとの汎用の仕組みで、入れ子に特別な意味は要らない。
 - 実装 PR の完了条件: `tests/wasm_conformance_browser_953.rs` に入れ子の事例（`Shared<Shared<Cell<構造体>>>` の複製・`set`・最後の持ち主の破棄、`Cell<Shared<…>>`、`Cell<Cell<…>>`、`Shared<Cell<Shared<…>>>` の `set` と破棄、入れ子の中身の `--trace-drops` の列。複製の同一性が組み合わせで変わる点を押さえる: `Cell<Shared<T>>` の `clone` は内側の `Shared` を共有し、`Cell<Cell<T>>` の `clone` は両段とも独立）を足し、評価器・JS・Wasm の値・停止・破棄の列が一致すること。一致しない形は許さず生成前拒否に戻し、理由を `docs/p2-completion-check.md` に書く。
 - **循環**: 再帰する列挙型を介して箱が自分を指す循環は、評価器でも漏れる（最後の持ち主が居なくなっても中身は破棄されず、破棄の記録も出ない）。JS・Wasm も同じ（#983 第 4 段で確認済み）。これは仕様として維持し、循環を検出・回収する意味は足さない。
-- **範囲外の報告**: 循環を含む構造体が `--trace-drops` で破棄されるとき、評価器が値の表示で終わらない（本 ADR の調査で確認。`sigil run --trace-drops` が停止しない）。評価器側の問題で本 Issue の範囲外のため修正せず、別 Issue で扱う。循環を含む値の `--trace-drops` は比較対象にしない。
+- **範囲外の報告**: 循環を含む構造体が `--trace-drops` で破棄されるとき、評価器が値の表示で終わらない（本 ADR の調査で確認。`sigil run --trace-drops` が停止しない）。評価器側の問題で本 Issue の範囲外のため修正せず、別 Issue で扱う（→ Issue #990 で扱い、下の「補足」で解消した。比較対象にしない扱いも取り下げた）。
 
 ### 決定 2: 入口の境界で拒否を維持する理由
 
@@ -35,6 +35,15 @@ Issue #983（PR #984〜#987）で、`Shared`・`Cell` を局所・構造体の�
 - 中身のコピー（`copy`）は `Shared` の複製が別の実体になって意味が変わり、host ハンドル（`handle`）は host が箱の寿命・内部可変を握る新しい意味と信頼境界を要するため、採らない。
 - **見直しの条件**: host から箱を操作する具体的な用途が出て、(a) 評価器が箱を入口に取れるようになり、(b) 同一性・参照数・host が保持する間の寿命・`get`／`set` の観測順を定める ADR が出た場合に、本決定を置き換える。それまでは拒否のまま維持する。
 - 拒否の固定: `tests/wasm_conformance_browser_953.rs` の `entry_ret_shared`・`entry_ret_cell`・`entry_arg_shared`・`entry_arg_cell`・`entry_ret_holder`・`entry_arg_list`（JS・Wasm とも終了コード 1・出力なし）。
+
+## 補足（Issue #990）: 循環を含む値の `--trace-drops` の表示
+
+- 決定: `--trace-drops` の値の表示は、`Shared`／`Cell` の入れ子を **16 段**までたどり、上限の段は中身を `…` に省く（`Shared(…)`・`Cell(…)`）。評価器（`SHOW_BOX_MAX`）・JS（`SHOW_BOX_MAX`）・Wasm（`rt::SHOW_BOX_MAX`、大域 `G_SHOW_BOX`）で同じ値・同じ文字列にする。
+- 決定 1 との関係: 打ち切るのは**表示だけ**で、循環の検出・回収はしない。循環は漏れ（箱の中身は破棄されず、破棄の記録も出ない）、JS・Wasm の漏れも変えない。破棄の記録として出るのは、循環の外側の構造体（例: 循環を指す欄を持つ `Node`）の表示のみ。
+- 以前の挙動: 評価器は表示が終わらず、JS は `RangeError: Invalid array length`、Wasm は `Maximum call stack size exceeded` の内部エラーになった（`--trace-drops` を付けたときだけ）。
+- 影響: 箱の入れ子が 16 段を超える循環のない値も、`--trace-drops` の表示ではその段で省かれる（3 出力器で同じ。通常の値の表示・実行結果は変えない）。16 段以内の表示は従来どおり。
+- 比較対象: 循環を含む構造体の `--trace-drops` を `tests/wasm_conformance_browser_953.rs` の `shared_cell_cycle` 事例で評価器・JS・Wasm と突き合わせる（決定 1 の「比較対象にしない」を取り下げる）。
+- 覆し方: 打ち切りの段数は定数 3 か所の変更で変えられる。循環を表示でも区別したい（循環の目印を出す）場合は、本補足を置き換える ADR を出す。判断は表示だけの有限化で理念（黙って劣化させない・仕様を変えない）に反しないため、新たな正式判定は行っていない。
 
 ## 影響
 

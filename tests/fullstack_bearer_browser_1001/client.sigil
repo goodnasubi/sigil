@@ -1,0 +1,137 @@
+module app.client
+  targets browser
+  trust none
+
+use app.shared_dto.GreetResp;
+use app.shared_dto.greet_count;
+use app.shared_dto.greet_endpoint;
+use app.shared_dto.greet_req;
+use app.shared_dto.greet_text;
+
+struct Model {
+  token: String,
+  out: String,
+  n: Int
+}
+
+enum Event {
+  Token(String),
+  Send,
+  Done(Result<GreetResp, ClientError>)
+}
+
+fn to_done(r: Result<GreetResp, ClientError>) -> Event
+  intent "通信結果を UI のイベントにする"
+  requires none
+  ensures none
+  effects none
+{
+  return Event.Done(r);
+}
+
+fn token_event(s: String) -> Event
+  intent "トークンの入力をイベントにする"
+  requires none
+  ensures none
+  effects none
+{
+  return Event.Token(s);
+}
+
+fn button(label: String, ev: Event) -> UiNode<Event>
+  intent "ボタンを作る"
+  requires none
+  ensures none
+  effects none
+{
+  let mut a = List.new();
+  a.push(ui.on_click(ev));
+  let mut k = List.new();
+  k.push(ui.text(label));
+  return ui.element(UiTag.Button, a, k);
+}
+
+fn view(m: &Model) -> UiNode<Event>
+  intent "トークンの入力と結果を表示する"
+  requires none
+  ensures none
+  effects none
+{
+  let mut ta = List.new();
+  ta.push(ui.id("token"));
+  ta.push(ui.on_input(UiInputMap { event: token_event }));
+  let mut oa = List.new();
+  oa.push(ui.id("out"));
+  let mut ok = List.new();
+  ok.push(ui.text(m.out.clone()));
+  let mut top = List.new();
+  top.push(ui.element(UiTag.Input, ta, List.new()));
+  top.push(button("認証付き送信", Event.Send));
+  top.push(ui.element(UiTag.Span, oa, ok));
+  let mut na = List.new();
+  na.push(ui.id("n"));
+  let mut nk = List.new();
+  nk.push(ui.text(ui.display(&m.n)));
+  top.push(ui.element(UiTag.Span, na, nk));
+  return ui.element(UiTag.Div, List.new(), top);
+}
+
+fn update(m: &mut Model, e: Event) -> Unit
+  intent "入力と通信結果を反映する（失敗の種類を画面に出す）"
+  requires none
+  ensures none
+  effects none
+{
+  match e {
+    Event.Token(s) => {
+      m.token = s;
+    }
+    Event.Send => {
+      m.out = "...";
+    }
+    Event.Done(r) => {
+      match r {
+        Ok(v) => {
+          m.out = greet_text(&v);
+          m.n = greet_count(&v);
+        }
+        Err(ClientError.NetworkError) => {
+          m.out = "network";
+        }
+        Err(ClientError.StatusError(c)) => {
+          m.out = ui.display(&c);
+        }
+        Err(ClientError.DecodeError) => {
+          m.out = "decode";
+        }
+        Err(ClientError.InvalidToken) => {
+          m.out = "token";
+        }
+      }
+    }
+  }
+}
+
+fn effect(m: &Model, e: Event) -> Unit
+  intent "送信イベントで認証つきの型付き要求を発行する"
+  requires none
+  ensures none
+  effects net.client
+{
+  let ep = greet_endpoint();
+  match e {
+    Event.Send => {
+      client.fetch_auth(&ep, &m.token, greet_req("x"), to_done);
+    }
+    _ => {}
+  }
+}
+
+fn start(root: UiRoot) -> Result<UiMount, UiError>
+  intent "認証つきの挨拶の例を開始する（トークンは入力欄から。成果物に値を持たない）"
+  requires none
+  ensures none
+  effects dom
+{
+  return client.mount(root, Model { token: "", out: "", n: 0 }, ClientProgram { program: UiProgram { view: view, update: update }, effect: effect });
+}

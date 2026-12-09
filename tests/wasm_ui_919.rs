@@ -659,19 +659,29 @@ fn out_of_scope_ui_inputs_are_rejected_before_any_bytes() {
     let dir = base("neg");
     // Float の表示（Float の文字列化は後続段）。
     let float_view = COUNTER.replace("ui.display(&m.n)", "ui.display(&1.5)");
-    let (tag, src, needle) = ("float", float_view, "ui.display");
-    match build_wasm_checked(&dir, &src) {
-        Err(WasmBuildError::Unsupported(d)) => {
-            let all = d.join("\n");
-            assert!(all.contains("wasm"), "{tag}: 出力先: {all}");
-            assert!(
-                all.contains("基本ブロック") || all.contains("局所") || all.contains("引数"),
-                "{tag}: 位置: {all}"
-            );
-            assert!(all.contains("関数 `"), "{tag}: 関数名: {all}");
-            assert!(all.contains(needle), "{tag}: {needle} が診断にある: {all}");
+    // UI の Wasm での `console.log`（非 UI の入口の境界だけが対応。Issue #955・#957・#961 以降も UI／フルスタックは拒否）。
+    let log_update = COUNTER.replace(
+        "  effects dom\n{\n  return ui.mount",
+        "  effects dom, console\n{\n  console.log(&1);\n  return ui.mount",
+    );
+    assert_ne!(log_update, COUNTER, "置換できていること");
+    for (tag, src, needle) in [
+        ("float", float_view, "ui.display"),
+        ("console", log_update, "console.log"),
+    ] {
+        match build_wasm_checked(&dir, &src) {
+            Err(WasmBuildError::Unsupported(d)) => {
+                let all = d.join("\n");
+                assert!(all.contains("wasm"), "{tag}: 出力先: {all}");
+                assert!(
+                    all.contains("基本ブロック") || all.contains("局所") || all.contains("引数"),
+                    "{tag}: 位置: {all}"
+                );
+                assert!(all.contains("関数 `"), "{tag}: 関数名: {all}");
+                assert!(all.contains(needle), "{tag}: {needle} が診断にある: {all}");
+            }
+            other => panic!("{tag}: 拒否されるはず: {other:?}"),
         }
-        other => panic!("{tag}: 拒否されるはず: {other:?}"),
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

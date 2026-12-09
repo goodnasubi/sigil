@@ -9,8 +9,8 @@
 //! `log(text)` へ渡せる。Float の最短表記は Wasm の中だけで作る（host の助けなし。ADR 0042 確認事項 4）。
 //! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
 //! `console.log` の引数は `Displayable`（Int・Float・Bool・Unit・String）だけで、集成値は検査器が実行前に拒否する（Wasm 固有の制限ではない）。
-//! Unit の `console.log`（`&Unit` の借用が Wasm 未対応）と UI／フルスタックの Wasm での `console.log` は未対応で、生成前に拒否される
-//! （拒否は下の試験で確認）。`String.trim`／`lines` も Wasm では未対応で、該当操作を使う事例は含めない。
+//! Unit の `console.log`（Issue #961。`&Unit` の借用を含む）も、評価器・JS 出力と同じ `()` で実行できる。
+//! UI／フルスタックの Wasm での `console.log` は未対応で、生成前に拒否される（拒否は `tests/wasm_ui_919.rs` で確認）。`String.trim`／`lines` も Wasm では未対応で、該当操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
 //! ブラウザの発見・起動・必須指定は `tests/js_browser_879.rs` と同じ（`SIGIL_BROWSER_*`、`SIGIL_REQUIRE_BROWSERS`。
@@ -400,12 +400,16 @@ pub fn main(x: Float, y: Float, n: Int) -> Int
                 vec![Arg::Float(0.1), Arg::Float(0.2), i(i64::MAX)],
             ],
         },
-    ]
+        // 外部作用（`console.log`: Unit）。評価器・JS 出力と同じ `()`。Unit の値は借用で渡す（`&Unit`）。Int・Float と混ぜた出力の列、
+        // 停止例（i64 最大で `n + 1` の桁あふれ。出力と破棄の記録は停止の前までが残る）を含む。
+        CaseModule {
+            tag: "console_unit",
+            spec: "I",
+            src: r#"
+pub struct Probe {
+  id: Int,
 }
 
-/// Wasm で未対応の `console.log` の Unit（`&Unit` の借用が Wasm 未対応。生成前に拒否されることの確認用）。JS 出力では生成できる。
-/// `Displayable` は Int・Float・Bool・Unit・String だけ（集成値の `console.log` は検査器が実行前に拒否する）。
-const UNIT_LOG_SRC: &str = r#"
 fn noop(n: Int)
   intent "何もしない"
   requires none
@@ -415,17 +419,30 @@ fn noop(n: Int)
   return;
 }
 
-pub fn main(n: Int) -> Int
-  intent "未対応の外部作用の引数"
+pub fn main(n: Int, x: Float) -> Int
+  intent "Unit の出力"
   requires none
   ensures none
   effects console
 {
+  let probe = Probe { id: n };
   let u = noop(n);
   console.log(&u);
-  return 0;
+  console.log(&probe.id);
+  console.log(&u);
+  console.log(&x);
+  return n + 1;
 }
-"#;
+"#,
+            cases: vec![
+                vec![i(7), Arg::Float(1.5)],
+                vec![i(0), Arg::Float(f64::NAN)],
+                vec![i(-3), Arg::Float(-0.0)],
+                vec![i(i64::MAX), Arg::Float(0.1)],
+            ],
+        },
+    ]
+}
 
 /// Wasm で未対応の `String.trim`（生成前に拒否されることの確認用）。
 const TRIM_SRC: &str = r#"
@@ -1215,13 +1232,11 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
     let _ = std::fs::remove_dir_all(&work);
 }
 
-/// Wasm 出力が拒否する外部作用（Unit の `console.log`）・標準操作は、生成が終了コード 1 で失敗し、出力ファイルを残さない（JS へは切り替えない）。
+/// Wasm 出力が拒否する標準操作（`String.trim`）は、生成が終了コード 1 で失敗し、出力ファイルを残さない（JS へは切り替えない）。
 #[test]
 fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
-    for (tag, src, needle) in [
-        ("console_unit", UNIT_LOG_SRC, "借用の対象"),
-        ("trim", TRIM_SRC, "StrTrim"),
-    ] {
+    {
+        let (tag, src, needle) = ("trim", TRIM_SRC, "StrTrim");
         let dir = base(&format!("reject_{tag}"));
         write_main(&dir, src);
         let out = dir.join("out.mjs");

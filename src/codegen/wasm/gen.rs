@@ -2172,6 +2172,66 @@ impl<'a> FnGen<'a> {
                 self.code.lget(self.sv32);
                 self.code.end();
             }
+            CellNew | SharedNew => {
+                // `Cell<T>` は `[0][中身]`、`Shared<X>` は `[参照数 1][中身]`。中身を先に作ってからブロックを確保する。
+                if args.len() != 1 {
+                    self.bad(format!("{b:?} の引数の個数"));
+                    return;
+                }
+                let it = self.op_ty(&args[0]);
+                self.operand(&args[0], true);
+                let sv = self.spill(&it);
+                self.code.i32c(16).call(ib + F_ALLOC).lset(self.a1);
+                self.code
+                    .lget(self.a1)
+                    .i32c(if b == SharedNew { 1 } else { 0 })
+                    .i32_store(0);
+                if let Some(sv) = sv {
+                    self.code.lget(self.a1).lget(sv);
+                    store_op(&mut self.code, &it, 8);
+                }
+                self.code.lget(self.a1);
+            }
+            SharedGet | SharedSet => {
+                let want = if b == SharedGet { 1 } else { 2 };
+                if args.len() != want {
+                    self.bad(format!("{b:?} の引数の個数"));
+                    return;
+                }
+                let st = self.operand_deref(&args[0]);
+                let Ty::Shared(inner) = st else {
+                    self.bad(format!("{b:?} の受け手の型"));
+                    return;
+                };
+                let Ty::Cell(t) = *inner else {
+                    self.bad(format!("{b:?} の受け手の型"));
+                    return;
+                };
+                // 受け手 `Shared` のブロックの中身（`Cell` のブロック）の番地。
+                self.code.i32_load(8).lset(self.a0);
+                if b == SharedGet {
+                    if is_heap(&t) {
+                        self.bad("Shared.get の中身が所有値".into());
+                        return;
+                    }
+                    load_slot(&mut self.code, &t, self.a0, 8);
+                } else {
+                    self.operand(&args[1], true);
+                    let sv = self.spill(&t);
+                    // 古い値は、新しい値を書いてから破棄する。
+                    if is_heap(&t) {
+                        self.code.lget(self.a0).i32_load(8).lset(self.a1);
+                    }
+                    if let Some(sv) = sv {
+                        self.code.lget(self.a0).lget(sv);
+                        store_op(&mut self.code, &t, 8);
+                    }
+                    if is_heap(&t) {
+                        self.code.lget(self.a1);
+                        self.drop_call(&t);
+                    }
+                }
+            }
             CtEq => {
                 // 評価器と同じ: 長さが違えば false。同じ長さなら全バイトを見て（早期終了なし）差の OR を取る（定数時間性を保つ）。
                 if args.len() != 2 {
@@ -2279,6 +2339,8 @@ impl<'a> FnGen<'a> {
         if matches!(
             b,
             ListSumInt
+                | CellNew
+                | SharedNew
                 | ListPush
                 | BytesPush
                 | StrLines
@@ -2405,7 +2467,7 @@ impl<'a> FnGen<'a> {
         let mut frame = 0u32;
         let mut param_locs = vec![];
         for &l in &f.params {
-            if let Err(e) = check_ty(self.pg.p, &f.locals[l].ty, &mut vec![]) {
+            if let Err(e) = check_local_ty(self.pg.p, &f.locals[l].ty, &mut vec![]) {
                 self.errs.push(format!(
                     "{} 引数 _{l}: {e} は段 4 の対象外（出力先 wasm）",
                     self.name
@@ -2428,7 +2490,7 @@ impl<'a> FnGen<'a> {
         }
         let mut decl: Vec<u8> = vec![];
         for (l, lc) in f.locals.iter().enumerate() {
-            if let Err(e) = check_ty(self.pg.p, &lc.ty, &mut vec![]) {
+            if let Err(e) = check_local_ty(self.pg.p, &lc.ty, &mut vec![]) {
                 self.errs.push(format!(
                     "{} 局所 _{l} `{}`: {e} は段 4 の対象外（出力先 wasm）",
                     self.name, lc.name

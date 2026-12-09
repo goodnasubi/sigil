@@ -539,6 +539,12 @@ function conv(ty0, v0, mode) {
         for (let i = len - 1; i >= 0; i--) stack.push([d.e, v[i], dst, i]);
         break;
       }
+      case "shared":
+      case "cell":
+        if (mode < 2) bad("共有・可変の入れ物は境界を渡れない");
+        // `Shared` の複製は同じ実体を指す。`Cell` の複製は独立した入れ物（中身は値渡しの型だけ）。
+        c[k] = d.k === "cell" && mode === 2 ? { x: v.x } : v;
+        break;
       case "bytes": {
         if (mode === 0) {
           if (!(v instanceof Uint8Array)) bad("Bytes は Uint8Array でなければならない");

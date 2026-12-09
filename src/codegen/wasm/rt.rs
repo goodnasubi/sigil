@@ -59,7 +59,42 @@ pub const F_WS_LEN: u32 = 20;
 pub const F_STR_TRIM: u32 = 21;
 pub const F_LINES_PUSH: u32 = 22;
 pub const F_STR_LINES: u32 = 23;
-pub const N_RT: u32 = 24;
+pub const F_VEC_RESERVE: u32 = 24;
+pub const F_BYTES_PUSH_N: u32 = 25;
+pub const F_BYTES_EXTEND: u32 = 26;
+pub const F_BYTES_CONCAT: u32 = 27;
+pub const F_STR_AS_BYTES: u32 = 28;
+pub const F_UTF8_CHECK: u32 = 29;
+pub const F_UTF8_MSG: u32 = 30;
+pub const F_BYTES_TO_STR: u32 = 31;
+pub const F_BYTES_FROM_LIST: u32 = 32;
+pub const F_BYTES_SET: u32 = 33;
+pub const F_BYTES_SLICE: u32 = 34;
+pub const F_BYTES_READ_U32_BE: u32 = 35;
+pub const N_RT: u32 = 36;
+
+/// 非 UTF-8 の文言の表（`Bytes.to_string_utf8` の失敗）。静的文字列のブロックを `UTF8_MSG_STRIDE` バイトおきに並べる。
+/// 0 は「途中で切れた」、1〜3 は「不正な列の長さ」。評価器（Rust の `from_utf8`）・JS 出力と同じ文言。
+pub const UTF8_MSG_STRIDE: u32 = 64;
+pub const UTF8_MSGS: [&str; 4] = [
+    "incomplete utf-8 byte sequence from index ",
+    "invalid utf-8 sequence of 1 bytes from index ",
+    "invalid utf-8 sequence of 2 bytes from index ",
+    "invalid utf-8 sequence of 3 bytes from index ",
+];
+/// `Bytes` の失敗の文言（評価器・JS 出力と同じ）。`Prog::msg` の添字。
+pub const MSG_FROM_LIST: usize = 0;
+pub const MSG_INDEX: usize = 1;
+pub const MSG_BAD_ARG: usize = 2;
+pub const MSG_OUT_OF_RANGE: usize = 3;
+pub const MSG_BAD_RANGE: usize = 4;
+pub const MSGS: [&str; 5] = [
+    "0..=255 の範囲外",
+    "インデックス範囲外",
+    "不正な引数",
+    "範囲外",
+    "範囲不正",
+];
 
 pub struct RtFn {
     pub params: Vec<u8>,
@@ -684,6 +719,448 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     a.end();
     a.lget(1);
     v.push(f(&[I32], &[I32], &[I32; 5], a));
+    // 24 vec_reserve(v, esz, extra) -> ok   locals: 3 len, 4 cap, 5 need, 6 newcap, 7 nb
+    // 列 v に、あと extra 個の要素の余地を作る。伸長の失敗（`memory.grow` の失敗）は 0（列は変えない。`G_PRESSURE` が立つ）。
+    let mut a = Asm::new();
+    a.lget(0).i32_load(0).lset(3).lget(0).i32_load(4).lset(4);
+    a.lget(3).lget(2).i32_add().lset(5);
+    a.lget(5).lget(4).i32_le_u().if_(VOID).i32c(1).ret().end();
+    a.lget(4).i32c(1).i32_shl().lset(6);
+    a.lget(6).lget(5).i32_lt_u().if_(VOID).lget(5).lset(6).end();
+    a.lget(6).i32c(4).i32_lt_u().if_(VOID).i32c(4).lset(6).end();
+    a.i32c(1).gset(G_SOFT);
+    a.lget(6).lget(1).i32_mul().call(ib + F_ALLOC).lset(7);
+    a.i32c(0).gset(G_SOFT);
+    a.lget(7).i32_eqz().if_(VOID).i32c(0).ret().end();
+    a.lget(4).i32_eqz().i32_eqz().if_(VOID);
+    a.lget(7)
+        .lget(0)
+        .i32_load(8)
+        .lget(3)
+        .lget(1)
+        .i32_mul()
+        .memory_copy();
+    a.lget(0).i32_load(8).call(ib + F_FREE);
+    a.end();
+    a.lget(0).lget(7).i32_store(8);
+    a.lget(0).lget(6).i32_store(4);
+    a.i32c(1);
+    v.push(f(&[I32, I32, I32], &[I32], &[I32; 5], a));
+    // 25 bytes_push_n(v, val, w, le) -> ok   locals: 4 i, 5 dst, 6 len, 7 idx
+    // 下位 w バイトを、ビッグエンディアン（le = 0）かリトルエンディアン（le = 1）で末尾へ積む。
+    let mut a = Asm::new();
+    a.lget(0).i32c(1).lget(2).call(ib + F_VEC_RESERVE);
+    a.i32_eqz().if_(VOID).i32c(0).ret().end();
+    a.lget(0).i32_load(0).lset(6);
+    a.lget(0).i32_load(8).lget(6).i32_add().lset(5);
+    a.block(VOID).loop_(VOID);
+    a.lget(4).lget(2).i32_ge_u().br_if(1);
+    a.lget(3)
+        .if_(I32)
+        .lget(4)
+        .else_()
+        .lget(2)
+        .i32c(1)
+        .i32_sub()
+        .lget(4)
+        .i32_sub()
+        .end()
+        .lset(7);
+    a.lget(5).lget(7).i32_add();
+    a.lget(1)
+        .lget(4)
+        .i32c(3)
+        .i32_shl()
+        .i64_extend_i32_u()
+        .i64_shr_u()
+        .i32_wrap_i64()
+        .i32_store8(0);
+    a.lget(4).i32c(1).i32_add().lset(4).br(0);
+    a.end().end();
+    a.lget(0).lget(6).lget(2).i32_add().i32_store(0);
+    a.i32c(1);
+    v.push(f(&[I32, I64, I32, I32], &[I32], &[I32; 4], a));
+    // 26 bytes_extend(a, b) -> ok   locals: 2 n, 3 len
+    let mut a = Asm::new();
+    a.lget(1).i32_load(0).lset(2);
+    a.lget(0).i32c(1).lget(2).call(ib + F_VEC_RESERVE);
+    a.i32_eqz().if_(VOID).i32c(0).ret().end();
+    a.lget(0).i32_load(0).lset(3);
+    a.lget(0).i32_load(8).lget(3).i32_add();
+    a.lget(1).i32_load(8).lget(2).memory_copy();
+    a.lget(0).lget(3).lget(2).i32_add().i32_store(0);
+    a.i32c(1);
+    v.push(f(&[I32, I32], &[I32], &[I32; 2], a));
+    // 27 bytes_concat(a, b) -> vec   locals: 2 v
+    // 伸長に失敗したらそこまでの列を返す（`G_PRESSURE` が立つので、呼び出し側が資源枯渇の停止として扱い、列を破棄する）。
+    let mut a = Asm::new();
+    a.call(ib + F_VEC_NEW).lset(2);
+    a.lget(2)
+        .lget(0)
+        .call(ib + F_BYTES_EXTEND)
+        .i32_eqz()
+        .if_(VOID)
+        .lget(2)
+        .ret()
+        .end();
+    a.lget(2).lget(1).call(ib + F_BYTES_EXTEND).drop_();
+    a.lget(2);
+    v.push(f(&[I32, I32], &[I32], &[I32], a));
+    // 28 str_as_bytes(s) -> vec   locals: 1 v, 2 n
+    let mut a = Asm::new();
+    a.call(ib + F_VEC_NEW).lset(1);
+    a.lget(0).i32_load(0).lset(2);
+    a.lget(1)
+        .i32c(1)
+        .lget(2)
+        .call(ib + F_VEC_RESERVE)
+        .i32_eqz()
+        .if_(VOID)
+        .lget(1)
+        .ret()
+        .end();
+    a.lget(1)
+        .i32_load(8)
+        .lget(0)
+        .i32c(8)
+        .i32_add()
+        .lget(2)
+        .memory_copy();
+    a.lget(1).lget(2).i32_store(0);
+    a.lget(1);
+    v.push(f(&[I32], &[I32], &[I32; 2], a));
+    // 29 utf8_check(p, n) -> (kind, idx)   locals: 2 i, 3 first, 4 c1, 5 c2, 6 c3
+    // Rust の `String::from_utf8` と同じ検査。kind: 0 = 正しい、100 = 途中で切れた、1〜3 = 不正な列の長さ。idx = 有効な範囲の終わり。
+    let mut a = Asm::new();
+    let inr = |a: &mut Asm, l: u32, lo: i32, hi: i32| {
+        a.lget(l).i32c(lo).i32_sub().i32c(hi - lo).i32_le_u();
+    };
+    let out = |a: &mut Asm, kind: i32| {
+        a.i32c(kind).lget(2).ret();
+    };
+    a.block(VOID).loop_(VOID);
+    a.lget(2).lget(1).i32_ge_u().br_if(1);
+    a.lget(0).lget(2).i32_add().i32_load8_u(0).lset(3);
+    a.lget(3).i32c(128).i32_lt_u().if_(VOID);
+    a.lget(2).i32c(1).i32_add().lset(2).br(1).end();
+    // 2 バイト
+    inr(&mut a, 3, 0xC2, 0xDF);
+    a.if_(VOID);
+    a.lget(2).i32c(1).i32_add().lget(1).i32_ge_u().if_(VOID);
+    out(&mut a, 100);
+    a.end();
+    a.lget(0).lget(2).i32_add().i32_load8_u(1).lset(4);
+    inr(&mut a, 4, 0x80, 0xBF);
+    a.i32_eqz().if_(VOID);
+    out(&mut a, 1);
+    a.end();
+    a.lget(2).i32c(2).i32_add().lset(2).br(1).end();
+    // 3 バイト
+    inr(&mut a, 3, 0xE0, 0xEF);
+    a.if_(VOID);
+    a.lget(2).i32c(1).i32_add().lget(1).i32_ge_u().if_(VOID);
+    out(&mut a, 100);
+    a.end();
+    a.lget(0).lget(2).i32_add().i32_load8_u(1).lset(4);
+    // ok = (E0 && A0..BF) || (E1..EC && 80..BF) || (ED && 80..9F) || (>= EE && 80..BF)
+    a.lget(3).i32c(0xE0).i32_eq();
+    inr(&mut a, 4, 0xA0, 0xBF);
+    a.i32_and();
+    inr(&mut a, 3, 0xE1, 0xEC);
+    inr(&mut a, 4, 0x80, 0xBF);
+    a.i32_and().i32_or();
+    a.lget(3).i32c(0xED).i32_eq();
+    inr(&mut a, 4, 0x80, 0x9F);
+    a.i32_and().i32_or();
+    a.lget(3).i32c(0xEE).i32_ge_u();
+    inr(&mut a, 4, 0x80, 0xBF);
+    a.i32_and().i32_or();
+    a.i32_eqz().if_(VOID);
+    out(&mut a, 1);
+    a.end();
+    a.lget(2).i32c(2).i32_add().lget(1).i32_ge_u().if_(VOID);
+    out(&mut a, 100);
+    a.end();
+    a.lget(0).lget(2).i32_add().i32_load8_u(2).lset(5);
+    inr(&mut a, 5, 0x80, 0xBF);
+    a.i32_eqz().if_(VOID);
+    out(&mut a, 2);
+    a.end();
+    a.lget(2).i32c(3).i32_add().lset(2).br(1).end();
+    // 4 バイト
+    inr(&mut a, 3, 0xF0, 0xF4);
+    a.if_(VOID);
+    a.lget(2).i32c(1).i32_add().lget(1).i32_ge_u().if_(VOID);
+    out(&mut a, 100);
+    a.end();
+    a.lget(0).lget(2).i32_add().i32_load8_u(1).lset(4);
+    a.lget(3).i32c(0xF0).i32_eq();
+    inr(&mut a, 4, 0x90, 0xBF);
+    a.i32_and();
+    inr(&mut a, 3, 0xF1, 0xF3);
+    inr(&mut a, 4, 0x80, 0xBF);
+    a.i32_and().i32_or();
+    a.lget(3).i32c(0xF4).i32_eq();
+    inr(&mut a, 4, 0x80, 0x8F);
+    a.i32_and().i32_or();
+    a.i32_eqz().if_(VOID);
+    out(&mut a, 1);
+    a.end();
+    a.lget(2).i32c(2).i32_add().lget(1).i32_ge_u().if_(VOID);
+    out(&mut a, 100);
+    a.end();
+    a.lget(0).lget(2).i32_add().i32_load8_u(2).lset(5);
+    inr(&mut a, 5, 0x80, 0xBF);
+    a.i32_eqz().if_(VOID);
+    out(&mut a, 2);
+    a.end();
+    a.lget(2).i32c(3).i32_add().lget(1).i32_ge_u().if_(VOID);
+    out(&mut a, 100);
+    a.end();
+    a.lget(0).lget(2).i32_add().i32_load8_u(3).lset(6);
+    inr(&mut a, 6, 0x80, 0xBF);
+    a.i32_eqz().if_(VOID);
+    out(&mut a, 3);
+    a.end();
+    a.lget(2).i32c(4).i32_add().lset(2).br(1).end();
+    // それ以外の先頭バイト
+    out(&mut a, 1);
+    a.end().end();
+    a.i32c(0).i32c(0);
+    v.push(f(&[I32, I32], &[I32, I32], &[I32; 5], a));
+    // 30 utf8_msg(kind, idx, table) -> p   locals: 3 pre, 4 plen, 5 nd, 6 x, 7 out, 8 k
+    // 「(文言) + 10 進の idx」の新しい文字列。table は `UTF8_MSGS` の静的文字列の表。
+    let mut a = Asm::new();
+    a.lget(0)
+        .i32c(100)
+        .i32_eq()
+        .if_(I32)
+        .i32c(0)
+        .else_()
+        .lget(0)
+        .end()
+        .lset(8);
+    a.lget(2)
+        .lget(8)
+        .i32c(UTF8_MSG_STRIDE as i32)
+        .i32_mul()
+        .i32_add()
+        .lset(3);
+    a.lget(3).i32_load(0).lset(4);
+    a.i32c(1).lset(5).lget(1).lset(6);
+    a.block(VOID).loop_(VOID);
+    a.lget(6).i32c(10).i32_lt_u().br_if(1);
+    a.lget(6).i32c(10).i32_div_u().lset(6);
+    a.lget(5).i32c(1).i32_add().lset(5).br(0);
+    a.end().end();
+    a.lget(4)
+        .lget(5)
+        .i32_add()
+        .i32c(8)
+        .i32_add()
+        .call(ib + F_ALLOC)
+        .lset(7);
+    a.lget(7).lget(4).lget(5).i32_add().i32_store(0);
+    a.lget(7)
+        .i32c(8)
+        .i32_add()
+        .lget(3)
+        .i32c(8)
+        .i32_add()
+        .lget(4)
+        .memory_copy();
+    a.lget(1).lset(6).lget(5).lset(8);
+    a.block(VOID).loop_(VOID);
+    a.lget(8).i32_eqz().br_if(1);
+    a.lget(8).i32c(1).i32_sub().lset(8);
+    a.lget(7)
+        .i32c(8)
+        .i32_add()
+        .lget(4)
+        .i32_add()
+        .lget(8)
+        .i32_add();
+    a.lget(6)
+        .i32c(10)
+        .i32_rem_u()
+        .i32c(48)
+        .i32_add()
+        .i32_store8(0);
+    a.lget(6).i32c(10).i32_div_u().lset(6).br(0);
+    a.end().end();
+    a.lget(7);
+    v.push(f(&[I32, I32, I32], &[I32], &[I32; 6], a));
+    // 31 bytes_to_str(b) -> p   locals: 1 n, 2 out
+    let mut a = Asm::new();
+    a.lget(0).i32_load(0).lset(1);
+    a.lget(1).i32c(8).i32_add().call(ib + F_ALLOC).lset(2);
+    a.lget(2).lget(1).i32_store(0);
+    a.lget(2)
+        .i32c(8)
+        .i32_add()
+        .lget(0)
+        .i32_load(8)
+        .lget(1)
+        .memory_copy();
+    a.lget(2);
+    v.push(f(&[I32], &[I32], &[I32; 2], a));
+    // 32 bytes_from_list(l) -> (ok, vec)   locals: 1 n, 2 i, 3 v, 4 dst
+    // 要素は `List<Int>` の 8 バイトの欄。0..=255 の外が 1 つでもあれば (0, 0)。
+    let mut a = Asm::new();
+    a.lget(0).i32_load(0).lset(1);
+    a.block(VOID).loop_(VOID);
+    a.lget(2).lget(1).i32_ge_u().br_if(1);
+    a.lget(0)
+        .i32_load(8)
+        .lget(2)
+        .i32c(3)
+        .i32_shl()
+        .i32_add()
+        .i64_load(0)
+        .i64c(255)
+        .i64_gt_u()
+        .if_(VOID)
+        .i32c(0)
+        .i32c(0)
+        .ret()
+        .end();
+    a.lget(2).i32c(1).i32_add().lset(2).br(0);
+    a.end().end();
+    a.call(ib + F_VEC_NEW).lset(3);
+    a.lget(3)
+        .i32c(1)
+        .lget(1)
+        .call(ib + F_VEC_RESERVE)
+        .i32_eqz()
+        .if_(VOID)
+        .i32c(1)
+        .lget(3)
+        .ret()
+        .end();
+    a.lget(3).i32_load(8).lset(4);
+    a.i32c(0).lset(2);
+    a.block(VOID).loop_(VOID);
+    a.lget(2).lget(1).i32_ge_u().br_if(1);
+    a.lget(4).lget(2).i32_add();
+    a.lget(0)
+        .i32_load(8)
+        .lget(2)
+        .i32c(3)
+        .i32_shl()
+        .i32_add()
+        .i32_load(0)
+        .i32_store8(0);
+    a.lget(2).i32c(1).i32_add().lset(2).br(0);
+    a.end().end();
+    a.lget(3).lget(1).i32_store(0);
+    a.i32c(1).lget(3);
+    v.push(f(&[I32], &[I32, I32], &[I32; 4], a));
+    // 33 bytes_set(v, idx, val) -> code   (0 = 成功、1 = インデックス範囲外、2 = 不正な引数)
+    let mut a = Asm::new();
+    a.lget(1)
+        .i64c(0)
+        .i64_ge_s()
+        .lget(2)
+        .i64c(255)
+        .i64_le_u()
+        .i32_and()
+        .if_(VOID);
+    a.lget(1)
+        .lget(0)
+        .i32_load(0)
+        .i64_extend_i32_u()
+        .i64_lt_u()
+        .i32_eqz()
+        .if_(VOID)
+        .i32c(1)
+        .ret()
+        .end();
+    a.lget(0).i32_load(8).lget(1).i32_wrap_i64().i32_add();
+    a.lget(2).i32_wrap_i64().i32_store8(0);
+    a.i32c(0).ret().end();
+    a.i32c(2);
+    v.push(f(&[I32, I64, I64], &[I32], &[], a));
+    // 34 bytes_slice(b, s, e) -> (code, vec)   code: 0 = 成功、1 = 範囲外、2 = 範囲不正   locals: 3 v, 4 n
+    let mut a = Asm::new();
+    a.lget(1)
+        .i64c(0)
+        .i64_ge_s()
+        .lget(1)
+        .lget(2)
+        .i64_le_s()
+        .i32_and()
+        .i32_eqz()
+        .if_(VOID)
+        .i32c(2)
+        .i32c(0)
+        .ret()
+        .end();
+    a.lget(2)
+        .lget(0)
+        .i32_load(0)
+        .i64_extend_i32_u()
+        .i64_le_u()
+        .i32_eqz()
+        .if_(VOID)
+        .i32c(1)
+        .i32c(0)
+        .ret()
+        .end();
+    a.lget(2).lget(1).i64_sub().i32_wrap_i64().lset(4);
+    a.call(ib + F_VEC_NEW).lset(3);
+    a.lget(3)
+        .i32c(1)
+        .lget(4)
+        .call(ib + F_VEC_RESERVE)
+        .i32_eqz()
+        .if_(VOID)
+        .i32c(0)
+        .lget(3)
+        .ret()
+        .end();
+    a.lget(3)
+        .i32_load(8)
+        .lget(0)
+        .i32_load(8)
+        .lget(1)
+        .i32_wrap_i64()
+        .i32_add()
+        .lget(4)
+        .memory_copy();
+    a.lget(3).lget(4).i32_store(0);
+    a.i32c(0).lget(3);
+    v.push(f(&[I32, I64, I64], &[I32, I32], &[I32; 2], a));
+    // 35 bytes_read_u32_be(b, off) -> (ok, value)   locals: 2 len, 3 p
+    let mut a = Asm::new();
+    a.lget(0).i32_load(0).i64_extend_i32_u().lset(2);
+    a.lget(2)
+        .i64c(4)
+        .i64_ge_s()
+        .lget(1)
+        .lget(2)
+        .i64c(4)
+        .i64_sub()
+        .i64_le_u()
+        .i32_and()
+        .i32_eqz()
+        .if_(VOID)
+        .i32c(0)
+        .i64c(0)
+        .ret()
+        .end();
+    a.lget(0)
+        .i32_load(8)
+        .lget(1)
+        .i32_wrap_i64()
+        .i32_add()
+        .lset(3);
+    a.i32c(1);
+    a.lget(3).i32_load8_u(0).i32c(24).i32_shl();
+    a.lget(3).i32_load8_u(1).i32c(16).i32_shl().i32_or();
+    a.lget(3).i32_load8_u(2).i32c(8).i32_shl().i32_or();
+    a.lget(3).i32_load8_u(3).i32_or();
+    a.i64_extend_i32_u();
+    v.push(f(&[I32, I64], &[I32, I64], &[I64, I32], a));
     assert_eq!(v.len() as u32, N_RT);
     v
 }

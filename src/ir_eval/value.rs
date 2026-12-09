@@ -121,6 +121,8 @@ thread_local! {
 
     pub(super) static STACK_LIMIT: StdCell<(usize, usize)> = const { StdCell::new((0, usize::MAX)) };
     pub(super) static DEEP: StdCell<bool> = const { StdCell::new(false) };
+    /// `show_val` が今たどっている `Shared`／`Cell` の入れ子の深さ（Issue #990）。
+    pub(super) static BOX_DEPTH: StdCell<u32> = const { StdCell::new(0) };
     pub(super) static DROP_LOG: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
     pub(super) static TYPES: RefCell<Rc<Vec<TypeDef>>> = RefCell::new(Rc::new(vec![]));
     /// fd を所有する型（`std.os.net` の `TcpListener` 等、`std.os.fs` の `File`・`Dir`）の型番号。無いプログラムでは `usize::MAX`。
@@ -465,6 +467,22 @@ fn show_agg(ts: &[TypeDef], a: &Agg) -> String {
     }
 }
 
+/// 表示する `Shared`／`Cell` の入れ子の深さの上限（Issue #990、ADR 0084 補足）。上限の段では中身を `…` に省く。
+/// 循環（再帰する列挙型を介して箱が自分を指す形）の表示を有限にするための表示だけの打ち切りで、破棄・回収の意味は変えない。
+/// JS（`SHOW_BOX_MAX`）・Wasm（`rt::SHOW_BOX_MAX`）と同じ値にして、3 つの出力器で同じ文字列にする。
+pub(super) const SHOW_BOX_MAX: u32 = 16;
+
+fn show_box(name: &str, inner: impl FnOnce() -> String) -> String {
+    let d = BOX_DEPTH.with(|c| c.get());
+    if d >= SHOW_BOX_MAX {
+        return format!("{name}(…)");
+    }
+    BOX_DEPTH.with(|c| c.set(d + 1));
+    let s = inner();
+    BOX_DEPTH.with(|c| c.set(d));
+    format!("{name}({s})")
+}
+
 pub(super) fn show_val(ts: &[TypeDef], v: &Val, quote: bool) -> String {
     if deep() {
         return String::new();
@@ -486,8 +504,8 @@ pub(super) fn show_val(ts: &[TypeDef], v: &Val, quote: bool) -> String {
         Val::Agg(a) => show_agg(ts, a),
         Val::Ref(p) => p.with(|x| show_val(ts, x, quote)),
         Val::Closure(_) | Val::Fn(_) => "<関数>".into(),
-        Val::Cell(c) => format!("Cell({})", show_val(ts, &c.borrow(), true)),
-        Val::Shared(s) => format!("Shared({})", show_val(ts, s, true)),
+        Val::Cell(c) => show_box("Cell", || show_val(ts, &c.borrow(), true)),
+        Val::Shared(s) => show_box("Shared", || show_val(ts, s, true)),
         Val::Bytes(b) => format!("Bytes({:?})", *b.borrow()),
         Val::Guard(_) => "LockGuard".into(),
         Val::RootSlot(_) => "RootSlot".into(),

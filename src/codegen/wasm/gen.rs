@@ -790,6 +790,21 @@ impl<'a> FnGen<'a> {
         }
     }
 
+    /// `Result` の値を作る。ok かどうか（0 でなければ Ok）は `sv32`、中身（Ok の値か Err の文字列）は `a0`。ブロックを積む。
+    fn finish_result(&mut self) {
+        let ib = self.pg.ib;
+        self.code.i32c(16).call(ib + F_ALLOC).lset(self.a1);
+        self.code
+            .lget(self.a1)
+            .i32c(RESULT_OK as i32)
+            .i32c(RESULT_ERR as i32)
+            .lget(self.sv32)
+            .select()
+            .i32_store(0);
+        self.code.lget(self.a1).lget(self.a0).i32_store(8);
+        self.code.lget(self.a1);
+    }
+
     fn builtin(
         &mut self,
         b: Builtin,
@@ -964,6 +979,135 @@ impl<'a> FnGen<'a> {
                     .lget(self.svf)
                     .raw(&[0xB0])
                     .i64_store(8);
+                self.code.lget(self.a1);
+                self.code.else_();
+                self.code.i32c(8).call(ib + F_ALLOC).lset(self.a1);
+                self.code
+                    .lget(self.a1)
+                    .i32c(OPTION_NONE as i32)
+                    .i32_store(0);
+                self.code.lget(self.a1);
+                self.code.end();
+            }
+            StrAsBytes => {
+                self.operand_deref(&args[0]);
+                self.code.call(ib + F_STR_AS_BYTES);
+            }
+            BytesWithCapacity => {
+                // 評価器・JS 出力と同じく、容量は読むだけ（意味に影響しない）。
+                self.operand_deref(&args[0]);
+                self.code.drop_().call(ib + F_VEC_NEW);
+            }
+            BytesExtend => {
+                self.operand_deref(&args[0]);
+                self.operand_deref(&args[1]);
+                self.code.call(ib + F_BYTES_EXTEND).drop_();
+            }
+            BytesConcat => {
+                self.operand_deref(&args[0]);
+                self.operand_deref(&args[1]);
+                self.code.call(ib + F_BYTES_CONCAT);
+            }
+            BytesPushU16Be | BytesPushU32Be | BytesPushU64Be | BytesPushU32Le => {
+                let (w, le) = match b {
+                    BytesPushU16Be => (2, 0),
+                    BytesPushU32Be => (4, 0),
+                    BytesPushU64Be => (8, 0),
+                    _ => (4, 1),
+                };
+                self.operand_deref(&args[0]);
+                self.operand_deref(&args[1]);
+                self.code.i32c(w).i32c(le).call(ib + F_BYTES_PUSH_N).drop_();
+            }
+            BytesFromList => {
+                // 範囲外の要素が 1 つでもあれば Err。ok = sv32、列 = a0。
+                self.operand_deref(&args[0]);
+                self.code.call(ib + F_BYTES_FROM_LIST);
+                self.code.lset(self.a0).lset(self.sv32);
+                self.code.lget(self.sv32).if_(I32).lget(self.a0).else_();
+                self.code
+                    .i32c(self.pg.msg[MSG_FROM_LIST] as i32)
+                    .call(ib + F_STR_CLONE);
+                self.code.end().lset(self.a0);
+                self.finish_result();
+            }
+            BytesSet => {
+                self.operand_deref(&args[0]);
+                self.operand_deref(&args[1]);
+                self.operand_deref(&args[2]);
+                self.code.call(ib + F_BYTES_SET).lset(self.sv32);
+                // 0 = 成功。1 = インデックス範囲外、2 = 不正な引数。
+                self.code.lget(self.sv32).if_(I32);
+                self.code
+                    .i32c(self.pg.msg[MSG_INDEX] as i32)
+                    .i32c(self.pg.msg[MSG_BAD_ARG] as i32)
+                    .lget(self.sv32)
+                    .i32c(1)
+                    .i32_eq()
+                    .select()
+                    .call(ib + F_STR_CLONE);
+                self.code.else_().i32c(0).end().lset(self.a0);
+                self.code.lget(self.sv32).i32_eqz().lset(self.sv32);
+                self.finish_result();
+            }
+            BytesSlice => {
+                self.operand_deref(&args[0]);
+                self.operand_deref(&args[1]);
+                self.operand_deref(&args[2]);
+                self.code.call(ib + F_BYTES_SLICE);
+                // (code, vec)。code 0 = 成功、1 = 範囲外、2 = 範囲不正。
+                self.code.lset(self.a0).lset(self.sv32);
+                self.code.lget(self.sv32).if_(I32);
+                self.code
+                    .i32c(self.pg.msg[MSG_OUT_OF_RANGE] as i32)
+                    .i32c(self.pg.msg[MSG_BAD_RANGE] as i32)
+                    .lget(self.sv32)
+                    .i32c(1)
+                    .i32_eq()
+                    .select()
+                    .call(ib + F_STR_CLONE);
+                self.code.else_().lget(self.a0).end().lset(self.a0);
+                self.code.lget(self.sv32).i32_eqz().lset(self.sv32);
+                self.finish_result();
+            }
+            BytesToStringUtf8 => {
+                self.operand_deref(&args[0]);
+                self.code.lset(self.a0);
+                self.code
+                    .lget(self.a0)
+                    .i32_load(8)
+                    .lget(self.a0)
+                    .i32_load(0)
+                    .call(ib + F_UTF8_CHECK);
+                // (kind, idx)
+                self.code.lset(self.a1).lset(self.sv32);
+                self.code.lget(self.sv32).i32_eqz().if_(I32);
+                self.code.lget(self.a0).call(ib + F_BYTES_TO_STR);
+                self.code.else_();
+                self.code
+                    .lget(self.sv32)
+                    .lget(self.a1)
+                    .i32c(self.pg.utf8_tab as i32)
+                    .call(ib + F_UTF8_MSG);
+                self.code.end().lset(self.a0);
+                self.code.lget(self.sv32).i32_eqz().lset(self.sv32);
+                self.finish_result();
+            }
+            BytesReadU32Be => {
+                let Some(_) = self.some_none(dest) else {
+                    return;
+                };
+                self.operand_deref(&args[0]);
+                self.operand_deref(&args[1]);
+                self.code.call(ib + F_BYTES_READ_U32_BE);
+                self.code.lset(self.t0).lset(self.sv32);
+                self.code.lget(self.sv32).if_(I32);
+                self.code.i32c(16).call(ib + F_ALLOC).lset(self.a1);
+                self.code
+                    .lget(self.a1)
+                    .i32c(OPTION_SOME as i32)
+                    .i32_store(0);
+                self.code.lget(self.a1).lget(self.t0).i64_store(8);
                 self.code.lget(self.a1);
                 self.code.else_();
                 self.code.i32c(8).call(ib + F_ALLOC).lset(self.a1);
@@ -1537,7 +1681,22 @@ impl<'a> FnGen<'a> {
             }
         }
         self.store_place(dest, true);
-        if b == ListSumInt || b == ListPush || b == BytesPush || b == StrLines {
+        if matches!(
+            b,
+            ListSumInt
+                | ListPush
+                | BytesPush
+                | StrLines
+                | StrAsBytes
+                | BytesExtend
+                | BytesConcat
+                | BytesPushU16Be
+                | BytesPushU32Be
+                | BytesPushU64Be
+                | BytesPushU32Le
+                | BytesFromList
+                | BytesSlice
+        ) {
             self.after_call(next, cleanup, stop);
         } else {
             self.jump(next, 0);

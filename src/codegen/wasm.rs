@@ -92,6 +92,10 @@ pub struct Prog<'a> {
     pub ib: u32,
     pub tys: Tys,
     pub str_addr: Vec<u32>,
+    /// `Bytes.to_string_utf8` の失敗の文言の表（`rt::UTF8_MSGS`。`UTF8_MSG_STRIDE` バイトおき）の番地。使わなければ 0。
+    pub utf8_tab: u32,
+    /// `Bytes` の失敗の文言（`rt::MSGS`）の静的文字列の番地。使わなければ 0。
+    pub msg: [u32; 5],
     pub fidx: BTreeMap<FuncId, u32>,
     /// 関数値になりうる関数（`MakeClosure` の対象と `Const::Fn` の対象）。
     pub fn_values: Vec<FuncId>,
@@ -512,6 +516,49 @@ pub(crate) fn generate_report_checked(
             data.push(0);
         }
     }
+    // `Bytes` の失敗の文言（評価器・JS 出力と同じ文字列。値を返す操作がある場合だけ置く）。
+    let bytes_msgs = order.iter().any(|&(f, _)| {
+        p.funcs[f].blocks.iter().any(|b| {
+            matches!(
+                &b.term,
+                Term::Call {
+                    func: Callee::Builtin(
+                        Builtin::BytesFromList
+                            | Builtin::BytesSet
+                            | Builtin::BytesSlice
+                            | Builtin::BytesToStringUtf8
+                    ),
+                    ..
+                }
+            )
+        })
+    });
+    let mut utf8_tab = 0u32;
+    let mut msg = [0u32; 5];
+    if bytes_msgs {
+        let put = |data: &mut Vec<u8>, s: &str| -> u32 {
+            let at = rt::DATA_START + data.len() as u32;
+            data.extend_from_slice(&(s.len() as u32).to_le_bytes());
+            data.extend_from_slice(&[0; 4]);
+            data.extend_from_slice(s.as_bytes());
+            while !data.len().is_multiple_of(8) {
+                data.push(0);
+            }
+            at
+        };
+        while !data.len().is_multiple_of(8) {
+            data.push(0);
+        }
+        utf8_tab = rt::DATA_START + data.len() as u32;
+        for m in rt::UTF8_MSGS {
+            let start = data.len();
+            put(&mut data, m);
+            data.resize(start + rt::UTF8_MSG_STRIDE as usize, 0);
+        }
+        for (k, m) in rt::MSGS.iter().enumerate() {
+            msg[k] = put(&mut data, m);
+        }
+    }
     let stack_lo = (rt::DATA_START + data.len() as u32 + 7) & !7;
     let stack_hi = stack_lo + rt::STACK_BYTES;
     let pages = stack_hi.div_ceil(65536) + 1 + rt::RESERVE / 65536;
@@ -645,6 +692,8 @@ pub(crate) fn generate_report_checked(
         ib,
         tys,
         str_addr,
+        utf8_tab,
+        msg,
         fidx,
         fn_values,
         closure_funcs,

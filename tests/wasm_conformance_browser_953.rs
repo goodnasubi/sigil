@@ -10,7 +10,7 @@
 //! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
 //! `console.log` の引数は `Displayable`（Int・Float・Bool・Unit・String）だけで、集成値は検査器が実行前に拒否する（Wasm 固有の制限ではない）。
 //! Unit の `console.log`（Issue #961。`&Unit` の借用を含む）も、評価器・JS 出力と同じ `()` で実行できる。
-//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ・`Bytes` の一部操作は Wasm で未対応のため、該当操作を使う事例は含めない。
+//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャは Wasm で未対応のため、該当操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
 //! ブラウザの発見・起動・必須指定は `tests/js_browser_879.rs` と同じ（`SIGIL_BROWSER_*`、`SIGIL_REQUIRE_BROWSERS`。
@@ -43,7 +43,7 @@ fn i(n: i64) -> Arg {
     Arg::Int(n)
 }
 
-/// Wasm の対応集合（`List.map`／クロージャ・`Bytes` の一部操作等を含まない）に合わせた共通事例。
+/// Wasm の対応集合（`List.map`／クロージャ等を含まない）に合わせた共通事例。
 fn case_modules() -> Vec<CaseModule> {
     vec![
         // 検査算術・ビット演算・ループ。停止: 桁あふれ（i64 最大）・ゼロ除算。
@@ -169,7 +169,7 @@ pub fn main(n: Int) -> (Shape, Bool)
 "#,
             cases: vec![vec![i(0)], vec![i(1)], vec![i(2)], vec![i(-1)]],
         },
-        // List（new・push・sum・len）・Bytes（new・push・byte_len）。`List.map`・move クロージャ・`Bytes.push_u32_be` 等は Wasm 未対応のため含めない。
+        // List（new・push・sum・len）・Bytes（new・push・byte_len）。`List.map`・move クロージャは Wasm 未対応のため含めない（`Bytes` の他の操作は `bytes_ops`）。
         CaseModule {
             tag: "list_bytes",
             spec: "L(I)",
@@ -524,18 +524,174 @@ pub fn main(t: String, k: Int) -> (String, List<String>, Int)
                 vec![Arg::Str("\u{feff}".into()), i(i64::MAX)],
             ],
         },
+        // `Bytes` の操作（Issue #969）: `String.as_bytes`・`push_u16_be`／`u32_be`／`u64_be`／`u32_le`・`set`・`slice`・`concat`・`extend`・
+        // `from_list`・`with_capacity`・`read_u32_be`・`to_string_utf8`。境界（空・端・範囲外・負・`Int` の端）、失敗の文言、
+        // 停止（`k + 1` の桁あふれ）の直前に `Bytes` が生きている場合の破棄の列を含む。
+        CaseModule {
+            tag: "bytes_ops",
+            spec: "T(Y,Y,S,I)",
+            src: r#"
+pub fn main(t: String, n: Int, k: Int) -> (Bytes, Bytes, String, Int)
+  intent "Bytes の操作"
+  requires none
+  ensures none
+  effects none
+{
+  let mut b = t.as_bytes();
+  b.push_u16_be(n);
+  b.push_u32_be(n);
+  b.push_u64_be(n);
+  b.push_u32_le(n);
+  let mut msg = "";
+  let mut tag = 0;
+  match b.set(k, n) {
+    Ok(u) => {
+      tag = tag + 1;
+    }
+    Err(e) => {
+      msg = e;
+    }
+  }
+  let mut sl = Bytes.with_capacity(4);
+  match b.slice(k, n) {
+    Ok(x) => {
+      sl = x;
+      tag = tag + 2;
+    }
+    Err(e) => {
+      msg = e;
+    }
+  }
+  let mut xs = List.new();
+  xs.push(k);
+  xs.push(n);
+  match Bytes.from_list(&xs) {
+    Ok(x) => {
+      sl.extend(&x);
+      tag = tag + 4;
+    }
+    Err(e) => {
+      msg = e;
+    }
+  }
+  match b.read_u32_be(k) {
+    Some(x) => {
+      tag = tag + 8 + x;
+    }
+    None => {}
+  }
+  let c = b.concat(&sl);
+  match c.to_string_utf8() {
+    Ok(s) => {
+      msg = s;
+    }
+    Err(e) => {
+      msg = e;
+    }
+  }
+  return (c, sl, msg, tag + k + 1);
+}
+"#,
+            cases: vec![
+                vec![Arg::Str("".into()), i(0), i(0)],
+                vec![Arg::Str("abc".into()), i(65), i(1)],
+                vec![Arg::Str("héllo🌍".into()), i(0x1234_5678_9abc), i(3)],
+                vec![Arg::Str("x".into()), i(-1), i(0)],
+                vec![Arg::Str("x".into()), i(255), i(-1)],
+                vec![Arg::Str("x".into()), i(256), i(2)],
+                vec![Arg::Str("abcdefghijklmnopqrstuvwxyz".into()), i(0xC3), i(20)],
+                vec![Arg::Str("abc".into()), i(i64::MAX), i(4)],
+                vec![Arg::Str("abc".into()), i(i64::MIN), i(30)],
+                vec![Arg::Str("é".into()), i(0), i(100)],
+                // 停止（`k + 1` の桁あふれ）。`Bytes` が生きたまま停止し、破棄の列が一致する。
+                vec![Arg::Str("abc".into()), i(7), i(i64::MAX)],
+            ],
+        },
+        // `Bytes.to_string_utf8` の成功と失敗の文言（Rust の `from_utf8` と同じ。途中で切れた・不正な列の長さ 1〜3・有効な範囲の終わりの位置）。
+        CaseModule {
+            tag: "bytes_utf8",
+            spec: "T(S,I)",
+            src: r#"
+pub fn main(a: Int, b: Int, c: Int, d: Int) -> (String, Int)
+  intent "to_string_utf8"
+  requires none
+  ensures none
+  effects none
+{
+  let mut x = Bytes.new();
+  if a >= 0 {
+    x.push(a);
+  }
+  if b >= 0 {
+    x.push(b);
+  }
+  if c >= 0 {
+    x.push(c);
+  }
+  if d >= 0 {
+    x.push(d);
+  }
+  let mut m = "";
+  match x.to_string_utf8() {
+    Ok(s) => {
+      m = s;
+    }
+    Err(e) => {
+      m = e;
+    }
+  }
+  return (m, x.byte_len());
+}
+"#,
+            cases: vec![
+                vec![i(-1), i(-1), i(-1), i(-1)],
+                vec![i(0x61), i(0x62), i(-1), i(-1)],
+                vec![i(0xC3), i(0xA9), i(-1), i(-1)],
+                vec![i(0xE2), i(0x82), i(0xAC), i(-1)],
+                vec![i(0xF0), i(0x9F), i(0x98), i(0x80)],
+                vec![i(0xC3), i(-1), i(-1), i(-1)],
+                vec![i(0xE2), i(0x82), i(-1), i(-1)],
+                vec![i(0xE2), i(-1), i(-1), i(-1)],
+                vec![i(0xF0), i(0x9F), i(0x98), i(-1)],
+                vec![i(0xF0), i(0x9F), i(-1), i(-1)],
+                vec![i(0xF0), i(-1), i(-1), i(-1)],
+                vec![i(0xFF), i(-1), i(-1), i(-1)],
+                vec![i(0x80), i(-1), i(-1), i(-1)],
+                vec![i(0xC0), i(0xAF), i(-1), i(-1)],
+                vec![i(0xC1), i(0xBF), i(-1), i(-1)],
+                vec![i(0xC3), i(0x28), i(-1), i(-1)],
+                vec![i(0xE0), i(0x80), i(0x80), i(-1)],
+                vec![i(0xE0), i(0xA0), i(0x28), i(-1)],
+                vec![i(0xED), i(0xA0), i(0x80), i(-1)],
+                vec![i(0xED), i(0x9F), i(0xBF), i(-1)],
+                vec![i(0xEE), i(0x80), i(0x80), i(-1)],
+                vec![i(0xE2), i(0x82), i(0x28), i(-1)],
+                vec![i(0xF0), i(0x80), i(0x80), i(0x80)],
+                vec![i(0xF0), i(0x90), i(0x80), i(0x28)],
+                vec![i(0xF4), i(0x90), i(0x80), i(0x80)],
+                vec![i(0xF4), i(0x8F), i(0xBF), i(0xBF)],
+                vec![i(0xF5), i(0x80), i(0x80), i(0x80)],
+                vec![i(0x61), i(0xC3), i(0x28), i(-1)],
+                vec![i(0x61), i(0x62), i(0xE2), i(0x82)],
+                vec![i(0x61), i(0x62), i(0x63), i(0xF0)],
+                vec![i(0x61), i(0xFE), i(-1), i(-1)],
+            ],
+        },
     ]
 }
 
-/// Wasm で未対応の `String.as_bytes`（生成前に拒否されることの確認用）。
+/// Wasm で未対応の `List.map`（生成前に拒否されることの確認用）。
 const TRIM_SRC: &str = r#"
-pub fn main(t: String) -> Int
+pub fn main(n: Int) -> Int
   intent "未対応の標準操作"
   requires none
   ensures none
   effects none
 {
-  return t.as_bytes().byte_len();
+  let mut xs = List.new();
+  xs.push(n);
+  let ys = xs.map(move |v| v * 2 + n);
+  return ys.sum();
 }
 "#;
 
@@ -1319,7 +1475,7 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
 #[test]
 fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
     {
-        let (tag, src, needle) = ("as_bytes", TRIM_SRC, "StrAsBytes");
+        let (tag, src, needle) = ("list_map", TRIM_SRC, "ListMap");
         let dir = base(&format!("reject_{tag}"));
         write_main(&dir, src);
         let out = dir.join("out.mjs");

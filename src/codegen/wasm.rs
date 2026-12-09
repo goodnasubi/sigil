@@ -125,6 +125,8 @@ pub struct Prog<'a> {
     /// 呼び出しの停止地点（`Term::Call` の `stop`）→ 同じ関数・行の資源枯渇の停止地点（Wasm 出力が足す。`memory.grow` の失敗。
     /// 番号は `p.stop_sites.len()` から続く。Issue #935）。
     pub exhaust: BTreeMap<StopId, StopId>,
+    /// `List.min`／`max` の空の一覧の停止（`StdRequiresViolated`）の合成地点（呼び出しの地点と同じ関数・行・`during`）。
+    pub std_stop: BTreeMap<StopId, StopId>,
 }
 
 impl Prog<'_> {
@@ -689,6 +691,20 @@ pub(crate) fn generate_report_checked(
             }
         }
     }
+    let mut std_stop: BTreeMap<StopId, StopId> = BTreeMap::new();
+    for &(f, _) in &order {
+        for b in &p.funcs[f].blocks {
+            if let Term::Call {
+                func: Callee::Builtin(Builtin::ListMin | Builtin::ListMax),
+                stop,
+                ..
+            } = &b.term
+            {
+                let n = p.stop_sites.len() + exhaust.len() + std_stop.len();
+                std_stop.entry(*stop).or_insert(n);
+            }
+        }
+    }
     let pg = Prog {
         p,
         opts,
@@ -719,6 +735,7 @@ pub(crate) fn generate_report_checked(
         f_bool_str,
         client,
         exhaust,
+        std_stop,
     };
     let _ = after_show;
 
@@ -1101,7 +1118,7 @@ pub(crate) fn generate_report_checked(
     // 停止地点の表（カスタムセクション）。
     let mut b = vec![];
     name(&mut b, "sigil.stops");
-    b.extend(stops_json(p, &order, &pg.exhaust).as_bytes());
+    b.extend(stops_json(p, &order, &pg.exhaust, &pg.std_stop).as_bytes());
     section(&mut out, 0, &b);
     Ok((out, host_names))
 }
@@ -1136,6 +1153,7 @@ fn stops_json(
     p: &Program,
     order: &[(FuncId, Option<FuncId>)],
     exhaust: &BTreeMap<StopId, StopId>,
+    std_stop: &BTreeMap<StopId, StopId>,
 ) -> String {
     let mut ids = BTreeSet::new();
     for &(f, _) in order {
@@ -1159,6 +1177,11 @@ fn stops_json(
     for (orig, syn) in exhaust {
         if let Some(site) = p.stop_sites.get(*orig) {
             entries.push((*syn, site, StopKind::ResourceExhausted));
+        }
+    }
+    for (orig, syn) in std_stop {
+        if let Some(site) = p.stop_sites.get(*orig) {
+            entries.push((*syn, site, StopKind::StdRequiresViolated));
         }
     }
     let mut s = String::from("[");

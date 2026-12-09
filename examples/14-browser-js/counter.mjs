@@ -841,6 +841,14 @@ function bConcat(a, b) {
   return { d, n: d.length };
 }
 
+// 定数時間の比較（`ct_eq`）: 長さが違えば false。同じ長さなら全バイトを見て（早期終了なし）差の OR を取る。
+function ctEq(a, b) {
+  if (a.n !== b.n) return false;
+  let diff = 0;
+  for (let i = 0; i < a.n; i++) diff |= a.d[i] ^ b.d[i];
+  return diff === 0;
+}
+
 function bExtend(a, b) {
   bGrow(a, b.n);
   a.d.set(b.d.subarray(0, b.n), a.n);

@@ -2172,6 +2172,50 @@ impl<'a> FnGen<'a> {
                 self.code.lget(self.sv32);
                 self.code.end();
             }
+            CtEq => {
+                // 評価器と同じ: 長さが違えば false。同じ長さなら全バイトを見て（早期終了なし）差の OR を取る（定数時間性を保つ）。
+                if args.len() != 2 {
+                    self.bad(format!("{b:?} の引数の個数"));
+                    return;
+                }
+                let (a0, a1, m3, m4) = (self.a0, self.a1, self.m3, self.m4);
+                self.operand_deref(&args[0]);
+                self.code.lset(a0);
+                self.operand_deref(&args[1]);
+                self.code.lset(a1);
+                self.code
+                    .lget(a0)
+                    .i32_load(0)
+                    .lget(a1)
+                    .i32_load(0)
+                    .i32_eq()
+                    .if_(I32);
+                self.code.i32c(0).lset(m3).i32c(0).lset(m4);
+                self.code.block(VOID).loop_(VOID);
+                self.code.lget(m3).lget(a0).i32_load(0).i32_ge_u().br_if(1);
+                self.code
+                    .lget(m4)
+                    .lget(a0)
+                    .i32_load(8)
+                    .lget(m3)
+                    .i32_add()
+                    .i32_load8_u(0)
+                    .lget(a1)
+                    .i32_load(8)
+                    .lget(m3)
+                    .i32_add()
+                    .i32_load8_u(0)
+                    .i32_xor()
+                    .i32_or()
+                    .lset(m4);
+                self.code.lget(m3).i32c(1).i32_add().lset(m3);
+                self.code.br(0);
+                self.code.end().end();
+                self.code.lget(m4).i32_eqz();
+                self.code.else_();
+                self.code.i32c(0);
+                self.code.end();
+            }
             IntAshr => {
                 // 量の範囲（0..64）は lowering が検査済み。Wasm の `i64.shr_s` も量を下位 6 ビットで丸める。
                 self.operand_deref(&args[0]);

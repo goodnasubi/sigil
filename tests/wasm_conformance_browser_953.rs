@@ -10,7 +10,7 @@
 //! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
 //! `console.log` の引数は `Displayable`（Int・Float・Bool・Unit・String）だけで、集成値は検査器が実行前に拒否する（Wasm 固有の制限ではない）。
 //! Unit の `console.log`（Issue #961。`&Unit` の借用を含む）も、評価器・JS 出力と同じ `()` で実行できる。
-//! UI／フルスタックの Wasm での `console.log` は未対応で、生成前に拒否される（拒否は `tests/wasm_ui_919.rs` で確認）。`String.trim`／`lines` も Wasm では未対応で、該当操作を使う事例は含めない。
+//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ・`Bytes` の一部操作は Wasm で未対応のため、該当操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
 //! ブラウザの発見・起動・必須指定は `tests/js_browser_879.rs` と同じ（`SIGIL_BROWSER_*`、`SIGIL_REQUIRE_BROWSERS`。
@@ -495,6 +495,35 @@ pub fn main(t: String, k: Int) -> (String, List<String>, Int)
                 vec![Arg::Str(" a\nb \n".into()), i(1)],
             ],
         },
+        // 先頭が U+FEFF（BOM と同じ符号位置）の文字列（Issue #967）。入口の引数・戻り値・`console.log`・`List<String>` を境界で往復しても、
+        // 先頭の U+FEFF を失わない（評価器・JS 出力と一致）。U+FEFF は空白ではないので `trim` でも残る。
+        CaseModule {
+            tag: "feff_boundary",
+            spec: "T(S,L(S),I)",
+            src: r#"
+pub fn main(t: String, k: Int) -> (String, List<String>, Int)
+  intent "先頭が U+FEFF の文字列の往復"
+  requires none
+  ensures none
+  effects console
+{
+  console.log(&t);
+  let tr = t.trim();
+  console.log(&tr);
+  let ls = t.lines();
+  return (t, ls, tr.char_count() + k);
+}
+"#,
+            cases: vec![
+                vec![Arg::Str("\u{feff}".into()), i(0)],
+                vec![Arg::Str("\u{feff}abc".into()), i(1)],
+                vec![Arg::Str("\u{feff}\u{feff}x\n\u{feff}y\r\n".into()), i(2)],
+                vec![Arg::Str(" \u{feff} y \u{feff}".into()), i(3)],
+                vec![Arg::Str("\u{feff}héllo🌍".into()), i(4)],
+                vec![Arg::Str("a\u{feff}".into()), i(5)],
+                vec![Arg::Str("\u{feff}".into()), i(i64::MAX)],
+            ],
+        },
     ]
 }
 
@@ -950,7 +979,7 @@ const decode = (a) => {
   }
   if (a.startsWith("s:")) {
     const bytes = new Uint8Array((a.slice(2).match(/../g) || []).map((h) => parseInt(h, 16)));
-    return new TextDecoder().decode(bytes);
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
   }
   if (a.startsWith("b:")) return a.slice(2) === "true";
   throw new Error("bad arg " + a);

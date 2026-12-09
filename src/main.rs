@@ -167,6 +167,8 @@ fn main() -> ExitCode {
             };
             let mut failed = false;
             let mut diagnostics = vec![];
+            // 入力ファイルごとの検査の結果（`checks`。Issue #995）。
+            let mut outcomes: Vec<(String, sigil::check_status::Outcome)> = vec![];
             for path in &args[i..] {
                 let src = match read_text(path) {
                     Ok(s) => s,
@@ -180,6 +182,12 @@ fn main() -> ExitCode {
                             ("col", sigil::json::Value::Null),
                             ("message", format!("読めない: {e}").into()),
                         ]));
+                        outcomes.push((
+                            path.clone(),
+                            sigil::check_status::Outcome::Unread {
+                                diagnostic: diagnostics.len() - 1,
+                            },
+                        ));
                         failed = true;
                         continue;
                     }
@@ -210,6 +218,12 @@ fn main() -> ExitCode {
                                 ("col", sigil::json::Value::Null),
                                 ("message", format!("読めない: {msg}").into()),
                             ]));
+                            outcomes.push((
+                                path.clone(),
+                                sigil::check_status::Outcome::Unread {
+                                    diagnostic: diagnostics.len() - 1,
+                                },
+                            ));
                         } else {
                             eprintln!("{f}: 読めない: {msg}");
                         }
@@ -219,9 +233,16 @@ fn main() -> ExitCode {
                 };
                 match checked {
                     Ok(()) if !json => println!("{path}: ok"),
-                    Ok(()) => {}
+                    Ok(()) => outcomes.push((path.clone(), sigil::check_status::Outcome::Passed)),
                     Err(e) if json => {
                         diagnostics.push(e.to_json(&file_path));
+                        outcomes.push((
+                            path.clone(),
+                            sigil::check_status::Outcome::Failed {
+                                kind: e.kind.clone(),
+                                diagnostic: diagnostics.len() - 1,
+                            },
+                        ));
                         failed = true;
                     }
                     Err(e) => {
@@ -231,10 +252,16 @@ fn main() -> ExitCode {
                 }
             }
             if json {
+                let checks: Vec<sigil::json::Value> = outcomes
+                    .iter()
+                    .flat_map(|(f, o)| sigil::check_status::checks_for(f, o))
+                    .collect();
                 let out = sigil::json::obj(vec![
                     ("format", 1i64.into()),
                     ("ok", (!failed).into()),
                     ("diagnostics", sigil::json::Value::Arr(diagnostics)),
+                    // 欄の追加（ADR 0019 決定 1: 欄を足すときは `format` を上げない）。
+                    ("checks", sigil::json::Value::Arr(checks)),
                 ]);
                 let _ = writeln!(std::io::stdout(), "{out}");
             }

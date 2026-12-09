@@ -1436,6 +1436,58 @@ pub fn main(n: Int, s: String, f: Float, b: Bool) -> (Int, Int, Float, Bool, Boo
                 vec![i(i64::MIN), Arg::Str("w".into()), Arg::Float(f64::INFINITY), Arg::Bool(true)],
             ],
         },
+        // `Shared`／`Cell` の中身が構造体・列挙型・一覧（局所の値として）。複製・`set`（古い中身の破棄）・最後の持ち主の破棄での中身の破棄の列を `--trace-drops` で評価器と比較する（Issue #983・第 3 段）。
+        CaseModule {
+            tag: "shared_cell_aggregate",
+            spec: "I",
+            src: r#"
+pub struct Probe {
+  id: Int,
+}
+
+pub enum Slot {
+  Empty,
+  Held(Probe),
+}
+
+fn swap(c: &Shared<Cell<Probe>>, n: Int) -> Int
+  intent "入れ替える"
+  requires none
+  ensures none
+  effects state
+{
+  c.set(Probe { id: n + 7 });
+  return n;
+}
+
+pub fn main(n: Int) -> Int
+  intent "Shared と Cell の構造体"
+  requires none
+  ensures none
+  effects state
+{
+  let a = Shared.new(Cell.new(Probe { id: n }));
+  let b = a.clone();
+  b.set(Probe { id: n + 1 });
+  let r = swap(&a, n);
+  let u = Cell.new(Probe { id: n + 2 });
+  let u2 = u.clone();
+  let e = Shared.new(Cell.new(Slot.Held(Probe { id: n + 3 })));
+  e.set(Slot.Empty);
+  let mut xs = List.new();
+  xs.push(Probe { id: n + 6 });
+  xs.push(Probe { id: n + 7 });
+  let l = Shared.new(Cell.new(xs));
+  let l2 = l.clone();
+  l2.set(List.new());
+  let w = Shared.new(Probe { id: n + 4 });
+  let w2 = w.clone();
+  let m = Cell.new(Slot.Held(Probe { id: n + 5 }));
+  return r;
+}
+"#,
+            cases: vec![vec![i(1)], vec![i(-5)], vec![i(i64::MAX - 8)], vec![i(i64::MIN)]],
+        },
     ]
 }
 
@@ -2298,7 +2350,6 @@ fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
 /// docs/p2-completion-check.md。最後の持ち主の破棄の順を評価器と合わせる設計が要るため後続段）。
 #[test]
 fn path_and_unsupported_shared_cell_shapes_stay_rejected_before_generation() {
-    const PROBE: &str = "pub struct Probe {\n  id: Int,\n}\n\n";
     for (tag, pre, effects, body, needle) in [
         (
             "path",
@@ -2306,13 +2357,6 @@ fn path_and_unsupported_shared_cell_shapes_stay_rejected_before_generation() {
             "none",
             "let s = \"a/b\";\n  let p = Path.new(&s);\n  if p.is_empty() {\n    return 1;\n  }\n  return 0;",
             "Path",
-        ),
-        (
-            "shared_struct_payload",
-            PROBE,
-            "none",
-            "let c = Shared.new(Cell.new(Probe { id: n }));\n  return n;",
-            "対",
         ),
         (
             "shared_in_struct_field",

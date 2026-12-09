@@ -432,6 +432,12 @@ pub(crate) fn generate_report_checked(
                 }
             }
         }
+        // 名前つきの関数を値として直接渡す（局所に置かない）場合も、関数値の型を登録する。
+        for o in operands(func) {
+            if let Operand::Const(Const::Fn(_)) = o {
+                tys.add(p, &gen::operand_ty(p, func, o));
+            }
+        }
     }
     // `console.log` は表示した文字列（`String` のブロック）を作って破棄する。プログラムに `String` が無くても型番号を用意する。
     let uses_console = order.iter().any(|&(f, _)| {

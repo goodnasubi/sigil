@@ -805,6 +805,17 @@ impl<'a> FnGen<'a> {
         }
     }
 
+    /// 列挙型 `t` の腕 `variant` の最初の欄の型。
+    fn enum_field(&self, t: &Ty, variant: usize) -> Option<Ty> {
+        let Ty::Adt(id) = t else {
+            return None;
+        };
+        match &self.pg.p.types[*id].kind {
+            TypeKind::Enum { variants } => variants.get(variant)?.fields.first().cloned(),
+            _ => None,
+        }
+    }
+
     fn some_none(&mut self, dest: &Place) -> Option<TypeId> {
         match self.place_ty(dest) {
             Ty::Adt(t) => Some(t),
@@ -1343,6 +1354,132 @@ impl<'a> FnGen<'a> {
                     .i32_store(0);
                 self.code.lget(self.a1);
                 self.code.end();
+            }
+            OptUnwrapOr | ResUnwrapOr | OptOkOr | ResOk | OptMap | ResMap | ResMapErr => {
+                // 引数は所有値（`Option`／`Result` のブロックと、既定値・関数値）。ブロックは再利用するか、中身を取り出して解放する。
+                let mut vty = self.op_ty(&args[0]);
+                while let Ty::Ref(i) | Ty::MutRef(i) = vty.clone() {
+                    vty = *i;
+                }
+                let is_res = matches!(b, ResUnwrapOr | ResOk | ResMap | ResMapErr);
+                // 先の腕（`Some`／`Ok`）と後の腕（`None`／`Err`）の中身の型。
+                let arm0 = self.enum_field(&vty, 0);
+                let arm1 = if is_res {
+                    self.enum_field(&vty, 1)
+                } else {
+                    None
+                };
+                let (Some(t), true) = (arm0.clone(), !is_res || arm1.is_some()) else {
+                    self.bad(format!("{b:?} の型 {vty:?}"));
+                    return;
+                };
+                let e = arm1.clone().unwrap_or(Ty::Unit);
+                if vt(&t).is_none() || (is_res && vt(&e).is_none()) {
+                    self.bad(format!("{b:?} の Unit の中身"));
+                    return;
+                }
+                let (m0, m1) = (self.m0, self.m1);
+                self.operand(&args[0], true);
+                self.code.lset(m0);
+                match b {
+                    OptUnwrapOr | ResUnwrapOr => {
+                        self.operand(&args[1], true);
+                        let sv = self.spill(&t).unwrap();
+                        let r = vt(&t).unwrap();
+                        // 先の腕（タグ 0）: 中身を取り出し、既定値を破棄する。
+                        self.code.lget(m0).i32_load(0).i32_eqz().if_(r);
+                        if is_heap(&t) {
+                            self.code.lget(sv);
+                            self.drop_call(&t);
+                        }
+                        load_slot(&mut self.code, &t, m0, 8);
+                        self.code.lget(m0).call(ib + F_FREE);
+                        // 後の腕: `Err` の中身を破棄し、既定値を返す。
+                        self.code.else_();
+                        if is_res && is_heap(&e) {
+                            self.code.lget(m0).i32_load(8);
+                            self.drop_call(&e);
+                        }
+                        self.code.lget(sv);
+                        self.code.lget(m0).call(ib + F_FREE);
+                        self.code.end();
+                    }
+                    OptOkOr => {
+                        // `Some(x)` は同じ配置の `Ok(x)` として使い回す。`None` は `Err(e)` を作る。
+                        let Some(et) = self.enum_field(&self.place_ty(dest), 1) else {
+                            self.bad("Option.ok_or の戻り先".into());
+                            return;
+                        };
+                        if vt(&et).is_none() {
+                            self.bad("Option.ok_or の Unit の誤り".into());
+                            return;
+                        }
+                        self.operand(&args[1], true);
+                        let sv = self.spill(&et).unwrap();
+                        self.code.lget(m0).i32_load(0).i32_eqz().if_(VOID);
+                        if is_heap(&et) {
+                            self.code.lget(sv);
+                            self.drop_call(&et);
+                        }
+                        self.code.else_();
+                        self.code.lget(m0).call(ib + F_FREE);
+                        self.code.i32c(16).call(ib + F_ALLOC).lset(m0);
+                        self.code.lget(m0).i32c(RESULT_ERR as i32).i32_store(0);
+                        self.code.lget(m0).lget(sv);
+                        store_op(&mut self.code, &et, 8);
+                        self.code.end();
+                    }
+                    ResOk => {
+                        // `Ok(x)` は同じ配置の `Some(x)` として使い回す。`Err(e)` は中身を破棄して `None` のタグにする。
+                        self.code.lget(m0).i32_load(0).if_(VOID);
+                        if is_heap(&e) {
+                            self.code.lget(m0).i32_load(8);
+                            self.drop_call(&e);
+                        }
+                        self.code.lget(m0).i32c(OPTION_NONE as i32).i32_store(0);
+                        self.code.end();
+                    }
+                    _ => {
+                        // `map`／`map_err`: 該当の腕だけ関数を呼び、結果を同じブロックの中身へ書く（停止時はゼロ値）。
+                        let mut ft = self.op_ty(&args[1]);
+                        while let Ty::Ref(i) | Ty::MutRef(i) = ft.clone() {
+                            ft = *i;
+                        }
+                        let Ty::FnRef(_, rt) = ft.clone() else {
+                            self.bad("関数値でない引数".into());
+                            return;
+                        };
+                        let rt = (*rt).clone();
+                        if vt(&rt).is_none() {
+                            self.bad(format!("{b:?} の Unit の結果"));
+                            return;
+                        }
+                        self.operand(&args[1], true);
+                        self.code.lset(m1);
+                        let (arg_ty, on_err) = match b {
+                            ResMapErr => (e.clone(), true),
+                            _ => (t.clone(), false),
+                        };
+                        self.code.lget(m0).i32_load(0);
+                        if !on_err {
+                            self.code.i32_eqz();
+                        }
+                        self.code.if_(VOID);
+                        self.code.lget(m1);
+                        load_slot(&mut self.code, &arg_ty, m0, 8);
+                        self.code.call(self.pg.f_disp(self.pg.tys.id(&ft)));
+                        let sv = self.spill(&rt).unwrap();
+                        self.code.lget(m0).lget(sv);
+                        store_op(&mut self.code, &rt, 8);
+                        self.code.end();
+                        self.code.lget(m1);
+                        self.drop_call(&ft);
+                    }
+                }
+                // `unwrap_or` は中身（または既定値）を積み済み。ほかは再利用したブロックを返す。
+                if !matches!(b, OptUnwrapOr | ResUnwrapOr) {
+                    self.code.lget(m0);
+                }
             }
             StrAsBytes => {
                 self.operand_deref(&args[0]);
@@ -2062,6 +2199,9 @@ impl<'a> FnGen<'a> {
                 | ListFind
                 | ListMaxBy
                 | ListMinBy
+                | OptMap
+                | ResMap
+                | ResMapErr
         ) {
             self.after_call(next, cleanup, stop);
         } else {
@@ -2341,3 +2481,6 @@ fn cmp_ok(t: &Ty) -> bool {
         _ => false,
     }
 }
+
+// `Option.ok_or`／`Result.ok` は、`Some`／`Ok` のブロックを同じ配置のまま使い回す（タグ 0 の腕の中身は同じ位置・同じ型）。
+const _: () = assert!(OPTION_SOME == RESULT_OK);

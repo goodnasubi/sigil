@@ -10,7 +10,7 @@
 //! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
 //! `console.log` の引数は `Displayable`（Int・Float・Bool・Unit・String）だけで、集成値は検査器が実行前に拒否する（Wasm 固有の制限ではない）。
 //! Unit の `console.log`（Issue #961。`&Unit` の借用を含む）も、評価器・JS 出力と同じ `()` で実行できる。
-//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find`／`max_by`／`min_by`／`sum`（Float）（Issue #975）も Wasm でも実行でき、事例に含める。`Option.unwrap_or` など、まだ Wasm で未対応の操作を使う事例は含めない。
+//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find`／`max_by`／`min_by`／`sum`（Float）（Issue #975）も Wasm でも実行でき、事例に含める。`Option`／`Result` の `unwrap_or`／`map`／`ok_or`／`ok`／`map_err`（Issue #978）も Wasm でも実行でき、事例に含める。`Int.ashr` など、まだ Wasm で未対応の操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
 //! ブラウザの発見・起動・必須指定は `tests/js_browser_879.rs` と同じ（`SIGIL_BROWSER_*`、`SIGIL_REQUIRE_BROWSERS`。
@@ -46,7 +46,7 @@ fn i(n: i64) -> Arg {
 /// 2 つ足すと `Int` が桁あふれする値（2^62）。
 const B: i64 = 1 << 62;
 
-/// Wasm の対応集合（`Option.unwrap_or` 等の未対応の操作を含まない）に合わせた共通事例。
+/// Wasm の対応集合（`Int.ashr` 等の未対応の操作を含まない）に合わせた共通事例。
 fn case_modules() -> Vec<CaseModule> {
     vec![
         // 検査算術・ビット演算・ループ。停止: 桁あふれ（i64 最大）・ゼロ除算。
@@ -1052,6 +1052,152 @@ pub fn main(a: Int, e: Int, m: Int) -> Int
                 vec![i(1), i(0), i(3)],
             ],
         },
+        // `Option`／`Result` の `unwrap_or`／`map`／`ok_or`／`ok`／`map_err`（Issue #978）: `Some`／`None`・`Ok`／`Err`、`String` の中身、
+        // 捕捉あり・なし・名前つきの関数、捕捉した構造体の破棄の列。
+        CaseModule {
+            tag: "opt_res",
+            spec: "T(I,I,I,I,S,S,I,I,I,I)",
+            src: r#"
+pub struct Probe {
+  id: Int,
+}
+
+fn twice(v: Int) -> Int
+  intent "2 倍"
+  requires none
+  ensures none
+  effects none
+{
+  return v * 2;
+}
+
+fn width(s: String) -> Int
+  intent "文字数"
+  requires none
+  ensures none
+  effects none
+{
+  return s.char_count();
+}
+
+pub fn main(n: Int, k: Int, t: String) -> (Int, Int, Int, Int, String, String, Int, Int, Int, Int)
+  intent "Option／Result の unwrap_or・map・ok_or・ok・map_err"
+  requires none
+  ensures none
+  effects none
+{
+  let n1 = None;
+  let n2 = None;
+  let n3 = None;
+  let a = Some(n).unwrap_or(k);
+  let b = n1.unwrap_or(k);
+  let p = Probe { id: k };
+  let q = Probe { id: n };
+  let c = Some(n).map(move |v| v + p.id).unwrap_or(0 - 1);
+  let d = n2.map(move |v| v + q.id).unwrap_or(0 - 2);
+  let so = Some(t.clone());
+  let sn = None;
+  let e = so.unwrap_or("dflt");
+  let f = sn.unwrap_or(t.clone());
+  let parsed = t.parse_int();
+  let g = parsed.unwrap_or(0 - 1);
+  let h = t.parse_int().map(twice).unwrap_or(0 - 3);
+  let i = t.parse_int().map_err(|x| 7).unwrap_or(0 - 4);
+  let j = Some(n).ok_or(t.clone()).map(twice).unwrap_or(0 - 5);
+  let l = n3.ok_or(t.clone()).map_err(width).ok().unwrap_or(0 - 6);
+  return (a + b, c, d, g, e, f, h, i, j, l);
+}
+"#,
+            cases: vec![
+                vec![i(3), i(4), Arg::Str("12".into())],
+                vec![i(0), i(9), Arg::Str("abc".into())],
+                vec![i(5), i(1), Arg::Str("héllo".into())],
+                // クロージャ（捕捉した構造体を持つ）の中の桁あふれ。
+                vec![i(i64::MAX), i(i64::MAX), Arg::Str("5".into())],
+            ],
+        },
+        // 構造体の中身（既定値・`Err` の中身の破棄）と、`map`／`map_err` の関数の中の停止（捕捉した構造体・名前つきの関数）。
+        CaseModule {
+            tag: "opt_res_heap_stop",
+            spec: "T(I,I,I,S,I)",
+            src: r#"
+pub struct Probe {
+  id: Int,
+}
+
+fn shift(v: Int) -> Int
+  intent "桁あふれしうる"
+  requires none
+  ensures none
+  effects none
+{
+  return v + 4611686018427387904;
+}
+
+fn boxed(v: Int) -> Probe
+  intent "構造体を返す"
+  requires none
+  ensures none
+  effects none
+{
+  return Probe { id: v };
+}
+
+pub fn main(n: Int, k: Int, m: Int, t: String) -> (Int, Int, Int, String, Int)
+  intent "構造体の中身・クロージャの中の停止"
+  requires none
+  ensures none
+  effects none
+{
+  let p1 = Probe { id: n };
+  let p2 = Probe { id: k };
+  let a = Some(p1).unwrap_or(p2).id;
+  let q1 = Probe { id: n + 1 };
+  let q2 = Probe { id: k + 1 };
+  let none_p = None;
+  let b = none_p.unwrap_or(q1).id + q2.id;
+  let r1: Result<Probe, String> = Err(t.clone());
+  let c = r1.ok().map(|p| p.id).unwrap_or(0 - 1);
+  let r2 = Err(Probe { id: k });
+  let d = r2.ok().unwrap_or(0 - 2);
+  let r3 = Err(Probe { id: n });
+  let e = r3.map_err(|p| p.id + 1).unwrap_or(0 - 3);
+  let mut s = "x";
+  let g: Result<Int, String> = Ok(n);
+  match g.map(boxed).map(|p| p.id) {
+    Ok(v) => { s = "ok"; }
+    Err(z) => { s = "err"; }
+  }
+  let mut last = 0 - 1;
+  if m == 1 {
+    let guard = Probe { id: m };
+    last = Some(n).map(move |v| v + k + guard.id).unwrap_or(0);
+  }
+  if m == 2 {
+    last = Some(n).map(shift).map(shift).unwrap_or(0);
+  }
+  if m == 3 {
+    let guard = Probe { id: m };
+    let ok: Result<Int, String> = Ok(n);
+    last = ok.map(move |v| v + k + guard.id).unwrap_or(0);
+  }
+  if m == 4 {
+    let guard = Probe { id: m };
+    let er = Err(n);
+    last = er.map_err(move |v| v + k + guard.id).unwrap_or(0);
+  }
+  return (a, b, c + d + e, s, last);
+}
+"#,
+            cases: vec![
+                vec![i(3), i(4), i(0), Arg::Str("abc".into())],
+                vec![i(3), i(i64::MAX - 1), i(1), Arg::Str("q".into())],
+                vec![i(3), i(5), i(2), Arg::Str("q".into())],
+                vec![i(3), i(i64::MAX - 1), i(3), Arg::Str("q".into())],
+                vec![i(3), i(i64::MAX - 1), i(4), Arg::Str("q".into())],
+                vec![i(2), i(1), i(0), Arg::Str("zz".into())],
+            ],
+        },
         // `List.map` の要素が `String`（複製して渡し、関数が受け取って返す）。`List<List<Int>>` の要素も複製して渡す。
         CaseModule {
             tag: "list_map_heap",
@@ -1091,7 +1237,7 @@ pub fn main(t: String, n: Int) -> (List<Int>, List<String>, List<Int>, Int)
     ]
 }
 
-/// Wasm で未対応の `Option.unwrap_or`（生成前に拒否されることの確認用）。
+/// Wasm で未対応の `Int.ashr`（生成前に拒否されることの確認用）。
 const UNWRAP_SRC: &str = r#"
 pub fn main(n: Int) -> Int
   intent "未対応の標準操作"
@@ -1099,8 +1245,7 @@ pub fn main(n: Int) -> Int
   ensures none
   effects none
 {
-  let a = Some(n);
-  return a.unwrap_or(0);
+  return n.ashr(1);
 }
 "#;
 
@@ -1926,7 +2071,7 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
 #[test]
 fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
     for (tag, src, needle) in [
-        ("opt_unwrap_or", UNWRAP_SRC, "OptUnwrapOr"),
+        ("int_ashr", UNWRAP_SRC, "IntAshr"),
         ("list_map_struct", MAP_STRUCT_SRC, "List.map"),
     ] {
         reject_case(tag, src, needle);

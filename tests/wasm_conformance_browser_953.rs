@@ -10,7 +10,7 @@
 //! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
 //! `console.log` の引数は `Displayable`（Int・Float・Bool・Unit・String）だけで、集成値は検査器が実行前に拒否する（Wasm 固有の制限ではない）。
 //! Unit の `console.log`（Issue #961。`&Unit` の借用を含む）も、評価器・JS 出力と同じ `()` で実行できる。
-//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャは Wasm で未対応のため、該当操作を使う事例は含めない。
+//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find` など、まだ Wasm で未対応の操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
 //! ブラウザの発見・起動・必須指定は `tests/js_browser_879.rs` と同じ（`SIGIL_BROWSER_*`、`SIGIL_REQUIRE_BROWSERS`。
@@ -43,7 +43,7 @@ fn i(n: i64) -> Arg {
     Arg::Int(n)
 }
 
-/// Wasm の対応集合（`List.map`／クロージャ等を含まない）に合わせた共通事例。
+/// Wasm の対応集合（`List.min`／`find` 等の未対応の操作を含まない）に合わせた共通事例。
 fn case_modules() -> Vec<CaseModule> {
     vec![
         // 検査算術・ビット演算・ループ。停止: 桁あふれ（i64 最大）・ゼロ除算。
@@ -169,7 +169,7 @@ pub fn main(n: Int) -> (Shape, Bool)
 "#,
             cases: vec![vec![i(0)], vec![i(1)], vec![i(2)], vec![i(-1)]],
         },
-        // List（new・push・sum・len）・Bytes（new・push・byte_len）。`List.map`・move クロージャは Wasm 未対応のため含めない（`Bytes` の他の操作は `bytes_ops`）。
+        // List（new・push・sum・len）・Bytes（new・push・byte_len）。`List.map`・move クロージャは `list_map`、`Bytes` の他の操作は `bytes_ops`。
         CaseModule {
             tag: "list_bytes",
             spec: "L(I)",
@@ -677,10 +677,96 @@ pub fn main(a: Int, b: Int, c: Int, d: Int) -> (String, Int)
                 vec![i(0x61), i(0xFE), i(-1), i(-1)],
             ],
         },
+        // `List.map`／クロージャ（Issue #971）: 捕捉あり（`Int`・構造体・`String`）・捕捉なし・名前つきの関数・`String` を返す関数の
+        // 結果、空の一覧。停止（関数の中の桁あふれ）は、結果の列の途中・捕捉した構造体の破棄の列とともに一致する。
+        CaseModule {
+            tag: "list_map",
+            spec: "T(L(I),L(I),L(I),L(S),I)",
+            src: r#"
+pub struct Probe {
+  id: Int,
+}
+
+fn double(v: Int) -> Int
+  intent "2 倍"
+  requires none
+  ensures none
+  effects none
+{
+  return v * 2;
+}
+
+pub fn main(n: Int, k: Int, t: String) -> (List<Int>, List<Int>, List<Int>, List<String>, Int)
+  intent "List.map とクロージャ"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  let mut i = 0;
+  while i < n {
+    xs.push(i * k);
+    i = i + 1;
+  }
+  let p = Probe { id: n };
+  let a = xs.map(move |v| v + p.id + t.char_count());
+  let b = xs.map(move |v| v + 1);
+  let c = xs.map(double);
+  let d = xs.map(move |v| "s");
+  let total = a.len() + b.len();
+  return (a, b, c, d, total);
+}
+"#,
+            cases: vec![
+                vec![i(0), i(1), Arg::Str("".into())],
+                vec![i(4), i(3), Arg::Str("héllo".into())],
+                vec![i(5), i(-2), Arg::Str("x".into())],
+                // 関数 `double` の中の桁あふれ（先に作った 2 つの一覧が生きている）。
+                vec![i(2), i(1 << 62), Arg::Str("ab".into())],
+                // 捕捉した構造体と `String` を持つクロージャの中の桁あふれ。
+                vec![i(2), i(i64::MAX), Arg::Str("ab".into())],
+            ],
+        },
+        // `List.map` の要素が `String`（複製して渡し、関数が受け取って返す）。`List<List<Int>>` の要素も複製して渡す。
+        CaseModule {
+            tag: "list_map_heap",
+            spec: "T(L(I),L(S),L(I),I)",
+            src: r#"
+pub fn main(t: String, n: Int) -> (List<Int>, List<String>, List<Int>, Int)
+  intent "要素が String・List の List.map"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  xs.push(t.clone());
+  xs.push("ab");
+  xs.push("");
+  let lens = xs.map(move |s| s.char_count());
+  let same = xs.map(move |s| s);
+  let mut rows = List.new();
+  let mut row = List.new();
+  row.push(n);
+  row.push(n + 1);
+  rows.push(row);
+  rows.push(List.new());
+  let sums = rows.map(move |r| r.len() + n);
+  let total = lens.len() + same.len();
+  return (lens, same, sums, total);
+}
+"#,
+            cases: vec![
+                vec![Arg::Str("héllo🌍".into()), i(3)],
+                vec![Arg::Str("".into()), i(i64::MAX - 1)],
+                vec![Arg::Str("ab".into()), i(i64::MAX - 2)],
+                // `r.len() + n` の桁あふれ（`map` の中の停止。結果の列の途中）。
+                vec![Arg::Str("x".into()), i(i64::MAX)],
+            ],
+        },
     ]
 }
 
-/// Wasm で未対応の `List.map`（生成前に拒否されることの確認用）。
+/// Wasm で未対応の `List.min`（生成前に拒否されることの確認用）。
 const TRIM_SRC: &str = r#"
 pub fn main(n: Int) -> Int
   intent "未対応の標準操作"
@@ -690,7 +776,25 @@ pub fn main(n: Int) -> Int
 {
   let mut xs = List.new();
   xs.push(n);
-  let ys = xs.map(move |v| v * 2 + n);
+  return xs.min();
+}
+"#;
+
+/// `--trace-drops` では生成前に拒否される `List.map`（要素が構造体。写しの破棄の記録が評価器と食い違う）。
+const MAP_STRUCT_SRC: &str = r#"
+pub struct Probe {
+  id: Int,
+}
+
+pub fn main(n: Int) -> Int
+  intent "構造体の一覧の map"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  xs.push(Probe { id: n });
+  let ys = xs.map(move |p| p.id + 1);
   return ys.sum();
 }
 "#;
@@ -1474,8 +1578,10 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
 /// Wasm 出力が拒否する標準操作（`String.trim`）は、生成が終了コード 1 で失敗し、出力ファイルを残さない（JS へは切り替えない）。
 #[test]
 fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
-    {
-        let (tag, src, needle) = ("list_map", TRIM_SRC, "ListMap");
+    for (tag, src, needle) in [
+        ("list_min", TRIM_SRC, "ListMin"),
+        ("list_map_struct", MAP_STRUCT_SRC, "List.map"),
+    ] {
         let dir = base(&format!("reject_{tag}"));
         write_main(&dir, src);
         let out = dir.join("out.mjs");

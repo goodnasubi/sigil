@@ -498,8 +498,11 @@ pub(crate) fn generate_report_checked(
     for &g in &closure_funcs {
         let gf = &p.funcs[g];
         if let Some(Ty::Ref(t) | Ty::MutRef(t)) = gf.locals.get(gf.params[0]).map(|l| &l.ty) {
-            tys.add(p, t);
-            env_tid.push((g, tys.id(t)));
+            // 何も捕捉しないクロージャの環境は `Unit`（値を持たない）。環境のブロックを作らない（`MakeClosure`）ので、破棄の対象もない。
+            if is_heap(t) {
+                tys.add(p, t);
+                env_tid.push((g, tys.id(t)));
+            }
         }
     }
     // 静的文字列（`[長さ i32][pad][バイト]`、8 バイト境界）。

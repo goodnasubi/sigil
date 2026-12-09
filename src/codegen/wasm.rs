@@ -382,14 +382,14 @@ pub(crate) fn generate_report_checked(
         if func.blocks.is_empty() || func.locals.is_empty() {
             return Err(WasmBuildError::Internal(format!("関数 {} が空", func.name)));
         }
-        if let Err(e) = check_ty(p, &func.ret, &mut vec![]) {
+        if let Err(e) = check_local_ty(p, &func.ret, &mut vec![]) {
             diags.push(format!(
                 "{} 戻り値: {e} は段 4 の対象外（出力先 wasm。JS へは切り替えない）",
                 who(p, &order, f)
             ));
         }
         for (i, l) in func.locals.iter().enumerate() {
-            if let Err(e) = check_ty(p, &l.ty, &mut vec![]) {
+            if let Err(e) = check_local_ty(p, &l.ty, &mut vec![]) {
                 diags.push(format!(
                     "{} 局所 _{i} `{}`: {e} は段 4 の対象外（出力先 wasm。JS へは切り替えない）",
                     who(p, &order, f),

@@ -8,6 +8,8 @@
 //! - ブロックの配置: 集成値は `[腕の番号 i32 @0][欄 i @ 8 + 8i]`（組・構造体の腕は 0）。`String` は `[バイト数 i32 @0][UTF-8 @8…]`。
 //!   `Bytes`・`List` は `[長さ i32 @0][容量 i32 @4][バッファ番地 i32 @8]`（`Bytes` は 1 バイト、`List` は 8 バイトの slot）。
 //!   関数値は `[参照数 i32 @0][関数の番号 i32 @4][環境（組）の番地 i32 @8]`。
+//!   `Shared<X>` は `[参照数 i32 @0][中身の slot @8]`（複製は参照数を足して同じブロックを指す。最後の持ち主の破棄で中身を破棄して解放する）、
+//!   `Cell<T>` は `[0 @0][中身の slot @8]`（複製は中身を複製した別のブロック）。
 
 use super::asm::*;
 use crate::ir::*;
@@ -17,7 +19,15 @@ use std::collections::HashMap;
 pub fn is_heap(t: &Ty) -> bool {
     matches!(
         t,
-        Ty::Str | Ty::Bytes | Ty::List(_) | Ty::Tuple(_) | Ty::Adt(_) | Ty::FnRef(..) | Ty::Ui(..)
+        Ty::Str
+            | Ty::Bytes
+            | Ty::List(_)
+            | Ty::Tuple(_)
+            | Ty::Adt(_)
+            | Ty::FnRef(..)
+            | Ty::Ui(..)
+            | Ty::Shared(_)
+            | Ty::Cell(_)
     )
 }
 
@@ -66,6 +76,31 @@ pub fn boundary_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), St
     }
 }
 
+/// `Cell<T>`・`Shared<T>`・`Shared<Cell<T>>` のうち、`T` が `Int`・`Float`・`Bool`・`Unit`・`String` のもの。
+/// 中身が構造体などの所有値だと、最後の持ち主の破棄の順（`--trace-drops`）まで評価器と合わせる必要があるため、後続段で扱う。
+pub fn box_ty_ok(t: &Ty) -> bool {
+    fn scalar(t: &Ty) -> bool {
+        matches!(t, Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str)
+    }
+    match t {
+        Ty::Cell(x) => scalar(x),
+        Ty::Shared(x) => scalar(x) || matches!(&**x, Ty::Cell(y) if scalar(y)),
+        _ => false,
+    }
+}
+
+/// 局所・戻り値の型の検査。`box_ty_ok` の入れ物は、借用を外した最上位の局所の値としてだけ許す（構造体の欄・一覧の要素・捕捉・境界には出せない）。
+pub fn check_local_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), String> {
+    let mut u = t;
+    while let Ty::Ref(i) | Ty::MutRef(i) = u {
+        u = i;
+    }
+    if box_ty_ok(u) {
+        return Ok(());
+    }
+    check_ty(p, t, seen)
+}
+
 /// 段 2 の対応集合の型か（外なら理由）。
 pub fn check_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), String> {
     match t {
@@ -110,6 +145,9 @@ pub fn check_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), Strin
             }
             Ok(())
         }
+        Ty::Shared(_) | Ty::Cell(_) => Err(format!(
+            "共有・可変の入れ物 {t:?}（局所の値としてだけ扱え、中身は Int・Float・Bool・Unit・String のもの。構造体の欄・一覧の要素・捕捉・入口の境界には出せない）"
+        )),
         other => Err(format!("型 {other:?}")),
     }
 }
@@ -159,7 +197,7 @@ impl Tys {
         self.map.insert(t.clone(), self.list.len() as u32);
         self.list.push(t.clone());
         match t {
-            Ty::List(i) => self.add(p, i),
+            Ty::List(i) | Ty::Shared(i) | Ty::Cell(i) => self.add(p, i),
             Ty::Tuple(ts) => ts.iter().for_each(|x| self.add(p, x)),
             Ty::FnRef(ps, r) => {
                 ps.iter().for_each(|x| self.add(p, x));

@@ -160,6 +160,24 @@ pub fn drop_all(pg: &Prog) -> Fx {
                 a.lget(3).lget(8).i32_store(0);
                 a.end();
             }
+            // `Shared`: 参照数を 1 減らし、0 になったら中身を破棄して解放する。`Cell`: 中身を破棄して解放する。
+            Ty::Shared(x) => {
+                a.lget(3).i32_load(0).i32c(1).i32_sub().lset(8);
+                a.lget(8).i32_eqz().if_(VOID);
+                if is_heap(x) {
+                    push_field(pg, &mut a, x, 3, 8);
+                }
+                a.lget(3).call(pg.ib + F_FREE);
+                a.else_();
+                a.lget(3).lget(8).i32_store(0);
+                a.end();
+            }
+            Ty::Cell(x) => {
+                if is_heap(x) {
+                    push_field(pg, &mut a, x, 3, 8);
+                }
+                a.lget(3).call(pg.ib + F_FREE);
+            }
             Ty::Ui(UiKind::Url, _) => {
                 a.lget(3).call(pg.ib + F_FREE);
             }
@@ -456,8 +474,15 @@ pub fn clone_fn(pg: &Prog, ty: &Ty) -> Fx {
         Ty::Str => {
             a.lget(0).call(ib + F_STR_CLONE);
         }
-        Ty::FnRef(..) => {
+        Ty::FnRef(..) | Ty::Shared(_) => {
+            // 参照数を足して同じブロックを指す（`Shared` の複製は同じ実体）。
             a.lget(0).call(ib + F_CLOSURE_INC).lget(0);
+        }
+        Ty::Cell(x) => {
+            a.i32c(16).call(ib + F_ALLOC).lset(1);
+            a.lget(1).i32c(0).i32_store(0);
+            clone_field(pg, &mut a, x, 1, 8, 0, 8);
+            a.lget(1);
         }
         Ty::Bytes => {
             a.call(ib + F_VEC_NEW).lset(1);

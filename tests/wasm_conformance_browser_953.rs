@@ -10,7 +10,7 @@
 //! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
 //! `console.log` の引数は `Displayable`（Int・Float・Bool・Unit・String）だけで、集成値は検査器が実行前に拒否する（Wasm 固有の制限ではない）。
 //! Unit の `console.log`（Issue #961。`&Unit` の借用を含む）も、評価器・JS 出力と同じ `()` で実行できる。
-//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find`／`max_by`／`min_by`／`sum`（Float）（Issue #975）も Wasm でも実行でき、事例に含める。`Option`／`Result` の `unwrap_or`／`map`／`ok_or`／`ok`／`map_err`（Issue #978）も Wasm でも実行でき、事例に含める。`Int` の回転・`ashr`（Issue #980）も Wasm でも実行でき、事例に含める。`ct_eq`（Issue #983）も Wasm でも実行でき、事例に含める。`Float.to_bits`／`from_bits` は JS 出力が未対応なので、`wasm_only_` の事例として評価器と Wasm だけで比べる（JS が生成を拒否することも確かめる）。まだ Wasm で未対応の操作を使う事例は含めない。
+//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find`／`max_by`／`min_by`／`sum`（Float）（Issue #975）も Wasm でも実行でき、事例に含める。`Option`／`Result` の `unwrap_or`／`map`／`ok_or`／`ok`／`map_err`（Issue #978）も Wasm でも実行でき、事例に含める。`Int` の回転・`ashr`（Issue #980）も Wasm でも実行でき、事例に含める。`ct_eq`・`Shared<Cell<T>>`（`T` は Int・Float・Bool・String。Issue #983）も Wasm でも実行でき、事例に含める。`Float.to_bits`／`from_bits` は JS 出力が未対応なので、`wasm_only_` の事例として評価器と Wasm だけで比べる（JS が生成を拒否することも確かめる）。まだ Wasm で未対応の操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
 //! ブラウザの発見・起動・必須指定は `tests/js_browser_879.rs` と同じ（`SIGIL_BROWSER_*`、`SIGIL_REQUIRE_BROWSERS`。
@@ -1376,6 +1376,66 @@ pub fn main(a: String, b: String) -> (Bool, Bool, Bool, Bool)
                 vec![Arg::Str("a\u{0}b".into()), Arg::Str("a\u{0}c".into())],
             ],
         },
+        // `Shared<Cell<T>>`・`Cell<T>`・`Shared<T>`（`T` は Int・Float・Bool・String）: `new`・`get`・`set`・`clone`。`Shared` の複製は同じ実体を指し（片方の `set` がもう片方の
+        // `get` に見える）、最後の持ち主の破棄で中身（`String`）を解放する。`Cell` の複製は独立した別の入れ物。借用で渡した先の `set`、桁あふれの停止（持ち主が複数のまま cleanup）を含む（Issue #983）。
+        CaseModule {
+            tag: "shared_cell",
+            spec: "T(I,I,F,B,B,I)",
+            src: r#"
+fn make(n: Int) -> Shared<Cell<Int>>
+  intent "作る"
+  requires none
+  ensures none
+  effects none
+{
+  return Shared.new(Cell.new(n));
+}
+
+fn bump(c: &Shared<Cell<Int>>) -> Int
+  intent "足す"
+  requires none
+  ensures none
+  effects state
+{
+  c.set(c.get() + 1);
+  return c.get();
+}
+
+pub fn main(n: Int, s: String, f: Float, b: Bool) -> (Int, Int, Float, Bool, Bool, Int)
+  intent "Shared と Cell"
+  requires none
+  ensures none
+  effects state
+{
+  let c = make(n);
+  let d = c.clone();
+  d.set(c.get() + 1);
+  let t = Shared.new(Cell.new(s));
+  t.set("replaced");
+  let t2 = t.clone();
+  t2.set("again");
+  let fc = Shared.new(Cell.new(f));
+  fc.set(fc.get() * 2.0);
+  let bc = Shared.new(Cell.new(b));
+  bc.set(!bc.get());
+  let u = Cell.new(n);
+  let u2 = u.clone();
+  let w = Shared.new(n);
+  let w2 = w.clone();
+  let r = bump(&c);
+  return (c.get(), d.get(), fc.get(), bc.get(), c.get() == d.get(), r);
+}
+"#,
+            cases: vec![
+                vec![i(1), Arg::Str("a".into()), Arg::Float(1.5), Arg::Bool(true)],
+                vec![i(-5), Arg::Str("héllo🌍".into()), Arg::Float(-0.0), Arg::Bool(false)],
+                vec![i(0), Arg::Str("".into()), Arg::Float(f64::NAN), Arg::Bool(true)],
+                vec![i(i64::MAX - 2), Arg::Str("x".into()), Arg::Float(2.5), Arg::Bool(false)],
+                vec![i(i64::MAX - 1), Arg::Str("y".into()), Arg::Float(-1.0), Arg::Bool(true)],
+                vec![i(i64::MAX), Arg::Str("z".into()), Arg::Float(0.0), Arg::Bool(false)],
+                vec![i(i64::MIN), Arg::Str("w".into()), Arg::Float(f64::INFINITY), Arg::Bool(true)],
+            ],
+        },
     ]
 }
 
@@ -2233,33 +2293,52 @@ fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
     }
 }
 
-/// `Path`・`Cell`・`Shared` は JS 出力・Wasm 出力とも未対応のまま、生成前に終了コード 1 で拒否し、出力を残さない（Issue #983 の第 1 段は `ct_eq` まで。
-/// 理由は docs/p2-completion-check.md）。拒否の文面には型名が出る。
+/// 生成前に終了コード 1 で拒否し、出力を残さない形（Issue #983）。`Path` は型検査が `targets browser` で拒否する（ADR 0041 決定 1: OS 層の型。`bare` も OS 層として拒否されるため、
+/// ブラウザの入口から届く経路がない）。`Shared`／`Cell` は、中身が所有値（構造体）のもの・構造体の欄・閉包の捕捉を、JS・Wasm とも生成前に拒否する（理由は
+/// docs/p2-completion-check.md。最後の持ち主の破棄の順を評価器と合わせる設計が要るため後続段）。
 #[test]
-fn path_cell_shared_stay_rejected_before_generation_in_js_and_wasm() {
-    for (tag, effects, body, needle) in [
+fn path_and_unsupported_shared_cell_shapes_stay_rejected_before_generation() {
+    const PROBE: &str = "pub struct Probe {\n  id: Int,\n}\n\n";
+    for (tag, pre, effects, body, needle) in [
         (
             "path",
+            "",
             "none",
             "let s = \"a/b\";\n  let p = Path.new(&s);\n  if p.is_empty() {\n    return 1;\n  }\n  return 0;",
             "Path",
         ),
         (
-            "cell_shared",
-            "state",
-            "let c = Shared.new(Cell.new(1));\n  c.set(2);\n  return c.get();",
-            "Cell",
+            "shared_struct_payload",
+            PROBE,
+            "none",
+            "let c = Shared.new(Cell.new(Probe { id: n }));\n  return n;",
+            "対",
         ),
         (
-            "shared_only",
-            "none",
-            "let c = Shared.new(1);\n  return n;",
-            "Shared",
+            "shared_in_struct_field",
+            "pub struct Holder {\n  c: Shared<Cell<Int>>,\n}\n\n",
+            "state",
+            "let h = Holder { c: Shared.new(Cell.new(n)) };\n  return h.c.get();",
+            "対",
+        ),
+        (
+            "shared_string_get",
+            "",
+            "state",
+            "let t = Shared.new(Cell.new(\"a\"));\n  let g = t.get();\n  return n;",
+            "Copyable",
+        ),
+        (
+            "shared_captured",
+            "",
+            "state",
+            "let c = Shared.new(Cell.new(n));\n  let f = move |x| c.get() + x;\n  return f(1);",
+            "対",
         ),
     ] {
         let dir = base(&format!("reject_{tag}"));
         let src = format!(
-            "\npub fn main(n: Int) -> Int\n  intent \"未対応の型\"\n  requires none\n  ensures none\n  effects {effects}\n{{\n  {body}\n}}\n"
+            "\n{pre}pub fn main(n: Int) -> Int\n  intent \"未対応の形\"\n  requires none\n  ensures none\n  effects {effects}\n{{\n  {body}\n}}\n"
         );
         write_main(&dir, &src);
         for emit in ["js", "wasm"] {
@@ -2273,6 +2352,46 @@ fn path_cell_shared_stay_rejected_before_generation_in_js_and_wasm() {
                 !dir.join(format!("out_{emit}.wasm")).exists(),
                 "{tag} {emit}: 失敗時に .wasm を残さない"
             );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    // 入口の引数・戻り値が `Shared`／`Cell` の形は、JS・Wasm とも生成前に拒否する（実行時まで持ち越さない）。
+    for (tag, sig, effects, body) in [
+        (
+            "entry_ret_shared",
+            "(n: Int) -> Shared<Cell<Int>>",
+            "none",
+            "return Shared.new(Cell.new(n));",
+        ),
+        (
+            "entry_ret_cell",
+            "(n: Int) -> Cell<Int>",
+            "none",
+            "return Cell.new(n);",
+        ),
+        (
+            "entry_arg_shared",
+            "(c: Shared<Cell<Int>>) -> Int",
+            "state",
+            "return c.get();",
+        ),
+        (
+            "entry_arg_cell",
+            "(c: Cell<Int>) -> Int",
+            "none",
+            "return 0;",
+        ),
+    ] {
+        let dir = base(&format!("reject_{tag}"));
+        let src = format!(
+            "\npub fn main{sig}\n  intent \"未対応の境界\"\n  requires none\n  ensures none\n  effects {effects}\n{{\n  {body}\n}}\n"
+        );
+        write_main(&dir, &src);
+        for emit in ["js", "wasm"] {
+            let out = dir.join(format!("out_{emit}.mjs"));
+            let o = build(&dir, emit, "app/main.sigil", "main", &out);
+            assert_eq!(o.status.code(), Some(1), "{tag} {emit}");
+            assert!(!out.exists(), "{tag} {emit}: 失敗時に .mjs を残さない");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -674,6 +674,10 @@ fn coll_template(b: Builtin) -> Option<(&'static str, usize)> {
         BytesSlice => ("bSlice({0}, {1}, {2})", 3),
         BytesConcat => ("bConcat({0}, {1})", 2),
         CtEq => ("ctEq({0}, {1})", 2),
+        // `Shared<Cell<T>>` は `{ x: { x: 値 } }`、`Cell<T>` は `{ x: 値 }`、`Shared<T>` は `{ x: 値 }`（`Shared` の複製は同じ実体を指す）。
+        CellNew | SharedNew => ("{ x: {0} }", 1),
+        SharedGet => ("{0}.x.x", 1),
+        SharedSet => ("({0}.x.x = {1}, null)", 2),
         BytesExtend => ("bExtend({0}, {1})", 2),
         BytesToStringUtf8 => ("bToStr({0})", 1),
         BytesPushU16Be => ("bPushN({0}, {1}, 2, false)", 2),
@@ -978,7 +982,14 @@ impl<'a> Gen<'a> {
 
     /// 入口の引数・戻り値にできる型（借用を含まない値の型）。
     fn boundary_ty(&self, t: &Ty) -> bool {
-        self.sc(t).is_some() && !self.has_ref(t, &mut HashSet::new())
+        // 共有・可変の入れ物は局所の値としてだけ扱い、入口の境界には出さない（生成前に拒否する）。
+        let bare = match t {
+            Ty::Ref(x) | Ty::MutRef(x) => &**x,
+            x => x,
+        };
+        !matches!(bare, Ty::Shared(_) | Ty::Cell(_))
+            && self.sc(t).is_some()
+            && !self.has_ref(t, &mut HashSet::new())
     }
 
     /// 型が借用か関数値を含むか（入口の引数・戻り値にはできない）。
@@ -1039,6 +1050,19 @@ impl<'a> Gen<'a> {
         }
     }
 
+    /// `Cell<T>`・`Shared<T>`・`Shared<Cell<T>>` のうち、`T` が `Int`・`Float`・`Bool`・`Unit`・`String` のもの。
+    /// 中身が構造体などの所有値だと、最後の持ち主の破棄の順（`--trace-drops`）まで評価器と合わせる必要があるため、後続段で扱う。
+    fn box_ok(&self, t: &Ty) -> bool {
+        fn scalar(t: &Ty) -> bool {
+            matches!(t, Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str)
+        }
+        match t {
+            Ty::Cell(x) => scalar(x),
+            Ty::Shared(x) => scalar(x) || matches!(&**x, Ty::Cell(y) if scalar(y)),
+            _ => false,
+        }
+    }
+
     /// 型の分類（対応集合の外なら `None`）。共有借用は指す先の型の分類と同じ。
     fn sc(&self, t: &Ty) -> Option<Sc> {
         match t {
@@ -1051,6 +1075,9 @@ impl<'a> Gen<'a> {
                 self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Agg)
             }
             Ty::FnRef(..) => self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Fun),
+            // `Shared<Cell<T>>`・`Cell<T>`・`Shared<T>`（`T` は値渡しの型）は局所の値としてだけ扱う（構造体の欄・一覧の要素・捕捉・境界には出せない。
+            // `ty_ok` は集成値の中身の検査なので、ここへは含めない）。
+            Ty::Shared(_) | Ty::Cell(_) => self.box_ok(t).then_some(Sc::Agg),
             Ty::Ref(inner) => self.sc(inner),
             // `&mut` は場所への参照 `{ c, k }`（持ち主と鍵。指す先は `c[k]`）。
             Ty::MutRef(inner) => self.ty_ok(inner, &mut HashSet::new()).then_some(Sc::Agg),
@@ -1110,6 +1137,8 @@ impl<'a> Gen<'a> {
                         format!("{{ k: \"list\", e: {e} }}")
                     }
                     Ty::Bytes => "{ k: \"bytes\" }".to_string(),
+                    Ty::Shared(_) => "{ k: \"shared\" }".to_string(),
+                    Ty::Cell(_) => "{ k: \"cell\" }".to_string(),
                     Ty::Adt(id) => {
                         let p = self.p;
                         let def = &p.types[*id];
@@ -3660,6 +3689,12 @@ function conv(ty0, v0, mode) {
         for (let i = len - 1; i >= 0; i--) stack.push([d.e, v[i], dst, i]);
         break;
       }
+      case "shared":
+      case "cell":
+        if (mode < 2) bad("共有・可変の入れ物は境界を渡れない");
+        // `Shared` の複製は同じ実体を指す。`Cell` の複製は独立した入れ物（中身は値渡しの型だけ）。
+        c[k] = d.k === "cell" && mode === 2 ? { x: v.x } : v;
+        break;
       case "bytes": {
         if (mode === 0) {
           if (!(v instanceof Uint8Array)) bad("Bytes は Uint8Array でなければならない");

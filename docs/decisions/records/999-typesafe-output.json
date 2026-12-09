@@ -1,0 +1,1 @@
+{"model":"jev-1.13.0","answers":{"SpecMethod":{"type":"choice","choice":"hover_is_the_window","confidence":1.0,"probabilities":{"hover_is_the_window":1.0,"implement_custom_method":0.0,"implement_both_alias":0.0}}},"usage":{"input_tokens":967,"output_tokens":51}}

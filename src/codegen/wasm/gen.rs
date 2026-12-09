@@ -1064,6 +1064,13 @@ impl<'a> FnGen<'a> {
                 let sv = self.spill(&rt);
                 // 停止（または資源枯渇）なら、ここまでの結果を破棄して抜ける。
                 self.code.gget(G_STOP).gget(G_PRESSURE).i32_or().if_(VOID);
+                // 資源枯渇（`G_PRESSURE`）だけが立って正常に返った値は、ここで破棄する（停止時はゼロ値で、破棄は何もしない）。
+                if let Some(sv) = sv {
+                    if is_heap(&rt) {
+                        self.code.lget(sv);
+                        self.drop_call(&rt);
+                    }
+                }
                 self.code.i32c(1).lset(m4).br(2).end();
                 self.code
                     .lget(m2)

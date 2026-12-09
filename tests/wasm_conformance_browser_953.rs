@@ -799,6 +799,29 @@ pub fn main(n: Int) -> Int
 }
 "#;
 
+/// 入れ子の構造体（`List<List<Probe>>`・`Option<Probe>`・組）も、`--trace-drops` では生成前に拒否される。
+fn map_nested_src(body: &str) -> String {
+    format!(
+        r#"
+pub struct Probe {{
+  id: Int,
+}}
+
+pub fn main(n: Int) -> Int
+  intent "入れ子の構造体の一覧の map"
+  requires none
+  ensures none
+  effects none
+{{
+  let mut xs = List.new();
+  {body}
+  let ys = xs.map(move |p| 1);
+  return ys.sum();
+}}
+"#
+    )
+}
+
 // ---------------------------------------------------------------- 共通の道具
 
 fn base(tag: &str) -> PathBuf {
@@ -1582,6 +1605,48 @@ fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
         ("list_min", TRIM_SRC, "ListMin"),
         ("list_map_struct", MAP_STRUCT_SRC, "List.map"),
     ] {
+        reject_case(tag, src, needle);
+    }
+    for (tag, body) in [
+        (
+            "list_map_nested_list",
+            "let mut inner = List.new(); inner.push(Probe { id: n }); xs.push(inner);",
+        ),
+        ("list_map_option", "xs.push(Some(Probe { id: n }));"),
+        ("list_map_tuple", "xs.push((n, Probe { id: n }));"),
+    ] {
+        reject_case(tag, &map_nested_src(body), "List.map");
+    }
+}
+
+/// `--trace-drops` なしなら、要素が構造体の一覧の `List.map` も Wasm 出力を生成できる（拒否は記録の食い違いだけが理由）。
+#[test]
+fn wasm_builds_list_map_over_structs_without_trace_drops() {
+    let dir = base("map_struct_no_trace");
+    write_main(&dir, MAP_STRUCT_SRC);
+    let out = dir.join("out.mjs");
+    let w = Command::new(SIGIL)
+        .current_dir(&dir)
+        .args([
+            "build",
+            "--emit",
+            "wasm",
+            "--root",
+            ".",
+            "app/main.sigil",
+            "main",
+            "-o",
+        ])
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(w.status.success(), "{}", String::from_utf8_lossy(&w.stderr));
+    assert!(out.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn reject_case(tag: &str, src: &str, needle: &str) {
+    {
         let dir = base(&format!("reject_{tag}"));
         write_main(&dir, src);
         let out = dir.join("out.mjs");

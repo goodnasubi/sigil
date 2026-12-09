@@ -1028,10 +1028,10 @@ fn cli_invalid_specifications_exit_1_and_preserve_output() {
     let before = "// 既存の出力\n";
     std::fs::write(&out, before).unwrap();
     let o = out.to_str().unwrap();
-    // Wasm 出力が未対応の入口（`Int.ashr`（`List.map`・`List.min` などの集計・`Option`／`Result` の操作・`Bytes` の操作は Wasm でも生成できる）。`console.log` は Int・Float・Bool・Unit・String が Wasm でも生成できる）。
+    // Wasm 出力が未対応の入口（`--trace-drops` では生成前に拒否される、要素が構造体の `List.map`）。
     std::fs::write(
         dir.join("app/unsupported.sigil"),
-        "module app.unsupported\n  targets browser\n  trust none\n\npub fn main(n: Int) -> Int\n  intent \"Wasm 未対応\"\n  requires none\n  ensures none\n  effects none\n{\n  return n.ashr(1);\n}\n",
+        "module app.unsupported\n  targets browser\n  trust none\n\npub struct Probe {\n  id: Int,\n}\n\npub fn main(n: Int) -> Int\n  intent \"Wasm 未対応\"\n  requires none\n  ensures none\n  effects none\n{\n  let mut xs = List.new();\n  xs.push(Probe { id: n });\n  let ys = xs.map(move |p| p.id + 1);\n  return ys.sum();\n}\n",
     )
     .unwrap();
     // ADR 0039 決定 5: 未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1。
@@ -1039,7 +1039,15 @@ fn cli_invalid_specifications_exit_1_and_preserve_output() {
     let cases: Vec<Vec<&str>> = vec![
         vec![],
         vec!["--emit"],
-        vec!["--emit", "wasm", "app/unsupported.sigil", "main", "-o", o],
+        vec![
+            "--emit",
+            "wasm",
+            "--trace-drops",
+            "app/unsupported.sigil",
+            "main",
+            "-o",
+            o,
+        ],
         vec![
             "--emit",
             "js",

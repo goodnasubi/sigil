@@ -2172,6 +2172,60 @@ impl<'a> FnGen<'a> {
                 self.code.lget(self.sv32);
                 self.code.end();
             }
+            IntAshr => {
+                // 量の範囲（0..64）は lowering が検査済み。Wasm の `i64.shr_s` も量を下位 6 ビットで丸める。
+                self.operand_deref(&args[0]);
+                self.operand_deref(&args[1]);
+                self.code.i64_shr_s();
+            }
+            IntRotl | IntRotr | IntRotr32 => {
+                // 評価器と同じ意味: 幅が 32 なら 32 ビットで回して非負に零拡張、それ以外は 64 ビット。
+                // 量は下位ビット（`i32/i64.rotl/rotr` は量を幅で丸める。負も 2 の補数）。
+                let (t0, t1, t2) = (self.t0, self.t1, self.t2);
+                let want = if b == IntRotr32 { 2 } else { 3 };
+                if args.len() != want {
+                    self.bad(format!("{b:?} の引数の個数"));
+                    return;
+                }
+                self.operand_deref(&args[0]);
+                self.code.lset(t0);
+                self.operand_deref(&args[1]);
+                self.code.lset(t1);
+                let left = b == IntRotl;
+                let wide32 = |s: &mut Self| {
+                    s.code.lget(t0).i32_wrap_i64().lget(t1).i32_wrap_i64();
+                    if left {
+                        s.code.i32_rotl();
+                    } else {
+                        s.code.i32_rotr();
+                    }
+                    s.code.i64_extend_i32_u();
+                };
+                if b == IntRotr32 {
+                    wide32(self);
+                } else {
+                    self.operand_deref(&args[2]);
+                    self.code.lset(t2);
+                    self.code.lget(t2).i64c(32).i64_eq().if_(I64);
+                    wide32(self);
+                    self.code.else_();
+                    self.code.lget(t0).lget(t1);
+                    if left {
+                        self.code.i64_rotl();
+                    } else {
+                        self.code.i64_rotr();
+                    }
+                    self.code.end();
+                }
+            }
+            FloatToBits => {
+                self.operand_deref(&args[0]);
+                self.code.i64_reinterpret_f64();
+            }
+            FloatFromBits => {
+                self.operand_deref(&args[0]);
+                self.code.f64_reinterpret_i64();
+            }
             other => {
                 self.bad(format!("組み込み {other:?}"));
                 return;

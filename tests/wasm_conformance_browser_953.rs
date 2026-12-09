@@ -10,7 +10,7 @@
 //! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
 //! `console.log` の引数は `Displayable`（Int・Float・Bool・Unit・String）だけで、集成値は検査器が実行前に拒否する（Wasm 固有の制限ではない）。
 //! Unit の `console.log`（Issue #961。`&Unit` の借用を含む）も、評価器・JS 出力と同じ `()` で実行できる。
-//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find`／`max_by`／`min_by`／`sum`（Float）（Issue #975）も Wasm でも実行でき、事例に含める。`Option`／`Result` の `unwrap_or`／`map`／`ok_or`／`ok`／`map_err`（Issue #978）も Wasm でも実行でき、事例に含める。`Int.ashr` など、まだ Wasm で未対応の操作を使う事例は含めない。
+//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find`／`max_by`／`min_by`／`sum`（Float）（Issue #975）も Wasm でも実行でき、事例に含める。`Option`／`Result` の `unwrap_or`／`map`／`ok_or`／`ok`／`map_err`（Issue #978）も Wasm でも実行でき、事例に含める。`Int` の回転・`ashr`（Issue #980）も Wasm でも実行でき、事例に含める。`Float.to_bits`／`from_bits` は JS 出力が未対応なので、`wasm_only_` の事例として評価器と Wasm だけで比べる（JS が生成を拒否することも確かめる）。まだ Wasm で未対応の操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
 //! ブラウザの発見・起動・必須指定は `tests/js_browser_879.rs` と同じ（`SIGIL_BROWSER_*`、`SIGIL_REQUIRE_BROWSERS`。
@@ -46,7 +46,7 @@ fn i(n: i64) -> Arg {
 /// 2 つ足すと `Int` が桁あふれする値（2^62）。
 const B: i64 = 1 << 62;
 
-/// Wasm の対応集合（`Int.ashr` 等の未対応の操作を含まない）に合わせた共通事例。
+/// Wasm の対応集合（未対応の操作を含まない）に合わせた共通事例。
 fn case_modules() -> Vec<CaseModule> {
     vec![
         // 検査算術・ビット演算・ループ。停止: 桁あふれ（i64 最大）・ゼロ除算。
@@ -1234,20 +1234,116 @@ pub fn main(t: String, n: Int) -> (List<Int>, List<String>, List<Int>, Int)
                 vec![Arg::Str("x".into()), i(i64::MAX)],
             ],
         },
-    ]
-}
-
-/// Wasm で未対応の `Int.ashr`（生成前に拒否されることの確認用）。
-const UNWRAP_SRC: &str = r#"
-pub fn main(n: Int) -> Int
-  intent "未対応の標準操作"
+        // `Int` の回転（幅 32／64・量の下位ビット・負の量）と `ashr`（境界）。JS・Wasm・評価器で一致（Issue #980）。
+        CaseModule {
+            tag: "int_bits",
+            spec: "T(I,I,I,I)",
+            src: r#"
+pub fn main(x: Int, n: Int, w: Int) -> (Int, Int, Int, Int)
+  intent "rotl・rotr・rotr32・ashr"
   requires none
   ensures none
   effects none
 {
-  return n.ashr(1);
+  return (x.rotl(n, w), x.rotr(n, w), x.rotr32(n), x.ashr(n & 63));
 }
-"#;
+"#,
+            cases: vec![
+                vec![i(0), i(0), i(32)],
+                vec![i(1), i(1), i(32)],
+                vec![i(1), i(31), i(32)],
+                vec![i(1), i(32), i(32)],
+                vec![i(1), i(33), i(32)],
+                vec![i(1), i(-1), i(32)],
+                vec![i(1), i(-33), i(32)],
+                vec![i(-1), i(5), i(32)],
+                vec![i(4294967295), i(4), i(32)],
+                vec![i(2147483648), i(1), i(32)],
+                vec![i(4294967297), i(1), i(32)],
+                vec![i(1), i(1), i(64)],
+                vec![i(1), i(63), i(64)],
+                vec![i(1), i(64), i(64)],
+                vec![i(1), i(65), i(64)],
+                vec![i(1), i(-1), i(64)],
+                vec![i(-1), i(17), i(64)],
+                vec![i(i64::MIN), i(1), i(64)],
+                vec![i(i64::MAX), i(1), i(64)],
+                vec![i(i64::MIN), i(-1), i(64)],
+                vec![i(i64::MAX), i(i64::MAX), i(64)],
+                vec![i(i64::MIN), i(i64::MIN), i(64)],
+                vec![i(15302363380911), i(13), i(64)],
+                vec![i(15302363380911), i(13), i(0)],
+                vec![i(15302363380911), i(13), i(31)],
+                vec![i(15302363380911), i(13), i(33)],
+                vec![i(15302363380911), i(13), i(-32)],
+                vec![i(-2), i(63), i(64)],
+                vec![i(305419896), i(36), i(32)],
+                vec![i(-305419896), i(36), i(32)],
+            ],
+        },
+        // `Int.ashr` の量が 0..64 の外なら算術停止（Overflow）。Wasm でも評価器と同じ停止の種類・行。
+        CaseModule {
+            tag: "int_ashr_range",
+            spec: "I",
+            src: r#"
+pub fn main(x: Int, n: Int) -> Int
+  intent "ashr（量の範囲外は停止）"
+  requires none
+  ensures none
+  effects none
+{
+  return x.ashr(n);
+}
+"#,
+            cases: vec![
+                vec![i(0), i(0)],
+                vec![i(1), i(0)],
+                vec![i(-1), i(1)],
+                vec![i(-1), i(63)],
+                vec![i(i64::MIN), i(63)],
+                vec![i(i64::MIN), i(1)],
+                vec![i(i64::MAX), i(62)],
+                vec![i(15302363380911), i(13)],
+                vec![i(-8), i(2)],
+                vec![i(5), i(64)],
+                vec![i(5), i(-1)],
+                vec![i(-5), i(65)],
+                vec![i(7), i(0)],
+            ],
+        },
+        // `Float.to_bits`／`from_bits`（ADR 0025 補足 C-3）。JS 出力は未対応なので、評価器と Wasm だけで比べる
+        // （NaN・±inf・-0.0・非正規化数・最大／最小・符号ビットを含む）。
+        CaseModule {
+            tag: "wasm_only_float_bits",
+            spec: "T(I,F,I)",
+            src: r#"
+pub fn main(x: Float, b: Int) -> (Int, Float, Int)
+  intent "Float のビット列変換"
+  requires none
+  ensures none
+  effects none
+{
+  let from = Float.from_bits(b);
+  return (Float.to_bits(x), from, Float.to_bits(from));
+}
+"#,
+            cases: vec![
+                vec![Arg::Float(1.5), i(0x3ff8000000000000)],
+                vec![Arg::Float(-0.0), i(0)],
+                vec![Arg::Float(0.0), i(i64::MIN)],
+                vec![Arg::Float(f64::INFINITY), i(0x7ff0000000000000)],
+                vec![Arg::Float(f64::NEG_INFINITY), i(0xfff0000000000000u64 as i64)],
+                vec![Arg::Float(f64::NAN), i(0x7ff8000000000000)],
+                vec![Arg::Float(f64::MIN_POSITIVE), i(1)],
+                vec![Arg::Float(5e-324), i(0x000fffffffffffff)],
+                vec![Arg::Float(f64::MAX), i(0x7fefffffffffffff)],
+                vec![Arg::Float(f64::MIN), i(-1)],
+                vec![Arg::Float(0.1), i(0x7ff0000000000001)],
+                vec![Arg::Float(-123.456), i(0x4000000000000000)],
+            ],
+        },
+    ]
+}
 
 /// `--trace-drops` では生成前に拒否される `List.map`（要素が構造体。写しの破棄の記録が評価器と食い違う）。
 const MAP_STRUCT_SRC: &str = r#"
@@ -1772,7 +1868,7 @@ const show = (spec, r) => {
 const out = ["ua=" + navigator.userAgent];
 try {
   for (const m of manifest) {
-    const jmod = await import("./js" + m.i + ".mjs");
+    const jmod = m.js ? await import("./js" + m.i + ".mjs") : null;
     const spec = eval(m.spec);
     let cur = { logs: [], drops: [] };
     const jhost = { log: (t) => { cur.logs.push(t); }, traceDrop: (t) => { cur.drops.push(t); } };
@@ -1784,7 +1880,7 @@ try {
     for (const c of m.cases) {
       const args = () => c.map(decode);
       cur = { logs: [], drops: [] };
-      const jr = show(spec, jmod.invoke(args(), jhost));
+      const jr = jmod === null ? "" : show(spec, jmod.invoke(args(), jhost));
       out.push("jl=" + cur.logs.map(hex).join(","));
       out.push("jd=" + cur.drops.map(hex).join(","));
       out.push("jr=" + jr);
@@ -1869,22 +1965,36 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
     let mut files: HashMap<String, (String, Vec<u8>)> = HashMap::new();
     let mut manifest = String::from("[");
     let mut expected: Vec<(String, String, Vec<String>)> = vec![];
+    let mut js_off: Vec<bool> = vec![];
     for (mi, m) in modules.iter().enumerate() {
         let dir = work.join(m.tag);
         std::fs::create_dir_all(dir.join("app")).unwrap();
         write_main(&dir, m.src);
         let jsout = dir.join(format!("js{mi}.mjs"));
         let b = build(&dir, "js", "app/main.sigil", "main", &jsout);
-        assert!(
-            b.status.success(),
-            "{}: JS の生成に失敗: {}",
-            m.tag,
-            String::from_utf8_lossy(&b.stderr)
-        );
-        files.insert(
-            format!("/js{mi}.mjs"),
-            ("text/javascript".into(), std::fs::read(&jsout).unwrap()),
-        );
+        // `wasm_only_` の事例は JS 出力が未対応の操作（`Float.to_bits`／`from_bits`）を使う。JS が生成を拒否することを確かめ、
+        // 評価器と Wasm だけで比べる。JS が対応したら、この印を外して JS も比べる。
+        let js_on = !m.tag.starts_with("wasm_only_");
+        if js_on {
+            assert!(
+                b.status.success(),
+                "{}: JS の生成に失敗: {}",
+                m.tag,
+                String::from_utf8_lossy(&b.stderr)
+            );
+            files.insert(
+                format!("/js{mi}.mjs"),
+                ("text/javascript".into(), std::fs::read(&jsout).unwrap()),
+            );
+        } else {
+            assert_eq!(
+                b.status.code(),
+                Some(1),
+                "{}: JS は未対応のはず（対応したら wasm_only_ の印を外す）",
+                m.tag
+            );
+        }
+        js_off.extend(m.cases.iter().map(|_| !js_on));
         let wasm_ok = true;
         if wasm_ok {
             let wout = dir.join(format!("wasm{mi}.mjs"));
@@ -1930,7 +2040,7 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
             })
             .collect();
         manifest.push_str(&format!(
-            "{{\"i\":{mi},\"wasm\":{wasm_ok},\"console\":{},\"spec\":{:?},\"cases\":[{}]}}",
+            "{{\"i\":{mi},\"js\":{js_on},\"wasm\":{wasm_ok},\"console\":{},\"spec\":{:?},\"cases\":[{}]}}",
             m.tag == "console",
             m.spec,
             cases_json.join(",")
@@ -2011,10 +2121,16 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
             let join = |ls: &[String]| -> String { ls.iter().map(|l| format!("{l}\n")).collect() };
             let jl = parse(case_lines[k], "jl=");
             let jd = parse(case_lines[k + 1], "jd=");
-            let jr = js_norm(case_lines[k + 2].strip_prefix("jr=").unwrap());
-            assert_eq!(join(&jl), *el, "{}: 事例 {idx} の JS の出力", kind.name());
-            assert_eq!(jr, *ev, "{}: 事例 {idx} の JS の値・停止", kind.name());
-            assert_eq!(jd, *ed, "{}: 事例 {idx} の JS の破棄の列", kind.name());
+            let jr = if js_off[idx] {
+                String::new()
+            } else {
+                js_norm(case_lines[k + 2].strip_prefix("jr=").unwrap())
+            };
+            if !js_off[idx] {
+                assert_eq!(join(&jl), *el, "{}: 事例 {idx} の JS の出力", kind.name());
+                assert_eq!(jr, *ev, "{}: 事例 {idx} の JS の値・停止", kind.name());
+                assert_eq!(jd, *ed, "{}: 事例 {idx} の JS の破棄の列", kind.name());
+            }
             let wl = parse(case_lines[k + 3], "wl=");
             let wd = parse(case_lines[k + 4], "wd=");
             let wr = js_norm(case_lines[k + 5].strip_prefix("wr=").unwrap());
@@ -2067,15 +2183,10 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
     let _ = std::fs::remove_dir_all(&work);
 }
 
-/// Wasm 出力が拒否する標準操作（`String.trim`）は、生成が終了コード 1 で失敗し、出力ファイルを残さない（JS へは切り替えない）。
+/// Wasm 出力が拒否する形（`--trace-drops` の `List.map` 要素が構造体など）は、生成が終了コード 1 で失敗し、出力ファイルを残さない（JS へは切り替えない）。
 #[test]
 fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
-    for (tag, src, needle) in [
-        ("int_ashr", UNWRAP_SRC, "IntAshr"),
-        ("list_map_struct", MAP_STRUCT_SRC, "List.map"),
-    ] {
-        reject_case(tag, src, needle);
-    }
+    reject_case("list_map_struct", MAP_STRUCT_SRC, "List.map");
     for (tag, body) in [
         (
             "list_map_nested_list",

@@ -161,6 +161,29 @@ fn effect_error_fails_effect_check_and_leaves_type_check_unverified() {
 }
 
 #[test]
+fn of_clause_error_is_an_effect_check_failure() {
+    // `effects of(z)` の `z` が引数に無い（`OfNotParam`。効果の節の誤りで、型検査の失敗ではない）。
+    let p = write("of.sigil", "  return n;");
+    let src = std::fs::read_to_string(&p).unwrap();
+    std::fs::write(&p, src.replacen("effects none", "effects of(z)", 1)).unwrap();
+    let (code, v, out) = json(&p);
+    assert_eq!(code, 1, "{out}");
+    let d = &v.get("diagnostics").unwrap().as_array().unwrap()[0];
+    assert_eq!(d.get("kind").unwrap().as_str(), Some("OfNotParam"), "{out}");
+    assert_eq!(d.get("phase").unwrap().as_str(), Some("check"));
+    let cs = checks(&v);
+    assert_eq!(
+        (cs[1].0.as_str(), cs[1].1.as_str(), cs[1].3),
+        ("EffectCheck", "Failed", Some(0))
+    );
+    assert_eq!(
+        (cs[0].0.as_str(), cs[0].1.as_str(), cs[0].3),
+        ("TypeCheck", "Unverified", Some(0))
+    );
+    contract_is_unverified(&cs);
+}
+
+#[test]
 fn lex_syntax_and_read_failures_verify_nothing() {
     let lex = write("lex.sigil", "\treturn n;");
     let syn = write("syn.sigil", "  return n");

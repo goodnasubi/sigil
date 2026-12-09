@@ -30,7 +30,9 @@ pub enum Outcome {
 pub const CONTRACT_REASON: &str =
     "契約（requires・ensures）の静的証明器が無いため未検証。契約は実行時に検査される（ADR 0043 決定 3）";
 
-/// 効果の検査で見つかる誤りか（型検査の誤りと分ける）。
+/// 効果の検査で見つかる誤りか（型検査の誤りと分ける）。`Phase::Check` の誤りのうち、ここに挙げた効果の節・効果の宣言の誤りだけを
+/// `EffectCheck` の失敗とし、それ以外は `TypeCheck` の失敗とする。**効果に関わる `ErrorKind` を足したときは、ここへ足す**
+/// （足し忘れると型検査の失敗に倒れる。`tests/check_status_995.rs` の効果の失敗の試験で押さえる）。
 fn is_effect_error(kind: &ErrorKind) -> bool {
     use ErrorKind::*;
     matches!(
@@ -42,6 +44,7 @@ fn is_effect_error(kind: &ErrorKind) -> bool {
             | RefinementEffect
             | FnEffectExceeds
             | GlobalMutSuspend
+            | OfNotParam
     )
 }
 

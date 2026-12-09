@@ -101,6 +101,12 @@ pub struct FnGen<'a> {
     u4: u32,
     u5: u32,
     u6: u32,
+    /// `List.map` の作業用（一覧・関数値・結果の列・添字・失敗の旗）。
+    m0: u32,
+    m1: u32,
+    m2: u32,
+    m3: u32,
+    m4: u32,
     frame: u32,
     t0: u32,
     t1: u32,
@@ -149,6 +155,11 @@ impl<'a> FnGen<'a> {
             u4: 0,
             u5: 0,
             u6: 0,
+            m0: 0,
+            m1: 0,
+            m2: 0,
+            m3: 0,
+            m4: 0,
             frame: 0,
             t0: 0,
             t1: 0,
@@ -598,7 +609,16 @@ impl<'a> FnGen<'a> {
                     Some(Ty::Ref(t)) | Some(Ty::MutRef(t)) => field_tys(self.pg.p, t, None),
                     _ => vec![],
                 };
-                self.agg_block(0, caps, &env_tys);
+                let env_heap = match g.locals.get(g.params[0]).map(|l| &l.ty) {
+                    Some(Ty::Ref(t)) | Some(Ty::MutRef(t)) => is_heap(t),
+                    _ => false,
+                };
+                if env_heap {
+                    self.agg_block(0, caps, &env_tys);
+                } else {
+                    // 何も捕捉しない（環境は `Unit`）。環境のブロックは作らない（読まれない。`Const::Fn` と同じく 0）。
+                    self.code.i32c(0);
+                }
                 self.code
                     .lset(self.a1)
                     .i32c(*f as i32)
@@ -988,6 +1008,102 @@ impl<'a> FnGen<'a> {
                     .i32_store(0);
                 self.code.lget(self.a1);
                 self.code.end();
+            }
+            ListMap => {
+                // 評価器と同じ: 要素の写しを関数へ値で渡し、結果を新しい一覧へ積む。関数値は所有して、最後に破棄する。
+                let lt = self.op_ty(&args[0]);
+                let mut lt0 = lt.clone();
+                while let Ty::Ref(i) | Ty::MutRef(i) = lt0.clone() {
+                    lt0 = *i;
+                }
+                let Ty::List(et) = lt0 else {
+                    self.bad("List でない ListMap".into());
+                    return;
+                };
+                let mut ft = self.op_ty(&args[1]);
+                while let Ty::Ref(i) | Ty::MutRef(i) = ft.clone() {
+                    ft = *i;
+                }
+                let Ty::FnRef(_, rt) = ft.clone() else {
+                    self.bad("関数値でない ListMap の引数".into());
+                    return;
+                };
+                let rt = (*rt).clone();
+                let out_ty = Ty::List(Box::new(rt.clone()));
+                if self.pg.opts.trace_drops && has_struct(self.pg.p, &et, &mut vec![]) {
+                    // 評価器の要素の写しは破棄を記録しない（`silent`）が、Wasm の複製は記録する。記録が食い違うので生成前に拒否する。
+                    self.bad(
+                        "List.map（--trace-drops と、要素に構造体を含む一覧: 写しの破棄の記録が評価器と食い違う）"
+                            .into(),
+                    );
+                    return;
+                }
+                let (m0, m1, m2, m3, m4) = (self.m0, self.m1, self.m2, self.m3, self.m4);
+                self.operand_deref(&args[0]);
+                self.code.lset(m0);
+                self.operand(&args[1], true);
+                self.code.lset(m1);
+                self.code.call(ib + F_VEC_NEW).lset(m2);
+                self.code.i32c(0).lset(m3).i32c(0).lset(m4);
+                self.code.block(VOID).loop_(VOID);
+                self.code.lget(m3).lget(m0).i32_load(0).i32_ge_u().br_if(1);
+                // 関数値と、要素の写し。
+                self.code.lget(m1);
+                self.code
+                    .lget(m0)
+                    .i32_load(8)
+                    .lget(m3)
+                    .i32c(3)
+                    .i32_shl()
+                    .i32_add();
+                self.load_addr(&et, 0);
+                if is_heap(&et) {
+                    self.code.call(self.pg.f_clone(self.pg.tys.id(&et)));
+                }
+                self.code.call(self.pg.f_disp(self.pg.tys.id(&ft)));
+                let sv = self.spill(&rt);
+                // 停止（または資源枯渇）なら、ここまでの結果を破棄して抜ける。
+                self.code.gget(G_STOP).gget(G_PRESSURE).i32_or().if_(VOID);
+                // 資源枯渇（`G_PRESSURE`）だけが立って正常に返った値は、ここで破棄する（停止時はゼロ値で、破棄は何もしない）。
+                if let Some(sv) = sv {
+                    if is_heap(&rt) {
+                        self.code.lget(sv);
+                        self.drop_call(&rt);
+                    }
+                }
+                self.code.i32c(1).lset(m4).br(2).end();
+                self.code
+                    .lget(m2)
+                    .i32c(8)
+                    .call(ib + F_VEC_PUSH_SLOT)
+                    .lset(self.a1);
+                self.code.lget(self.a1).i32_eqz().if_(VOID);
+                // 列の伸長の失敗（`G_PRESSURE` が立つ）。結果の値は列へ移らないので、ここで破棄する。
+                if let Some(sv) = sv {
+                    if is_heap(&rt) {
+                        self.code.lget(sv);
+                        self.drop_call(&rt);
+                    }
+                }
+                self.code.i32c(1).lset(m4).br(2);
+                self.code.else_();
+                if let Some(sv) = sv {
+                    self.code.lget(self.a1).lget(sv);
+                    store_op(&mut self.code, &rt, 0);
+                }
+                self.code.end();
+                self.code.lget(m3).i32c(1).i32_add().lset(m3).br(0);
+                self.code.end().end();
+                // 失敗していたら、評価器と同じ順（結果の列、関数値）で破棄し、空の一覧を返す。
+                self.code.lget(m4).if_(VOID);
+                self.code.lget(m2);
+                self.drop_call(&out_ty);
+                self.code.end();
+                self.code.lget(m1);
+                self.drop_call(&ft);
+                self.code.lget(m4).if_(I32);
+                self.code.call(ib + F_VEC_NEW);
+                self.code.else_().lget(m2).end();
             }
             StrAsBytes => {
                 self.operand_deref(&args[0]);
@@ -1696,6 +1812,7 @@ impl<'a> FnGen<'a> {
                 | BytesPushU32Le
                 | BytesFromList
                 | BytesSlice
+                | ListMap
         ) {
             self.after_call(next, cleanup, stop);
         } else {
@@ -1863,6 +1980,11 @@ impl<'a> FnGen<'a> {
         self.u4 = alloc(I32, &mut decl);
         self.u5 = alloc(I32, &mut decl);
         self.u6 = alloc(I32, &mut decl);
+        self.m0 = alloc(I32, &mut decl);
+        self.m1 = alloc(I32, &mut decl);
+        self.m2 = alloc(I32, &mut decl);
+        self.m3 = alloc(I32, &mut decl);
+        self.m4 = alloc(I32, &mut decl);
         self.loc = loc;
         self.frame = frame;
         let results: Vec<u8> = vt(&f.ret).into_iter().collect();
@@ -1935,5 +2057,27 @@ impl<'a> FnGen<'a> {
             },
             self.errs,
         )
+    }
+}
+
+/// 型が利用者の構造体を（入れ子の中にも）含むか。
+fn has_struct(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> bool {
+    match t {
+        Ty::Adt(id) => {
+            if seen.contains(id) {
+                return false;
+            }
+            seen.push(*id);
+            match &p.types[*id].kind {
+                TypeKind::Struct { .. } => true,
+                TypeKind::Enum { variants } => variants
+                    .iter()
+                    .flat_map(|v| v.fields.iter())
+                    .any(|f| has_struct(p, f, seen)),
+            }
+        }
+        Ty::Tuple(ts) => ts.iter().any(|x| has_struct(p, x, seen)),
+        Ty::List(e) | Ty::Ref(e) | Ty::MutRef(e) => has_struct(p, e, seen),
+        _ => false,
     }
 }

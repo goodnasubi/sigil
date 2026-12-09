@@ -576,8 +576,11 @@ impl<'p> M<'p> {
             },
             BytesNew => Val::Bytes(Rc::new(RefCell::new(Vec::new()))),
             BytesWithCapacity => {
-                let cap = self.read_int(locals, &args[0]).max(0) as usize;
-                Val::Bytes(Rc::new(RefCell::new(Vec::with_capacity(cap))))
+                // 容量は言語から観測できない事前確保の目安で、JS・Wasm 出力も無視する。
+                // 実確保すると `i64::MAX` 等で `Vec::with_capacity` が abort し、他出力と割れる（#972）。
+                // ネイティブの巨大確保の停止は ADR 0025 補足 F-8 で許容済みの資源枯渇として残る。
+                let _cap = self.read_int(locals, &args[0]);
+                Val::Bytes(Rc::new(RefCell::new(Vec::new())))
             }
             BytesFromList => {
                 let (s, p) = self.view(locals, &args[0]);

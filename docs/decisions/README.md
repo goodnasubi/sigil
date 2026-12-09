@@ -103,4 +103,4 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0081](0081-atelier-early-use.md) | Atelier 早期利用の段階計画と先行原型（ADR 0043 補足） | 提案（予約: Issue #854、計画の主要判断は typesafe-ai 正式判定済み） |
 | [0082](0082-agora-post.md) | SNS 部品（sigil-agora-post / Sigil Buzz） | 提案（予約: Issue #856、typesafe-ai 正式判定は未実施（環境にキーなし）・問いと暫定案を ADR 内に記録し見張り側へ委任） |
 | [0083](0083-atelier-phase2-workshop.md) | Atelier 第 2 フェーズ「工房化」（ADR 0043 の一部決定の置き換え） | 提案（予約: Issue #859、typesafe-ai 正式判定を ADR 内に記録） |
-| [0084](0084-shared-cell-nested-and-boundary.md) | Shared／Cell の入れ子と入口境界（JS／Wasm 出力。ADR 0006・0039・0042 補足） | 提案（予約: Issue #988、typesafe-ai 正式判定は 2026-12-09 に実施済み。入出力を records/ に記録） |
+| [0084](0084-shared-cell-nested-and-boundary.md) | Shared／Cell の入れ子と入口境界（JS／Wasm 出力。ADR 0006・0007・0039・0042 補足） | 提案（予約: Issue #988、typesafe-ai 正式判定は 2026-12-09 に実施済み。入出力を records/ に記録） |

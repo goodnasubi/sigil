@@ -675,7 +675,8 @@ fn coll_template(b: Builtin) -> Option<(&'static str, usize)> {
         BytesConcat => ("bConcat({0}, {1})", 2),
         CtEq => ("ctEq({0}, {1})", 2),
         // `Shared<Cell<T>>` は `{ x: { x: 値 } }`、`Cell<T>` は `{ x: 値 }`、`Shared<T>` は `{ x: 値 }`（`Shared` の複製は同じ実体を指す）。
-        CellNew | SharedNew => ("{ x: {0} }", 1),
+        CellNew => ("{ x: {0} }", 1),
+        SharedNew => ("{ x: {0}, rc: 1 }", 1),
         SharedGet => ("{0}.x.x", 1),
         SharedSet => ("({0}.x.x = {1}, null)", 2),
         BytesExtend => ("bExtend({0}, {1})", 2),
@@ -1050,15 +1051,19 @@ impl<'a> Gen<'a> {
         }
     }
 
-    /// `Cell<T>`・`Shared<T>`・`Shared<Cell<T>>` のうち、`T` が `Int`・`Float`・`Bool`・`Unit`・`String` のもの。
-    /// 中身が構造体などの所有値だと、最後の持ち主の破棄の順（`--trace-drops`）まで評価器と合わせる必要があるため、後続段で扱う。
+    /// `Cell<T>`・`Shared<T>`・`Shared<Cell<T>>` のうち、`T` がスカラ・`String`、または対応集合の構造体・列挙型・組・一覧・`Bytes` のもの。
+    /// 中身の破棄は `dropVal` が最後の持ち主の破棄で行う。
     fn box_ok(&self, t: &Ty) -> bool {
-        fn scalar(t: &Ty) -> bool {
-            matches!(t, Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str)
-        }
+        let payload = |t: &Ty| match t {
+            Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str => true,
+            Ty::Tuple(_) | Ty::Adt(_) | Ty::List(_) | Ty::Bytes => {
+                self.ty_ok(t, &mut HashSet::new())
+            }
+            _ => false,
+        };
         match t {
-            Ty::Cell(x) => scalar(x),
-            Ty::Shared(x) => scalar(x) || matches!(&**x, Ty::Cell(y) if scalar(y)),
+            Ty::Cell(x) => payload(x),
+            Ty::Shared(x) => payload(x) || matches!(&**x, Ty::Cell(y) if payload(y)),
             _ => false,
         }
     }
@@ -1137,8 +1142,14 @@ impl<'a> Gen<'a> {
                         format!("{{ k: \"list\", e: {e} }}")
                     }
                     Ty::Bytes => "{ k: \"bytes\" }".to_string(),
-                    Ty::Shared(_) => "{ k: \"shared\" }".to_string(),
-                    Ty::Cell(_) => "{ k: \"cell\" }".to_string(),
+                    Ty::Shared(x) => {
+                        let e = self.desc(x);
+                        format!("{{ k: \"shared\", e: {e} }}")
+                    }
+                    Ty::Cell(x) => {
+                        let e = self.desc(x);
+                        format!("{{ k: \"cell\", e: {e} }}")
+                    }
                     Ty::Adt(id) => {
                         let p = self.p;
                         let def = &p.types[*id];
@@ -1752,6 +1763,26 @@ impl<'a> Gen<'a> {
                 let i = self.drop_descs.len();
                 self.drop_idx.insert(t.clone(), i);
                 self.drop_descs.push("{ k: \"fn\" }".to_string());
+                i
+            }
+            // `Shared` は参照数が 0 になる最後の持ち主の破棄で中身を破棄し、`Cell` は持ち主の破棄で中身を破棄する。
+            // 中身が破棄の記録を持たない型なら、観測できる違いがないので記述子を作らない。
+            Ty::Shared(x) | Ty::Cell(x) => {
+                if let Some(&i) = self.drop_idx.get(t) {
+                    return i;
+                }
+                let e = self.drop_desc(x);
+                if e == 0 {
+                    return 0;
+                }
+                let i = self.drop_descs.len();
+                self.drop_idx.insert(t.clone(), i);
+                let k = if matches!(t, Ty::Shared(_)) {
+                    "shared"
+                } else {
+                    "cell"
+                };
+                self.drop_descs.push(format!("{{ k: \"{k}\", e: {e} }}"));
                 i
             }
             // `UiMount` の破棄は DOM の切り離しを伴う cleanup（ADR 0040 決定 3）。
@@ -2432,7 +2463,13 @@ impl<'a> Gen<'a> {
                         let mut xs = vec![];
                         for (i, a) in args.iter().enumerate() {
                             // 受け手と借用の引数は読むだけ。`push` の要素だけは移動する。
-                            let r = if *b == Builtin::ListPush && i == 1 {
+                            let moves = matches!(
+                                (*b, i),
+                                (Builtin::ListPush, 1)
+                                    | (Builtin::CellNew | Builtin::SharedNew, 0)
+                                    | (Builtin::SharedSet, 1)
+                            );
+                            let r = if moves {
                                 self.operand(f, a)
                             } else {
                                 self.view(f, a)
@@ -2445,7 +2482,24 @@ impl<'a> Gen<'a> {
                         let Some(d) = self.dest(f, dest) else {
                             return String::new();
                         };
-                        let e = fill(tmpl, &xs);
+                        let mut e = fill(tmpl, &xs);
+                        if *b == Builtin::SharedSet && self.real_drops() {
+                            // 評価器の `set` と同じく、新しい値を書いてから古い値を破棄する。
+                            if let Some((_, _, aty)) = self.operand_full(f, &args[0], true) {
+                                let mut u = aty;
+                                while let Ty::Ref(i) | Ty::MutRef(i) = u {
+                                    u = *i;
+                                }
+                                if let Ty::Shared(c) = u {
+                                    if let Ty::Cell(x) = *c {
+                                        let dd = self.drop_desc(&x);
+                                        if dd != 0 {
+                                            e = format!("cellSet({}, {}, {dd})", xs[0], xs[1]);
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         format!("        l[{d}] = {e}; fr.bb = {next}; continue;\n")
                     }
                     Callee::Builtin(
@@ -3408,6 +3462,13 @@ function silFn(v) {
 
 // 値の破棄を評価器の `trace_drops` と同じ順で記録する（構造体だけが記録の対象で、
 // 移動済みの欄を持つ構造体は自分を記録せず、欄・要素を宣言順にたどる。影写しは記録しない）。
+function cellSet(s, v, dd) {
+  const old = s.x.x;
+  s.x.x = v;
+  dropVal(dd, old);
+  return null;
+}
+
 function dropVal(ty0, v0) {
   if (!REAL_DROPS || ty0 === 0) return;
   const st = [[ty0, v0]];
@@ -3436,6 +3497,12 @@ function dropVal(ty0, v0) {
         for (let i = es.length - 1; i >= 0; i--) st.push([es[i], v.f[i]]);
         break;
       }
+      case "shared":
+        if (--v.rc === 0) st.push([d.e, v.x]);
+        break;
+      case "cell":
+        st.push([d.e, v.x]);
+        break;
       case "mount":
         mountCleanup(v);
         break;
@@ -3692,8 +3759,18 @@ function conv(ty0, v0, mode) {
       case "shared":
       case "cell":
         if (mode < 2) bad("共有・可変の入れ物は境界を渡れない");
-        // `Shared` の複製は同じ実体を指す。`Cell` の複製は独立した入れ物（中身は値渡しの型だけ）。
-        c[k] = d.k === "cell" && mode === 2 ? { x: v.x } : v;
+        // `Shared` の複製は同じ実体を指し参照数を足す。`Cell` の複製は中身も複製した独立の入れ物。
+        if (d.k === "shared") {
+          if (mode === 2) v.rc++;
+          c[k] = v;
+        } else if (mode === 2 || mode === 3) {
+          const cp = { x: undefined };
+          if (mode === 3) cp[SIL] = 1;
+          c[k] = cp;
+          stack.push([d.e, v.x, cp, "x"]);
+        } else {
+          c[k] = v;
+        }
         break;
       case "bytes": {
         if (mode === 0) {

@@ -258,6 +258,13 @@ function silFn(v) {
 
 // 値の破棄を評価器の `trace_drops` と同じ順で記録する（構造体だけが記録の対象で、
 // 移動済みの欄を持つ構造体は自分を記録せず、欄・要素を宣言順にたどる。影写しは記録しない）。
+function cellSet(s, v, dd) {
+  const old = s.x.x;
+  s.x.x = v;
+  dropVal(dd, old);
+  return null;
+}
+
 function dropVal(ty0, v0) {
   if (!REAL_DROPS || ty0 === 0) return;
   const st = [[ty0, v0]];
@@ -286,6 +293,12 @@ function dropVal(ty0, v0) {
         for (let i = es.length - 1; i >= 0; i--) st.push([es[i], v.f[i]]);
         break;
       }
+      case "shared":
+        if (--v.rc === 0) st.push([d.e, v.x]);
+        break;
+      case "cell":
+        st.push([d.e, v.x]);
+        break;
       case "mount":
         mountCleanup(v);
         break;
@@ -542,8 +555,18 @@ function conv(ty0, v0, mode) {
       case "shared":
       case "cell":
         if (mode < 2) bad("共有・可変の入れ物は境界を渡れない");
-        // `Shared` の複製は同じ実体を指す。`Cell` の複製は独立した入れ物（中身は値渡しの型だけ）。
-        c[k] = d.k === "cell" && mode === 2 ? { x: v.x } : v;
+        // `Shared` の複製は同じ実体を指し参照数を足す。`Cell` の複製は中身も複製した独立の入れ物。
+        if (d.k === "shared") {
+          if (mode === 2) v.rc++;
+          c[k] = v;
+        } else if (mode === 2 || mode === 3) {
+          const cp = { x: undefined };
+          if (mode === 3) cp[SIL] = 1;
+          c[k] = cp;
+          stack.push([d.e, v.x, cp, "x"]);
+        } else {
+          c[k] = v;
+        }
         break;
       case "bytes": {
         if (mode === 0) {

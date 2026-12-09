@@ -1560,6 +1560,48 @@ pub fn main(n: Int) -> Int
 "#,
             cases: vec![vec![i(1)], vec![i(-5)], vec![i(i64::MAX - 12)], vec![i(i64::MIN)]],
         },
+        // `Shared`／`Cell` の入れ子（ADR 0084 決定 1）。`Shared<Shared<Cell<…>>>`・`Cell<Shared<…>>`（複製は内側の `Shared` を共有）・`Cell<Cell<…>>`（複製は両段とも独立）・
+        // `Shared<Cell<Shared<…>>>` の `set` による内側の破棄を、`--trace-drops` の破棄の列で評価器と比較する（Issue #988）。
+        CaseModule {
+            tag: "shared_cell_nested",
+            spec: "I",
+            src: r#"
+pub struct Probe {
+  id: Int,
+}
+
+fn replace(c: &Shared<Cell<Shared<Cell<Probe>>>>, n: Int) -> Int
+  intent "内側の Shared を入れ替える"
+  requires none
+  ensures none
+  effects state
+{
+  c.set(Shared.new(Cell.new(Probe { id: n + 9 })));
+  return n;
+}
+
+pub fn main(n: Int) -> Int
+  intent "入れ子の Shared と Cell"
+  requires none
+  ensures none
+  effects state
+{
+  let a = Shared.new(Shared.new(Cell.new(Probe { id: n })));
+  let b = a.clone();
+  let c = Cell.new(Shared.new(Cell.new(Probe { id: n + 1 })));
+  let c2 = c.clone();
+  let d = Cell.new(Cell.new(Probe { id: n + 2 }));
+  let d2 = d.clone();
+  let e = Shared.new(Cell.new(Shared.new(Cell.new(Probe { id: n + 3 }))));
+  let e2 = e.clone();
+  let r = replace(&e, n);
+  let f = Shared.new(Cell.new(Cell.new(Probe { id: n + 4 })));
+  f.set(Cell.new(Probe { id: n + 5 }));
+  return r;
+}
+"#,
+            cases: vec![vec![i(1)], vec![i(-5)], vec![i(i64::MAX - 12)], vec![i(i64::MIN)]],
+        },
     ]
 }
 
@@ -2429,13 +2471,6 @@ fn path_and_unsupported_shared_cell_shapes_stay_rejected_before_generation() {
             "none",
             "let s = \"a/b\";\n  let p = Path.new(&s);\n  if p.is_empty() {\n    return 1;\n  }\n  return 0;",
             "Path",
-        ),
-        (
-            "shared_nested",
-            "",
-            "none",
-            "let c = Shared.new(Shared.new(Cell.new(n)));\n  return n;",
-            "対",
         ),
         (
             "shared_string_get",

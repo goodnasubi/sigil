@@ -77,30 +77,29 @@ pub fn boundary_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), St
 }
 
 /// `Cell<T>`・`Shared<T>`・`Shared<Cell<T>>` のうち、`T` が `Int`・`Float`・`Bool`・`Unit`・`String` か、段 2 の対応集合の構造体・列挙型・組・一覧・`Bytes` のもの。
-/// 中身は入れ物の外へ持ち出されない所有値で、最後の持ち主の破棄で（評価器と同じ順に）破棄する。入れ物を中身に入れ子にする形は `check_ty` が拒否する。
+/// 中身は入れ物の外へ持ち出されない所有値で、最後の持ち主の破棄で（評価器と同じ順に）破棄する。別の入れ物を中身にする入れ子も許す（ADR 0084 決定 1）。
 pub fn box_ty_ok(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> bool {
-    fn payload(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> bool {
-        matches!(
-            t,
-            Ty::Int
-                | Ty::Float
-                | Ty::Bool
-                | Ty::Unit
-                | Ty::Str
-                | Ty::Bytes
-                | Ty::Tuple(_)
-                | Ty::Adt(_)
-                | Ty::List(_)
-        ) && check_ty(p, t, seen).is_ok()
-    }
-    match t {
-        Ty::Cell(x) => payload(p, x, seen),
-        Ty::Shared(x) => payload(p, x, seen) || matches!(&**x, Ty::Cell(y) if payload(p, y, seen)),
+    let x = match t {
+        Ty::Shared(x) | Ty::Cell(x) => &**x,
+        _ => return false,
+    };
+    match x {
+        Ty::Int
+        | Ty::Float
+        | Ty::Bool
+        | Ty::Unit
+        | Ty::Str
+        | Ty::Bytes
+        | Ty::Tuple(_)
+        | Ty::Adt(_)
+        | Ty::List(_) => check_ty(p, x, seen).is_ok(),
+        // 入れ子（ADR 0084 決定 1）。
+        Ty::Shared(_) | Ty::Cell(_) => box_ty_ok(p, x, seen),
         _ => false,
     }
 }
 
-/// 局所・戻り値の型の検査。`box_ty_ok` の入れ物は、借用を外した最上位でも許す（欄・要素・捕捉に持つ形は `check_ty` が同じ `box_ty_ok` で許す。入れ子と入口の境界には出せない）。
+/// 局所・戻り値の型の検査。`box_ty_ok` の入れ物は、借用を外した最上位でも許す（欄・要素・捕捉に持つ形と入れ子は `check_ty` が同じ `box_ty_ok` で許す。入口の境界には出せない）。
 pub fn check_local_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), String> {
     let mut u = t;
     while let Ty::Ref(i) | Ty::MutRef(i) = u {
@@ -161,7 +160,7 @@ pub fn check_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), Strin
                 Ok(())
             } else {
                 Err(format!(
-                    "共有・可変の入れ物 {t:?}（中身は Int・Float・Bool・Unit・String・構造体・列挙型・組・一覧・Bytes のもの。入れ子・入口の境界には出せない）"
+                    "共有・可変の入れ物 {t:?}（中身は Int・Float・Bool・Unit・String・構造体・列挙型・組・一覧・Bytes のもの、またはその入れ子。入口の境界には出せない）"
                 ))
             }
         }

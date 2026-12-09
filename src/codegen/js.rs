@@ -1056,14 +1056,15 @@ impl<'a> Gen<'a> {
     /// `Cell<T>`・`Shared<T>`・`Shared<Cell<T>>` のうち、`T` がスカラ・`String`、または対応集合の構造体・列挙型・組・一覧・`Bytes` のもの。
     /// 中身の破棄は `dropVal` が最後の持ち主の破棄で行う。
     fn box_ok(&self, t: &Ty, vis: &mut HashSet<TypeId>) -> bool {
-        let mut payload = |t: &Ty| match t {
-            Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str => true,
-            Ty::Tuple(_) | Ty::Adt(_) | Ty::List(_) | Ty::Bytes => self.ty_ok(t, vis),
-            _ => false,
+        // 中身はスカラ・String・対応集合の集成値、または別の箱（入れ子。ADR 0084 決定 1）。
+        let x = match t {
+            Ty::Shared(x) | Ty::Cell(x) => &**x,
+            _ => return false,
         };
-        match t {
-            Ty::Cell(x) => payload(x),
-            Ty::Shared(x) => payload(x) || matches!(&**x, Ty::Cell(y) if payload(y)),
+        match x {
+            Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str => true,
+            Ty::Tuple(_) | Ty::Adt(_) | Ty::List(_) | Ty::Bytes => self.ty_ok(x, vis),
+            Ty::Shared(_) | Ty::Cell(_) => self.box_ok(x, vis),
             _ => false,
         }
     }
@@ -1081,7 +1082,7 @@ impl<'a> Gen<'a> {
             }
             Ty::FnRef(..) => self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Fun),
             // `Shared<Cell<T>>`・`Cell<T>`・`Shared<T>` は、局所・構造体の欄・一覧の要素・捕捉に持てる（`ty_ok` が同じ `box_ok` で許す）。
-            // 入口の境界には出せない（`has_ref` が箱を含む型を外す）。入れ子は `box_ok` が拒否する。
+            // 入口の境界には出せない（`has_ref` が箱を含む型を外す）。入れ子は `box_ok` が許す（ADR 0084 決定 1）。
             Ty::Shared(_) | Ty::Cell(_) => self.box_ok(t, &mut HashSet::new()).then_some(Sc::Agg),
             Ty::Ref(inner) => self.sc(inner),
             // `&mut` は場所への参照 `{ c, k }`（持ち主と鍵。指す先は `c[k]`）。

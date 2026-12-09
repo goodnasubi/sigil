@@ -80,7 +80,7 @@ Atelier の根拠は `92e35e6` 時点のファイル。テストは `npm test`�
 | 安全境界の防御（403／traversal） | `src/security.mjs`（絶対パス・`..`・NULL・バックスラッシュ・`.sigil` 以外・シンボリックリンク脱出を 403）、`sigil` は shell なしで固定オプション、`--trust-base` を受け付けない、GET／HEAD 以外は 405。`test/server.test.mjs`（`..`・絶対パス・NULL・シンボリックリンクで 403、POST／PUT／DELETE で 405）、`test/spec-diff.test.mjs`（スナップショット指定の同種試験）、`scripts/docker-test.sh`（範囲外 403・絶対パス 403・POST 405） | 満たす（Atelier）：コードと試験が条件の文面に対応する（実行は `npm test` 1 回、CI 実績は未確認）。ただし対象は Atelier 自身の API で、注入は shell 非経由と固定オプションの読解による | 一部：Atelier では満たすが、条件は `sigil ide` の安全境界。本体に実装なし |
 | 並行・上限の遮断 | `src/security.mjs` の定数（4 並行・30 秒・16 MiB・1,000 ファイル／50 MiB）と `ConcurrencyLimiter`（超過 429）、タイムアウト 504、応答上限 413、走査上限で比較・検査を拒否。`test/server.test.mjs`（5 並行で 4 件 200 と 1 件 429、タイムアウト 504）、`test/spec-diff.test.mjs`（429・504・413）。ADR 0043 決定 4 の値と一致 | 満たす（Atelier）：4 種の遮断がコードと試験に対応（`npm test` 1 回、CI 実績は未確認）。「サーバーがクラッシュしない」ことは各試験が後続の応答を確認する範囲まで | 一部：Atelier では満たすが、本体の `sigil ide` に実装なし（`src/limits.rs` とは別物） |
 
-**まとめ**: Atelier 側では「安全境界」「並行・上限の遮断」は満たす、「単一 Docker 配布物」「画面 1〜3」は一部、「クライアント両出力」は未達、「AI 向け LSP の維持」は未検証。条件全体では、本体に `sigil ide` も Sigil 製の IDE も無いため、**満たす行は 1 つも無く、P2-5 は未達のまま**である。Atelier が満たす行があることを P2-5 の完了と読んではならない。
+**まとめ**: Atelier 側では「安全境界」「並行・上限の遮断」は満たす、「単一 Docker 配布物」「画面 1〜3」は一部、「クライアント両出力」は未達、「AI 向け LSP の維持」は未検証。条件全体では、本体に `sigil ide` も Sigil 製の IDE も無いため、**満たす行は 1 つも無く、P2-5 は未達のまま**である。Atelier が満たす行があることを P2-5 の完了と読んではならない。完了は、段 4 の後に Sigil 製の IDE が決定 7 の全行を満たし、本記録で照合されたときだけで、ADR 0083 が段 4 を保留する間は未達のまま残す（ADR 0085 決定 3。本節の判定は変えていない）。
 
 ### ADR 0083 の主張の確認（Atelier `92e35e6`）
 
@@ -129,7 +129,7 @@ Atelier の根拠は `92e35e6` 時点のファイル。テストは `npm test`�
 2. ~~フルスタック成果物のコンテナ内確認~~: **対応済み**（Issue #947、PR #948）。`tests/fullstack_container_947.rs` を CI `container` ジョブ（run 48142643629）で実行し通過。自動化クライアントでの確認で、実ブラウザ操作は含まない（候補 3）。コンテナ内の Bearer 認証経路は未確認で、必要なら別課題。
 3. ~~フルスタックの実ブラウザ操作試験~~: **対応済み**（Issue #949、PR #950）。`tests/fullstack_browser_949.rs` を CI `browser` ジョブ（run 48150290579、job 147775399799、head `c946403`）で 3 エンジン × JS／Wasm 両出力で実行し通過。未確認として残るのは、Bearer 認証経路（`client.fetch_auth`）の実ブラウザ操作とコンテナ内の実ブラウザ確認。
 4. **PR #940 の既知の限界**: ホスト割り当てのみで予備域を使い切る場合に `unreachable` が先に出る問題。#935 の上限と同性質で、停止の種類を保つ設計の検討が必要。
-5. **P2-5 の本体側**: `sigil ide`（`--allow-dir`・`--port`・`--host`・`--client`）、仕様 JSON API、決定 4 の上限、IDE 用 Docker 配布物。着手前に ADR 0083 との整合（置き換え範囲、段 4 保留）を確定する。 Atelier 照合（#951）で、Atelier に無いもの（`--client js|wasm` 相当、Sigil 製構成、LSP 維持の確認）が分かった。
+5. **P2-5 の本体側**: `sigil ide`（`--allow-dir`・`--port`・`--host`・`--client`）、仕様 JSON API、決定 4 の上限、IDE 用 Docker 配布物。着手前に ADR 0083 との整合（置き換え範囲、段 4 保留）を確定する。**整合は [ADR 0085](decisions/0085-p2-5-ide-alignment.md)（Issue #993、提案）で確定した**: 段 4 までは Atelier が表示・工房化を先行し、本体は契約面（spec JSON・check JSON・LSP・`--client`）を担い、`sigil ide` は段 4 で新設する。本体側の段は H1（`check --json` に検査の種類ごとの状態。契約検証は `Unverified` のまま正直に）→H2（出力の欄の契約試験）→H3（LSP 維持の確認）が段 4 を待たず単独で進められ、H4a〜e（Sigil 製サーバー API・クライアント表示・差分・検証結果・`sigil ide` と Docker）は段 4 の開始後。段 4 の開始は、工房段 (i)〜(iii) が動く・ADR 0083「決めないこと」の 3 点が確定・DTO が安定・P2-1〜P2-4 の対応が完了、の全てが揃い、かつ所有者が明示承認したときだけ。 Atelier 照合（#951）で、Atelier に無いもの（`--client js|wasm` 相当、Sigil 製構成、LSP 維持の確認）が分かった。
 6. ~~Atelier 現行版の照合~~: **対応済み**（Issue #951）。`92e35e6` を実物で読み、上記 P2-5 表を更新。残る未確認は Atelier の CI 実績、Docker ビルド、画面の実ブラウザ表示、LSP 維持。
 7. ~~3 エンジンの最低対応版の記録~~: **対応済み**（Issue #945）。[browser-verification.md](browser-verification.md) に検証実績の版を記録。約束する下限（ADR の机上見積りまで遡る古い版の実測）は別課題として残る。
 8. **性能記録（Wasm と JS の比較）**: 合否条件ではないが記録は求められている。

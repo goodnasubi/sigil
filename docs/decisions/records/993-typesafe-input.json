@@ -1,0 +1,46 @@
+{
+ "model": "jev-1.13.0",
+ "state": "評価軸（固定）: SigilはAIが実装し人間は仕様だけをレビューする言語。ADR0001/0005/0027の明示能力・最小信頼基盤・曖昧さ削減・独立検証、既定拒否、黙って劣化させない（完了を甘く読まない）、重複を作らない。人間が後から覆せるよう決定と根拠を記録する。\n事実: (1) ADR0043決定7はP2-5完了条件に『Sigil製のIDEを単一Dockerで配り、sigil ide、--client js|wasm、画面1〜3、LSP維持、安全境界・上限』を挙げる。ADR0038の依存順はP2-1→…→P2-5で、P2-1〜P2-4は処理系側がほぼ対応済み(P2-3はBearer実ブラウザ・コンテナ内実ブラウザが未確認)。(2) 本体にsigil ideは無い。sigil spec --json、sigil check --json、sigil lspは実装済み。check --jsonは診断だけで契約検証結果を持たず(契約は静的証明器が無く実行時検査)、Atelier側はContractVerificationを常にUnverifiedにしている。(3) Atelier(別リポジトリgoodnasubi/sigil-atelier-desk、Node実装)は画面1〜3・差分・check結果・安全境界・上限・Dockerを持つがSigil製でなく--client選択が無く、LSP維持の確認が無い。ブラウザ起動の試験も無い。(4) ADR0083は、ADR0043の『読み取り専用』『AI自動実行を含めない』『画面は3つ』を置き換え(工房化)、ADR0081の段4(Sigil製へ移行)を『P2-1〜P2-3の処理系実装後』から『工房の形の確定後』へ後倒しし、その判定基準を『決めないこと』として未決にした。ADR0043の安全境界・上限・表示規則・LSP維持・DTO整合は置き換えていない。ブラウザからのコマンド直接実行の禁止は維持。(5) docs/p2-completion-check.mdはP2-5を条件全体で未達とし、Atelierが満たす行があっても完了と読まないとしている。候補5=『P2-5本体側の着手前にADR0083との整合を確定する』。(6) 本Issue(#993)は決定の記録だけで、実装コードは変えない。",
+ "questions": {
+  "Owner": {
+   "type": "choice",
+   "criteria": {
+    "atelier_until_stage4": "段4（Sigil製への移行）までは、表示・工房化はAtelier(Node)が先行して担い、本体(sigil)は機械可読の契約面(spec JSON・check JSON・LSP・clientの出力選択)と上限などの定数を担う。sigil ide(本体コマンド)は、Sigil製のIDEができる段4で新設する。重複する実装は作らない。P2-5の完了は、Sigil製IDEが決定7の全行を満たすまで成立しない",
+    "body_first": "本体にsigil ideを今すぐ実装し(Node実装のAtelierを包むか並走させ)、Atelierと同じ画面・APIを本体側にも持つ",
+    "both_parallel": "本体とAtelierの双方でADR0043決定7を満たす実装を並行して進め、先に満たした側を完了とする"
+   }
+  },
+  "Stage4": {
+   "type": "choice",
+   "criteria": {
+    "gate": "段4の開始は、(a)工房段(i)〜(iii)がAtelierで動く、(b)ADR0083の『決めないこと』のうち司令塔の席・ガードレール分類表・記録庫が個別ADRで確定、(c)画面とAPIのDTOが複数の工房段にわたり破壊的変更なしで安定、(d)P2-1〜P2-4の処理系の対応が完了、の全てを満たし、かつ所有者が開始を明示承認したとき。承認は要承認の判断とする",
+    "p2_only": "段4の開始は、P2-1〜P2-4の処理系の対応が終わった時点で自動的に始める",
+    "defer_open": "開始条件は決めず、工房の形が固まったと所有者が感じたときに判断する"
+   }
+  },
+  "Completion": {
+   "type": "choice",
+   "criteria": {
+    "strict": "P2-5の完了は、Sigil製のIDEが決定7の全行を満たしたとき(段4後)に限る。それまでAtelierが一部の行を満たしても『未達』と読み、完了と書かない。ADR0083が段4を保留する間は、未達のまま残すことを明記する",
+    "atelier_ok": "Atelierが決定7の文面を満たした時点でP2-5完了と読む",
+    "partial_credit": "行ごとに満たしたものを完了として数え、残りは持ち越す"
+   }
+  },
+  "Split": {
+   "type": "choice",
+   "criteria": {
+    "contract_first": "本体側は、契約面を先に整える順に分ける: (H1)check --jsonに検査の種類ごとの状態(契約検証は静的証明器が無い間は正直にUnverified)を加える、(H2)spec/check JSONの出力形式(format 1)の欄を文書化しAtelierが依存する欄を契約試験で固定する、(H3)LSP維持の確認(CLIとLSPの診断・仕様の一致試験と、IDE同居時の起動確認)、(H4)段4が始まったら、Sigil製のサーバーAPI→クライアント表示→差分→検証結果→sigil ideと--client→IDE用Docker。H1〜H3は段4を待たず単独で使える成果物",
+    "ide_first": "最初にsigil ideとIDE用Dockerの骨格を作り、契約面は後から足す",
+    "single_big": "本体側を1つの大きなPRにまとめる"
+   }
+  },
+  "Record": {
+   "type": "choice",
+   "criteria": {
+    "new_adr": "新規ADRとして記録し、ADR0043とADR0083は本文を直さず索引と補足の参照だけで関係を明記する",
+    "amend_0043_0083": "ADR0043と0083の本文へ直接追記・改訂する",
+    "issue_only": "ADRは作らずIssueとdocsだけに記録する"
+   }
+  }
+ }
+}

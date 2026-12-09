@@ -109,7 +109,12 @@ fn check_json_kinds() {
     let ok = temp_file("ok.sigil", &func("  return n;"));
     let (code, out, err) = sigil_bin(&["check", "--json", &ok]);
     assert_eq!((code, err.as_str()), (0, ""));
-    assert_eq!(out, "{\"format\":1,\"ok\":true,\"diagnostics\":[]}\n");
+    // 既存の欄（`format`・`ok`・`diagnostics`）はそのまま先頭に並ぶ。`checks` は欄の追加（Issue #995。`format` は上げない）。
+    assert!(
+        out.starts_with("{\"format\":1,\"ok\":true,\"diagnostics\":[],\"checks\":["),
+        "{out}"
+    );
+    assert!(out.ends_with("]}\n"));
     // 複数のファイル: 誤りのあるファイルだけが診断になり、終了コードは 1。
     let (code, out, _) = sigil_bin(&["check", "--json", &ok, &paths[2], &paths[0]]);
     assert_eq!(code, 1);
@@ -143,7 +148,12 @@ fn check_json_kinds() {
     ] {
         let (code, out, _) = sigil_bin(&args);
         assert_eq!(code, 0, "{args:?}");
-        assert_eq!(out, "{\"format\":1,\"ok\":true,\"diagnostics\":[]}\n");
+        // 既存の欄（`format`・`ok`・`diagnostics`）はそのまま先頭に並ぶ。`checks` は欄の追加（Issue #995。`format` は上げない）。
+        assert!(
+            out.starts_with("{\"format\":1,\"ok\":true,\"diagnostics\":[],\"checks\":["),
+            "{out}"
+        );
+        assert!(out.ends_with("]}\n"));
     }
     // 読めないファイルは ReadError の診断（`check_json_read_error` が確かめる）。
 }

@@ -5,6 +5,7 @@
 pub mod ast;
 pub mod borrow;
 pub mod check;
+pub mod check_status;
 pub mod codegen;
 pub mod ct;
 pub mod effects;

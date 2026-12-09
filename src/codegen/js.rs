@@ -983,7 +983,7 @@ impl<'a> Gen<'a> {
 
     /// 入口の引数・戻り値にできる型（借用を含まない値の型）。
     fn boundary_ty(&self, t: &Ty) -> bool {
-        // 共有・可変の入れ物は局所の値としてだけ扱い、入口の境界には出さない（生成前に拒否する）。
+        // 共有・可変の入れ物は入口の境界には出さない（生成前に拒否する。欄・要素に持つ型は `has_ref` が外す）。
         let bare = match t {
             Ty::Ref(x) | Ty::MutRef(x) => &**x,
             x => x,
@@ -1080,8 +1080,8 @@ impl<'a> Gen<'a> {
                 self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Agg)
             }
             Ty::FnRef(..) => self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Fun),
-            // `Shared<Cell<T>>`・`Cell<T>`・`Shared<T>`（`T` は値渡しの型）は局所の値としてだけ扱う（構造体の欄・一覧の要素・捕捉・境界には出せない。
-            // `ty_ok` は集成値の中身の検査なので、ここへは含めない）。
+            // `Shared<Cell<T>>`・`Cell<T>`・`Shared<T>` は、局所・構造体の欄・一覧の要素・捕捉に持てる（`ty_ok` が同じ `box_ok` で許す）。
+            // 入口の境界には出せない（`has_ref` が箱を含む型を外す）。入れ子は `box_ok` が拒否する。
             Ty::Shared(_) | Ty::Cell(_) => self.box_ok(t, &mut HashSet::new()).then_some(Sc::Agg),
             Ty::Ref(inner) => self.sc(inner),
             // `&mut` は場所への参照 `{ c, k }`（持ち主と鍵。指す先は `c[k]`）。

@@ -100,7 +100,7 @@ pub fn box_ty_ok(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> bool {
     }
 }
 
-/// 局所・戻り値の型の検査。`box_ty_ok` の入れ物は、借用を外した最上位の局所の値としてだけ許す（構造体の欄・一覧の要素・捕捉・境界には出せない）。
+/// 局所・戻り値の型の検査。`box_ty_ok` の入れ物は、借用を外した最上位でも許す（欄・要素・捕捉に持つ形は `check_ty` が同じ `box_ty_ok` で許す。入れ子と入口の境界には出せない）。
 pub fn check_local_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), String> {
     let mut u = t;
     while let Ty::Ref(i) | Ty::MutRef(i) = u {

@@ -1163,7 +1163,7 @@ impl<'a> FnGen<'a> {
                     self.bad(format!("List.min／max の要素 {et:?}"));
                     return;
                 }
-                let Some(&std) = self.pg.std_stop.get(&stop) else {
+                let Some(&(std, _)) = self.pg.kind_stop.get(&stop) else {
                     self.bad("List.min／max の停止地点".into());
                     return;
                 };
@@ -1507,6 +1507,10 @@ impl<'a> FnGen<'a> {
             }
             ListSumInt => {
                 // 評価器と同じ: 先頭から順に検査つきで足し、あふれたら停止。
+                let Some(&(over, _)) = self.pg.kind_stop.get(&stop) else {
+                    self.bad("List.sum の停止地点".into());
+                    return;
+                };
                 self.operand_deref(&args[0]);
                 self.code.lset(self.a0);
                 self.code.i64c(0).lset(self.t0).i32c(0).lset(self.a1);
@@ -1542,7 +1546,8 @@ impl<'a> FnGen<'a> {
                     .i64c(0)
                     .i64_lt_s();
                 self.code.if_(VOID);
-                self.stop_to(stop, cleanup, 3);
+                // 桁あふれは、評価器と同じ `Overflow` の停止（呼び出しの地点の種類は `StackExhausted`）。
+                self.stop_to(over, cleanup, 3);
                 self.code.end();
                 self.code.lget(self.t2).lset(self.t0);
                 self.code

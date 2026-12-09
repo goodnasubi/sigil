@@ -947,6 +947,68 @@ pub fn main(n: Int, k: Int, j: Int, t: String) -> (Int, Int, Int, Int, String)
                 vec![i(2), i(1), i(4), Arg::Str("zz".into())],
             ],
         },
+        // `List.sum`（Int）の桁あふれ（Issue #974）: 停止の種類は評価器・JS と同じ `Overflow`（呼び出しの地点の `StackExhausted` ではない）。
+        // `main` の中で直接呼ぶ場合、別の関数の中、契約（`requires`）の式の中（`during`）を比べる。
+        CaseModule {
+            tag: "list_sum_overflow",
+            spec: "T(I,I,I)",
+            src: r#"
+fn total(n: Int, k: Int) -> Int
+  intent "i*k の和"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  let mut i = 0;
+  while i < n {
+    xs.push(i * k);
+    i = i + 1;
+  }
+  return xs.sum();
+}
+
+fn guarded(n: Int, k: Int) -> Int
+  intent "契約の中の和"
+  requires total(n, k) >= 0
+  ensures none
+  effects none
+{
+  return n;
+}
+
+pub fn main(n: Int, k: Int, m: Int) -> (Int, Int, Int)
+  intent "List.sum（Int）の桁あふれ"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  let mut i = 0;
+  while i < n {
+    xs.push(i * k);
+    i = i + 1;
+  }
+  let direct = xs.sum();
+  let mut other = 0;
+  if m == 1 {
+    other = total(n, k + k);
+  }
+  if m == 2 {
+    other = guarded(n, k + k);
+  }
+  return (direct, other, n);
+}
+"#,
+            cases: vec![
+                vec![i(4), i(2_000_000_000_000_000_000), i(0)],
+                vec![i(3), i(1_600_000_000_000_000_000), i(0)],
+                vec![i(3), i(1_600_000_000_000_000_000), i(1)],
+                vec![i(3), i(1_600_000_000_000_000_000), i(2)],
+                vec![i(3), i(5), i(2)],
+                vec![i(0), i(0), i(1)],
+            ],
+        },
         // `List.map` の要素が `String`（複製して渡し、関数が受け取って返す）。`List<List<Int>>` の要素も複製して渡す。
         CaseModule {
             tag: "list_map_heap",

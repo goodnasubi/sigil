@@ -1488,6 +1488,78 @@ pub fn main(n: Int) -> Int
 "#,
             cases: vec![vec![i(1)], vec![i(-5)], vec![i(i64::MAX - 8)], vec![i(i64::MIN)]],
         },
+        // `Shared`／`Cell` を構造体の欄・列挙型の腕・一覧の要素に持つ形と、クロージャの捕捉（Issue #983・第 4 段）。複製・借用先の `set`・最後の持ち主の破棄の列を `--trace-drops` で評価器と比較する。
+        CaseModule {
+            tag: "shared_cell_fields",
+            spec: "I",
+            src: r#"
+pub struct Probe {
+  id: Int,
+}
+
+pub struct Holder {
+  c: Shared<Cell<Int>>,
+  p: Probe,
+  q: Shared<Cell<Probe>>,
+}
+
+pub enum Slot {
+  Empty,
+  Held(Shared<Cell<Int>>),
+}
+
+fn bump(h: &Holder) -> Int
+  intent "足す"
+  requires none
+  ensures none
+  effects state
+{
+  h.c.set(h.c.get() + 1);
+  h.q.set(Probe { id: h.c.get() });
+  return h.c.get();
+}
+
+fn peek(s: &Slot) -> Int
+  intent "腕の中身を読む"
+  requires none
+  ensures none
+  effects state
+{
+  match s {
+    Slot.Empty => {
+      return 0;
+    }
+    Slot.Held(c) => {
+      return c.get();
+    }
+  }
+}
+
+pub fn main(n: Int) -> Int
+  intent "欄・腕・要素・捕捉"
+  requires none
+  ensures none
+  effects state
+{
+  let c = Shared.new(Cell.new(n));
+  let h = Holder { c: c.clone(), p: Probe { id: n }, q: Shared.new(Cell.new(Probe { id: n + 1 })) };
+  let r = bump(&h);
+  let h2 = Holder { c: c.clone(), p: Probe { id: n + 2 }, q: h.q.clone() };
+  let r2 = bump(&h2);
+  let s = Slot.Held(c.clone());
+  let e = Slot.Empty;
+  let mut xs = List.new();
+  xs.push(c.clone());
+  xs.push(c.clone());
+  let mut ys = List.new();
+  ys.push(Holder { c: c.clone(), p: Probe { id: n + 3 }, q: Shared.new(Cell.new(Probe { id: n + 4 })) });
+  let f = move |x| c.get() + x;
+  let g = f(1) + f(2);
+  return r + r2 + g + peek(&s) + peek(&e);
+}
+"#,
+            cases: vec![vec![i(1)], vec![i(-5)], vec![i(i64::MAX - 12)], vec![i(i64::MIN)]],
+        },
     ]
 }
 
@@ -2359,10 +2431,10 @@ fn path_and_unsupported_shared_cell_shapes_stay_rejected_before_generation() {
             "Path",
         ),
         (
-            "shared_in_struct_field",
-            "pub struct Holder {\n  c: Shared<Cell<Int>>,\n}\n\n",
-            "state",
-            "let h = Holder { c: Shared.new(Cell.new(n)) };\n  return h.c.get();",
+            "shared_nested",
+            "",
+            "none",
+            "let c = Shared.new(Shared.new(Cell.new(n)));\n  return n;",
             "対",
         ),
         (
@@ -2371,13 +2443,6 @@ fn path_and_unsupported_shared_cell_shapes_stay_rejected_before_generation() {
             "state",
             "let t = Shared.new(Cell.new(\"a\"));\n  let g = t.get();\n  return n;",
             "Copyable",
-        ),
-        (
-            "shared_captured",
-            "",
-            "state",
-            "let c = Shared.new(Cell.new(n));\n  let f = move |x| c.get() + x;\n  return f(1);",
-            "対",
         ),
     ] {
         let dir = base(&format!("reject_{tag}"));
@@ -2400,27 +2465,45 @@ fn path_and_unsupported_shared_cell_shapes_stay_rejected_before_generation() {
         let _ = std::fs::remove_dir_all(&dir);
     }
     // 入口の引数・戻り値が `Shared`／`Cell` の形は、JS・Wasm とも生成前に拒否する（実行時まで持ち越さない）。
-    for (tag, sig, effects, body) in [
+    for (tag, pre, sig, effects, body) in [
         (
             "entry_ret_shared",
+            "",
             "(n: Int) -> Shared<Cell<Int>>",
             "none",
             "return Shared.new(Cell.new(n));",
         ),
         (
             "entry_ret_cell",
+            "",
             "(n: Int) -> Cell<Int>",
             "none",
             "return Cell.new(n);",
         ),
         (
             "entry_arg_shared",
+            "",
             "(c: Shared<Cell<Int>>) -> Int",
             "state",
             "return c.get();",
         ),
         (
+            "entry_ret_holder",
+            "pub struct Holder {\n  c: Shared<Cell<Int>>,\n}\n\n",
+            "(n: Int) -> Holder",
+            "none",
+            "return Holder { c: Shared.new(Cell.new(n)) };",
+        ),
+        (
+            "entry_arg_list",
+            "",
+            "(xs: List<Shared<Cell<Int>>>) -> Int",
+            "none",
+            "return 0;",
+        ),
+        (
             "entry_arg_cell",
+            "",
             "(c: Cell<Int>) -> Int",
             "none",
             "return 0;",
@@ -2428,7 +2511,7 @@ fn path_and_unsupported_shared_cell_shapes_stay_rejected_before_generation() {
     ] {
         let dir = base(&format!("reject_{tag}"));
         let src = format!(
-            "\npub fn main{sig}\n  intent \"未対応の境界\"\n  requires none\n  ensures none\n  effects {effects}\n{{\n  {body}\n}}\n"
+            "\n{pre}pub fn main{sig}\n  intent \"未対応の境界\"\n  requires none\n  ensures none\n  effects {effects}\n{{\n  {body}\n}}\n"
         );
         write_main(&dir, &src);
         for emit in ["js", "wasm"] {

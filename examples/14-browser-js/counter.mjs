@@ -635,6 +635,8 @@ function show(ty0, v0, quote0) {
       case "str": out.push(t[2] ? debugStr(v) : v); break;
       case "bytes": out.push("Bytes([" + Array.from(v.d.subarray(0, v.n)).join(", ") + "])"); break;
       case "fn": out.push("<関数>"); break;
+      case "cell": pieces = ["Cell(", [d.e, v.x, true], ")"]; break;
+      case "shared": pieces = ["Shared(", [d.e, v.x, true], ")"]; break;
       case "mref": pieces = [[d.e, v.c[v.k], t[2]]]; break;
       case "list": {
         pieces = ["["];

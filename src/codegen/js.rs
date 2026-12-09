@@ -996,7 +996,8 @@ impl<'a> Gen<'a> {
     /// 型が借用か関数値を含むか（入口の引数・戻り値にはできない）。
     fn has_ref(&self, t: &Ty, vis: &mut HashSet<TypeId>) -> bool {
         match t {
-            Ty::Ref(_) | Ty::MutRef(_) | Ty::FnRef(..) => true,
+            // 共有・可変の入れ物は、欄・要素に持てても入口の境界は渡れない（`conv` の import／export は拒否する）。
+            Ty::Ref(_) | Ty::MutRef(_) | Ty::FnRef(..) | Ty::Shared(_) | Ty::Cell(_) => true,
             Ty::List(e) => self.has_ref(e, vis),
             Ty::Tuple(ts) => ts.iter().any(|x| self.has_ref(x, vis)),
             Ty::Adt(id) => {
@@ -1030,6 +1031,7 @@ impl<'a> Gen<'a> {
             Ty::FnRef(ps, r) => ps.iter().all(|x| self.ty_ok(x, vis)) && self.ty_ok(r, vis),
             // `Option<&T>`（`List.get` など）のように、欄に借用を持つ値を許す。
             Ty::Ref(i) | Ty::MutRef(i) => self.ty_ok(i, vis),
+            Ty::Shared(_) | Ty::Cell(_) => self.box_ok(t, vis),
             Ty::Tuple(ts) => ts.iter().all(|x| self.ty_ok(x, vis)),
             Ty::Adt(id) => {
                 if !vis.insert(*id) {
@@ -1053,12 +1055,10 @@ impl<'a> Gen<'a> {
 
     /// `Cell<T>`・`Shared<T>`・`Shared<Cell<T>>` のうち、`T` がスカラ・`String`、または対応集合の構造体・列挙型・組・一覧・`Bytes` のもの。
     /// 中身の破棄は `dropVal` が最後の持ち主の破棄で行う。
-    fn box_ok(&self, t: &Ty) -> bool {
-        let payload = |t: &Ty| match t {
+    fn box_ok(&self, t: &Ty, vis: &mut HashSet<TypeId>) -> bool {
+        let mut payload = |t: &Ty| match t {
             Ty::Int | Ty::Float | Ty::Bool | Ty::Unit | Ty::Str => true,
-            Ty::Tuple(_) | Ty::Adt(_) | Ty::List(_) | Ty::Bytes => {
-                self.ty_ok(t, &mut HashSet::new())
-            }
+            Ty::Tuple(_) | Ty::Adt(_) | Ty::List(_) | Ty::Bytes => self.ty_ok(t, vis),
             _ => false,
         };
         match t {
@@ -1082,7 +1082,7 @@ impl<'a> Gen<'a> {
             Ty::FnRef(..) => self.ty_ok(t, &mut HashSet::new()).then_some(Sc::Fun),
             // `Shared<Cell<T>>`・`Cell<T>`・`Shared<T>`（`T` は値渡しの型）は局所の値としてだけ扱う（構造体の欄・一覧の要素・捕捉・境界には出せない。
             // `ty_ok` は集成値の中身の検査なので、ここへは含めない）。
-            Ty::Shared(_) | Ty::Cell(_) => self.box_ok(t).then_some(Sc::Agg),
+            Ty::Shared(_) | Ty::Cell(_) => self.box_ok(t, &mut HashSet::new()).then_some(Sc::Agg),
             Ty::Ref(inner) => self.sc(inner),
             // `&mut` は場所への参照 `{ c, k }`（持ち主と鍵。指す先は `c[k]`）。
             Ty::MutRef(inner) => self.ty_ok(inner, &mut HashSet::new()).then_some(Sc::Agg),
@@ -1201,6 +1201,7 @@ impl<'a> Gen<'a> {
             Ty::Tuple(ts) => ts.iter().any(|x| self.has_str(x, vis)),
             Ty::List(e) => self.has_str(e, vis),
             Ty::Ref(i) | Ty::MutRef(i) => self.has_str(i, vis),
+            Ty::Shared(i) | Ty::Cell(i) => self.has_str(i, vis),
             Ty::Adt(id) => {
                 if !vis.insert(*id) {
                     return false;
@@ -3839,6 +3840,8 @@ function show(ty0, v0, quote0) {
       case "str": out.push(t[2] ? debugStr(v) : v); break;
       case "bytes": out.push("Bytes([" + Array.from(v.d.subarray(0, v.n)).join(", ") + "])"); break;
       case "fn": out.push("<関数>"); break;
+      case "cell": pieces = ["Cell(", [d.e, v.x, true], ")"]; break;
+      case "shared": pieces = ["Shared(", [d.e, v.x, true], ")"]; break;
       case "mref": pieces = [[d.e, v.c[v.k], t[2]]]; break;
       case "list": {
         pieces = ["["];

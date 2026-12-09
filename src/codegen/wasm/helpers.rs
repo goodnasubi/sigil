@@ -741,6 +741,20 @@ pub fn show_fn(pg: &Prog, ty: &Ty) -> Fx {
             a.lget(0).call(pg.f_show_str());
         }
         Ty::FnRef(..) => lit(pg, &mut a, "<関数>"),
+        // 評価器の `Shared(中身)`／`Cell(中身)`（中身は slot @8。`Shared<Cell<T>>` の中身は `Cell` のブロック）。
+        Ty::Shared(x) | Ty::Cell(x) => {
+            lit(
+                pg,
+                &mut a,
+                if matches!(ty, Ty::Shared(_)) {
+                    "Shared("
+                } else {
+                    "Cell("
+                },
+            );
+            show_slot(pg, &mut a, x, 0, 8);
+            lit(pg, &mut a, ")");
+        }
         Ty::Bytes => {
             lit(pg, &mut a, "Bytes([");
             a.lget(0).i32_load(0).lset(2).lget(0).i32_load(8).lset(3);

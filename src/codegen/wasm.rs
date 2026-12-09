@@ -125,8 +125,11 @@ pub struct Prog<'a> {
     /// 呼び出しの停止地点（`Term::Call` の `stop`）→ 同じ関数・行の資源枯渇の停止地点（Wasm 出力が足す。`memory.grow` の失敗。
     /// 番号は `p.stop_sites.len()` から続く。Issue #935）。
     pub exhaust: BTreeMap<StopId, StopId>,
-    /// `List.min`／`max` の空の一覧の停止（`StdRequiresViolated`）の合成地点（呼び出しの地点と同じ関数・行・`during`）。
-    pub std_stop: BTreeMap<StopId, StopId>,
+    /// 組み込みが自分で起こす停止の合成地点（呼び出しの地点と同じ関数・行・`during` で、種類だけが違う）。呼び出しの地点の種類は
+    /// 常に `StackExhausted` なので、評価器と同じ種類で報告するのに使う: `List.min`／`max` の空の一覧（`StdRequiresViolated`）、
+    /// `List.sum`（Int）の桁あふれ（`Overflow`）。要素は（呼び出しの地点、種類、合成地点の番号）。同じ行の呼び出しは同じ呼び出しの
+    /// 地点を共有するので、呼び出しの地点だけでなく種類でも引く（`kind_site`）。
+    pub kind_stop: Vec<(StopId, StopKind, StopId)>,
 }
 
 impl Prog<'_> {
@@ -179,6 +182,13 @@ impl Prog<'_> {
     /// 文字列化の下回り（`show::E_*`）の関数番号。
     pub fn sh(&self, k: u32) -> u32 {
         self.i_sh + k
+    }
+    /// 呼び出しの地点 `stop` と同じ位置で、種類が `kind` の合成地点の番号。
+    pub fn kind_site(&self, stop: StopId, kind: StopKind) -> Option<StopId> {
+        self.kind_stop
+            .iter()
+            .find(|(o, k, _)| *o == stop && *k == kind)
+            .map(|(_, _, n)| *n)
     }
     pub fn f_disp(&self, tid: u32) -> u32 {
         self.disp[&tid]
@@ -691,17 +701,24 @@ pub(crate) fn generate_report_checked(
             }
         }
     }
-    let mut std_stop: BTreeMap<StopId, StopId> = BTreeMap::new();
+    let mut kind_stop: Vec<(StopId, StopKind, StopId)> = vec![];
     for &(f, _) in &order {
         for b in &p.funcs[f].blocks {
             if let Term::Call {
-                func: Callee::Builtin(Builtin::ListMin | Builtin::ListMax),
+                func: Callee::Builtin(bi),
                 stop,
                 ..
             } = &b.term
             {
-                let n = p.stop_sites.len() + exhaust.len() + std_stop.len();
-                std_stop.entry(*stop).or_insert(n);
+                let kind = match bi {
+                    Builtin::ListMin | Builtin::ListMax => StopKind::StdRequiresViolated,
+                    Builtin::ListSumInt => StopKind::Overflow,
+                    _ => continue,
+                };
+                if !kind_stop.iter().any(|(o, k, _)| o == stop && *k == kind) {
+                    let n = p.stop_sites.len() + exhaust.len() + kind_stop.len();
+                    kind_stop.push((*stop, kind, n));
+                }
             }
         }
     }
@@ -735,7 +752,7 @@ pub(crate) fn generate_report_checked(
         f_bool_str,
         client,
         exhaust,
-        std_stop,
+        kind_stop,
     };
     let _ = after_show;
 
@@ -1118,7 +1135,7 @@ pub(crate) fn generate_report_checked(
     // 停止地点の表（カスタムセクション）。
     let mut b = vec![];
     name(&mut b, "sigil.stops");
-    b.extend(stops_json(p, &order, &pg.exhaust, &pg.std_stop).as_bytes());
+    b.extend(stops_json(p, &order, &pg.exhaust, &pg.kind_stop).as_bytes());
     section(&mut out, 0, &b);
     Ok((out, host_names))
 }
@@ -1153,7 +1170,7 @@ fn stops_json(
     p: &Program,
     order: &[(FuncId, Option<FuncId>)],
     exhaust: &BTreeMap<StopId, StopId>,
-    std_stop: &BTreeMap<StopId, StopId>,
+    kind_stop: &[(StopId, StopKind, StopId)],
 ) -> String {
     let mut ids = BTreeSet::new();
     for &(f, _) in order {
@@ -1179,9 +1196,9 @@ fn stops_json(
             entries.push((*syn, site, StopKind::ResourceExhausted));
         }
     }
-    for (orig, syn) in std_stop {
+    for (orig, kind, syn) in kind_stop {
         if let Some(site) = p.stop_sites.get(*orig) {
-            entries.push((*syn, site, StopKind::StdRequiresViolated));
+            entries.push((*syn, site, *kind));
         }
     }
     let mut s = String::from("[");

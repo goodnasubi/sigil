@@ -43,6 +43,9 @@ fn i(n: i64) -> Arg {
     Arg::Int(n)
 }
 
+/// 2 つ足すと `Int` が桁あふれする値（2^62）。
+const B: i64 = 1 << 62;
+
 /// Wasm の対応集合（`Option.unwrap_or` 等の未対応の操作を含まない）に合わせた共通事例。
 fn case_modules() -> Vec<CaseModule> {
     vec![
@@ -945,6 +948,108 @@ pub fn main(n: Int, k: Int, j: Int, t: String) -> (Int, Int, Int, Int, String)
                 vec![i(3), i(-i64::MAX), i(1), Arg::Str("q".into())],
                 vec![i(3), i(5), i(1 << 61), Arg::Str("q".into())],
                 vec![i(2), i(1), i(4), Arg::Str("zz".into())],
+            ],
+        },
+        // `List.sum`（Int）の桁あふれ（Issue #974）: 停止の種類は評価器・JS と同じ `Overflow`（呼び出しの地点の `StackExhausted` ではない）。
+        // `main` の中で直接呼ぶ場合、別の関数の中、契約（`requires`）の式の中（`during`）を比べる。
+        CaseModule {
+            tag: "list_sum_overflow",
+            spec: "T(I,I,I)",
+            src: r#"
+fn total(n: Int, k: Int) -> Int
+  intent "i*k の和"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  let mut i = 0;
+  while i < n {
+    xs.push(i * k);
+    i = i + 1;
+  }
+  return xs.sum();
+}
+
+fn guarded(n: Int, k: Int) -> Int
+  intent "契約の中の和"
+  requires total(n, k) >= 0
+  ensures none
+  effects none
+{
+  return n;
+}
+
+pub fn main(n: Int, k: Int, m: Int) -> (Int, Int, Int)
+  intent "List.sum（Int）の桁あふれ"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  let mut i = 0;
+  while i < n {
+    xs.push(i * k);
+    i = i + 1;
+  }
+  let direct = xs.sum();
+  let mut other = 0;
+  if m == 1 {
+    other = total(n, k + k);
+  }
+  if m == 2 {
+    other = guarded(n, k + k);
+  }
+  return (direct, other, n);
+}
+"#,
+            cases: vec![
+                vec![i(4), i(2_000_000_000_000_000_000), i(0)],
+                vec![i(3), i(1_600_000_000_000_000_000), i(0)],
+                vec![i(3), i(1_600_000_000_000_000_000), i(1)],
+                vec![i(3), i(1_600_000_000_000_000_000), i(2)],
+                vec![i(3), i(5), i(2)],
+                vec![i(0), i(0), i(1)],
+            ],
+        },
+        // 同じ行に `List.sum`（Int）と `List.min`／`max` がある場合（呼び出しの停止地点を共有する）: 桁あふれは `Overflow`、空の一覧は
+        // `StdRequiresViolated` のまま、どちらの順序でも評価器・JS と種類が一致する。
+        CaseModule {
+            tag: "list_sum_min_same_line",
+            spec: "I",
+            src: r#"
+pub fn main(a: Int, e: Int, m: Int) -> Int
+  intent "同じ行の sum と min／max"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  xs.push(a);
+  xs.push(a);
+  let mut ys = List.new();
+  if e == 1 {
+    ys.push(3);
+    ys.push(4);
+  }
+  if m == 0 { return xs.sum() + ys.min(); }
+  if m == 1 { return ys.min() + xs.sum(); }
+  if m == 2 { return xs.sum() + ys.max(); }
+  return ys.max() + xs.sum();
+}
+"#,
+            cases: vec![
+                vec![i(1), i(1), i(0)],
+                vec![i(B), i(1), i(0)],
+                vec![i(1), i(0), i(0)],
+                vec![i(B), i(0), i(0)],
+                vec![i(B), i(1), i(1)],
+                vec![i(1), i(0), i(1)],
+                vec![i(B), i(0), i(1)],
+                vec![i(B), i(1), i(2)],
+                vec![i(1), i(0), i(2)],
+                vec![i(B), i(0), i(3)],
+                vec![i(1), i(0), i(3)],
             ],
         },
         // `List.map` の要素が `String`（複製して渡し、関数が受け取って返す）。`List<List<Int>>` の要素も複製して渡す。

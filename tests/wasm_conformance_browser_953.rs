@@ -10,7 +10,7 @@
 //! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
 //! `console.log` の引数は `Displayable`（Int・Float・Bool・Unit・String）だけで、集成値は検査器が実行前に拒否する（Wasm 固有の制限ではない）。
 //! Unit の `console.log`（Issue #961。`&Unit` の借用を含む）も、評価器・JS 出力と同じ `()` で実行できる。
-//! UI／フルスタックの Wasm での `console.log` は未対応で、生成前に拒否される（拒否は `tests/wasm_ui_919.rs` で確認）。`String.trim`／`lines` も Wasm では未対応で、該当操作を使う事例は含めない。
+//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ・`Bytes` の一部操作は Wasm で未対応のため、該当操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
 //! ブラウザの発見・起動・必須指定は `tests/js_browser_879.rs` と同じ（`SIGIL_BROWSER_*`、`SIGIL_REQUIRE_BROWSERS`。

@@ -78,8 +78,8 @@ pub fn boundary_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), St
 
 /// `Cell<T>`・`Shared<T>`・`Shared<Cell<T>>` のうち、`T` が `Int`・`Float`・`Bool`・`Unit`・`String` か、段 2 の対応集合の構造体・列挙型・組・一覧・`Bytes` のもの。
 /// 中身は入れ物の外へ持ち出されない所有値で、最後の持ち主の破棄で（評価器と同じ順に）破棄する。入れ物を中身に入れ子にする形は `check_ty` が拒否する。
-pub fn box_ty_ok(p: &Program, t: &Ty) -> bool {
-    fn payload(p: &Program, t: &Ty) -> bool {
+pub fn box_ty_ok(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> bool {
+    fn payload(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> bool {
         matches!(
             t,
             Ty::Int
@@ -91,11 +91,11 @@ pub fn box_ty_ok(p: &Program, t: &Ty) -> bool {
                 | Ty::Tuple(_)
                 | Ty::Adt(_)
                 | Ty::List(_)
-        ) && check_ty(p, t, &mut vec![]).is_ok()
+        ) && check_ty(p, t, seen).is_ok()
     }
     match t {
-        Ty::Cell(x) => payload(p, x),
-        Ty::Shared(x) => payload(p, x) || matches!(&**x, Ty::Cell(y) if payload(p, y)),
+        Ty::Cell(x) => payload(p, x, seen),
+        Ty::Shared(x) => payload(p, x, seen) || matches!(&**x, Ty::Cell(y) if payload(p, y, seen)),
         _ => false,
     }
 }
@@ -106,7 +106,7 @@ pub fn check_local_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(),
     while let Ty::Ref(i) | Ty::MutRef(i) = u {
         u = i;
     }
-    if box_ty_ok(p, u) {
+    if box_ty_ok(p, u, seen) {
         return Ok(());
     }
     check_ty(p, t, seen)
@@ -156,9 +156,15 @@ pub fn check_ty(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> Result<(), Strin
             }
             Ok(())
         }
-        Ty::Shared(_) | Ty::Cell(_) => Err(format!(
-            "共有・可変の入れ物 {t:?}（局所の値としてだけ扱え、中身は Int・Float・Bool・Unit・String・構造体・列挙型・組・一覧・Bytes のもの。構造体の欄・一覧の要素・捕捉・入口の境界には出せない）"
-        )),
+        Ty::Shared(_) | Ty::Cell(_) => {
+            if box_ty_ok(p, t, seen) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "共有・可変の入れ物 {t:?}（中身は Int・Float・Bool・Unit・String・構造体・列挙型・組・一覧・Bytes のもの。入れ子・入口の境界には出せない）"
+                ))
+            }
+        }
         other => Err(format!("型 {other:?}")),
     }
 }

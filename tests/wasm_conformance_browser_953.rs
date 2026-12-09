@@ -10,7 +10,7 @@
 //! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
 //! `console.log` の引数は `Displayable`（Int・Float・Bool・Unit・String）だけで、集成値は検査器が実行前に拒否する（Wasm 固有の制限ではない）。
 //! Unit の `console.log`（Issue #961。`&Unit` の借用を含む）も、評価器・JS 出力と同じ `()` で実行できる。
-//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find` など、まだ Wasm で未対応の操作を使う事例は含めない。
+//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find`／`max_by`／`min_by`／`sum`（Float）（Issue #975）も Wasm でも実行でき、事例に含める。`Option.unwrap_or` など、まだ Wasm で未対応の操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
 //! ブラウザの発見・起動・必須指定は `tests/js_browser_879.rs` と同じ（`SIGIL_BROWSER_*`、`SIGIL_REQUIRE_BROWSERS`。
@@ -43,7 +43,7 @@ fn i(n: i64) -> Arg {
     Arg::Int(n)
 }
 
-/// Wasm の対応集合（`List.min`／`find` 等の未対応の操作を含まない）に合わせた共通事例。
+/// Wasm の対応集合（`Option.unwrap_or` 等の未対応の操作を含まない）に合わせた共通事例。
 fn case_modules() -> Vec<CaseModule> {
     vec![
         // 検査算術・ビット演算・ループ。停止: 桁あふれ（i64 最大）・ゼロ除算。
@@ -727,6 +727,226 @@ pub fn main(n: Int, k: Int, t: String) -> (List<Int>, List<Int>, List<Int>, List
                 vec![i(2), i(i64::MAX), Arg::Str("ab".into())],
             ],
         },
+        // `List.min`／`max`／`find`／`max_by`／`min_by`／`sum`（Float）（Issue #975）: 空・複数要素・`String` 要素・捕捉あり／なし・名前つきの関数。
+        CaseModule {
+            tag: "list_agg",
+            spec: "T(I,I,I,I,I,I,F,F,S,S)",
+            src: r#"
+pub struct Probe {
+  id: Int,
+}
+
+fn weight(v: &Int) -> Int
+  intent "重み"
+  requires none
+  ensures none
+  effects none
+{
+  return 10 - v;
+}
+
+pub fn main(n: Int, k: Int, t: String) -> (Int, Int, Int, Int, Int, Int, Float, Float, String, String)
+  intent "List の集計"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  let mut flo = List.new();
+  let mut words = List.new();
+  let mut i = 0;
+  while i < n {
+    xs.push((i * 7 + k) % 5 - 2);
+    flo.push(to_float(i) * 0.5 - 0.25);
+    words.push(t.clone());
+    words.push("m");
+    i = i + 1;
+  }
+  let p = Probe { id: k };
+  let q = Probe { id: k + 1 };
+  let mut lo = 0;
+  let mut hi = 0;
+  if n > 0 {
+    lo = xs.min();
+    hi = xs.max();
+  }
+  let mut found = 0 - 1;
+  match xs.find(move |v| v > p.id) {
+    Some(v) => { found = v; }
+    None => { found = 100; }
+  }
+  let mut heavy = 0 - 1;
+  match xs.max_by(weight) {
+    Some(v) => { heavy = v; }
+    None => { heavy = 100; }
+  }
+  let mut light = 0 - 1;
+  match xs.min_by(move |v| v + q.id) {
+    Some(v) => { light = v; }
+    None => { light = 100; }
+  }
+  let total = flo.sum();
+  let mut wm = "";
+  let mut wx = "";
+  if n > 0 {
+    wm = words.min().clone();
+    wx = words.max().clone();
+  }
+  return (lo, hi, found, heavy, light, xs.len(), total, total * 2.0, wm, wx);
+}
+"#,
+            cases: vec![
+                vec![i(5), i(1), Arg::Str("abc".into())],
+                vec![i(0), i(0), Arg::Str("x".into())],
+                vec![i(3), i(4), Arg::Str("zz".into())],
+                vec![i(7), i(-3), Arg::Str("héllo🌍".into())],
+            ],
+        },
+        // 鍵つきの `max_by`／`min_by`（`String`・`Float`（NaN を含む）の鍵）、`-0.0` の `sum`、空の一覧の `min`／`max`（`StdRequiresViolated`）。
+        CaseModule {
+            tag: "list_agg_key",
+            spec: "T(I,I,S,F,I,F,F)",
+            src: r#"
+pub struct Probe {
+  id: Int,
+}
+
+pub fn main(n: Int, m: Int, t: String) -> (Int, Int, String, Float, Int, Float, Float)
+  intent "鍵つきの集計と空の一覧"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  let mut i = 0;
+  while i < n {
+    xs.push(i * 3 - 4);
+    i = i + 1;
+  }
+  let mut ws = List.new();
+  ws.push(t.clone());
+  ws.push("b");
+  ws.push("");
+  let zero = to_float(n - n);
+  let nan = zero / zero;
+  let mut flo = List.new();
+  flo.push(to_float(m));
+  flo.push(nan);
+  flo.push(to_float(m) - 1.0);
+  let neg = zero * (0.0 - 1.0);
+  let mut only = List.new();
+  only.push(neg);
+  let mut pick = 0 - 1;
+  match xs.max_by(move |v| v * v) {
+    Some(v) => { pick = v; }
+    None => { pick = 99; }
+  }
+  let mut wk = "";
+  match ws.max_by(move |w| w.clone()) {
+    Some(w) => { wk = w.clone(); }
+    None => { wk = "none"; }
+  }
+  let mut fk = 0.0;
+  match flo.min_by(move |f| f) {
+    Some(f) => { fk = f; }
+    None => { fk = 0.5; }
+  }
+  let mut fm = 0.0;
+  match flo.max_by(move |f| f + 1.0) {
+    Some(f) => { fm = f; }
+    None => { fm = 0.5; }
+  }
+  let mut bad = 0;
+  if m == 0 {
+    bad = xs.min();
+  } else {
+    if m == 1 {
+      bad = xs.max();
+    }
+  }
+  return (pick, bad, wk, fk, ws.len(), only.sum(), fm);
+}
+"#,
+            cases: vec![
+                vec![i(4), i(2), Arg::Str("abc".into())],
+                vec![i(0), i(2), Arg::Str("x".into())],
+                vec![i(3), i(0), Arg::Str("q".into())],
+                vec![i(2), i(5), Arg::Str("zz".into())],
+                vec![i(0), i(0), Arg::Str("x".into())],
+                vec![i(0), i(1), Arg::Str("x".into())],
+            ],
+        },
+        // 関数の中の停止（桁あふれ）。捕捉した構造体・`String` の鍵・鍵の置き場の破棄の列も評価器と一致する。
+        CaseModule {
+            tag: "list_agg_stop",
+            spec: "T(I,I,I,I,S)",
+            src: r#"
+pub struct Probe {
+  id: Int,
+}
+
+fn shift(v: &Int) -> Int
+  intent "桁あふれしうる関数"
+  requires none
+  ensures none
+  effects none
+{
+  return v + 4611686018427387904;
+}
+
+pub fn main(n: Int, k: Int, j: Int, t: String) -> (Int, Int, Int, Int, String)
+  intent "クロージャの中の停止"
+  requires none
+  ensures none
+  effects none
+{
+  let mut xs = List.new();
+  let mut i = 0;
+  while i < n {
+    xs.push(i * j);
+    i = i + 1;
+  }
+  let mut ws = List.new();
+  ws.push("");
+  ws.push(t.clone());
+  ws.push("bb");
+  let p = Probe { id: k };
+  let q = Probe { id: k };
+  let r = Probe { id: k };
+  let mut a = 0 - 1;
+  match xs.find(move |v| v - p.id > 3) {
+    Some(v) => { a = v; }
+    None => { a = 100; }
+  }
+  let mut b = 0 - 1;
+  match xs.max_by(shift) {
+    Some(v) => { b = v; }
+    None => { b = 100; }
+  }
+  let mut c = 0 - 1;
+  match xs.min_by(move |v| v - q.id) {
+    Some(v) => { c = v; }
+    None => { c = 100; }
+  }
+  let mut d = 0 - 1;
+  let s = t.clone();
+  match ws.max_by(move |w| { let z = w.char_count() + r.id; return w.clone(); }) {
+    Some(w) => { d = w.char_count(); }
+    None => { d = 100; }
+  }
+  return (a, b, c, d, s);
+}
+"#,
+            cases: vec![
+                vec![i(3), i(0), i(1), Arg::Str("abc".into())],
+                vec![i(0), i(0), i(1), Arg::Str("x".into())],
+                vec![i(3), i(i64::MAX), i(1), Arg::Str("q".into())],
+                vec![i(3), i(i64::MIN), i(1), Arg::Str("q".into())],
+                vec![i(3), i(-i64::MAX), i(1), Arg::Str("q".into())],
+                vec![i(3), i(5), i(1 << 61), Arg::Str("q".into())],
+                vec![i(2), i(1), i(4), Arg::Str("zz".into())],
+            ],
+        },
         // `List.map` の要素が `String`（複製して渡し、関数が受け取って返す）。`List<List<Int>>` の要素も複製して渡す。
         CaseModule {
             tag: "list_map_heap",
@@ -766,17 +986,16 @@ pub fn main(t: String, n: Int) -> (List<Int>, List<String>, List<Int>, Int)
     ]
 }
 
-/// Wasm で未対応の `List.min`（生成前に拒否されることの確認用）。
-const TRIM_SRC: &str = r#"
+/// Wasm で未対応の `Option.unwrap_or`（生成前に拒否されることの確認用）。
+const UNWRAP_SRC: &str = r#"
 pub fn main(n: Int) -> Int
   intent "未対応の標準操作"
   requires none
   ensures none
   effects none
 {
-  let mut xs = List.new();
-  xs.push(n);
-  return xs.min();
+  let a = Some(n);
+  return a.unwrap_or(0);
 }
 "#;
 
@@ -1602,7 +1821,7 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
 #[test]
 fn wasm_rejects_console_and_unsupported_operations_without_leaving_output() {
     for (tag, src, needle) in [
-        ("list_min", TRIM_SRC, "ListMin"),
+        ("opt_unwrap_or", UNWRAP_SRC, "OptUnwrapOr"),
         ("list_map_struct", MAP_STRUCT_SRC, "List.map"),
     ] {
         reject_case(tag, src, needle);

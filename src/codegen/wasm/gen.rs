@@ -5,6 +5,7 @@
 //! `cleanup` へ進む。呼び出しの直後は `stop` を見て自分の `cleanup` へ進む。
 
 use super::asm::*;
+use super::helpers::slot_cmp;
 use super::rt::*;
 use super::types::*;
 use super::Prog;
@@ -107,6 +108,8 @@ pub struct FnGen<'a> {
     m2: u32,
     m3: u32,
     m4: u32,
+    /// `List.max_by`／`min_by` の鍵の置き場（16 バイト: 最良の鍵、今の鍵）。
+    m5: u32,
     frame: u32,
     t0: u32,
     t1: u32,
@@ -160,6 +163,7 @@ impl<'a> FnGen<'a> {
             m2: 0,
             m3: 0,
             m4: 0,
+            m5: 0,
             frame: 0,
             t0: 0,
             t1: 0,
@@ -1105,6 +1109,240 @@ impl<'a> FnGen<'a> {
                 self.code.call(ib + F_VEC_NEW);
                 self.code.else_().lget(m2).end();
             }
+            ListSumFloat => {
+                // 評価器と同じ: 先頭の要素から始めて順に足す（空なら 0.0）。
+                self.operand_deref(&args[0]);
+                self.code.lset(self.a0);
+                self.code.lget(self.a0).i32_load(0).i32_eqz().if_(F64);
+                self.code.f64c(0.0);
+                self.code.else_();
+                self.code
+                    .lget(self.a0)
+                    .i32_load(8)
+                    .f64_load(0)
+                    .lset(self.svf);
+                self.code.i32c(1).lset(self.a1);
+                self.code.block(VOID).loop_(VOID);
+                self.code
+                    .lget(self.a1)
+                    .lget(self.a0)
+                    .i32_load(0)
+                    .i32_ge_u()
+                    .br_if(1);
+                self.code
+                    .lget(self.svf)
+                    .lget(self.a0)
+                    .i32_load(8)
+                    .lget(self.a1)
+                    .i32c(3)
+                    .i32_shl()
+                    .i32_add()
+                    .f64_load(0)
+                    .f64_add()
+                    .lset(self.svf);
+                self.code
+                    .lget(self.a1)
+                    .i32c(1)
+                    .i32_add()
+                    .lset(self.a1)
+                    .br(0);
+                self.code.end().end();
+                self.code.lget(self.svf);
+                self.code.end();
+            }
+            ListMin | ListMax => {
+                let mut lt = self.op_ty(&args[0]);
+                while let Ty::Ref(i) | Ty::MutRef(i) = lt.clone() {
+                    lt = *i;
+                }
+                let Ty::List(et) = lt else {
+                    self.bad("List でない ListMin／ListMax".into());
+                    return;
+                };
+                if !cmp_ok(&et) {
+                    self.bad(format!("List.min／max の要素 {et:?}"));
+                    return;
+                }
+                let Some(&std) = self.pg.std_stop.get(&stop) else {
+                    self.bad("List.min／max の停止地点".into());
+                    return;
+                };
+                let (m0, m2, m3) = (self.m0, self.m2, self.m3);
+                self.operand_deref(&args[0]);
+                self.code.lset(m0);
+                // 空の一覧は評価器と同じく `StdRequiresViolated` の停止。
+                self.code.lget(m0).i32_load(0).i32_eqz().if_(VOID);
+                self.stop_to(std, cleanup, 1);
+                self.code.end();
+                self.code.lget(m0).i32_load(8).lset(m2);
+                self.code.i32c(1).lset(m3);
+                self.code.block(VOID).loop_(VOID);
+                self.code.lget(m3).lget(m0).i32_load(0).i32_ge_u().br_if(1);
+                self.code
+                    .lget(m0)
+                    .i32_load(8)
+                    .lget(m3)
+                    .i32c(3)
+                    .i32_shl()
+                    .i32_add()
+                    .lset(self.a0);
+                self.code.lget(m2).lset(self.a1);
+                // 厳密に小さい（大きい）ときだけ置き換える（等しい・比べられない（NaN）なら先の要素のまま）。
+                slot_cmp(self.pg, &mut self.code, &et, self.a0, self.a1, 0);
+                self.code
+                    .i32c(if b == ListMin { -1 } else { 1 })
+                    .i32_eq()
+                    .if_(VOID);
+                self.code.lget(self.a0).lset(m2);
+                self.code.end();
+                self.code.lget(m3).i32c(1).i32_add().lset(m3).br(0);
+                self.code.end().end();
+                self.code.lget(m2);
+            }
+            ListFind | ListMaxBy | ListMinBy => {
+                if self.some_none(dest).is_none() {
+                    return;
+                }
+                let mut lt = self.op_ty(&args[0]);
+                while let Ty::Ref(i) | Ty::MutRef(i) = lt.clone() {
+                    lt = *i;
+                }
+                let Ty::List(_) = lt else {
+                    self.bad("List でない ListFind／ListMaxBy／ListMinBy".into());
+                    return;
+                };
+                let mut ft = self.op_ty(&args[1]);
+                while let Ty::Ref(i) | Ty::MutRef(i) = ft.clone() {
+                    ft = *i;
+                }
+                let Ty::FnRef(_, rt) = ft.clone() else {
+                    self.bad("関数値でない引数".into());
+                    return;
+                };
+                let rt = (*rt).clone();
+                let keyed = b != ListFind;
+                if keyed && !cmp_ok(&rt) {
+                    self.bad(format!("List.max_by／min_by の鍵 {rt:?}"));
+                    return;
+                }
+                let (m0, m1, m2, m3, m4, m5) =
+                    (self.m0, self.m1, self.m2, self.m3, self.m4, self.m5);
+                self.operand_deref(&args[0]);
+                self.code.lset(m0);
+                self.operand(&args[1], true);
+                self.code.lset(m1);
+                self.code.i32c(0).lset(m2).i32c(0).lset(m3).i32c(0).lset(m4);
+                if keyed {
+                    // 鍵の置き場（小さな割り当ては予備から必ず取れる）。
+                    self.code.i32c(16).call(ib + F_ALLOC).lset(m5);
+                }
+                self.code.block(VOID).loop_(VOID);
+                self.code.lget(m3).lget(m0).i32_load(0).i32_ge_u().br_if(1);
+                // 要素の番地（借用）を関数へ渡す。
+                self.code.lget(m1);
+                self.code
+                    .lget(m0)
+                    .i32_load(8)
+                    .lget(m3)
+                    .i32c(3)
+                    .i32_shl()
+                    .i32_add();
+                self.code.call(self.pg.f_disp(self.pg.tys.id(&ft)));
+                let sv = self.spill(&rt);
+                // 停止（または資源枯渇）なら、返った値を破棄して抜ける（停止時はゼロ値で、破棄は何もしない）。
+                self.code.gget(G_STOP).gget(G_PRESSURE).i32_or().if_(VOID);
+                if let Some(sv) = sv {
+                    if is_heap(&rt) {
+                        self.code.lget(sv);
+                        self.drop_call(&rt);
+                    }
+                }
+                self.code.i32c(1).lset(m4).br(2).end();
+                if !keyed {
+                    self.code.lget(self.sv32).if_(VOID);
+                    self.code
+                        .lget(m0)
+                        .i32_load(8)
+                        .lget(m3)
+                        .i32c(3)
+                        .i32_shl()
+                        .i32_add()
+                        .lset(m2);
+                    self.code.br(2).end();
+                } else {
+                    let sv = sv.unwrap_or(self.sv32);
+                    self.code.lget(m5).lget(sv);
+                    store_op(&mut self.code, &rt, 8);
+                    self.code
+                        .lget(m0)
+                        .i32_load(8)
+                        .lget(m3)
+                        .i32c(3)
+                        .i32_shl()
+                        .i32_add()
+                        .lset(self.a1);
+                    self.code.lget(m5).i32c(8).i32_add().lset(self.a0);
+                    // 最初の要素、または厳密に大きい（小さい）鍵なら置き換える（等しい・比べられない（NaN）なら先の要素のまま）。
+                    self.code.lget(m2).i32_eqz().if_(I32).i32c(1).else_();
+                    slot_cmp(self.pg, &mut self.code, &rt, self.a0, m5, 0);
+                    self.code
+                        .i32c(if b == ListMaxBy { 1 } else { -1 })
+                        .i32_eq()
+                        .end();
+                    self.code.if_(VOID);
+                    if is_heap(&rt) {
+                        self.code.lget(m2).if_(VOID);
+                        self.code.lget(m5).i32_load(0);
+                        self.drop_call(&rt);
+                        self.code.end();
+                    }
+                    self.code.lget(m5).lget(m5).i64_load(8).i64_store(0);
+                    self.code.lget(self.a1).lset(m2);
+                    self.code.else_();
+                    if is_heap(&rt) {
+                        self.code.lget(m5).i32_load(8);
+                        self.drop_call(&rt);
+                    }
+                    self.code.end();
+                }
+                self.code.lget(m3).i32c(1).i32_add().lset(m3).br(0);
+                self.code.end().end();
+                if keyed {
+                    if is_heap(&rt) {
+                        self.code.lget(m2).if_(VOID);
+                        self.code.lget(m5).i32_load(0);
+                        self.drop_call(&rt);
+                        self.code.end();
+                    }
+                    self.code.lget(m5).call(ib + F_FREE);
+                }
+                self.code.lget(m1);
+                self.drop_call(&ft);
+                // 見つかった（失敗なし）なら `Some(&要素)`、そうでなければ `None`。
+                self.code
+                    .lget(m2)
+                    .i32_eqz()
+                    .i32_eqz()
+                    .lget(m4)
+                    .i32_eqz()
+                    .i32_and()
+                    .if_(I32);
+                self.code.i32c(16).call(ib + F_ALLOC).lset(self.a1);
+                self.code
+                    .lget(self.a1)
+                    .i32c(OPTION_SOME as i32)
+                    .i32_store(0);
+                self.code.lget(self.a1).lget(m2).i32_store(8);
+                self.code.lget(self.a1);
+                self.code.else_();
+                self.code.i32c(8).call(ib + F_ALLOC).lset(self.a1);
+                self.code
+                    .lget(self.a1)
+                    .i32c(OPTION_NONE as i32)
+                    .i32_store(0);
+                self.code.lget(self.a1);
+                self.code.end();
+            }
             StrAsBytes => {
                 self.operand_deref(&args[0]);
                 self.code.call(ib + F_STR_AS_BYTES);
@@ -1813,6 +2051,11 @@ impl<'a> FnGen<'a> {
                 | BytesFromList
                 | BytesSlice
                 | ListMap
+                | ListMin
+                | ListMax
+                | ListFind
+                | ListMaxBy
+                | ListMinBy
         ) {
             self.after_call(next, cleanup, stop);
         } else {
@@ -1985,6 +2228,7 @@ impl<'a> FnGen<'a> {
         self.m2 = alloc(I32, &mut decl);
         self.m3 = alloc(I32, &mut decl);
         self.m4 = alloc(I32, &mut decl);
+        self.m5 = alloc(I32, &mut decl);
         self.loc = loc;
         self.frame = frame;
         let results: Vec<u8> = vt(&f.ret).into_iter().collect();
@@ -2078,6 +2322,16 @@ fn has_struct(p: &Program, t: &Ty, seen: &mut Vec<TypeId>) -> bool {
         }
         Ty::Tuple(ts) => ts.iter().any(|x| has_struct(p, x, seen)),
         Ty::List(e) | Ty::Ref(e) | Ty::MutRef(e) => has_struct(p, e, seen),
+        _ => false,
+    }
+}
+
+/// `List.min`／`max`／`max_by`／`min_by` の比較（`slot_cmp`）が扱える型（評価器の `cmp_val` と同じ範囲）。
+fn cmp_ok(t: &Ty) -> bool {
+    match t {
+        Ty::Int | Ty::Float | Ty::Bool | Ty::Str | Ty::Bytes => true,
+        Ty::List(e) => cmp_ok(e),
+        Ty::Tuple(ts) => ts.iter().all(cmp_ok),
         _ => false,
     }
 }

@@ -296,7 +296,7 @@ pub fn eq_fn(pg: &Prog, ty: &Ty) -> Fx {
 
 // ---- 順序（-1・0・1。比べられなければ 2）----
 
-fn slot_cmp(pg: &Prog, a: &mut Asm, t: &Ty, la: u32, lb: u32, off: u32) {
+pub(super) fn slot_cmp(pg: &Prog, a: &mut Asm, t: &Ty, la: u32, lb: u32, off: u32) {
     match t {
         Ty::Int => {
             a.lget(la).i64_load(off).lget(lb).i64_load(off).i64_gt_s();

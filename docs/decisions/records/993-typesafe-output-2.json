@@ -1,0 +1,1 @@
+{"model":"jev-1.13.0","answers":{"Stage4Gate":{"type":"choice","choice":"gate_owner_approved","confidence":0.7,"probabilities":{"gate_owner_approved":0.8,"gate_objective_only":0.17,"gate_owner_only":0.03}}},"usage":{"input_tokens":1445,"output_tokens":52}}

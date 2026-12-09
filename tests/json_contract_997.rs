@@ -155,6 +155,12 @@ fn check_item(it: &Value) {
             g,
             &[("name", T::S), ("bounds", T::A)],
         );
+        all_strings(&format!("{what} の bounds"), arr(g, "bounds"));
+    }
+    for k in ["uses", "targets", "properties"] {
+        if let Some(a) = it.get(k) {
+            all_strings(&format!("{what} の {k}"), a.as_array().unwrap());
+        }
     }
     for f in it.get("fields").map_or(&[][..], |g| g.as_array().unwrap()) {
         shape(
@@ -170,6 +176,7 @@ fn check_item(it: &Value) {
                 vr,
                 &[("name", T::S), ("fields", T::A)],
             );
+            all_strings(&format!("{what} の variants.fields"), arr(vr, "fields"));
         }
     }
     if matches!(kind, "fn" | "method") {
@@ -190,6 +197,15 @@ fn check_item(it: &Value) {
             shape(&format!("{what} の fns"), f, &w);
             check_fn_parts(&what, f);
         }
+    }
+}
+
+fn all_strings(what: &str, a: &[Value]) {
+    for e in a {
+        assert!(
+            matches!(e, Value::Str(_)),
+            "{what}: 要素が文字列でない: {e}"
+        );
     }
 }
 
@@ -215,6 +231,7 @@ fn check_fn_parts(what: &str, f: &Value) {
     for e in arr(f, "effects").iter().chain(arr(f, "uninferred_effects")) {
         assert!(e.as_str().is_some(), "{what}: 効果は文字列");
     }
+    // 型引数の境界・params の型は文字列（generics は check_item 側で shape 済み）。
     if let Some(t) = f.get("touched_globals") {
         for g in t.as_array().unwrap() {
             shape(
@@ -297,7 +314,7 @@ fn spec_json_module_unchecked_globals_and_properties_fields() {
         trust_base: vec!["m.t".to_string()],
         ..Default::default()
     };
-    let src = "module m.t\n  targets server\n  trust base\n\nglobal LIMIT: Int = 8\n\nglobal mut COUNT: Int = 0\n\nstruct H {\n  p: Int,\n}\n\nproperties H: Sendable, Shareable \"前提\"\n\nfn writer() -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n  unchecked \"前提\"\n{\n  COUNT = 1;\n  return LIMIT;\n}\n";
+    let src = "module m.t\n  targets server\n  trust base\n\nglobal LIMIT: Int = 8\n\nglobal mut COUNT: Int = 0\n\nstruct H {\n  p: Int,\n}\n\nproperties H: Sendable, Shareable \"前提\"\n\nfn writer() -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n  unchecked \"前提\"\n{\n  COUNT = 1;\n  return LIMIT;\n}\n\nfn reader() -> Int\n  intent \"y\"\n  requires none\n  ensures none\n  effects none\n{\n  return LIMIT;\n}\n";
     let v = spec_json_of(src, &opts);
     let kinds = check_spec(&v);
     assert!(kinds.iter().any(|k| k == "properties"));
@@ -325,6 +342,13 @@ fn spec_json_module_unchecked_globals_and_properties_fields() {
         .unwrap();
     assert_eq!(w.get("unchecked").unwrap().as_str(), Some("前提"));
     assert!(w.get("touched_globals").is_some());
+    // 欄が無いことは「触らない」を意味しない: checked 関数は大域を読んでも `touched_globals` が出ない。
+    let r = arr(&v, "items")
+        .iter()
+        .find(|i| i.get("name").unwrap().as_str() == Some("reader"))
+        .unwrap();
+    assert!(r.get("touched_globals").is_none());
+    assert_eq!(r.get("unchecked").unwrap(), &Value::Null);
     // 大域のない版では欄そのものが出ない（既存の出力を変えない規則）。
     let none = spec_json_of(ALL, &Options::default());
     assert!(none.get("module").unwrap().get("globals").is_none());
@@ -442,6 +466,17 @@ fn check_json_top_level_diagnostics_and_checks_have_the_documented_fields() {
 
     let (code, v) = check_json(&[&ok, &ty, &lex, &syn, &missing]);
     assert_eq!(code, 1);
+    shape(
+        "check(失敗)",
+        &v,
+        &[
+            ("format", T::I),
+            ("ok", T::B),
+            ("diagnostics", T::A),
+            ("checks", T::A),
+        ],
+    );
+    assert_eq!(v.get("format").unwrap().as_i64(), Some(1));
     assert_eq!(v.get("ok").unwrap().as_bool(), Some(false));
     let ds = arr(&v, "diagnostics");
     assert_eq!(ds.len(), 4);
@@ -496,6 +531,23 @@ fn check_json_top_level_diagnostics_and_checks_have_the_documented_fields() {
             ));
             shape("checks", c, &want);
             let status = c.get("status").unwrap().as_str().unwrap();
+            // `Failed` は診断の添字を持ち、添字は `diagnostics` の範囲内。`Passed` は診断も理由も無い。
+            match status {
+                "Failed" => {
+                    let i = c
+                        .get("diagnostic")
+                        .unwrap()
+                        .as_i64()
+                        .expect("Failed は添字");
+                    assert!((0..ds.len() as i64).contains(&i), "添字が範囲外: {i}");
+                    assert_eq!(c.get("reason").unwrap(), &Value::Null);
+                }
+                "Passed" => {
+                    assert_eq!(c.get("diagnostic").unwrap(), &Value::Null);
+                    assert_eq!(c.get("reason").unwrap(), &Value::Null);
+                }
+                _ => {}
+            }
             // 状態の語彙。証明済みを表す値（`Verified`・`Proven` 等）は無い。
             assert!(
                 ["Passed", "Failed", "Unverified"].contains(&status),
@@ -531,6 +583,28 @@ fn check_json_diagnostic_kind_and_phase_vocabulary_is_stable() {
         })
         .collect();
     assert_eq!(kinds, [("TypeMismatch", "check"), ("OfNotParam", "check")]);
+}
+
+#[test]
+fn spec_json_failure_has_empty_stdout_and_diagnostic_on_stderr() {
+    // 失敗: 標準出力は空、標準エラーに診断、終了コード 1（使い方の誤りは 2）。
+    let syn = write("s_syn.sigil", "  return n", "none");
+    let o = std::process::Command::new(env!("CARGO_BIN_EXE_sigil"))
+        .args(["spec", "--json", "--root", &root(), &syn])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(1));
+    assert!(
+        o.stdout.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&o.stdout)
+    );
+    assert!(!o.stderr.is_empty());
+    let o = std::process::Command::new(env!("CARGO_BIN_EXE_sigil"))
+        .args(["spec", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2));
 }
 
 #[test]

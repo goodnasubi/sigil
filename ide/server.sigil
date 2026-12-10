@@ -114,6 +114,7 @@ pub fn file_status(dir: &String, rel: &String) -> Int
     Ok(d) => {
       let mut found = 404;
       let mut go = true;
+      let mut seen = 0;
       while go {
         match d.read_entries(256) {
           Err(_) => {
@@ -123,6 +124,12 @@ pub fn file_status(dir: &String, rel: &String) -> Int
           Ok(entries) => {
             if entries.len() == 0 {
               go = false;
+            }
+            seen = seen + entries.len();
+            if seen > 5000 {
+              // 一覧読みの上限（1 要求で大量のエントリを読まされない）。超えたら可にしない
+              go = false;
+              found = 403;
             }
             let mut k = 0;
             while k < entries.len() {
@@ -615,6 +622,31 @@ fn warm_up(cfg: &Config) -> Int
   };
 }
 
+fn workers_ok(v: &String) -> Bool
+  intent "SIGIL_WORKERS がネイティブのランタイムと同じ受理域（数字のみ・2147483647 以下）で 6 以上か"
+  requires none
+  ensures none
+  effects none
+{
+  let b = v.as_bytes();
+  let n = b.byte_len();
+  if n == 0 || n > 10 {
+    return false;
+  }
+  let mut i = 0;
+  while i < n {
+    let c = b.get(i).unwrap_or(0);
+    if c < 48 || c > 57 {
+      return false;
+    }
+    i = i + 1;
+  }
+  return match v.parse_int() {
+    Ok(x) => x >= 6 && x <= 2147483647,
+    Err(_) => false,
+  };
+}
+
 fn limits() -> HttpLimits
   intent "HTTP の既定の上限"
   requires none
@@ -635,6 +667,12 @@ pub fn main() -> Int
       return 2;
     }
     Some(cfg) => {
+      // process.run はワーカーを最大 30 秒止める。ワーカー数が「同時起動の上限 4 ＋ accept ＋ 予備 1」未満だと、枠が埋まった間に
+      // 5 件目を処理するワーカーが残らず、429 ではなく待ち行列になる（ADR 0088 決定 5）。配備条件として SIGIL_WORKERS ≥ 6 を要求する。
+      // 検査は走査・コンパイラの実行より前に行う（満たさない起動でコンパイラを走らせない）。
+      if !workers_ok(&env.get(&"SIGIL_WORKERS").unwrap_or("")) {
+        return 7;
+      }
       let mut i = 0;
       while i < cfg.dirs.len() {
         match cfg.dirs.get(i) {
@@ -650,18 +688,6 @@ pub fn main() -> Int
       let w = warm_up(&cfg);
       if w != 0 {
         return w;
-      }
-      // process.run はワーカーを最大 30 秒止める。ワーカー数が「同時起動の上限 4 ＋ accept ＋ 予備 1」未満だと、枠が埋まった間に
-      // 5 件目を処理するワーカーが残らず、429 ではなく待ち行列になる（ADR 0088 決定 5）。配備条件として SIGIL_WORKERS ≥ 6 を要求する。
-      match env.get(&"SIGIL_WORKERS").unwrap_or("0").parse_int() {
-        Ok(n) => {
-          if n < 6 {
-            return 7;
-          }
-        }
-        Err(_) => {
-          return 7;
-        }
       }
       match net.listen(&"127.0.0.1", cfg.port, limits().backlog()) {
         Err(_) => {

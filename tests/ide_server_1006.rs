@@ -254,7 +254,7 @@ fn refuses_to_start_with_too_few_workers() {
         "--port",
         "0",
     ];
-    for w in ["", "4", "5", "x"] {
+    for w in ["", "4", "5", "x", "-8", "+8", "3000000000", "99999999999"] {
         let out = server_cmd(&f, &args, c)
             .env("SIGIL_WORKERS", w)
             .stdout(Stdio::piped())
@@ -270,7 +270,7 @@ fn refuses_to_start_with_too_few_workers() {
     let _ = std::fs::remove_dir_all(&f.root);
 }
 
-/// ネイティブビルドで、同時 5 件目が待たされず 429 になる（ADR 0088 決定 5・7）。
+/// ネイティブビルドで、同時 5 件目が待たされず 429 になる（ADR 0088 決定 5・7）。ワーカー数は配備条件の境界値 6。
 #[test]
 fn native_fifth_concurrent_request_gets_429_immediately() {
     let f = fixture("native");

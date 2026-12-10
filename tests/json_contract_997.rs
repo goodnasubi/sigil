@@ -458,6 +458,7 @@ fn check_json_top_level_diagnostics_and_checks_have_the_documented_fields() {
             ("ok", T::B),
             ("diagnostics", T::A),
             ("checks", T::A),
+            ("contracts", T::A),
         ],
     );
     assert_eq!(v.get("format").unwrap().as_i64(), Some(1));
@@ -474,6 +475,7 @@ fn check_json_top_level_diagnostics_and_checks_have_the_documented_fields() {
             ("ok", T::B),
             ("diagnostics", T::A),
             ("checks", T::A),
+            ("contracts", T::A),
         ],
     );
     assert_eq!(v.get("format").unwrap().as_i64(), Some(1));
@@ -550,10 +552,11 @@ fn check_json_top_level_diagnostics_and_checks_have_the_documented_fields() {
             }
             // 状態の語彙。証明済みを表す値（`Verified`・`Proven` 等）は無い。
             assert!(
-                ["Passed", "Failed", "Unverified"].contains(&status),
+                ["Passed", "Failed", "CounterExample", "Unverified"].contains(&status),
                 "{status}"
             );
             if c.get("kind").unwrap().as_str() == Some("ContractVerification") {
+                // 契約を持つ項目が無いファイル（この試験の入力）は Passed にせず Unverified（NoContracts）。
                 assert_eq!(status, "Unverified");
                 assert!(c.get("reason").unwrap().as_str().is_some());
             }

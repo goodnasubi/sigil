@@ -1,7 +1,7 @@
 //! Issue #995（ADR 0085 決定 4 の H1）: `sigil check --json` の検査の種類ごとの状態（`checks`）。
 //!
 //! 成功時・型検査の失敗時・効果検査の失敗時・字句／構文の失敗時・読めないファイルで、`TypeCheck`・`EffectCheck`・
-//! `ContractVerification` の状態を固定する。`ContractVerification` は常に `Unverified`（理由付き）で、証明済みを表す値は現れない。
+//! `ContractVerification` の状態を固定する。この試験の入力は契約を持つ項目が無いので、`ContractVerification` は `Unverified`（理由 `NoContracts`）または検査未完了の `Unverified`（段 2 の項目別の結果は `tests/check_contracts_1044.rs`）。
 //! 既存の `format`・`ok`・`diagnostics`・終了コード・非 JSON の表示は変えない。
 
 use sigil::json::{parse, Value};
@@ -72,8 +72,10 @@ fn contract_is_unverified(cs: &[(String, String, Option<String>, Option<i64>)]) 
     let c = cs.iter().find(|c| c.0 == "ContractVerification").unwrap();
     assert_eq!(c.1, "Unverified");
     let reason = c.2.as_deref().expect("理由が要る");
+    // 通ったファイルはこの試験の入力に契約が無いので `NoContracts`、通らなかったファイルは証明器にかけていない。
     assert!(
-        reason.contains("静的証明器が無い") && reason.contains("実行時に検査"),
+        reason.starts_with("NoContracts:")
+            || (reason.contains("証明器にかけていない") && reason.contains("実行時に検査")),
         "{reason}"
     );
     assert_eq!(c.3, None);

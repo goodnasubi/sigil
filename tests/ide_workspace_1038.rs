@@ -413,7 +413,7 @@ fn client_shows_the_workspace_hierarchy_the_same_for_js_and_wasm() {
             !out.contains("out.sigil") && !out.contains("linkdir"),
             "{out}"
         );
-        // 階層から選んだモジュールの仕様表示が従来どおり（項目・契約・Unverified）
+        // 階層から選んだモジュールの仕様表示が従来どおり（項目・契約・契約検証の集約）
         assert!(out.contains("\"path\":\"a/b/m2.sigil\""), "{out}");
         assert!(
             out.contains("\"status\":\"ok\",\"module\":\"a.b.m2\""),
@@ -421,8 +421,9 @@ fn client_shows_the_workspace_hierarchy_the_same_for_js_and_wasm() {
         );
         assert!(out.contains("fn f2 [pub] | 意図: a.b.m2 の関数"), "{out}");
         assert!(out.contains("事前条件: a >= 0"), "{out}");
-        assert!(out.contains("ContractVerification: Unverified（"), "{out}");
-        assert!(!out.contains("ContractVerification: Passed"), "{out}");
+        // この例の f2（requires a >= 0、ensures result >= 0）は証明器が証明できる（ADR 0094 段 2）ので集約は Passed。
+        assert!(out.contains("ContractVerification: Passed"), "{out}");
+        assert!(!out.contains("ContractVerification: Unverified"), "{out}");
     }
     // 空のワークスペース・モジュールの無いワークスペースでも表示が壊れない
     for out in [js_e, wasm_e] {

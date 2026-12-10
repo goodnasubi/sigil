@@ -516,6 +516,38 @@ fn citem(item: &str, status: &str, reason: &str, ce: &str, at: &str) -> String {
 }
 
 #[test]
+fn lsp_hover_adds_no_contract_line_for_a_file_that_fails_the_checks() {
+    // 証明できる関数 `inc` と、型誤りの関数を同じファイルに置く。CLI は通っていないファイルの `contracts` を出さない。
+    // LSP も、検査を通っていない文書には契約の行を付けない（「証明済み」を出さない）。
+    let root = tmp("lspfail");
+    let dir = root.join("ws");
+    let text = module(
+        "c",
+        &[
+            func(
+                "inc",
+                "x: Int",
+                "x < 1000",
+                "result == x + 1",
+                "  return x + 1;",
+            ),
+            func("broken", "x: Int", "none", "none", "  return true;"),
+        ],
+    );
+    let file = dir.join("c.sigil");
+    write(&file, &text);
+    assert!(cli_contracts(&dir, &file).is_empty());
+    let l = lsp_lines(&dir, &file, &text, &["inc"]);
+    assert_eq!(l, vec![None]);
+    // 型誤りを直せば、同じ関数に「証明済み」の行が付く
+    let fixed = text.replace("return true;", "return x;");
+    write(&file, &fixed);
+    let l = lsp_lines(&dir, &file, &fixed, &["inc"]);
+    assert_eq!(l, vec![Some("証明済み（Passed）".to_string())]);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn server_passes_contracts_through_and_fails_closed_on_a_bad_shape() {
     let root = tmp("shape");
     let ws = root.join("ws");
@@ -552,6 +584,23 @@ fn server_passes_contracts_through_and_fails_closed_on_a_bad_shape() {
         "unverified_no_reason",
         citem("a", "Unverified", "null", "null", "1"),
     );
+    bad(
+        "passed_with_ce",
+        citem("a", "Passed", "null", "\"x=1\"", "1"),
+    );
+    bad("failed_item", citem("a", "Failed", "\"r\"", "null", "1"));
+    bad(
+        "ce_with_reason",
+        citem("a", "CounterExample", "\"r\"", "\"x=1\"", "1"),
+    );
+    bad(
+        "ce_without_ce",
+        citem("a", "CounterExample", "null", "null", "1"),
+    );
+    bad(
+        "unverified_with_ce",
+        citem("a", "Unverified", "\"r\"", "\"x=1\"", "1"),
+    );
     bad("stale_no_reason", citem("a", "Stale", "null", "null", "1"));
     bad(
         "unknown_status",
@@ -587,6 +636,11 @@ fn server_passes_contracts_through_and_fails_closed_on_a_bad_shape() {
     assert!(ide_contracts(port, "absent").is_empty());
     for name in [
         "passed_with_reason",
+        "passed_with_ce",
+        "failed_item",
+        "ce_with_reason",
+        "ce_without_ce",
+        "unverified_with_ce",
         "unverified_no_reason",
         "stale_no_reason",
         "unknown_status",

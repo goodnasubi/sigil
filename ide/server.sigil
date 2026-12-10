@@ -2748,7 +2748,7 @@ fn null_or_int_ok(nodes: &List<JsonNode>, obj: Int, name: &String, required: Boo
 }
 
 fn contracts_shape_ok(cn: &List<JsonNode>, cr: Int) -> Bool
-  intent "sigil check --json の contracts（契約の項目別の結果。ADR 0094 決定 3・4）の形の検査: 欄が無いのは可（空として扱う）。あれば配列で、各要素の item・status・digest が文字列、status が語彙内、reason・counter_example が null か文字列、checked_at が null か整数、Passed の項目は reason が null で、Unverified・Stale の項目は reason が文字列であること。想定と違えば詰め替えず false"
+  intent "sigil check --json の contracts（契約の項目別の結果。ADR 0094 決定 3・4）の形の検査: 欄が無いのは可（空として扱う）。あれば配列で、各要素の item・digest が文字列、status が契約項目の語彙（Passed・CounterExample・Unverified・Stale。Failed は無い）、reason・counter_example が null か文字列、checked_at が null か整数。Passed は reason も反例も無く、CounterExample は反例だけ（reason は null）、Unverified・Stale は reason だけ（反例は null）であること。想定と違えば詰め替えず false"
   requires none
   ensures none
   effects none
@@ -2774,18 +2774,22 @@ fn contracts_shape_ok(cn: &List<JsonNode>, cr: Int) -> Bool
   let mut k = 0;
   while k < cs.len() {
     let c = int_at(&cs, k);
-    if !has_str(&cn, c, &"item") || !has_str(&cn, c, &"digest") || !status_known(&or_empty(field_str(&cn, c, &"status"))) {
+    let st = or_empty(field_str(&cn, c, &"status"));
+    if !has_str(&cn, c, &"item") || !has_str(&cn, c, &"digest") || !(st == "Passed" || st == "CounterExample" || st == "Unverified" || st == "Stale") {
       return false;
     }
     if !null_or_str_ok(&cn, c, &"reason", true) || !null_or_str_ok(&cn, c, &"counter_example", true) || !null_or_int_ok(&cn, c, &"checked_at", true) {
       return false;
     }
-    let st = or_empty(field_str(&cn, c, &"status"));
     let has_reason = field_str(&cn, c, &"reason").is_some();
-    if st == "Passed" && has_reason {
+    let has_ce = field_str(&cn, c, &"counter_example").is_some();
+    if st == "Passed" && (has_reason || has_ce) {
       return false;
     }
-    if (st == "Unverified" || st == "Stale") && !has_reason {
+    if st == "CounterExample" && (has_reason || !has_ce) {
+      return false;
+    }
+    if (st == "Unverified" || st == "Stale") && (!has_reason || has_ce) {
       return false;
     }
     k = k + 1;

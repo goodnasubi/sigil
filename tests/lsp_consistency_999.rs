@@ -406,13 +406,9 @@ fn lsp_hover_equals_spec_json_text_for_every_item() {
         let want = it.get("text").unwrap().as_str().unwrap();
         let (body, ctr) = split_contract_line(&got);
         assert_eq!(body, want, "{kind} {name}");
-        // 契約の行は、関数・メソッドで `requires`／`ensures` が `none` でないものだけ。
-        let has_contract = matches!(kind, "fn" | "method")
-            && want.lines().any(|l| {
-                let l = l.trim_start();
-                (l.starts_with("事前条件:") || l.starts_with("事後条件:")) && !l.ends_with("なし")
-            });
-        assert_eq!(ctr.is_some(), has_contract, "{kind} {name}: {got}");
+        // この試料は型検査を通らない（構造体の型引数の制約）。通っていない文書には契約の行を付けない（CLI は通ったファイルだけを
+        // 証明器にかける）。通る文書での行の付き方と、CLI・IDE との一致は `ide_contracts_1049.rs`。
+        assert!(ctr.is_none(), "{kind} {name}: {got}");
         seen.push(kind.to_string());
     }
     for k in ["type", "struct", "enum", "trait", "fn", "method"] {
@@ -465,9 +461,8 @@ fn lsp_hover_follows_the_spec_after_an_edit() {
         .to_string();
     let (body, ctr) = split_contract_line(&got);
     assert_eq!(body, want);
-    // 契約を持つ関数なので、状態の行が付く（`x != x` は充足不能で、証明済みにはならない）。
-    let ctr = ctr.expect("契約の行");
-    assert!(!ctr.contains("証明済み"), "{ctr}");
+    // 型検査を通らない試料なので、契約の行は付かない（「証明済み」を出さない）。
+    assert!(ctr.is_none(), "{got}");
     assert_eq!(c.finish().1, 0);
 }
 

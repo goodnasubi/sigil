@@ -76,7 +76,7 @@
 
 **段 4 での具体化（実装 #1049）**:
 
-- 表示の語は 1 か所（`ItemStatus::display`）に置き、LSP の hover は `契約の検証: <表示>` の 1 行を、契約を持つ関数・メソッドの宣言の hover の末尾に足す（本文は `sigil spec` の `text` のまま。`tests/lsp_consistency_999.rs` は本文の一致と、契約の行が契約を持つ項目だけに付くことを確かめる）。IDE のクライアントは同じ語を Sigil で持ち（`ide/client.sigil`）、「証明済み」は `Passed` の項目の行とモジュール単位の `ContractVerification` の `Passed` だけから出す（型検査・効果検査の `Passed` は「成功（契約の証明ではない）」）。3 者の自動比較は段 4 の `tests/ide_contracts_1049.rs`（CLI の `contracts`・IDE の `/api/verification`・LSP の hover を同じ入力で比べる）。
+- 表示の語は 1 か所（`ItemStatus::display`）に置き、LSP の hover は `契約の検証: <表示>` の 1 行を、型検査・効果検査を通った文書の、契約を持つ関数・メソッドの hover の末尾に足す（通っていない文書には付けない。CLI が通ったファイルだけを証明器にかけるのと同じ。本文は `sigil spec` の `text` のまま。`tests/lsp_consistency_999.rs` は本文の一致と、契約の行が契約を持つ項目だけに付くことを確かめる）。IDE のクライアントは同じ語を Sigil で持ち（`ide/client.sigil`）、「証明済み」は `Passed` の項目の行とモジュール単位の `ContractVerification` の `Passed` だけから出す（型検査・効果検査の `Passed` は「成功（契約の証明ではない）」）。3 者の自動比較は段 4 の `tests/ide_contracts_1049.rs`（CLI の `contracts`・IDE の `/api/verification`・LSP の hover を同じ入力で比べる）。
 - LSP の hover は開いている文書の内容を証明器にかける。反例の再現はディスクの内容で行うので、未保存の編集があるときは再現できず、候補は `UnreproducedCandidate` の `Unverified` になる（反例を偽って出さない側）。
 - **読む側の `digest` 照合は、結果を保持して後で使う読む側では必須**。要求ごとに検査して保存しない読む側（IDE サーバー）は要さない（`docs/json-output.md`）。複数ファイルの読み直しは、そのファイルの検査の直後。
 

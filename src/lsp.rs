@@ -469,6 +469,14 @@ impl<W: Write> Server<W> {
         own: &crate::spec::Spec,
         value: &str,
     ) -> Option<String> {
+        // 型検査・効果検査を通った入口だけ（CLI は通ったファイルだけを証明器にかける。通っていない文書に状態を付けない）。
+        let passed = self
+            .results
+            .get(uri)
+            .is_some_and(|r| r.diags.iter().all(|(_, d)| d.is_empty()));
+        if !passed {
+            return None;
+        }
         let item = own
             .items
             .iter()

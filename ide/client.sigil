@@ -896,6 +896,7 @@ fn update(m: &mut Model, e: Event)
       match r {
         Ok(v) => {
           m.ver_status = "ok";
+          m.ver_stale = v.snapshot != m.ver_snap;
           m.ver = Some(v);
         }
         Err(ClientError.NetworkError) => {

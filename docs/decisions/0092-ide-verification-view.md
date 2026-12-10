@@ -20,7 +20,7 @@ ADR 0043 決定 3 は、結果を `(SnapshotId, ModulePath, ItemName, CheckKind)
 
 - 要求は `req` クエリの JSON `{"dir":<番号>,"snapshot":"<相対パス>"}`（欄の過不足・型の違い・JSON でないものは 400）。
 - 応答は閉じた型 `Verification { snapshot, modules: [ModuleVerification { path, results: [CheckResult { kind, status, reason, diagnostic, counter_example, timestamp }], diagnostics: [{ kind, phase, line, col, message, item }], items: [{ kind, name, diagnostics: [Int] }] }] }`。型は `ide/client_dto.sigil` で共有する。
-- **状態の語彙は変えない**。`kind` は `TypeCheck`・`EffectCheck`・`ContractVerification`、`status` は `Passed`・`Failed`・`CounterExample`・`Unverified`・`Stale`（ADR 0043 決定 3）。サーバーは `check --json` の値を確かめ、語彙の外・診断の添字が範囲外・形の違いは**黙って通さず 502**（`INVALID_SPEC_JSON`）にする。`Unverified` の理由はコンパイラの出力のまま渡し、`ContractVerification` の `Passed` はコンパイラが出さない限り作らない。
+- **状態の語彙は変えない**。`kind` は `TypeCheck`・`EffectCheck`・`ContractVerification`、`status` は `Passed`・`Failed`・`CounterExample`・`Unverified`・`Stale`（ADR 0043 決定 3）。サーバーは `check --json` の値を確かめ、語彙の外・診断の添字が範囲外・形の違いは**黙って通さず 502**（`INVALID_SPEC_JSON`）にする。確かめる形: `checks` が 3 件で `TypeCheck`・`EffectCheck`・`ContractVerification` が 1 件ずつ（現行の H1 は常にこの 3 件。0 件・欠落・重複は「検査されていない」ことを成功と見分けにくくするため通さない）、各検査の `reason`（必須）・`counter_example`（無くてもよい）が null か文字列、`diagnostic`（必須）が null か診断の範囲内の整数、診断の `kind`・`phase`・`message` が文字列、`line`・`col`（必須）が null か整数。値を黙って落とさない。`Unverified` の理由はコンパイラの出力のまま渡し、`ContractVerification` の `Passed` はコンパイラが出さない限り作らない。
 - `counter_example` は、コンパイラの検査の項目に `counter_example`（文字列）があればそのまま渡す。今は反例探索が無いので常に None。`timestamp` は、サーバーが検査を実行した時刻（Unix 秒、`std.os.clock` の `unix_seconds`。取れなければ None で、推測値を入れない）。1 回の要求の全結果で同じ値。
 - 上限・失敗: 走査は H4a と同じ境界（`..`・絶対パス・リンク・ディレクトリでないものは 403、無いものは 404、1,000 件・50 MiB・深さ 32 は 413）。モジュール 17 個以上は 422（`TOO_MANY_MODULES`）、1 モジュール 501 項目以上は 422（`TOO_MANY_ITEMS`）、`check` の非 0・1 の終了は 422（`SPEC_FAILED`）、本文 1 MiB 以上は切り捨てず 502（`VERIFICATION_TOO_LARGE`。モジュールごとに積み上げて判定し、超えたら残りを組み立てない）。並行 4・30 秒・16 MiB は `process.run` が守る。1 要求あたりの最大は、モジュール 16 個×（`check` と `spec`）の 32 回のコンパイラ実行（直列、各 30 秒まで）。
 - 既存の `GET /api/spec`・`/api/workspace`・`/api/spec_view`・`/api/spec_diff` と、`sigil spec --json`・`sigil check --json` の意味は変えない。読み取り専用で、任意コマンドの実行・`--trust-base` の変更・書き込みは受けない。`src/limits.rs`・`.github/CODEOWNERS` は変更しない。
@@ -31,7 +31,7 @@ ADR 0043 決定 3 は、結果を `(SnapshotId, ModulePath, ItemName, CheckKind)
 
 - 状態のラベル: `Passed`（型検査・効果検査）は「成功（Passed。契約の証明ではない）」、`Failed` は「失敗（Failed）」、`CounterExample` は「反例あり（CounterExample）」、`Unverified` は「未検証（Unverified）」（理由つき）、`Stale` は「陳腐化（Stale）」。**「証明済み」は出さない**。`ContractVerification` が `Unverified` のものは常に「未検証」と出る。
 - **未実施**: 検査を実行する前は「未実施（まだ検査していません）」と出す（成功・未検証と別の状態）。
-- **陳腐化**: 結果を出した後でスナップショットの入力を変えると、その結果は「[陳腐化: 入力が変わったため前回の結果]」と要約の「[陳腐化]」を付けて出す（結果は消さず、古いと分かる形で残す。再検査で消える）。サーバーは要求のたびに検査を実行するので、サーバーが `Stale` を作ることはない（コンパイラが出せば、そのまま渡す）。
+- **陳腐化**: 結果を出した後でスナップショットの入力を変えると、その結果は「[陳腐化: 入力が変わったため前回の結果]」と要約の「[陳腐化]」を付けて出す（結果は消さず、古いと分かる形で残す。再検査で消える）。**検査の途中で入力を変えた場合も同じ**: 応答が届いたとき、結果のスナップショットと現在の入力を突き合わせ、違えば陳腐化として出す（古い応答が新しい入力の結果に見えない。連続して検査を押して応答の順序が前後しても、最後に届いた結果は現在の入力と突き合わせて決まる）。サーバーは要求のたびに検査を実行するので、サーバーが `Stale` を作ることはない（コンパイラが出せば、そのまま渡す）。
 - 診断は「診断 N: 行 L 桁 C [kind] メッセージ（項目 X）」、項目は「項目 kind name 診断 N 件」。時刻は「時刻(UNIX秒): N」（日時の整形は後段）。
 - 失敗は黙らず状態に出す（400・403・404・413・422・429・502・504、形の不一致）。
 
@@ -39,8 +39,8 @@ ADR 0043 決定 3 は、結果を `(SnapshotId, ModulePath, ItemName, CheckKind)
 
 `tests/ide_verify_1022.rs`:
 - 実のコンパイラを使うサーバーで、通るモジュール（`Passed`・`Passed`・`Unverified`）、型検査で失敗（`Failed`・`Unverified`（効果検査は完了していない））、効果検査で失敗（`EffectCheck` の `Failed`）、診断と項目の対応づけ、時刻、`ContractVerification` が `Passed` にならず「証明済み」が出ないことを確かめる。
-- 偽のコンパイラで、`CounterExample`・`Stale`・反例の保持、語彙の外・診断の添字の範囲外・診断の形違い・種類の語彙違いの 502、本文 1 MiB 超（502）・項目 501 個（422）・モジュール 17 個（422）、モジュールが無いスナップショット、`spec` の失敗でも検査の結果を出すこと、`check` の異常終了（422）・JSON でない（502）、要求の形（400）、境界（`..`・絶対パス・空・ファイル・範囲外の `dir` は 403、無いものは 404、POST は 405）、リンクを辿らないことを確かめる。
-- Chromium（Playwright）で、`--client js` と `--client wasm` の同じ操作列（未実施の表示・検証結果・陳腐化・存在しない・`..`・本文 1 MiB 超）の画面の文字列が一致し、状態の区別（成功・失敗・未検証・未実施・陳腐化）と「証明済みが出ない」ことを確かめる。
+- 偽のコンパイラで、`CounterExample`・`Stale`・反例の保持、語彙の外・診断の添字の範囲外・診断の形違い・種類の語彙違い・値を落とす形違い（`reason`・`diagnostic`・`line` の型違い、検査の件数・種類の過不足）の 502、本文 1 MiB 超（502）・項目 501 個（422）・モジュール 17 個（422）、モジュールが無いスナップショット、`spec` の失敗でも検査の結果を出すこと、`check` の異常終了（422）・JSON でない（502）、要求の形（400）、境界（`..`・絶対パス・空・ファイル・範囲外の `dir` は 403、無いものは 404、POST は 405）、リンクを辿らないことを確かめる。
+- Chromium（Playwright）で、`--client js` と `--client wasm` の同じ操作列（未実施の表示・検証結果・入力変更による陳腐化・検査中の入力変更による陳腐化・存在しない・`..`・本文 1 MiB 超）の画面の文字列が一致し、状態の区別（成功・失敗・未検証・未実施・陳腐化）と「証明済みが出ない」ことを確かめる。
 
 H4a〜H4c の試験（`ide_server_1006`・`ide_client_1011`・`ide_diff_1020`）と H2 の契約試験は変更せず通る。**未検証**: Chromium 以外（Firefox・WebKit）の実ブラウザ。
 

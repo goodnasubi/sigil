@@ -333,6 +333,25 @@ fn check_json(entries: &str, diags: &str) -> String {
     format!("{{\"format\":1,\"ok\":true,\"diagnostics\":[{diags}],\"checks\":[{entries}]}}")
 }
 
+/// 理由が 1 MiB を超える検査の出力（3 件の検査は揃っている）。
+fn huge_check() -> String {
+    check_json(
+        &[
+            entry("TypeCheck", "Passed", "null", "null", ""),
+            entry("EffectCheck", "Passed", "null", "null", ""),
+            entry(
+                "ContractVerification",
+                "Unverified",
+                &format!("\"{}\"", "x".repeat(1_200_000)),
+                "null",
+                "",
+            ),
+        ]
+        .join(","),
+        "",
+    )
+}
+
 fn entry(kind: &str, status: &str, reason: &str, diag: &str, extra: &str) -> String {
     format!(
         "{{\"file\":\"a\",\"kind\":\"{kind}\",\"status\":\"{status}\",\"reason\":{reason},\"diagnostic\":{diag}{extra}}}"
@@ -376,6 +395,42 @@ fn verification_is_closed_and_fails_closed() {
             &check_json(&entry("TypeCheck", status, "null", diag, ""), diags),
         );
     }
+    // 値を黙って落とす形違い（reason・diagnostic・line の型違い、検査の件数・種類の過不足）も 502
+    let three = |reason: &str, diag: &str| {
+        [
+            entry("TypeCheck", "Passed", reason, diag, ""),
+            entry("EffectCheck", "Passed", "null", "null", ""),
+            entry("ContractVerification", "Unverified", "null", "null", ""),
+        ]
+        .join(",")
+    };
+    let good_diag = "{\"file\":\"a\",\"kind\":\"K\",\"phase\":\"check\",\"line\":3,\"col\":1,\"message\":\"m\"}";
+    let bad_line = "{\"file\":\"a\",\"kind\":\"K\",\"phase\":\"check\",\"line\":\"3\",\"col\":1,\"message\":\"m\"}";
+    let cases = [
+        ("badreason", check_json(&three("5", "null"), "")),
+        (
+            "baddiagtype",
+            check_json(&three("null", "\"0\""), good_diag),
+        ),
+        ("badline", check_json(&three("null", "null"), bad_line)),
+        ("nochecks", check_json("", "")),
+        (
+            "dupkind",
+            check_json(
+                &[
+                    entry("TypeCheck", "Passed", "null", "null", ""),
+                    entry("TypeCheck", "Passed", "null", "null", ""),
+                    entry("ContractVerification", "Unverified", "null", "null", ""),
+                ]
+                .join(","),
+                "",
+            ),
+        ),
+    ];
+    for (dir, body) in &cases {
+        write(&ws.join(format!("{dir}/m.sigil")), "x");
+        write(&ws.join(format!("{dir}/m.sigil.check")), body);
+    }
     write(&ws.join("badkind/m.sigil"), "x");
     write(
         &ws.join("badkind/m.sigil.check"),
@@ -383,19 +438,7 @@ fn verification_is_closed_and_fails_closed() {
     );
     // 1 MiB 超（理由が大きい）
     write(&ws.join("big/m.sigil"), "x");
-    write(
-        &ws.join("big/m.sigil.check"),
-        &check_json(
-            &entry(
-                "ContractVerification",
-                "Unverified",
-                &format!("\"{}\"", "x".repeat(1_200_000)),
-                "null",
-                "",
-            ),
-            "",
-        ),
-    );
+    write(&ws.join("big/m.sigil.check"), &huge_check());
     // 項目 501 個（上限 500）
     write(&ws.join("many/m.sigil"), "x");
     let items: Vec<String> = (0..501)
@@ -440,7 +483,17 @@ fn verification_is_closed_and_fails_closed() {
         assert!(v.body.contains(want), "{want} が無い: {}", v.body);
     }
     // 語彙の外・形違いは黙って通さず 502
-    for snap in ["badstatus", "baddiag", "badshape", "badkind"] {
+    for snap in [
+        "badstatus",
+        "baddiag",
+        "badshape",
+        "badkind",
+        "badreason",
+        "baddiagtype",
+        "badline",
+        "nochecks",
+        "dupkind",
+    ] {
         let r = verify(port, &format!("{{\"dir\":0,\"snapshot\":\"{snap}\"}}"));
         assert_eq!(r.status, 502, "{snap}: {}", r.body);
         assert!(r.body.contains("INVALID_SPEC_JSON"), "{snap}: {}", r.body);
@@ -548,7 +601,15 @@ const { chromium } = require('playwright');
     // 結果を出した後で入力を変えると、前回の結果は陳腐化と表示される
     await page.fill('#snap-v', snap + '_changed');
     const stale = await read();
-    out.push({ snap, before, after, stale, errors, wasmType });
+    // 検査中に入力を変えると、届いた結果は現在の入力と合わないので陳腐化と表示される
+    await page.route('**/api/verification*', async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+    await page.fill('#snap-v', snap);
+    await page.click('#verify');
+    await page.waitForFunction(() => document.getElementById('verify-status').textContent === '読み込み中', null, { timeout: 120000 });
+    await page.fill('#snap-v', snap + '_during');
+    await page.waitForFunction(() => document.getElementById('verify-status').textContent !== '読み込み中', null, { timeout: 120000 });
+    const during = await read();
+    out.push({ snap, before, after, stale, during, errors, wasmType });
     await page.close();
   }
   await browser.close();
@@ -574,19 +635,7 @@ fn client_shows_the_same_verification_for_js_and_wasm() {
     // 1 MiB 超を起こす偽のコンパイラ用のワークスペース
     let ws2 = root.join("ws2");
     write(&ws2.join("big/m.sigil"), "x");
-    write(
-        &ws2.join("big/m.sigil.check"),
-        &check_json(
-            &entry(
-                "ContractVerification",
-                "Unverified",
-                &format!("\"{}\"", "x".repeat(1_200_000)),
-                "null",
-                "",
-            ),
-            "",
-        ),
-    );
+    write(&ws2.join("big/m.sigil.check"), &huge_check());
     let fake = verify_fake(&root);
 
     let mut results = Vec::new();
@@ -665,6 +714,11 @@ fn client_shows_the_same_verification_for_js_and_wasm() {
             "{out}"
         );
         assert!(out.contains("検査の単位はモジュールです"), "{out}");
+        // 検査中に入力を変えると、届いた結果は陳腐化と表示される（現在の入力と合わない結果を現在の結果にしない）
+        assert!(
+            out.contains("\"during\":{\"status\":\"ok\",\"summary\":\"[陳腐化] モジュール 3"),
+            "{out}"
+        );
         // 入力を変えると前回の結果は陳腐化
         assert!(out.contains("[陳腐化] モジュール 3"), "{out}");
         assert!(

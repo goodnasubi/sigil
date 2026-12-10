@@ -2646,8 +2646,49 @@ fn kind_known(s: &String) -> Bool
   return s == "TypeCheck" || s == "EffectCheck" || s == "ContractVerification";
 }
 
+fn is_null_node(nodes: &List<JsonNode>, idx: Int) -> Bool
+  intent "JSON の null ノードか"
+  requires none
+  ensures none
+  effects none
+{
+  return match nodes.get(idx) {
+    Some(n) => match n {
+      JsonNode.Null => true,
+      _ => false,
+    },
+    None => false,
+  };
+}
+
+fn null_or_str_ok(nodes: &List<JsonNode>, obj: Int, name: &String, required: Bool) -> Bool
+  intent "オブジェクトの欄 name が null か文字列か（欄が無いのは required でなければ可）。他の型は不可（黙って落とさない）"
+  requires none
+  ensures none
+  effects none
+{
+  let i = field_idx(&nodes, obj, &name);
+  if i < 0 {
+    return !required;
+  }
+  return is_null_node(&nodes, i) || str_at_node(&nodes, i).is_some();
+}
+
+fn null_or_int_ok(nodes: &List<JsonNode>, obj: Int, name: &String, required: Bool) -> Bool
+  intent "オブジェクトの欄 name が null か整数か（欄が無いのは required でなければ可）。他の型は不可（黙って落とさない）"
+  requires none
+  ensures none
+  effects none
+{
+  let i = field_idx(&nodes, obj, &name);
+  if i < 0 {
+    return !required;
+  }
+  return is_null_node(&nodes, i) || int_node(&nodes, i).is_some();
+}
+
 fn verify_shape_ok(check: &JsonValue) -> Bool
-  intent "sigil check --json の出力の、検証結果表示のための形の検査: check_shape_ok に加え、各検査の kind・status が ADR 0043 決定 3 の語彙であること、diagnostics が配列で各要素の kind・phase・message が文字列、各検査の diagnostic が null か diagnostics の範囲内の整数であること。想定と違えば詰め替えず 502 にする"
+  intent "sigil check --json の出力の、検証結果表示のための形の検査: check_shape_ok に加え、checks が 3 件で TypeCheck・EffectCheck・ContractVerification が 1 件ずつであること、各検査の kind・status が ADR 0043 決定 3 の語彙であること、reason・counter_example が null か文字列、diagnostic が null か diagnostics の範囲内の整数であること、diagnostics が配列で各要素の kind・phase・message が文字列・line・col が null か整数であること。想定と違えば詰め替えず 502 にする（値を黙って落とさない）"
   requires none
   ensures none
   effects none
@@ -2681,27 +2722,50 @@ fn verify_shape_ok(check: &JsonValue) -> Bool
     if !has_str(&cn, d, &"kind") || !has_str(&cn, d, &"phase") || !has_str(&cn, d, &"message") {
       return false;
     }
+    if !null_or_int_ok(&cn, d, &"line", true) || !null_or_int_ok(&cn, d, &"col", true) {
+      return false;
+    }
     i = i + 1;
   }
   let cs = field_items(&cn, cr, &"checks");
+  if cs.len() != 3 {
+    return false;
+  }
+  let mut seen_type = 0;
+  let mut seen_effect = 0;
+  let mut seen_contract = 0;
   let mut k = 0;
   while k < cs.len() {
     let c = int_at(&cs, k);
     if !kind_known(&or_empty(field_str(&cn, c, &"kind"))) || !status_known(&or_empty(field_str(&cn, c, &"status"))) {
       return false;
     }
+    let kd = or_empty(field_str(&cn, c, &"kind"));
+    if kd == "TypeCheck" {
+      seen_type = seen_type + 1;
+    }
+    if kd == "EffectCheck" {
+      seen_effect = seen_effect + 1;
+    }
+    if kd == "ContractVerification" {
+      seen_contract = seen_contract + 1;
+    }
+    if !null_or_str_ok(&cn, c, &"reason", true) || !null_or_str_ok(&cn, c, &"counter_example", false) || !null_or_int_ok(&cn, c, &"diagnostic", true) {
+      return false;
+    }
     let dx = field_idx(&cn, c, &"diagnostic");
-    if dx >= 0 {
-      match int_node(&cn, dx) {
-        Some(n) => {
-          if n < 0 || n >= ds.len() {
-            return false;
-          }
+    match int_node(&cn, dx) {
+      Some(n) => {
+        if n < 0 || n >= ds.len() {
+          return false;
         }
-        None => {}
       }
+      None => {}
     }
     k = k + 1;
+  }
+  if seen_type != 1 || seen_effect != 1 || seen_contract != 1 {
+    return false;
   }
   return true;
 }

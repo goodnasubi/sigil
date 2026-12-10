@@ -121,7 +121,7 @@ impl Ck {
                     format!("型 `{n}` が二重に宣言されている"),
                 );
             }
-            let (gs, _) = self.generics(generics, false)?;
+            let (gs, _) = self.generics(generics, false, false)?;
             let params: Vec<String> = gs.into_iter().map(|(n, _)| n).collect();
             let shell = match shell {
                 TypeDef::Struct { fields, .. } => TypeDef::Struct { params, fields },
@@ -257,7 +257,7 @@ impl Ck {
                     if is_embedded_name(&f.name) {
                         self.core = false;
                     }
-                    let sig = self.signature(f, None, &[], &[]);
+                    let sig = self.signature(f, None, &[], &[], false);
                     self.core = core;
                     let sig = sig?;
                     self.fns.insert(f.name.clone(), sig);

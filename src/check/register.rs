@@ -599,7 +599,10 @@ impl Ck {
         depth: u32,
     ) -> R<()> {
         if depth > 32 {
-            // `wire_problem` と同じく、深すぎて辿り切れない型は黙って通さず拒否する。
+            if !self.may_contain_endpoint(t) {
+                return Ok(());
+            }
+            // Endpoint を含みうる場合は、深さの上限で検査を打ち切って通さない。
             return Err(crate::error::Error::new(
                 ErrorKind::TypeMismatch,
                 span,
@@ -637,6 +640,51 @@ impl Ck {
             }
             _ => Ok(()),
         }
+    }
+
+    /// 型引数と型宣言を別々に辿る。型引数の置換で現れる Endpoint は、いずれかに既に書かれている。
+    /// 宣言は名前ごとに一度だけ見て、再帰する総称型を実体化せずに調べる。
+    fn may_contain_endpoint(&self, t: &Ty) -> bool {
+        let mut pending = vec![t];
+        let mut names = HashSet::new();
+        let mut vars = HashSet::new();
+        while let Some(t) = pending.pop() {
+            match t {
+                Ty::Named(name, args) => {
+                    if name == "Endpoint" {
+                        return true;
+                    }
+                    pending.extend(args);
+                    if names.insert(name) {
+                        match self.types.get(name) {
+                            Some(TypeDef::Struct { fields, .. }) if !fields.is_empty() => {
+                                pending.extend(fields.iter().map(|(_, ty)| ty));
+                            }
+                            Some(TypeDef::Enum { variants, .. }) if !variants.is_empty() => {
+                                pending.extend(variants.iter().flat_map(|(_, tys)| tys));
+                            }
+                            Some(TypeDef::Alias(base)) if *base != Ty::Unit => pending.push(base),
+                            Some(TypeDef::Opaque(_)) => {}
+                            // 仮登録されて中身が空の宣言もあり、Endpoint がないと判断できない。
+                            _ => return true,
+                        }
+                    }
+                }
+                Ty::Tuple(tys) => pending.extend(tys),
+                Ty::Ref(_, ty) => pending.push(ty),
+                Ty::Fn(params, ret, _) => {
+                    pending.extend(params);
+                    pending.push(ret);
+                }
+                Ty::Var(id) if vars.insert(id) => match &self.subst[*id as usize] {
+                    Some(ty) => pending.push(ty),
+                    None => return true,
+                },
+                Ty::Var(_) | Ty::Param(_) | Ty::Int | Ty::Float | Ty::Bool | Ty::Str | Ty::Unit => {
+                }
+            }
+        }
+        false
     }
 
     fn endpoint_deep_named(
@@ -739,7 +787,7 @@ impl Ck {
 
     pub(super) fn register_impl(&mut self, i: &ImplDecl, own: bool, std: bool) -> R<()> {
         self.span = i.span;
-        let (outer, outer_tb) = self.generics(&i.generics, true)?;
+        let (outer, outer_tb) = self.generics(&i.generics, true, false)?;
         self.tparams = outer.iter().map(|(n, _)| n.clone()).collect();
         let ity = self.resolve(&i.ty, Pos::Other);
         self.tparams.clear();
@@ -794,7 +842,7 @@ impl Ck {
                     );
                 }
             }
-            let sig = self.signature(f, Some((&tn, &i.ty)), &outer, &outer_tb)?;
+            let sig = self.signature(f, Some((&tn, &i.ty)), &outer, &outer_tb, false)?;
             self.methods.insert(key, sig);
         }
         Ok(())
@@ -807,8 +855,9 @@ impl Ck {
         recv: Option<(&str, &Type)>,
         outer: &[(String, Vec<Prop>)],
         outer_tb: &[(String, String)],
+        standard: bool,
     ) -> R<Sig> {
-        let (own, own_tb) = self.generics(&f.generics, true)?;
+        let (own, own_tb) = self.generics(&f.generics, true, standard)?;
         let mut generics = outer.to_vec();
         for (n, ps) in own {
             if generics.iter().any(|(m, _)| *m == n) {
@@ -1013,22 +1062,20 @@ impl Ck {
         // `client` の標準操作（ADR 0041 決定 5）。段 1 は `endpoint` だけ。名前の使用は呼び出し側で記録する。
         let gate = std::mem::replace(&mut self.ui_gate, false);
         for (sig, effects) in crate::stdlib::CLIENT_FNS {
-            let (name, s) = self.std_sig(&crate::stdlib::free_source(
-                crate::stdlib::Layer::Core,
-                sig,
-                effects,
-            ))?;
+            let (name, s) = self.std_sig_in(
+                &crate::stdlib::free_source(crate::stdlib::Layer::Core, sig, effects),
+                true,
+            )?;
             self.fns.insert(format!("client.{name}"), s);
         }
         self.ui_gate = gate;
         // `server` の標準操作（ADR 0041 決定 5、Issue #909）。`targets server` だけで使える検査は呼び出し側（`server_only`）。
         let gate = std::mem::replace(&mut self.ui_gate, false);
         for (sig, effects) in crate::stdlib::SERVER_FNS {
-            let (name, s) = self.std_sig(&crate::stdlib::free_source(
-                crate::stdlib::Layer::Core,
-                sig,
-                effects,
-            ))?;
+            let (name, s) = self.std_sig_in(
+                &crate::stdlib::free_source(crate::stdlib::Layer::Core, sig, effects),
+                true,
+            )?;
             self.fns.insert(format!("server.{name}"), s);
         }
         self.ui_gate = gate;
@@ -1189,11 +1236,15 @@ impl Ck {
     }
 
     fn std_sig(&mut self, src: &str) -> R<(String, Sig)> {
+        self.std_sig_in(src, false)
+    }
+
+    fn std_sig_in(&mut self, src: &str, isolated: bool) -> R<(String, Sig)> {
         let file = self.std_parse(src)?;
         let Some(Item::Fn(f)) = file.items.first() else {
             return self.err(ErrorKind::Unsupported, "標準ライブラリの表が読めない");
         };
-        let sig = self.signature(f, None, &[], &[])?;
+        let sig = self.signature(f, None, &[], &[], isolated)?;
         Ok((f.name.clone(), sig))
     }
 
@@ -1214,7 +1265,7 @@ impl Ck {
                     format!("仮の関数 `{}` が二重にある", f.name),
                 );
             }
-            let mut sig = self.signature(f, None, &[], &[])?;
+            let mut sig = self.signature(f, None, &[], &[], false)?;
             let fx: Vec<Effect> = p
                 .effects
                 .iter()

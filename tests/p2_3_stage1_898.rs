@@ -570,3 +570,25 @@ fn deeply_wrapped_generic_results_are_rejected_not_skipped() {
     let (c2, m2) = one("deep-wrap-int", "server", &body);
     assert_eq!(c2, 1, "{m2}");
 }
+
+#[test]
+fn deep_endpoint_in_a_type_definition_is_rejected() {
+    let ty = format!("{}Holder<Int>{}", "Wrap<".repeat(40), ">".repeat(40));
+    let body = "pub struct Wrap<T> {\n  x: T\n}\n\n\
+                pub enum Holder<T> {\n  Present(Endpoint<T, Int>),\n  Absent,\n}\n\n"
+        .to_string()
+        + &f("start", &format!("e: &{ty}"), "Int", "  return 1;");
+    rej("deep-type-endpoint", "server", &body, "入れ子が深すぎて");
+}
+
+#[test]
+fn user_generics_cannot_shadow_a_user_type() {
+    let body = "pub struct Req {\n  value: Int,\n}\n\n".to_string()
+        + &f("start<Req>", "value: Req", "Int", "  return 1;");
+    rej(
+        "user-type-shadow",
+        "server",
+        &body,
+        "型引数 `Req` が同じ名前の型を隠している",
+    );
+}

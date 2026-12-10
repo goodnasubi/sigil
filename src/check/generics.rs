@@ -55,6 +55,7 @@ impl Ck {
     // ---------- 宣言の収集 ----------
 
     /// 総称の宣言の型引数と制約。`bounded` が偽なら制約を書けない（構造体・列挙型）。
+    /// 標準ライブラリの表にある型引数は、利用者の型とは別のスコープで宣言される。
     /// 戻り値は（性質の制約, トレイトの制約）。制約に書けるのは性質と、この検査で見えるトレイト
     /// （ADR 0022 決定 2。性質の名前は予約名なので、トレイトの名前と重ならない）。
     #[allow(clippy::type_complexity)]
@@ -62,6 +63,7 @@ impl Ck {
         &self,
         gs: &[Generic],
         bounded: bool,
+        standard: bool,
     ) -> R<(Vec<(String, Vec<Prop>)>, Vec<(String, String)>)> {
         let mut out: Vec<(String, Vec<Prop>)> = vec![];
         let mut tbounds: Vec<(String, String)> = vec![];
@@ -72,7 +74,7 @@ impl Ck {
                     format!("型引数 `{}` が二重にある", g.name),
                 );
             }
-            if self.types.contains_key(&g.name) {
+            if !standard && self.types.contains_key(&g.name) {
                 return self.err(
                     ErrorKind::DuplicateDefinition,
                     format!("型引数 `{}` が同じ名前の型を隠している", g.name),

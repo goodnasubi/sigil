@@ -748,7 +748,7 @@ fn emit_option_errors_exit_1() {
     let out = dir.join("o.mjs");
     let o = out.to_str().unwrap();
     let cases: Vec<Vec<&str>> = vec![
-        vec!["--emit", "wasm", "app/main.sigil", "main", "-o", o],
+        vec!["--emit", "unknown", "app/main.sigil", "main", "-o", o],
         vec!["--emit", "", "app/main.sigil", "main", "-o", o],
         vec![
             "--emit",

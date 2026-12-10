@@ -31,7 +31,7 @@ fn fixture(tag: &str) -> Fixture {
     let fifo = std::ffi::CString::new(ws.join("fifo").to_str().unwrap()).unwrap();
     assert_eq!(unsafe { mkfifo(fifo.as_ptr(), 0o600) }, 0);
     let compiler = root.join("fake.sh");
-    std::fs::write(&compiler, "#!/bin/sh\n[ -f \"$0.slow\" ] && sleep 3\nprintf '{\"spec\":true,\"args\":\"%s\",\"pwd\":\"%s\"}' \"$*\" \"$PWD\"\n").unwrap();
+    std::fs::write(&compiler, "#!/bin/sh\n[ -f \"$0.slow\" ] && sleep 3\n[ -f \"$0.fail\" ] && { echo oops; exit 1; }\n[ -f \"$0.big\" ] && { head -c 17000000 /dev/zero; exit 0; }\n[ -f \"$0.hang\" ] && sleep 40\nprintf '{\"spec\":true,\"args\":\"%s\",\"pwd\":\"%s\"}' \"$*\" \"$PWD\"\n").unwrap();
     std::fs::set_permissions(&compiler, std::fs::Permissions::from_mode(0o755)).unwrap();
     Fixture { root, ws, compiler }
 }
@@ -60,18 +60,17 @@ impl Drop for Server {
 }
 
 fn start(f: &Fixture) -> (Server, u16) {
-    let mut c = server_cmd(
-        f,
-        &[
-            "--allow-dir",
-            f.ws.to_str().unwrap(),
-            "--compiler",
-            f.compiler.to_str().unwrap(),
-            "--port",
-            "0",
-        ],
-        f.compiler.to_str().unwrap(),
-    );
+    start_with(f, &[])
+}
+
+fn start_with(f: &Fixture, more_dirs: &[&str]) -> (Server, u16) {
+    let mut args = vec!["--allow-dir", f.ws.to_str().unwrap()];
+    for d in more_dirs {
+        args.push("--allow-dir");
+        args.push(d);
+    }
+    args.extend(["--compiler", f.compiler.to_str().unwrap(), "--port", "0"]);
+    let mut c = server_cmd(f, &args, f.compiler.to_str().unwrap());
     let mut child = c
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -323,5 +322,126 @@ fn native_fifth_concurrent_request_gets_429_immediately() {
     assert!(n429[0].1 < std::time::Duration::from_secs(2), "{rs:?}");
     assert!(t0.elapsed() < std::time::Duration::from_secs(30));
     drop(srv);
+    let _ = std::fs::remove_dir_all(&f.root);
+}
+
+fn marker(f: &Fixture, name: &str, on: bool) {
+    let p = format!("{}.{name}", f.compiler.display());
+    if on {
+        std::fs::write(p, "").unwrap();
+    } else {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
+/// コンパイラの結果の写し: 非 0 終了は 422、出力が 16 MiB を超えれば 502。
+#[test]
+fn maps_compiler_failure_and_oversized_output() {
+    let f = fixture("map");
+    let (_srv, port) = start(&f);
+    marker(&f, "fail", true);
+    assert_eq!(get(port, "/api/spec?dir=0&path=a.sigil").0, 422);
+    marker(&f, "fail", false);
+    marker(&f, "big", true);
+    assert_eq!(get(port, "/api/spec?dir=0&path=a.sigil").0, 502);
+    marker(&f, "big", false);
+    assert_eq!(get(port, "/api/spec?dir=0&path=a.sigil").0, 200);
+    let _ = std::fs::remove_dir_all(&f.root);
+}
+
+/// 30 秒を超えるコンパイラは 504（時間切れ）。約 31 秒かかる。
+#[test]
+fn compiler_timeout_is_504() {
+    let f = fixture("timeout");
+    let (_srv, port) = start(&f);
+    marker(&f, "hang", true);
+    let t = std::time::Instant::now();
+    assert_eq!(get(port, "/api/spec?dir=0&path=a.sigil").0, 504);
+    assert!(t.elapsed() >= std::time::Duration::from_secs(29));
+    assert!(
+        t.elapsed() < std::time::Duration::from_secs(40),
+        "{:?}",
+        t.elapsed()
+    );
+    marker(&f, "hang", false);
+    let _ = std::fs::remove_dir_all(&f.root);
+}
+
+#[test]
+fn serves_several_allowed_directories() {
+    let f = fixture("multi");
+    let ws2 = f.root.join("ws2");
+    std::fs::create_dir_all(&ws2).unwrap();
+    std::fs::write(ws2.join("b.sigil"), "y").unwrap();
+    let (_srv, port) = start_with(&f, &[ws2.to_str().unwrap()]);
+    assert_eq!(get(port, "/api/spec?dir=1&path=b.sigil").0, 200);
+    assert_eq!(get(port, "/api/spec?dir=0&path=b.sigil").0, 404);
+    assert_eq!(get(port, "/api/spec?dir=1&path=a.sigil").0, 404);
+    assert_eq!(get(port, "/api/spec?dir=2&path=a.sigil").0, 403);
+    let _ = std::fs::remove_dir_all(&f.root);
+}
+
+/// 起動時の走査上限: 総バイト数 50 MiB・深さ 32・空ディレクトリ 1,001 個（ディレクトリも 1 件として数える）。
+#[test]
+fn scan_limits_bytes_depth_and_empty_directories() {
+    let f = fixture("scan2");
+    let c = f.compiler.to_str().unwrap();
+    let run = |d: &Path| {
+        exit_code(
+            &f,
+            &[
+                "--allow-dir",
+                d.to_str().unwrap(),
+                "--compiler",
+                c,
+                "--port",
+                "0",
+            ],
+            c,
+        )
+    };
+    let fat = f.root.join("fat");
+    std::fs::create_dir_all(&fat).unwrap();
+    for i in 0..2 {
+        std::fs::File::create(fat.join(format!("f{i}")))
+            .unwrap()
+            .set_len(30 * 1024 * 1024)
+            .unwrap();
+    }
+    assert_eq!(run(&fat), Some(3));
+    let deep = f.root.join("deep");
+    let mut p = deep.clone();
+    for _ in 0..34 {
+        p = p.join("d");
+    }
+    std::fs::create_dir_all(&p).unwrap();
+    assert_eq!(run(&deep), Some(3));
+    let dirs = f.root.join("dirs");
+    for i in 0..1001 {
+        std::fs::create_dir_all(dirs.join(format!("d{i}"))).unwrap();
+    }
+    assert_eq!(run(&dirs), Some(3));
+    let _ = std::fs::remove_dir_all(&f.root);
+}
+
+/// 親ディレクトリの一覧読みは 5,000 件まで。起動後に 5,100 件に育ったディレクトリでは、後ろの対象が可にならない。
+#[test]
+fn listing_is_capped_at_5000_entries() {
+    let f = fixture("cap");
+    let (_srv, port) = start(&f);
+    let big = f.ws.join("grown");
+    std::fs::create_dir_all(&big).unwrap();
+    for i in 0..5100 {
+        std::fs::write(big.join(format!("f{i}")), "").unwrap();
+    }
+    let (mut ok, mut forbidden) = (0, 0);
+    for i in (0..5100).step_by(10) {
+        match get(port, &format!("/api/spec?dir=0&path=grown%2Ff{i}")).0 {
+            200 => ok += 1,
+            403 => forbidden += 1,
+            other => panic!("unexpected {other}"),
+        }
+    }
+    assert!(ok > 0 && forbidden > 0, "ok={ok} forbidden={forbidden}");
     let _ = std::fs::remove_dir_all(&f.root);
 }

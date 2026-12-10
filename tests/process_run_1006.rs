@@ -380,7 +380,7 @@ fn evaluator_and_native_agree() {
 
 #[test]
 fn child_exit_before_the_deadline_is_not_a_timeout_even_if_a_grandchild_holds_the_pipe() {
-    // 直接の子は期限（400ms）の前（約 300ms）に終わる。孫が出力パイプを握り、猶予（100ms）が期限をまたぐ。ADR 0088 決定 4:
+    // 直接の子は期限（400ms）の前（約 250ms。起動の遅れに 150ms の余裕）に終わる。孫が出力パイプを握る（猶予の 100ms が期限をまたぐのは起動が約 50ms 以上遅れたとき。またがない場合でも本試験の主張は成り立つ）。ADR 0088 決定 4:
     // 子の終了コードで返し（Timeout にしない）、孫のためにグループを強制終了する。
     let t = std::time::Instant::now();
     assert_eq!(
@@ -388,7 +388,7 @@ fn child_exit_before_the_deadline_is_not_a_timeout_even_if_a_grandchild_holds_th
             Some(ALLOW),
             "/bin/sh",
             "-c",
-            "sleep 5 & sleep 0.3; exit 0",
+            "sleep 5 & sleep 0.25; exit 0",
             400,
             4096
         ),

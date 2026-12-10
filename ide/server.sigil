@@ -161,7 +161,7 @@ pub fn file_status(dir: &String, rel: &String) -> Int
 }
 
 fn scan_dir(path: &String, files: Int, bytes: Int, depth: Int) -> Result<(Int, Int), Int>
-  intent "ディレクトリを走査して (ファイル数, 総バイト数) を返す。シンボリックリンクは数えず辿らない。上限超過は Err（1 件数、2 バイト数、3 読めない、4 深すぎる）"
+  intent "ディレクトリを走査して (ファイル数, 総バイト数) を返す（ディレクトリも 1 件として数える）。シンボリックリンクは数えず辿らない。上限超過は Err（1 件数、2 バイト数、3 読めない、4 深すぎる）"
   requires none
   ensures none
   effects fs
@@ -194,6 +194,12 @@ fn scan_dir(path: &String, files: Int, bytes: Int, depth: Int) -> Result<(Int, I
                 Some(e) => {
                   if !e.is_symlink() {
                     if e.is_dir() {
+                      // ディレクトリも 1 件として数える（空ディレクトリの大量配置で走査の時間・保持量が無制限にならない）
+                      nfiles = nfiles + 1;
+                      if nfiles > 1000 {
+                        let _ = d.close();
+                        return Err(1);
+                      }
                       subs.push(e.name());
                     } else {
                       if e.is_file() {
@@ -328,7 +334,7 @@ pub fn parse_config(argv: &List<String>) -> Option<Config>
       while k < dirs.len() {
         match dirs.get(k) {
           Some(d) => {
-            if d == value {
+            if trim_slash(&d) == trim_slash(&value) {
               return None;
             }
           }
@@ -372,6 +378,23 @@ pub fn parse_config(argv: &List<String>) -> Option<Config>
     return None;
   }
   return Some(Config { dirs: dirs, compiler: compiler, port: port });
+}
+
+fn trim_slash(p: &String) -> String
+  intent "末尾の '/' を 1 つだけ外した文字列（重複判定の表記ゆれの吸収。abs_ok を通った値に使う）"
+  requires none
+  ensures none
+  effects none
+{
+  let b = p.as_bytes();
+  let n = b.byte_len();
+  if n > 1 && b.get(n - 1).unwrap_or(0) == 47 {
+    return match b.slice(0, n - 1) {
+      Ok(h) => h.to_string_utf8().unwrap_or(""),
+      Err(_) => "",
+    };
+  }
+  return p.clone();
 }
 
 fn abs_ok(p: &String) -> Bool

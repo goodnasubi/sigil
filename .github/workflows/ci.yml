@@ -148,7 +148,7 @@ jobs:
       # （Chromium／Firefox／WebKit）は版固定（パッケージの版に紐づく）のままだが、ハッシュでは固定できない
       # （Playwright が配布物のハッシュ表を公開しておらず、版ごとの中身も配布元が差し替えうるため）。
       # 照合に失敗したらジョブを失敗させる（黙って続行しない）。npm は使わず、検証した tarball を展開して直接実行する。
-      - name: 実ブラウザの導入（Chromium／Firefox／WebKit）
+      - name: Playwright パッケージの取得と検証
         env:
           PW_VERSION: "1.65.2"
           PW_INTEGRITY: sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==
@@ -174,7 +174,39 @@ jobs:
           fetch_verified playwright "$PW_INTEGRITY"
           fetch_verified playwright-core "$PW_CORE_INTEGRITY"
           node "$dir/node_modules/playwright/cli.js" --version
-          node "$dir/node_modules/playwright/cli.js" install --with-deps chromium firefox webkit
+
+      - name: Playwright の OS 依存パッケージを導入
+        id: playwright-deps
+        shell: bash
+        run: |
+          set -u
+          log="$RUNNER_TEMP/playwright-install-deps.log"
+          cli="$RUNNER_TEMP/playwright-pkg/node_modules/playwright/cli.js"
+          # install-deps は試行ごとに apt-get update を実行する。
+          for attempt in 1 2 3; do
+            echo "Playwright の OS 依存パッケージ導入（$attempt/3）" | tee -a "$log"
+            if node "$cli" install-deps chromium firefox webkit 2>&1 | tee -a "$log"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep "$((attempt * 10))"
+            fi
+          done
+          echo "apt-cache policy fonts-unifont" | tee -a "$log"
+          apt-cache policy fonts-unifont 2>&1 | tee -a "$log" || true
+          exit 1
+
+      - name: Playwright の OS 依存パッケージ導入ログを保存
+        if: ${{ failure() && steps.playwright-deps.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-install-deps
+          path: ${{ runner.temp }}/playwright-install-deps.log
+
+      - name: 実ブラウザの導入（Chromium／Firefox／WebKit）
+        run: |
+          set -eu
+          node "$RUNNER_TEMP/playwright-pkg/node_modules/playwright/cli.js" install chromium firefox webkit
           ls "$HOME/.cache/ms-playwright"
 
       - name: 実ブラウザ比較試験

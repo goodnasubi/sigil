@@ -1,4 +1,4 @@
-// H4b・H4c・H4d: クライアントの仕様表示・仕様差分・検証結果が使う型（ADR 0041 決定 2、ADR 0085 決定 4、Issue #1011・#1020・#1022）。
+// H4b・H4c・H4d・#1038: クライアントの仕様表示・仕様差分・検証結果が使う型（ADR 0041 決定 2、ADR 0085 決定 4、Issue #1011・#1020・#1022）。
 // サーバー（ide/server.sigil）の GET /api/spec_view・GET /api/spec_diff・GET /api/verification の応答と欄の名前・型を一致させる（過不足は DecodeError になる）。
 
 module ide.client_dto
@@ -196,4 +196,47 @@ pub fn empty_verification() -> Verification
   effects none
 {
   return Verification { snapshot: "", modules: List.new() };
+}
+
+pub struct WorkspaceReq {
+  dir: Int,
+}
+
+pub struct WorkspaceFile {
+  path: String,
+  bytes: Int,
+}
+
+pub struct WorkspaceView {
+  dir: Int,
+  total_files: Int,
+  total_bytes: Int,
+  files: List<WorkspaceFile>,
+}
+
+pub fn workspace_endpoint() -> Endpoint<WorkspaceReq, WorkspaceView>
+  intent "ワークスペース（起動時のスナップショット）のエンドポイント（GET。要求は req クエリの JSON。Issue #1038）"
+  requires none
+  ensures none
+  effects none
+{
+  return client.endpoint("/api/workspace_view", HttpMethod.Get);
+}
+
+pub fn workspace_req(dir: Int) -> WorkspaceReq
+  intent "ワークスペースの要求を作る（dir は許可ディレクトリの番号）"
+  requires none
+  ensures none
+  effects none
+{
+  return WorkspaceReq { dir: dir };
+}
+
+pub fn empty_workspace_view() -> WorkspaceView
+  intent "空のワークスペース（生成専用の入口が使う）"
+  requires none
+  ensures none
+  effects none
+{
+  return WorkspaceView { dir: 0, total_files: 0, total_bytes: 0, files: List.new() };
 }

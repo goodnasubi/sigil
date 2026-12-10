@@ -55,6 +55,68 @@ pub enum ItemStatus {
     CounterExample(String),
     /// 分類つき理由（`分類: 説明`）。
     Unverified(String),
+    /// 検査したソースが、結果を使う時点のソースと違う（ADR 0094 決定 4。理由つき）。
+    Stale(String),
+}
+
+/// 検査したソースの内容のダイジェスト（`sha256:<16 進>`）。版の識別が目的（既存の `sha256_hex` を使う）。
+pub fn source_digest(src: &str) -> String {
+    format!(
+        "sha256:{}",
+        crate::codegen::wasm::cli::sha256_hex(src.as_bytes())
+    )
+}
+
+/// 結果のダイジェストが、現在のソースのダイジェストと違えば `Stale`（ADR 0094 決定 4）。
+pub fn is_stale(result_digest: &str, current_src: &str) -> bool {
+    result_digest != source_digest(current_src)
+}
+
+/// 検査の実行時刻（Unix 秒。取れなければ `None`）。
+pub fn now_unix() -> Option<i64> {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_secs()).ok())
+}
+
+/// 通ったファイル 1 つの契約の結果と、それを検査した版（ダイジェスト・時刻）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileContracts {
+    pub items: Vec<ContractItem>,
+    /// 検査したソース（証明器にかけた内容）のダイジェスト。
+    pub digest: String,
+    pub checked_at: Option<i64>,
+    /// 検査中にソースが変わった（検査後に読み直した内容のダイジェストが違う）。
+    pub stale: bool,
+}
+
+const STALE_REASON: &str =
+    "Stale: 検査中にソースが変わったため、結果は検査した版のものではない。もう一度検査する";
+
+impl FileContracts {
+    /// `src` を証明器にかけた結果。`current_src` は検査の後に読み直したソース（読めなければ `None` = 変わったものとみなす）。
+    /// 内容が違えば、項目はすべて `Stale` にする（反例・証明済みを、別の版のものとして出さない）。
+    pub fn bind(
+        mut items: Vec<ContractItem>,
+        src: &str,
+        current_src: Option<&str>,
+        checked_at: Option<i64>,
+    ) -> FileContracts {
+        let digest = source_digest(src);
+        let stale = current_src.is_none_or(|c| is_stale(&digest, c));
+        if stale {
+            for i in &mut items {
+                i.status = ItemStatus::Stale(STALE_REASON.into());
+            }
+        }
+        FileContracts {
+            items,
+            digest,
+            checked_at,
+            stale,
+        }
+    }
 }
 
 impl ItemStatus {
@@ -63,6 +125,7 @@ impl ItemStatus {
             ItemStatus::Passed => "Passed",
             ItemStatus::CounterExample(_) => "CounterExample",
             ItemStatus::Unverified(_) => "Unverified",
+            ItemStatus::Stale(_) => "Stale",
         }
     }
 
@@ -193,7 +256,12 @@ fn impl_items(out: &mut Vec<ContractItem>, ty: &str, fns: &[ast::FnDecl]) {
 }
 
 /// 項目別の結果から、モジュール単位の `ContractVerification` の `(status, reason)`（ADR 0094 決定 3 の集約）。
-fn aggregate(items: &[ContractItem]) -> (&'static str, Option<String>) {
+/// 検査中にソースが変わったとき（`stale`）は、項目の有無によらず `Stale`。
+fn aggregate(fc: &FileContracts) -> (&'static str, Option<String>) {
+    let items = &fc.items;
+    if fc.stale {
+        return ("Stale", Some(STALE_REASON.into()));
+    }
     if items.is_empty() {
         return (
             "Unverified",
@@ -235,15 +303,21 @@ fn aggregate(items: &[ContractItem]) -> (&'static str, Option<String>) {
     )
 }
 
-/// `contracts` の要素。
-pub fn contract_entries(file: &str, items: &[ContractItem]) -> Vec<Value> {
-    items
+fn opt_int(v: Option<i64>) -> Value {
+    v.map_or(Value::Null, Value::Int)
+}
+
+/// `contracts` の要素（各結果に、検査した版のダイジェストと検査の時刻を付ける。ADR 0094 決定 4）。
+pub fn contract_entries(file: &str, fc: &FileContracts) -> Vec<Value> {
+    fc.items
         .iter()
         .map(|i| {
             let (reason, ce) = match &i.status {
                 ItemStatus::Passed => (Value::Null, Value::Null),
                 ItemStatus::CounterExample(t) => (Value::Null, t.as_str().into()),
-                ItemStatus::Unverified(r) => (r.as_str().into(), Value::Null),
+                ItemStatus::Unverified(r) | ItemStatus::Stale(r) => {
+                    (r.as_str().into(), Value::Null)
+                }
             };
             obj(vec![
                 ("file", file.into()),
@@ -251,9 +325,20 @@ pub fn contract_entries(file: &str, items: &[ContractItem]) -> Vec<Value> {
                 ("status", i.status.name().into()),
                 ("reason", reason),
                 ("counter_example", ce),
+                ("digest", fc.digest.as_str().into()),
+                ("checked_at", opt_int(fc.checked_at)),
             ])
         })
         .collect()
+}
+
+/// `sources` の要素: 契約を検査したファイルごとの版（項目が無いファイルも、版は分かる）。
+pub fn source_entry(file: &str, fc: &FileContracts) -> Value {
+    obj(vec![
+        ("file", file.into()),
+        ("digest", fc.digest.as_str().into()),
+        ("checked_at", opt_int(fc.checked_at)),
+    ])
 }
 
 /// 効果の検査で見つかる誤りか（型検査の誤りと分ける）。`Phase::Check` の誤りのうち、ここに挙げた効果の節・効果の宣言の誤りだけを
@@ -296,11 +381,16 @@ fn entry(
 /// 入力ファイル 1 つ分の 3 件（`TypeCheck`・`EffectCheck`・`ContractVerification`）。
 /// 契約の項目別の結果は無い（ファイルが通らなかった、または証明器にかけていない）ものとして作る。
 pub fn checks_for(file: &str, outcome: &Outcome) -> Vec<Value> {
-    checks_for_with(file, outcome, &[])
+    checks_for_with(file, outcome, None)
 }
 
-/// `checks_for` に、ファイルが通ったときの契約の項目別の結果 `items` を足したもの。
-pub fn checks_for_with(file: &str, outcome: &Outcome, items: &[ContractItem]) -> Vec<Value> {
+/// `checks_for` に、ファイルが通ったときの契約の結果 `contracts` を足したもの。
+/// `contracts` が `None` の `Passed` は、証明器にかけていない（項目が無いものとして集約する）。
+pub fn checks_for_with(
+    file: &str,
+    outcome: &Outcome,
+    contracts: Option<&FileContracts>,
+) -> Vec<Value> {
     let (ty, eff) = match outcome {
         Outcome::Passed => (
             entry(file, "TypeCheck", "Passed", None, None),
@@ -362,7 +452,13 @@ pub fn checks_for_with(file: &str, outcome: &Outcome, items: &[ContractItem]) ->
     };
     let contract = match outcome {
         Outcome::Passed => {
-            let (status, reason) = aggregate(items);
+            let none = FileContracts {
+                items: vec![],
+                digest: String::new(),
+                checked_at: None,
+                stale: false,
+            };
+            let (status, reason) = aggregate(contracts.unwrap_or(&none));
             entry(
                 file,
                 "ContractVerification",

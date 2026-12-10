@@ -459,6 +459,7 @@ fn check_json_top_level_diagnostics_and_checks_have_the_documented_fields() {
             ("diagnostics", T::A),
             ("checks", T::A),
             ("contracts", T::A),
+            ("sources", T::A),
         ],
     );
     assert_eq!(v.get("format").unwrap().as_i64(), Some(1));
@@ -476,6 +477,7 @@ fn check_json_top_level_diagnostics_and_checks_have_the_documented_fields() {
             ("diagnostics", T::A),
             ("checks", T::A),
             ("contracts", T::A),
+            ("sources", T::A),
         ],
     );
     assert_eq!(v.get("format").unwrap().as_i64(), Some(1));

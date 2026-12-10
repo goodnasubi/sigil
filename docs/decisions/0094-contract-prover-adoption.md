@@ -61,6 +61,7 @@
 
 - 集約: 全項目が `Passed` なら `Passed`、1 件でも `CounterExample` なら `CounterExample`、それ以外は `Unverified`（理由は件数の内訳）。契約を持つ項目が 1 件も無いモジュールは `Passed` と言わず `Unverified`（理由 `NoContracts`）。
 - **段 2 での確定（`format` と形）**: `contracts` はトップレベルの欄（`{file, item, status, reason, counter_example}` の配列）として足し、既存の欄（`checks` の要素の形を含む）は変えない。欄の追加なので **`format` は 1 のまま**（ADR 0019 決定 1）。理由は `分類: 説明` の形で、分類を先頭で読める。`CounterExample` の集約の `reason` は件数の内訳。契約が `requires` だけの項目は `Unverified`（`NoContracts`）、`impl` の関数は `Unverified`（`OutOfScope`）。
+- **段 3 での確定（版への結び付け）**: `contracts` の各要素に `digest`（`sha256:<16 進>`。既存の SHA-256 の実装）と `checked_at`（Unix 秒／null）を足し、トップレベルに `sources: [{file, digest, checked_at}]` を足す（欄の追加。**`format` は 1 のまま**）。ダイジェストは検査（証明器にかけた）ソースの内容。`sigil check --json` は検査のあとにソースを読み直し、内容が違えば（読めなければ）項目をすべて `Stale`、モジュール単位の `ContractVerification` も `Stale` にする（反例・証明済みを別の版のものとして出さない）。検査後に結果を読む側は現在のソースのダイジェストと比べて `Stale` を判断する（`check_status::is_stale`）。サーバーは結果を保存しない。
 - ADR 0092 決定 1 の「型検査・効果検査の項目別の状態は持たない」はそのまま（契約の項目別だけを足す。診断の対応づけの規則は変えない）。
 
 ### 決定 4: 反例と、検査した版への結び付け（暫定）

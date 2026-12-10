@@ -78,6 +78,7 @@
 | `diagnostics` | 配列 | 診断。ファイルごとに最大 1 件（最初の誤りで止まる）。通れば空 |
 | `checks` | 配列 | 検査の種類ごとの状態（Issue #995 で追加。`format` は 1 のまま） |
 | `contracts` | 配列 | 契約を持つ項目（関数）ごとの結果（Issue #1044・ADR 0094 段 2 で追加。**`format` は 1 のまま**。欄の追加なので上げない） |
+| `sources` | 配列 | 契約を検査したファイルごとの版（ダイジェスト・時刻。Issue #1047・ADR 0094 段 3 で追加。`format` は 1 のまま） |
 
 ### 診断（`diagnostics` の要素）
 
@@ -98,11 +99,11 @@
 | `file` | 文字列 | 入力として渡したパス |
 | `kind` | 文字列 | `TypeCheck`・`EffectCheck`・`ContractVerification`（ADR 0043 決定 3 の `CheckKind`） |
 | `status` | 文字列 | `Passed`・`Failed`・`Unverified`、`ContractVerification` だけは `CounterExample` も（ADR 0043 決定 3 の語彙。`ContractVerification` の `Passed` が「証明済み」） |
-| `reason` | 文字列／null | `Unverified` のとき必須の理由。それ以外は null |
+| `reason` | 文字列／null | `Unverified` のとき必須の理由。`ContractVerification` が集約の `CounterExample`・`Stale` のときも理由（件数の内訳・`Stale:` の説明）。それ以外は null |
 | `diagnostic` | 整数／null | 結び付く診断の `diagnostics` の添字。無ければ null |
 
 - `TypeCheck`・`EffectCheck` は**ファイルが通ったときだけ `Passed`**。失敗時は誤りの種類で分かる側だけが `Failed`、もう一方は完了していないので `Unverified`（理由付き）。字句・構文の失敗と読めないファイルは両方 `Unverified`。
-- `ContractVerification` は `contracts`（下）の**集約**（ADR 0094 決定 3）。ファイルが通ったときだけ証明器にかける。全項目が `Passed` なら `Passed`、1 件でも `CounterExample` なら `CounterExample`、それ以外は `Unverified`（理由は件数の内訳。例: `契約を持つ項目 3 件: Passed 1・CounterExample 0・Unverified 2（未検証の内訳: OutOfScope 2）`）。**契約を持つ項目が 1 件も無い**ファイルは `Passed` にせず `Unverified`（理由は `NoContracts:` で始まる）。ファイルが型検査・効果検査を通らなかったときは証明器にかけず `Unverified`。文面は固定しない（分類は `contracts` の理由の先頭で読む）。
+- `ContractVerification` の `status` は、検査中にソースが変わったときだけ `Stale`（下の `contracts` の説明）。それ以外は `contracts`（下）の**集約**（ADR 0094 決定 3）。ファイルが通ったときだけ証明器にかける。全項目が `Passed` なら `Passed`、1 件でも `CounterExample` なら `CounterExample`、それ以外は `Unverified`（理由は件数の内訳。例: `契約を持つ項目 3 件: Passed 1・CounterExample 0・Unverified 2（未検証の内訳: OutOfScope 2）`）。**契約を持つ項目が 1 件も無い**ファイルは `Passed` にせず `Unverified`（理由は `NoContracts:` で始まる）。ファイルが型検査・効果検査を通らなかったときは証明器にかけず `Unverified`。文面は固定しない（分類は `contracts` の理由の先頭で読む）。
 
 ### 契約の項目別の結果（`contracts` の要素）
 
@@ -115,10 +116,22 @@
 | `status` | 文字列 | `Passed`（証明済み）・`CounterExample`・`Unverified` |
 | `reason` | 文字列／null | `Unverified` のとき必須。`分類: 説明` の形で、分類は `NoContracts`・`OutOfScope`・`Timeout`・`ResourceLimit`・`Incomplete`・`MayOverflow`・`VacuousRequires`・`ProverError`・`UnreproducedCandidate`・`CounterExampleTooLarge`。それ以外は null |
 | `counter_example` | 文字列／null | `CounterExample` のとき `引数名=値, ...`（256 バイトまで。超えたら `Unverified`）。それ以外は null |
+| `digest` | 文字列 | 検査したソース（証明器にかけた内容）のダイジェスト。`sha256:` と 64 桁の 16 進（既存の SHA-256 の実装。版の識別が目的） |
+| `checked_at` | 整数／null | 検査の実行時刻（Unix 秒。取れなければ null） |
 
 - `Passed` は証明器が `Proved` と判定した項目だけ（ADR 0094 決定 2 の 5 条件。意味は `docs/contract-prover-subset.md`）。対象外・時間切れ・示せない等はすべて `Unverified` で、契約の誤りを意味しない。契約は実行時にも検査され続け、静的証明で省かない。
 - `CounterExample` は、証明核の反例を**評価器で実行して `ensures` 違反を再現できた**ものだけ（決定 4）。再現できない候補は `Unverified`（`UnreproducedCandidate`）。
-- 証明の時間の上限は 1 項目あたり 5 秒（既定）。版への結び付け（ダイジェスト・時刻・`Stale`）は段 3。
+- 証明の時間の上限は 1 項目あたり 5 秒（既定）。
+- **`Stale`（ADR 0094 決定 4）**: `status` が `Stale` の項目は、検査したソースと結果を使う時点のソースが違う。`sigil check --json` は、検査のあとにファイルを読み直し、`digest` が違えば（読み直せなければ）そのファイルの項目をすべて `Stale`（理由は `Stale:` で始まる）にし、反例も証明済みも検査した版のものとして出さない。このときモジュール単位の `ContractVerification` も、項目の有無によらず `Stale`。検査のあとに結果を読む側（IDE など）は、現在のソースの `sha256:` ダイジェストと結果の `digest` を比べ、違えば `Stale` と表示する（`check_status::is_stale`）。同じ内容なら同じ `digest` で、判定も同じ（`checked_at` だけが違いうる）。サーバーは要求のたびに検査し、結果を保存しない。
+
+### 契約を検査したファイルごとの版（`sources` の要素）
+
+`file`（入力パス）・`digest`（上と同じ）・`checked_at`（上と同じ）。契約の項目が無いファイルも出す（`NoContracts` の結果の版が分かる）。通らなかったファイルは出さない。
+
+### 項目の範囲と分類の境界
+
+- 項目は `requires` か `ensures` を持つ関数。トップレベルの関数は証明器にかける。`requires` だけの関数は証明する `ensures` が無いので `Unverified`（`NoContracts`）。
+- `impl`・`impl トレイト for 型` の関数は、契約があれば `型.関数` として項目に出し、`requires` だけでも `Unverified`（`OutOfScope`。段 2・3 では証明しない）。トレイト宣言側（本体なし）の契約は項目に出ない（実装側の項目で見る）。
 
 ## 変更の手順
 

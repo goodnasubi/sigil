@@ -113,4 +113,4 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0091](0091-ide-spec-diff.md) | 仕様差分（H4c）— 差分用 API・スナップショットの突き合わせ・画面 2（ADR 0085 決定 4 補足） | 提案（Issue #1020） |
 | [0092](0092-ide-verification-view.md) | 検証結果（H4d）— 検証結果 API・状態の見せ方・検査の単位（ADR 0085 決定 4 補足） | 提案（Issue #1022） |
 | [0093](0093-ide-cli-docker.md) | `sigil ide`・IDE 用 Docker（H4e）— 起動の入口・`--host`・クライアントのキャッシュ・最小の Docker 構成（ADR 0043 決定 6・7、ADR 0085 決定 4 補足） | 提案（Issue #1024、typesafe-ai 正式判定済み: adopt_all 0.99） |
-| [0094](0094-contract-prover-adoption.md) | 契約証明器の採用方針（証明済み・反例の扱い・項目別の契約結果・実装段の分割。ADR 0006 決定 5・ADR 0043 決定 1・3、ADR 0085 補足） | 提案（予約: Issue #1040、typesafe-ai 正式判定は未実施（環境にキーなし）・問いと暫定案を ADR 内に記録し見張り側へ委任） |
+| [0094](0094-contract-prover-adoption.md) | 契約証明器の採用方針（証明済み・反例の扱い・項目別の契約結果・実装段の分割。ADR 0006 決定 5・ADR 0043 決定 1・3、ADR 0085 補足） | 提案（予約: Issue #1040、typesafe-ai 正式判定は 2026-12-10 に実施済み・6 問すべて暫定案と一致。決定 5 は判定対象外。結果を ADR 内と records/ に記録） |

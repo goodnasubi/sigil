@@ -727,6 +727,9 @@ fn error_message(code: &String) -> String
   if code == "TOO_MANY_MODULES" {
     return "スナップショットのモジュール（.sigil ファイル）が上限の 16 個を超えています";
   }
+  if code == "TOO_MANY_ITEMS" {
+    return "モジュールの項目が上限の 500 個を超えています";
+  }
   if code == "WORKSPACE_TOO_LARGE" {
     return "スナップショットが走査の上限（1,000 件・50 MiB・深さ 32）を超えています";
   }
@@ -1973,8 +1976,217 @@ fn opt_at(f: &Fields, i: Int) -> Option<String>
   return o;
 }
 
+fn extract(nodes: &List<JsonNode>, idx: Int) -> JsonValue
+  intent "ノード表の idx 以下の部分木を、位置情報の欄 span を除いて、新しい小さなノード表へ写す（幅優先・反復。比較と表示のための正規形）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut q = List.new();
+  q.push(idx);
+  let mut out = List.new();
+  let mut h = 0;
+  while h < q.len() {
+    let src = int_at(&q, h);
+    match nodes.get(src) {
+      Some(n) => {
+        match n {
+          JsonNode.Object(fl) => {
+            let mut nf = List.new();
+            let mut i = 0;
+            while i < fl.len() {
+              match fl.get(i) {
+                Some(f) => {
+                  let nm = f.name();
+                  if nm != "span" {
+                    nf.push(JsonField.new(nm, q.len()));
+                    q.push(f.index());
+                  }
+                }
+                None => {}
+              }
+              i = i + 1;
+            }
+            out.push(JsonNode.Object(nf));
+          }
+          JsonNode.Array(xs) => {
+            let mut na = List.new();
+            let mut k = 0;
+            while k < xs.len() {
+              na.push(q.len());
+              q.push(int_at(&xs, k));
+              k = k + 1;
+            }
+            out.push(JsonNode.Array(na));
+          }
+          other => {
+            out.push(other.clone());
+          }
+        }
+      }
+      None => {
+        out.push(JsonNode.Null);
+      }
+    }
+    h = h + 1;
+  }
+  return JsonValue.new(out, 0);
+}
+
+fn canon(nodes: &List<JsonNode>, idx: Int) -> String
+  intent "ノードの部分木の正規形の文字列（span を除いた JSON）。同じ文字列なら構造が完全に一致する"
+  requires none
+  ensures none
+  effects none
+{
+  return match json.stringify(&extract(&nodes, idx)) {
+    Ok(b) => b.to_string_utf8().unwrap_or(""),
+    Err(_) => "null",
+  };
+}
+
+fn obj_keys(nodes: &List<JsonNode>, idx: Int) -> List<String>
+  intent "オブジェクトの欄の名前の列（オブジェクトでなければ空）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut out = List.new();
+  match nodes.get(idx) {
+    Some(n) => {
+      match n {
+        JsonNode.Object(fl) => {
+          let mut i = 0;
+          while i < fl.len() {
+            match fl.get(i) {
+              Some(f) => {
+                out.push(f.name());
+              }
+              None => {}
+            }
+            i = i + 1;
+          }
+        }
+        _ => {}
+      }
+    }
+    None => {}
+  }
+  return out;
+}
+
+fn key_cover(key: &String, skip_name: Bool) -> Int
+  intent "オブジェクトの欄 key が、表示用の 8 欄のどれに含まれるか（0..7）。比べない欄（span・text・kind、skip_name なら name）は -2、どれにも含まれない欄は -1"
+  requires none
+  ensures none
+  effects none
+{
+  if key == "span" || key == "text" || key == "kind" {
+    return 0 - 2;
+  }
+  if skip_name && key == "name" {
+    return 0 - 2;
+  }
+  if key == "visibility" {
+    return 0;
+  }
+  if key == "intent" {
+    return 1;
+  }
+  if key == "params" {
+    return 2;
+  }
+  if key == "returns" {
+    return 3;
+  }
+  if key == "requires" {
+    return 4;
+  }
+  if key == "ensures" {
+    return 5;
+  }
+  if key == "effects" {
+    return 6;
+  }
+  if key == "fields" || key == "variants" || key == "base" || key == "cond" || key == "fns" {
+    return 7;
+  }
+  return 0 - 1;
+}
+
+fn push_change(out: &mut Bytes, field: &String, before: &Option<String>, after: &Option<String>)
+  intent "FieldChange {field,before,after} の JSON を、必要ならコンマを付けて足す"
+  requires none
+  ensures none
+  effects none
+{
+  if out.byte_len() > 0 {
+    out.push(44);
+  }
+  out.extend(&"{\"field\":".as_bytes());
+  out.extend(&web.json_quote(&field));
+  out.extend(&",\"before\":".as_bytes());
+  out.extend(&opt_json(&before));
+  out.extend(&",\"after\":".as_bytes());
+  out.extend(&opt_json(&after));
+  out.push(125);
+}
+
+fn exact_changes(out: &mut Bytes, shown: &List<Int>, an: &List<JsonNode>, a: Int, bn: &List<JsonNode>, b: Int, skip_name: Bool)
+  intent "2 つのオブジェクトの全部の欄（span・text・kind を除く）を正規形で完全一致比較し、表示用の欄で既に出した変更（shown の 1）に含まれない違いを、欄の名前と正規形の文字列の前後で足す。表示用の欄に収まらない変更（trait の関数の契約・properties・総称の境界・unchecked・trait・大域など）を取りこぼさないため"
+  requires none
+  ensures none
+  effects none
+{
+  let ka = obj_keys(&an, a);
+  let kb = obj_keys(&bn, b);
+  let mut keys = List.new();
+  let mut i = 0;
+  while i < ka.len() {
+    keys.push(str_at(&ka, i));
+    i = i + 1;
+  }
+  let mut j = 0;
+  while j < kb.len() {
+    let kk = str_at(&kb, j);
+    if !has_path(&ka, &kk) {
+      keys.push(kk);
+    }
+    j = j + 1;
+  }
+  let mut m = 0;
+  while m < keys.len() {
+    let key = str_at(&keys, m);
+    let c = key_cover(&key, skip_name);
+    let mut skip = c == 0 - 2;
+    if c >= 0 && int_at(&shown, c) == 1 {
+      skip = true;
+    }
+    if !skip {
+      let ia = field_idx(&an, a, &key);
+      let ib = field_idx(&bn, b, &key);
+      let mut ta = None;
+      if ia >= 0 {
+        ta = Some(canon(&an, ia));
+      }
+      let mut tb = None;
+      if ib >= 0 {
+        tb = Some(canon(&bn, ib));
+      }
+      let mut differs = (ia < 0) != (ib < 0);
+      if ia >= 0 && ib >= 0 && canon(&an, ia) != canon(&bn, ib) {
+        differs = true;
+      }
+      if differs {
+        push_change(&mut out, &key, &ta, &tb);
+      }
+    }
+    m = m + 1;
+  }
+}
+
 fn changes_json(an: &List<JsonNode>, a: Int, bn: &List<JsonNode>, b: Int) -> Bytes
-  intent "同じ鍵の 2 項目の、変わった欄の FieldChange {field,before,after} の JSON 配列（中身。角括弧なし）。変わっていなければ空"
+  intent "同じ鍵の 2 項目の、変わった欄の FieldChange {field,before,after} の JSON 配列（中身。角括弧なし）。まず表示用の 8 欄を表示の文字列で比べ、次に全部の欄を正規形で完全一致比較して取りこぼしを足す。変わっていなければ空"
   requires none
   ensures none
   effects none
@@ -1982,24 +2194,39 @@ fn changes_json(an: &List<JsonNode>, a: Int, bn: &List<JsonNode>, b: Int) -> Byt
   let fa = item_fields(&an, a);
   let fb = item_fields(&bn, b);
   let mut out = Bytes.new();
+  let mut shown = List.new();
   let mut i = 0;
   while i < 8 {
     let ha = int_at(&fa.has, i);
     let hb = int_at(&fb.has, i);
     if ha != hb || str_at(&fa.vals, i) != str_at(&fb.vals, i) {
-      if out.byte_len() > 0 {
-        out.push(44);
-      }
-      out.extend(&"{\"field\":".as_bytes());
-      out.extend(&web.json_quote(&field_label(i)));
-      out.extend(&",\"before\":".as_bytes());
-      out.extend(&opt_json(&opt_at(&fa, i)));
-      out.extend(&",\"after\":".as_bytes());
-      out.extend(&opt_json(&opt_at(&fb, i)));
-      out.push(125);
+      push_change(&mut out, &field_label(i), &opt_at(&fa, i), &opt_at(&fb, i));
+      shown.push(1);
+    } else {
+      shown.push(0);
     }
     i = i + 1;
   }
+  exact_changes(&mut out, &shown, &an, a, &bn, b, true);
+  return out;
+}
+
+fn module_changes_json(an: &List<JsonNode>, ar: Int, bn: &List<JsonNode>, br: Int) -> Bytes
+  intent "2 つのモジュールの module 欄（名前・uses・targets・信頼基盤・unchecked・大域など。span・text・kind を除く全部）の完全一致比較の、FieldChange の JSON 配列の中身（角括弧なし）。同じなら空"
+  requires none
+  ensures none
+  effects none
+{
+  let a = field_idx(&an, ar, &"module");
+  let b = field_idx(&bn, br, &"module");
+  let mut shown = List.new();
+  let mut i = 0;
+  while i < 8 {
+    shown.push(0);
+    i = i + 1;
+  }
+  let mut out = Bytes.new();
+  exact_changes(&mut out, &shown, &an, a, &bn, b, false);
   return out;
 }
 
@@ -2089,15 +2316,17 @@ fn module_name_of(v: &JsonValue) -> String
   return or_empty(field_str(&n, field_idx(&n, v.root(), &"module"), &"name"));
 }
 
-fn module_json(name: &String, before: &Bytes, after: &Bytes, d: &ItemsDiff) -> Bytes
-  intent "ModuleDiff {module_name,checks_before,checks_after,added_items,removed_items,modified_items} の JSON"
+fn module_json(name: &String, mc: &Bytes, before: &Bytes, after: &Bytes, d: &ItemsDiff) -> Bytes
+  intent "ModuleDiff {module_name,module_changes,checks_before,checks_after,added_items,removed_items,modified_items} の JSON。mc は module 欄の変更（FieldChange の中身。追加・削除のモジュールでは空）"
   requires none
   ensures none
   effects none
 {
   let mut b = "{\"module_name\":".as_bytes();
   b.extend(&web.json_quote(&name));
-  b.extend(&",\"checks_before\":".as_bytes());
+  b.extend(&",\"module_changes\":[".as_bytes());
+  b.extend(&mc);
+  b.extend(&"],\"checks_before\":".as_bytes());
   b.extend(&before.clone());
   b.extend(&",\"checks_after\":".as_bytes());
   b.extend(&after.clone());
@@ -2136,8 +2365,11 @@ fn module_pair(cfg: &Config, ra: &String, rb: &String, path: &String, in_a: Bool
           Ok(ca) => {
             let an = sa.nodes();
             let ai = field_items(&an, sa.root(), &"items");
+            if ai.len() > 500 {
+              return Err(json_response(422, error_body(&"TOO_MANY_ITEMS", &Bytes.new(), false)));
+            }
             let d = ItemsDiff { added: Bytes.new(), removed: all_items_json(&an, &ai), modified: Bytes.new(), n: ai.len() };
-            return Ok(ModuleResult { kind: 2, body: module_json(&module_name_of(&sa), &ca, &"[]".as_bytes(), &d) });
+            return Ok(ModuleResult { kind: 2, body: module_json(&module_name_of(&sa), &Bytes.new(), &ca, &"[]".as_bytes(), &d) });
           }
         }
       }
@@ -2156,8 +2388,11 @@ fn module_pair(cfg: &Config, ra: &String, rb: &String, path: &String, in_a: Bool
           Ok(cb) => {
             let bn = sb.nodes();
             let bi = field_items(&bn, sb.root(), &"items");
+            if bi.len() > 500 {
+              return Err(json_response(422, error_body(&"TOO_MANY_ITEMS", &Bytes.new(), false)));
+            }
             let d = ItemsDiff { added: all_items_json(&bn, &bi), removed: Bytes.new(), modified: Bytes.new(), n: bi.len() };
-            return Ok(ModuleResult { kind: 1, body: module_json(&module_name_of(&sb), &"[]".as_bytes(), &cb, &d) });
+            return Ok(ModuleResult { kind: 1, body: module_json(&module_name_of(&sb), &Bytes.new(), &"[]".as_bytes(), &cb, &d) });
           }
         }
       }
@@ -2177,16 +2412,19 @@ fn module_pair(cfg: &Config, ra: &String, rb: &String, path: &String, in_a: Bool
           let bn = sb.nodes();
           let ai = field_items(&an, sa.root(), &"items");
           let bi = field_items(&bn, sb.root(), &"items");
+          if ai.len() > 500 || bi.len() > 500 {
+            return Err(json_response(422, error_body(&"TOO_MANY_ITEMS", &Bytes.new(), false)));
+          }
           let d = diff_items(&an, &ai, &bn, &bi);
-          let name_same = module_name_of(&sa) == module_name_of(&sb);
-          if d.n == 0 && name_same {
+          let mc = module_changes_json(&an, sa.root(), &bn, sb.root());
+          if d.n == 0 && mc.byte_len() == 0 {
             return Ok(ModuleResult { kind: 0, body: Bytes.new() });
           }
           return match check_side(&cfg, &ra, &path) {
             Err(resp) => Err(resp),
             Ok(ca) => match check_side(&cfg, &rb, &path) {
               Err(resp) => Err(resp),
-              Ok(cb) => Ok(ModuleResult { kind: 3, body: module_json(&module_name_of(&sb), &ca, &cb, &d) }),
+              Ok(cb) => Ok(ModuleResult { kind: 3, body: module_json(&module_name_of(&sb), &mc, &ca, &cb, &d) }),
             },
           };
         }
@@ -2262,6 +2500,9 @@ fn spec_diff_response(cfg: &Config, dir: &String, a: &String, b: &String) -> Htt
                   modified.extend(&mr.body);
                 }
               }
+            }
+            if added.byte_len() + removed.byte_len() + modified.byte_len() > 1048575 {
+              return error_response(502, &"SPEC_DIFF_TOO_LARGE");
             }
             k = k + 1;
           }

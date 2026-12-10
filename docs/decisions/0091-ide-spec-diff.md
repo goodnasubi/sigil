@@ -13,7 +13,7 @@ ADR 0043 決定 2 は、比較の単位（スナップショット = ディレ�
 ## 決定 1: `GET /api/spec_diff`（閉じた型で返し、黙って切り捨てない）
 
 - 要求は `req` クエリの JSON `{"dir":<番号>,"a":"<相対パス>","b":"<相対パス>"}`（ADR 0041 の GET の形）。`a`・`b` は許可ディレクトリ `dir` からの相対パスのスナップショット（ディレクトリ）。欄の過不足・型の違い・JSON でないものは 400（`BAD_REQUEST`）。
-- 応答は閉じた型 `SpecDiff { added_modules, removed_modules, modified_modules: [ModuleDiff], unchanged_modules: Int }`。`ModuleDiff` は `module_name・checks_before・checks_after・added_items・removed_items・modified_items`。`added_items`・`removed_items` は H4b の `SpecItem`、`modified_items` は `ItemDiff { kind, name, changes: [FieldChange { field, before, after }] }`（`before`・`after` は `Option<String>`。None は「その欄が無い」）。型は `ide/client_dto.sigil` で共有する。
+- 応答は閉じた型 `SpecDiff { added_modules, removed_modules, modified_modules: [ModuleDiff], unchanged_modules: Int }`。`ModuleDiff` は `module_name・module_changes・checks_before・checks_after・added_items・removed_items・modified_items`。`added_items`・`removed_items` は H4b の `SpecItem`、`module_changes` は module 欄の変更の `[FieldChange]`、`modified_items` は `ItemDiff { kind, name, changes: [FieldChange { field, before, after }] }`（`before`・`after` は `Option<String>`。None は「その欄が無い」）。型は `ide/client_dto.sigil` で共有する。
 - 追加モジュールは `added_items` に全項目、削除モジュールは `removed_items` に全項目を持つ（同じ形）。変更なしのモジュールは本文に出さず `unchanged_modules` の件数だけにする。
 - 既存の `GET /api/spec`・`GET /api/workspace`・`GET /api/spec_view` と、`sigil spec --json`・`sigil check --json` の出力の意味は変えない。
 
@@ -21,13 +21,18 @@ ADR 0043 決定 2 は、比較の単位（スナップショット = ディレ�
 
 - **モジュール**: スナップショットの中の `.sigil` ファイル 1 つが 1 モジュール（`sigil spec --json` は入口のファイル 1 つにつきそのモジュールの項目だけを返すため。モジュール名はパスから決まる）。スナップショットからの**相対パス**が同じものを対応づける。A だけにあれば削除、B だけにあれば追加。モジュール名（`module.name`）が変わっても項目が同じならパスで対応づけるので「変更」になる。
 - **項目**: 鍵は（種類 `kind`、名前 `name`、同じ種類と名前の中での出現順）。鍵が同じ項目どうしを比べ、A だけの鍵は削除、B だけの鍵は追加。**リネームは推測しない**（鍵が変われば、削除と追加として出る）。
-- **比べる欄**（変更の判定）: `visibility`・`purpose`（意図）・`params`・`returns`・`pre`・`post`・`effs`・`members`。`params`・`effs`・`members` は、表示と同じ文字列（列を区切りでつないだもの。空の列は空文字）にして比べ、変わった欄の前後をそのまま返す。項目の順序の入れ替えだけは変更にしない。
+- **比べる範囲は構造化ツリーの完全一致**（ADR 0043 決定 2。レビューの指摘で、欄を絞る設計から改めた）: 項目（と `module` 欄）の全部の欄を、**位置情報 `span` を除いた正規形の JSON**（部分木を span なしに写して `std.json` で書いたもの）で比べる。`text`（ほかの欄から作る表示用の文）・`kind`・項目の `name`（鍵）は比べない。違いは `FieldChange { field, before, after }` として出す。
+  - 表示用の 8 欄（`visibility`・`purpose`＝`intent`・`params`・`returns`・`pre`＝`requires`・`post`＝`ensures`・`effs`＝`effects`・`members`）は、これまでどおり読みやすい文字列の前後で出す（`params`・`effs`・`members` は列を区切りでつないだ文字列）。
+  - それ以外の欄（`generics`・`unchecked`・`raw_ops`・`trait`・`properties`・`premise`・trait の `fns`（関数のシグネチャ・契約・効果）・`touched_globals` など、今後 `sigil spec --json` に足される欄も含む）は、欄の名前と正規形の JSON 文字列の前後で出す。表示用の欄で既に変更を出した欄は重ねて出さない。欄が片方に無ければ前または後が None。
+  - `module` 欄（名前・`uses`・`targets`・`trust_base`・`unchecked_fns`・`globals` など）も同じ規則で比べ、`module_changes` に出す。モジュール名だけの変更も前後が分かる。
+  - 項目の順序の入れ替えだけは変更にしない（鍵で対応づける）。位置情報（行・桁）だけの変化は変更にしない。
 - **検査の状態**: 追加・削除・変更のあるモジュールにだけ `sigil check --json` を実行し、前（A）後（B）の `checks`（`kind・status・reason`）を**コンパイラの出力のまま**返す。サーバーもクライアントも「証明済み」を作らない（`ContractVerification` は静的証明器が無い間 `Unverified`（理由つき）。ADR 0043 決定 1）。追加モジュールの前・削除モジュールの後は空。
 
 ## 決定 3: 安全境界・上限・明示的な失敗
 
 - スナップショットは、H4a と同じ境界で検査する。親ディレクトリを O_NOFOLLOW で開き、最終成分が**リンクでないディレクトリ**であることを確かめる（`dir_status`。`..`・絶対パス・空の成分・NUL・`\`・リンク・ディレクトリでないものは 403、無いものは 404、`dir` の範囲外は 403）。走査は H4a と同じ（リンクは数えるが辿らない。1,000 件・50 MiB・深さ 32）で、超えたら 413（`WORKSPACE_TOO_LARGE`）。コンパイラへは `--root <スナップショット>` で渡すので、コンパイラ側の境界（ADR 0021）も効く。
 - 解析の失敗は黙って飛ばさない。`spec` が非 0 終了なら 422（`SPEC_FAILED`）で全体を中止する（片方のスナップショットが壊れていれば、差分は出さない）。`check` は 0・1 を結果として扱い、それ以外は 422。コンパイラの出力が JSON でない・形が違う（H4b と同じ形検査）は 502（`INVALID_SPEC_JSON`）。並行 4・30 秒・16 MiB は `process.run` が守る（429・504・502）。
+- **項目数の上限は 1 モジュール 500 個**（超えたら 422 `TOO_MANY_ITEMS`。黙って切らない）。項目の突き合わせが項目数の 2 乗になるため（レビューの指摘）。1 要求あたりの総量は、モジュール 16 個・項目 500 個・コンパイラ呼び出し（変更のあるモジュールで `spec`＋`check` を A・B 各 1 回、最大 64 回、1 回 30 秒）で有限に抑える。要求全体の期限は、この関数の効果に時計が無いため持たない（ローカル IDE の前提）。本文は 1 モジュールごとに積み上げて 1 MiB を判定し、超えたら残りを組み立てずに中止する。
 - **モジュール数の上限は 1 スナップショット 16 個**（超えたら 422 `TOO_MANY_MODULES`。黙って切らない）。1 要求の中のコンパイラ呼び出しを有限にするための初期値で、`src/limits.rs` の定数ではない（IDE サーバー内の定数）。見直しは別 PR で行う。
 - 応答の本文が 1 MiB（1,048,576 バイト）未満に収まらなければ、切り捨てず 502（`SPEC_DIFF_TOO_LARGE`）で中止する（ADR 0041 の上限・fail-closed を維持）。変更のない項目・モジュールを本文に出さないので、通常は大きくならない。
 - 読み取り専用で、ブラウザから任意コマンドの実行・`--trust-base` の変更・書き込みを受けない。`src/limits.rs`・`.github/CODEOWNERS` は変更しない。
@@ -44,15 +49,14 @@ ADR 0043 決定 2 は、比較の単位（スナップショット = ディレ�
 
 `tests/ide_diff_1020.rs`:
 - 実のコンパイラを使うサーバーで、モジュールの追加・削除・変更、項目の追加・削除・変更（引数・戻り値・事前条件の前後）、リネームが削除＋追加になること、変更なしが件数だけになること、`Unverified` が保たれ `Passed` の契約検査が出ないこと、同じスナップショット同士は差分なしであることを確かめる。
-- 偽のコンパイラで、効果・公開範囲の変更、`spec` の失敗（422）・JSON でない・形が違う（502）、`check` の異常終了（422）・形の違い（502）、要求の形（400）、境界（`..`・絶対パス・空・範囲外の `dir`・ファイル・リンクのスナップショットは 403、無いものは 404、POST は 405）、スナップショットの中のリンクを辿らないこと、モジュール 17 個（422）・走査 1,000 件超（413）・本文 1 MiB 超（502）を確かめる。
+- 偽のコンパイラで、仕様ツリーの完全一致（trait の関数の契約・properties の前提・総称の境界・unchecked・trait 欄・module の大域・モジュール名の変更が出ること、span だけの変更は出ないこと）、項目 501 個（422）、効果・公開範囲の変更、`spec` の失敗（422）・JSON でない・形が違う（502）、`check` の異常終了（422）・形の違い（502）、要求の形（400）、境界（`..`・絶対パス・空・範囲外の `dir`・ファイル・リンクのスナップショットは 403、無いものは 404、POST は 405）、スナップショットの中のリンクを辿らないこと、モジュール 17 個（422）・走査 1,000 件超（413）・本文 1 MiB 超（502）を確かめる。
 - Chromium（Playwright）で、`--client js` と `--client wasm` の同じ操作列（差分・存在しないスナップショット・`..`・同じ同士・本文 1 MiB 超）の画面の文字列が一致し、内容が期待どおりであることを確かめる。
 
 H4a・H4b の安全境界・上限・表示の試験（`ide_server_1006`・`ide_client_1011`）は変更せず通る。**未検証**: Chromium 以外（Firefox・WebKit）の実ブラウザ。Node.js／Playwright の無い環境ではブラウザの試験を読み飛ばす（`SIGIL_REQUIRE_BROWSERS` で必須にできる）。
 
 ## 現状の制約（後段で扱う）
 
-- 1 スナップショットのモジュールは 16 個まで（決定 3）。
-- モジュールの属性（`uses`・`targets`・信頼基盤・`unchecked_fns`）の変化は、比べない（ADR 0043 決定 1 の差分の単位に無い）。必要なら別 PR で足す。
+- 1 スナップショットのモジュールは 16 個まで、1 モジュールの項目は 500 個まで（決定 3）。
 - `dir` は画面で 0 に固定している（H4b と同じ。API は `dir` に対応済み）。
 - スナップショットの間でモジュール名が変わっても、パスが同じなら「変更」として扱う（モジュールのパスの変更は削除と追加）。
 - 比較中にファイルが書き換わると、表示がずれうる（`spec`・`check` と走査は別実行で、非原子的）。

@@ -690,3 +690,101 @@ fn client_shows_the_same_spec_diff_for_js_and_wasm() {
     }
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// 仕様ツリーの完全一致比較（Issue #1020・ADR 0043 決定 2）: 表示用の 8 欄に収まらない変更（trait の関数の契約・properties の前提・
+/// 総称の境界・unchecked・trait 欄・module の大域・モジュール名）も「変更なし」にならず、位置情報（span）だけの変更は差分にならない。
+#[test]
+fn spec_diff_compares_the_whole_tree_except_spans() {
+    let root = tmp("exact");
+    let ws = root.join("ws");
+    let mk = |name: &str,
+              line: u32,
+              trait_pre: &str,
+              prop: &str,
+              bound: &str,
+              unchecked: &str,
+              imp: &str,
+              glob: &str| {
+        format!(
+            "{{\"format\":1,\"module\":{{\"kind\":\"module\",\"name\":\"{name}\",\"span\":{{\"line\":1,\"col\":1}},\"uses\":[],\"targets\":[\"server\"],\"trust_base\":false,\"unchecked_fns\":0,\"globals\":[{glob}]}},\"items\":[\
+{{\"kind\":\"trait\",\"name\":\"T\",\"span\":{{\"line\":{line},\"col\":1}},\"visibility\":\"pub\",\"intent\":null,\"fns\":[{{\"name\":\"area\",\"params\":[],\"returns\":\"Int\",\"requires\":\"{trait_pre}\",\"ensures\":null,\"effects\":[]}}]}},\
+{{\"kind\":\"properties\",\"name\":\"H\",\"span\":{{\"line\":{line},\"col\":1}},\"properties\":[\"Sendable\"],\"premise\":\"{prop}\"}},\
+{{\"kind\":\"fn\",\"name\":\"g\",\"span\":{{\"line\":{line},\"col\":1}},\"visibility\":\"pub\",\"intent\":\"i\",\"params\":[],\"returns\":null,\"requires\":null,\"ensures\":null,\"effects\":[],\"generics\":[{{\"name\":\"T\",\"bound\":\"{bound}\"}}],\"unchecked\":{unchecked},\"raw_ops\":[],\"trait\":{imp}}}]}}"
+        )
+    };
+    // a: 基準。b: span（行番号）だけが違う。c: 全部違う
+    let a = mk("m", 5, "n >= 0", "前提", "Shape", "null", "null", "");
+    let b = mk("m", 99, "n >= 0", "前提", "Shape", "null", "null", "");
+    let c = mk(
+        "m2",
+        5,
+        "n > 0",
+        "別の前提",
+        "Eq",
+        "\"理由\"",
+        "\"Shape\"",
+        "{\"name\":\"G\",\"ty\":\"Int\"}",
+    );
+    write(&ws.join("a/m.sigil"), "x");
+    write(&ws.join("a/m.sigil.spec"), &a);
+    write(&ws.join("b/m.sigil"), "x");
+    write(&ws.join("b/m.sigil.spec"), &b);
+    write(&ws.join("c/m.sigil"), "x");
+    write(&ws.join("c/m.sigil.spec"), &c);
+    let fake = diff_fake(&root);
+    let (_s, port) = start(&ws, fake.to_str().unwrap(), None);
+    // span だけの違いは変更なし（検査も実行されない）
+    let same = diff(port, r#"{"dir":0,"a":"a","b":"b"}"#);
+    assert_eq!(same.status, 200, "{}", same.body);
+    assert!(
+        same.body.contains("\"modified_modules\":[]")
+            && same.body.contains("\"unchanged_modules\":1"),
+        "{}",
+        same.body
+    );
+    // 全部の違いが出る
+    let r = diff(port, r#"{"dir":0,"a":"a","b":"c"}"#);
+    assert_eq!(r.status, 200, "{}", r.body);
+    for want in [
+        "\"module_changes\":[",
+        "\"field\":\"name\",\"before\":{\"Some\":[\"\\\"m\\\"\"]},\"after\":{\"Some\":[\"\\\"m2\\\"\"]}",
+        "\"field\":\"globals\"",
+        "\"field\":\"fns\"",
+        "\"field\":\"premise\",\"before\":{\"Some\":[\"\\\"前提\\\"\"]},\"after\":{\"Some\":[\"\\\"別の前提\\\"\"]}",
+        "\"field\":\"generics\"",
+        "\"field\":\"unchecked\"",
+        "\"field\":\"trait\"",
+    ] {
+        assert!(r.body.contains(want), "{want} が無い: {}", r.body);
+    }
+    // 前後の検査も付く（変更のあるモジュールだけ実行）
+    assert!(
+        r.body.contains("\"checks_before\":[{") && r.body.contains("Unverified"),
+        "{}",
+        r.body
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn spec_diff_stops_at_the_item_limit() {
+    let root = tmp("items");
+    let ws = root.join("ws");
+    let items: Vec<String> = (0..501)
+        .map(|i| format!("{{\"kind\":\"fn\",\"name\":\"f{i}\",\"visibility\":\"pub\",\"intent\":\"i\",\"params\":[],\"returns\":null,\"requires\":null,\"ensures\":null,\"effects\":[]}}"))
+        .collect();
+    let big = format!(
+        "{{\"format\":1,\"module\":{{\"kind\":\"module\",\"name\":\"m\"}},\"items\":[{}]}}",
+        items.join(",")
+    );
+    write(&ws.join("a/m.sigil"), "x");
+    write(&ws.join("a/m.sigil.spec"), &big);
+    write(&ws.join("b/m.sigil"), "x");
+    write(&ws.join("b/m.sigil.spec"), &big);
+    let fake = diff_fake(&root);
+    let (_s, port) = start(&ws, fake.to_str().unwrap(), None);
+    let r = diff(port, r#"{"dir":0,"a":"a","b":"b"}"#);
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("TOO_MANY_ITEMS"), "{}", r.body);
+    let _ = std::fs::remove_dir_all(&root);
+}

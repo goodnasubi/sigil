@@ -88,6 +88,7 @@ pub struct ItemDiff {
 
 pub struct ModuleDiff {
   module_name: String,
+  module_changes: List<FieldChange>,
   checks_before: List<CheckView>,
   checks_after: List<CheckView>,
   added_items: List<SpecItem>,

@@ -95,7 +95,7 @@ fn status_text(c: Int) -> String
     return "見つかりません (404)";
   }
   if c == 422 {
-    return "仕様の取得に失敗したか、スナップショットのモジュールが上限（16 個）を超えています (422)";
+    return "仕様の取得に失敗したか、モジュール数（16）または項目数（500）の上限を超えています (422)";
   }
   if c == 413 {
     return "スナップショットが走査の上限を超えています (413)";
@@ -242,7 +242,10 @@ fn field_label(f: &String) -> String
   if f == "purpose" {
     return "意図";
   }
-  return "構成";
+  if f == "members" {
+    return "構成";
+  }
+  return f.clone();
 }
 
 fn change_text(c: &FieldChange) -> String
@@ -305,6 +308,17 @@ fn module_lines(label: String, md: &ModuleDiff, out: &mut List<String>)
   head.extend(&" モジュール ".as_bytes());
   head.extend(&md.module_name.as_bytes());
   out.push(head.to_string_utf8().unwrap_or(""));
+  let mut mi = 0;
+  while mi < md.module_changes.len() {
+    match md.module_changes.get(mi) {
+      Some(c) => {
+        let own = c.clone();
+        out.push(prefixed("  ~ モジュール | ", change_text(&own)));
+      }
+      None => {}
+    }
+    mi = mi + 1;
+  }
   let mut i = 0;
   while i < md.checks_before.len() {
     match md.checks_before.get(i) {

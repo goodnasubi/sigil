@@ -105,6 +105,31 @@ fn expr(e: &Expr, all: (u32, u32), out: &mut Vec<Scope>) {
     }
 }
 
+/// 位置（1 始まりの行・列）が、関数・メソッドの宣言（`fn` から本体の `{` の前まで）の中なら、その宣言の始まりの位置。
+/// hover の「宣言」の分岐と、契約の行の項目同定（`SpecItem::span` との一致。本文の一致ではなく位置で決める）が共有する。
+fn decl_span(file: &File, toks: &[Token], line: u32, col: u32) -> Option<crate::error::Span> {
+    for f in fns(file) {
+        let open = f.body.open_line;
+        // 本体の `{` は、開き行の最初の `{`。その位置とそれより右（1 行の本体）は宣言ではない。
+        let brace = toks
+            .iter()
+            .find(|t| t.span.line == open && matches!(&t.tok, Tok::Punct("{")))
+            .map_or(u32::MAX, |t| t.span.col);
+        let right = line == open && col >= brace;
+        if f.span.line <= line && line <= open && !right {
+            return Some(f.span);
+        }
+    }
+    None
+}
+
+/// 文書の位置（1 始まり）が関数・メソッドの宣言の中なら、その宣言の始まりの位置（`sigil spec` の `span`）。
+pub fn declaration_at(text: &str, line: u32, col: u32) -> Option<crate::error::Span> {
+    let file = crate::parse(text).ok()?;
+    let toks = lex(text).ok()?.tokens;
+    decl_span(&file, &toks, line, col)
+}
+
 fn fns(file: &File) -> Vec<&FnDecl> {
     let mut v = vec![];
     for it in &file.items {
@@ -180,17 +205,8 @@ pub fn hover(
         }
     }
     // 宣言: `fn` から本体の `{` の前まで。
-    for f in fns(&file) {
-        let open = f.body.open_line;
-        // 本体の `{` は、開き行の最初の `{`。その位置とそれより右（1 行の本体）は宣言ではない。
-        let brace = toks
-            .iter()
-            .find(|t| t.span.line == open && matches!(&t.tok, Tok::Punct("{")))
-            .map_or(u32::MAX, |t| t.span.col);
-        let right = line == open && col >= brace;
-        if f.span.line <= line && line <= open && !right {
-            return item_at(f.span).map(|i| i.text());
-        }
+    if let Some(span) = decl_span(&file, &toks, line, col) {
+        return item_at(span).map(|i| i.text());
     }
     // 型・構造体・列挙型の宣言の名前。
     if let Some(Tok::Ident(n)) = cursor_tok.map(|t| &t.tok) {

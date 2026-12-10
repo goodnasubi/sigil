@@ -218,7 +218,33 @@ pub struct Server<W: Write> {
     inject: Option<String>,
     /// 依存の本文の保持量の上限（バイト）。
     dep_cap: usize,
+    /// hover の契約の行の証明結果の再利用（版つき）。キーは (URI, 文書の本文のダイジェスト, 項目名, 保存済みか)。
+    contract_cache: std::cell::RefCell<HashMap<(String, String, String, bool), String>>,
 }
+
+/// hover の契約の行のために証明器にかけた回数（試験が、同じ版への繰り返し hover で再実行しないことを確かめる）。
+pub static CONTRACT_PROOFS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// 契約の行の判定結果を再利用してよいか。証明器の判定は文書の本文だけで決まるが、次は決まらないので再利用しない:
+/// 反例（再現がディスクのプロジェクトに依る）、時間切れ（壁時計で決まる）、保存済み文書での「再現できなかった」
+/// （`UnreproducedCandidate`・`CounterExampleTooLarge`。再現はディスク上のプロジェクト全体＝依存モジュールを含めて実行するので、
+/// 依存を直して保存すると結果が変わる）。未保存の文書では再現を試みず本文だけで決まるので、後者も再利用してよい。
+pub fn contract_status_reusable(status: &crate::check_status::ItemStatus, saved: bool) -> bool {
+    use crate::check_status::ItemStatus;
+    match status {
+        ItemStatus::CounterExample(_) => false,
+        ItemStatus::Unverified(r) => {
+            !r.starts_with("Timeout")
+                && !(saved
+                    && (r.starts_with("UnreproducedCandidate")
+                        || r.starts_with("CounterExampleTooLarge")))
+        }
+        _ => true,
+    }
+}
+
+/// 契約の行の再利用の上限（項目数。超えたら捨てて作り直す）。
+const CONTRACT_CACHE_MAX: usize = 512;
 
 type Diags = Vec<(String, Vec<Value>)>;
 
@@ -250,6 +276,7 @@ impl<W: Write> Server<W> {
             root: None,
             results: HashMap::new(),
             dep_cap: dep_cap_from(std::env::var(DEP_CAP_ENV).ok().as_deref()),
+            contract_cache: Default::default(),
             inject: std::env::var(INJECT_PANIC_ENV)
                 .ok()
                 .filter(|s| !s.is_empty()),
@@ -450,7 +477,9 @@ impl<W: Write> Server<W> {
         let names = self.results.get(uri).map_or(&[][..], |r| &r.names[..]);
         let mut value = hover::hover(&text, line as u32 + 1, col as u32 + 1, &own, &all, names)?;
         // 契約を持つ自分の関数の宣言なら、契約の検証の状態を 1 行足す（ADR 0094 決定 5。判定は `check_status` に 1 つだけ）。
-        if let Some(line) = self.contract_line(uri, &text, &own, &value) {
+        if let Some(line) =
+            self.contract_line(uri, &text, (line as u32 + 1, col as u32 + 1), &own, &value)
+        {
             if !value.ends_with('\n') {
                 value.push('\n');
             }
@@ -460,16 +489,20 @@ impl<W: Write> Server<W> {
         Some(obj(vec![("contents", md)]))
     }
 
-    /// hover の塊が、この文書の関数・メソッドの `SpecItem` の文そのものなら、その契約の状態の行（`契約の検証: ...`。改行で終わる）。
+    /// カーソルが、この文書の関数・メソッドの**宣言**の上にあり、その宣言の `SpecItem`（位置 `span` で同定する）の文が hover の塊
+    /// そのものなら、その契約の状態の行（`契約の検証: ...`。改行で終わる）。呼び出しの箇所・本文の中・同じ文の別の項目には付けない。
+    /// 型検査・効果検査を通った文書だけ（CLI は通ったファイルだけを証明器にかける）。
     /// 反例の再現はディスクの内容で行う。文書が未保存の編集を含むときは再現できないので `Unverified` に倒れる（保守側）。
+    /// 証明の結果は、文書の本文のダイジェストと項目名に結び付けて再利用する（本文が変われば別のキーになり、古い結果は出ない）。
+    /// 再利用しないもの: 反例（再現がディスクのプロジェクトに依る）と時間切れ（壁時計で決まる）。
     fn contract_line(
         &self,
         uri: &str,
         text: &str,
+        at: (u32, u32),
         own: &crate::spec::Spec,
         value: &str,
     ) -> Option<String> {
-        // 型検査・効果検査を通った入口だけ（CLI は通ったファイルだけを証明器にかける。通っていない文書に状態を付けない）。
         let passed = self
             .results
             .get(uri)
@@ -477,15 +510,25 @@ impl<W: Write> Server<W> {
         if !passed {
             return None;
         }
-        let item = own
-            .items
-            .iter()
-            .find(|i| matches!(i.body, crate::spec::Body::Fn { .. }) && i.text() == value)?;
+        let span = hover::declaration_at(text, at.0, at.1)?;
+        let item = own.items.iter().find(|i| {
+            i.span == span && matches!(i.body, crate::spec::Body::Fn { .. }) && i.text() == value
+        })?;
         let path = uri_to_path(uri)?;
-        let file = crate::parse(text).ok()?;
-        let root = self.root_for(&path, text);
         let on_disk = std::fs::read_to_string(&path).ok();
         let saved = on_disk.as_deref() == Some(text);
+        let key = (
+            uri.to_string(),
+            crate::check_status::source_digest(text),
+            item.name.clone(),
+            saved,
+        );
+        if let Some(l) = self.contract_cache.borrow().get(&key) {
+            return Some(l.clone());
+        }
+        let file = crate::parse(text).ok()?;
+        let root = self.root_for(&path, text);
+        CONTRACT_PROOFS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let ci = crate::check_status::contract_item_for(
             &file,
             &item.name,
@@ -494,7 +537,16 @@ impl<W: Write> Server<W> {
                 saved && crate::check_status::reproduces_in_project(&root, &path, name, inputs)
             },
         )?;
-        Some(format!("契約の検証: {}\n", ci.status.display()))
+        let line = format!("契約の検証: {}\n", ci.status.display());
+        let reusable = contract_status_reusable(&ci.status, saved);
+        if reusable {
+            let mut c = self.contract_cache.borrow_mut();
+            if c.len() >= CONTRACT_CACHE_MAX {
+                c.clear();
+            }
+            c.insert(key, line.clone());
+        }
+        Some(line)
     }
 
     /// 閉じた文書は入口でなくなる。その文書に出していた診断を消し、その文書を読んでいた入口は検査し直す。
@@ -502,6 +554,7 @@ impl<W: Write> Server<W> {
         if self.docs.remove(uri).is_none() {
             return;
         }
+        self.contract_cache.get_mut().retain(|k, _| k.0 != uri);
         let old = self.results.remove(uri);
         let mut affected: Vec<String> = old
             .iter()

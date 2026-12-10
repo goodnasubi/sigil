@@ -23,10 +23,11 @@ pub fn parse_trust_base_list(content: &str) -> Vec<String> {
 /// ファイルが存在しない場合は空のベクタを返す。
 pub fn load_trust_base_file(root: &Path) -> Result<Vec<String>, String> {
     let path = root.join(TRUST_BASE_FILE);
+    // 存在しない（リンク切れを含む）なら空。あるなら根の下の実体だけを読む（根の外へのリンクは拒否。Issue #1010）。
     if !path.exists() {
         return Ok(Vec::new());
     }
-    match std::fs::read_to_string(&path) {
+    match crate::modpath::read_inside_root(root, &path) {
         Ok(content) => Ok(parse_trust_base_list(&content)),
         Err(e) => Err(format!("{}: 読めない: {e}", path.display())),
     }

@@ -340,17 +340,28 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
             let path = &args[i];
-            let Some(src) = read(path) else {
-                return ExitCode::FAILURE;
+            // 入口は `check`・`run` と同じ `modpath::load` の確認で読む（開いたファイルから読み、同じ開いたファイルで実体が根の下か
+            // 確かめる。読んだ本文と確認した実体が別のファイルにならない。Issue #1010）。
+            let src = match sigil::modpath::spec_source(
+                &root_dir(root),
+                std::path::Path::new(path),
+                &mut || {},
+            ) {
+                Ok(s) => s,
+                Err(sigil::modpath::LoadError::Io(m)) => {
+                    eprintln!("{path}: 読めない: {m}");
+                    return ExitCode::FAILURE;
+                }
+                Err(sigil::modpath::LoadError::Lang(e)) => {
+                    eprintln!("{path}:{e}");
+                    return ExitCode::FAILURE;
+                }
             };
-            let result = sigil::modpath::verify(&src, &root_dir(root), std::path::Path::new(path))
-                .and_then(|()| {
-                    if json {
-                        sigil::spec::extract(&src).map(|s| format!("{}\n", s.to_json()))
-                    } else {
-                        sigil::spec::spec(&src)
-                    }
-                });
+            let result = if json {
+                sigil::spec::extract(&src).map(|s| format!("{}\n", s.to_json()))
+            } else {
+                sigil::spec::spec(&src)
+            };
             match result {
                 Ok(out) => {
                     print!("{out}");

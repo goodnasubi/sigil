@@ -319,6 +319,16 @@ pub fn read_source(path: &Path) -> Result<String, String> {
     read_bounded(&mut h, path)
 }
 
+/// 根の下の補助ファイル（`trust-base.list` など。モジュールではない）を、`load` と同じ確認で読む:
+/// 開いたファイルが通常ファイルで、実体が根の下にあり、確認と読み込みが同じ開いたファイルであること（Issue #1010）。
+/// 根の外へのリンクは読まずに拒否する。
+pub fn read_inside_root(root: &Path, file: &Path) -> Result<String, String> {
+    let mut h = open_nonblocking(file).map_err(|e| e.to_string())?;
+    check_regular(&h, file)?;
+    real_inside_root(root, file, Some(&h))?;
+    read_bounded(&mut h, file)
+}
+
 /// ファイルを開き、**その開いたファイルから**読み、同じ開いたファイルを実体の確認に使う
 /// （ADR 0021 の 2-2b の条件: 確認と読み込みを同じ開いたファイルで）。
 pub fn load(root: &Path, file: &Path) -> Result<(String, crate::ast::File), LoadError> {
@@ -333,6 +343,16 @@ pub fn load_with_hook(
     between: &mut dyn FnMut(),
 ) -> Result<(String, crate::ast::File), LoadError> {
     load_full(root, file, between, &mut |_| {})
+}
+
+/// `sigil spec` の入口の読み込み: `load` と同じ確認（開いたファイルから読み、同じ開いたファイルで実体が根の下か確かめる）で
+/// 入口のソースを読む。`between` は読んだあと・構文解析の前に呼ばれる（差し替えを試験するための差し込み口。Issue #1010）。
+pub fn spec_source(
+    root: &Path,
+    file: &Path,
+    between: &mut dyn FnMut(),
+) -> Result<String, LoadError> {
+    load_with_hook(root, file, between).map(|(src, _)| src)
 }
 
 /// `load_with_hook` の、読んだ本文を構文解析の前に `sink` へ渡す版（構文解析に失敗した本文も受け取れる。

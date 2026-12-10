@@ -31,6 +31,11 @@ enum Where {
     Val,
 }
 
+/// 借用の型（`&T`・`&mut T`）か。
+fn is_borrow_ty(t: &Ty) -> bool {
+    matches!(t, Ty::Ref(_) | Ty::MutRef(_))
+}
+
 /// 場所の型（コードは出さない）。
 pub fn place_ty_of(p: &Program, f: &Func, pl: &Place) -> Ty {
     let mut ty = f.locals[pl.base].ty.clone();
@@ -584,6 +589,12 @@ impl<'a> FnGen<'a> {
                 self.agg_block(tag, ops, &ftys);
             }
             Rvalue::Ref(pl) | Rvalue::RefMut(pl) => {
+                // 借用の局所そのもの（`&xs`・`&c`。`xs`・`c` が借用）の借用は、渡し直し（再借用）で、結果は同じ借用の値。
+                // 局所の番地を積むと「借用への借用」になり、受け取った側が借用の値を対象の値と読み違える（Issue #1014）。
+                if pl.proj.is_empty() && is_borrow_ty(self.ty_of(pl.base)) {
+                    self.load_local(pl.base);
+                    return;
+                }
                 let (w, pty) = self.resolve(pl);
                 match w {
                     // `Unit` は値を持たない（局所も枠もない）。借用は読まれない番地（0）を積む（`load_addr` が捨てる）。
@@ -2455,7 +2466,7 @@ impl<'a> FnGen<'a> {
         for b in &f.blocks {
             for s in &b.stmts {
                 if let Stmt::Assign(_, Rvalue::Ref(p) | Rvalue::RefMut(p)) = s {
-                    if p.proj.is_empty() {
+                    if p.proj.is_empty() && !is_borrow_ty(&f.locals[p.base].ty) {
                         addressed[p.base] = true;
                     }
                 }

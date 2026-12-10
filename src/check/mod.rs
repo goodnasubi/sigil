@@ -269,6 +269,8 @@ const PRELUDE_TYPES: &[&str] = &[
     // 外部プロセス起動の型（ADR 0088）。実体は `std.os.process`。
     "ProcessOutput",
     "ProcessError",
+    "RunOptions",
+    "EnvPair",
     // UDP の型（ADR 0057 決定 1）。実体は `std.os.net`。
     "UdpSocket",
     "UdpClient",
@@ -339,7 +341,7 @@ pub(crate) fn home_types(embedded: bool, mname: &str) -> &'static [&'static str]
     } else if mname == CLOCK_MODULE {
         &["ClockAdjustError", "ClockSlewStatus"]
     } else if mname == PROCESS_MODULE {
-        &["ProcessOutput", "ProcessError"]
+        &["ProcessOutput", "ProcessError", "RunOptions", "EnvPair"]
     } else if mname == crate::stdlib::embedded::WEB_MODULE {
         crate::stdlib::WEB_TYPES
     } else if mname == crate::stdlib::embedded::JSON_MODULE {

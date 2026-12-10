@@ -338,6 +338,31 @@ impl Ck {
                 ],
             },
         );
+        self.types.insert(
+            "EnvPair".into(),
+            TypeDef::Struct {
+                params: vec![],
+                fields: vec![
+                    ("name".to_string(), Ty::Str),
+                    ("value".to_string(), Ty::Str),
+                ],
+            },
+        );
+        self.types.insert(
+            "RunOptions".into(),
+            TypeDef::Struct {
+                params: vec![],
+                fields: vec![
+                    ("cwd".to_string(), Ty::Str),
+                    (
+                        "env".to_string(),
+                        Ty::Named("List".into(), vec![Ty::Named("EnvPair".into(), vec![])]),
+                    ),
+                    ("timeout_ms".to_string(), Ty::Int),
+                    ("max_output".to_string(), Ty::Int),
+                ],
+            },
+        );
         // `AeadError` も腕を `match` できる列挙（ADR 0058 決定 2）。`NetError` と同じ作法で、表の行は残して
         // 型の定義だけを列挙に置き換える。実体は `std.crypto` の同じ並びの宣言（lower が名前で結ぶ）。
         self.types.insert(

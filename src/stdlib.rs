@@ -125,6 +125,8 @@ pub const OPAQUE_TYPES: &[(&str, usize, Layer)] = &[
     // 外部プロセス起動（ADR 0088）。`ProcessError` は腕を `match` できる列挙、`ProcessOutput` は欄を読める構造体。
     ("ProcessOutput", 0, Layer::Os),
     ("ProcessError", 0, Layer::Os),
+    ("RunOptions", 0, Layer::Os),
+    ("EnvPair", 0, Layer::Os),
     // UDP（ADR 0057 決定 1）。`UdpSocket`・`UdpClient` は 1 つの値が 1 つの fd を所有し、破棄で閉じる（`TcpClient` と同じ性質）。
     // `UdpReceiveError` は腕を `match` できる列挙（`UDP_RECEIVE_ERROR_ARMS`）。
     ("UdpSocket", 0, Layer::Os),
@@ -434,6 +436,10 @@ pub const PROCESS_ERROR_ARMS: &[&str] = &[
 /// `ProcessError` のうち `Int`・`Bool` を持つ腕。
 pub const PROCESS_ERROR_PAYLOAD_ARM: &str = "Signaled";
 /// `ProcessOutput` のフィールド（`code: Int`・`stdout: Bytes`・`stderr: Bytes`・`descendants_killed: Bool`。ADR 0088 決定 1）。
+/// `RunOptions` のフィールド（`cwd: String`・`env: List<EnvPair>`・`timeout_ms: Int`・`max_output: Int`。ADR 0088 決定 1）。
+pub const RUN_OPTIONS_FIELDS: &[&str] = &["cwd", "env", "timeout_ms", "max_output"];
+/// `EnvPair` のフィールド（`name: String`・`value: String`）。
+pub const ENV_PAIR_FIELDS: &[&str] = &["name", "value"];
 pub const PROCESS_OUTPUT_FIELDS: &[&str] = &["code", "stdout", "stderr", "descendants_killed"];
 /// `ClockSlewStatus` のフィールド（すべて `Int`。ADR 0075 決定 2）。並びは `std.os.clock` の宣言と同じ。
 pub const CLOCK_SLEW_STATUS_FIELDS: &[&str] = &["clock_state", "applied_rate_ppb"];
@@ -833,7 +839,7 @@ pub const NAMESPACED_FNS: &[(Layer, &str, &str, &str)] = &[
     (
         Layer::Os,
         "process",
-        "run(program: &String, args: &List<String>, env: &List<(String, String)>, cwd: &String, timeout_ms: Int, max_output: Int) -> Result<ProcessOutput, ProcessError>",
+        "run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<ProcessOutput, ProcessError>",
         "process",
     ),
     (
@@ -1903,6 +1909,8 @@ mod tests {
             "process.run",
             "ProcessOutput",
             "ProcessError",
+            "RunOptions",
+            "EnvPair",
             "fs.read",
             "fs.write",
             "fs.read_bytes",
@@ -2374,6 +2382,8 @@ mod tests {
                         | "ClockSlewStatus"
                         | "ProcessOutput"
                         | "ProcessError"
+                        | "RunOptions"
+                        | "EnvPair"
                         | "PgConfig"
                         | "PgConnectLimits"
                         | "PgConn"

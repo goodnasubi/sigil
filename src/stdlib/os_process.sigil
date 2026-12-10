@@ -32,6 +32,18 @@ pub enum ProcessError {
   SpawnFailed,
 }
 
+pub struct EnvPair {
+  name: String,
+  value: String,
+}
+
+pub struct RunOptions {
+  cwd: String,
+  env: List<EnvPair>,
+  timeout_ms: Int,
+  max_output: Int,
+}
+
 pub struct ProcessOutput {
   code: Int,
   stdout: Bytes,

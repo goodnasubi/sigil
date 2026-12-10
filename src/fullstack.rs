@@ -550,6 +550,7 @@ const SERVER_MODULES: &[&str] = &[
     "std.os.thread",
     "std.os.sched",
     "std.os.random",
+    "std.os.process",
     "std.pg",
     "std.web",
     "std.http",

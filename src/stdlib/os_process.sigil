@@ -1,0 +1,418 @@
+module std.os.process
+  targets server
+  trust base
+
+// 外部プロセス起動 `process.run` の Sigil 実装（ADR 0088、Issue #1006）。ネイティブと評価器で共用する（`std.os.net` と同じ作法で、
+// 評価器は `raw.syscall` の許可表の行でこのコードをそのまま動かす）。シェルを介さない。
+//
+// - 実行ファイルは絶対パスで、起動時に一度だけ読む環境変数 `SIGIL_PROCESS_ALLOW`（`:` 区切りの絶対パス）と完全一致したものだけ
+//   （未設定・空は全拒否。不正な項目が 1 つでもあれば全体が無効で全拒否）。ブラウザなどの外部入力が実行ファイルを選ぶ道は無い。
+// - 子の環境は空で、`env` に明示した組だけ。標準入力は /dev/null、標準出力・標準エラーは上限付きのパイプ。fd 0・1・2 以外は
+//   `execve` で閉じる（close-on-exec）。作業ディレクトリは `cwd` を明示する。
+// - 同時起動数の上限は 4（`SIGIL_PROCESS_MAX` で 1〜4 に下げられる。範囲外・解析不能は 1）。超過は待たせず `Busy`。
+// - `timeout_ms`（1〜30000）と猶予 100 ミリ秒は単調時計で測る。強制終了は子のプロセスグループへの `SIGKILL`。保証するのは
+//   同一グループに残り、かつ出力のパイプを握る子孫まで（ADR 0088 決定 4）。
+// - 出力の合計は `max_output`（1〜16 MiB）まで。超過は `OutputTooLarge`。
+// - システムコールの番号（x86-64）: read 0、write 1、close 3、poll 7、fcntl 72、chdir 80、openat 257、pipe2 293、dup3 292、fork 57、
+//   execve 59、wait4 61、kill 62、setpgid 109、close_range 436、clock_gettime 228、exit 60。
+// - 状態（許可リスト・上限・枠の数）は、最初の呼び出しで作る塊に持つ。初回の同時呼び出しは競合しうるので、サーバーは待ち受けの
+//   前に 1 回呼んで作っておく（ADR 0088 補足）。
+// 利用者のモジュールからは `use std.*` できない（ADR 0016 決定 3）。
+
+use std.core.string.free;
+use std.os.env.get;
+
+pub enum ProcessError {
+  NotAllowed,
+  BadArgument,
+  Busy,
+  Timeout,
+  OutputTooLarge,
+  Signaled(Int, Bool),
+  SpawnFailed,
+}
+
+pub struct ProcessOutput {
+  code: Int,
+  stdout: Bytes,
+  stderr: Bytes,
+  descendants_killed: Bool,
+}
+
+// 状態の塊の語: 0 許可リストが有効か(1/0), 1 許可リストの塊, 2 その長さ, 3 同時起動の上限, 4 枠の数(原子的), 5 診断を出したか(原子的)
+global mut STATE: Int = 0
+
+fn unit()
+  intent "Unit の値を作る"
+  requires none
+  ensures none
+  effects none
+{
+}
+
+fn alloc_words(n: Int) -> Addr
+  intent "n 語の 0 初期化した領域を取る"
+  requires n > 0
+  ensures none
+  effects none
+  unchecked "8 バイト整列の n*8 バイトを確保し 0 で埋める"
+{
+  let a = raw.alloc(n * 8, 8);
+  raw.set(a, 0, n * 8);
+  return a;
+}
+
+fn free_words(a: Addr, n: Int)
+  intent "alloc_words で取った領域を返す"
+  requires n > 0
+  ensures none
+  effects none
+  unchecked "a は alloc_words(n) の結果"
+{
+  raw.free(a, n * 8, 8);
+}
+
+fn word(a: Addr, i: Int) -> Int
+  intent "領域の i 語目を読む"
+  requires i >= 0
+  ensures none
+  effects none
+  unchecked "a は i 語目を含む"
+{
+  return raw.load_i64(raw.offset(a, i * 8));
+}
+
+fn set_word(a: Addr, i: Int, v: Int)
+  intent "領域の i 語目を書く"
+  requires i >= 0
+  ensures none
+  effects none
+  unchecked "a は i 語目を含む"
+{
+  raw.store_i64(raw.offset(a, i * 8), v);
+}
+
+fn at(base: Int, i: Int) -> Addr
+  intent "整数の番地 base の i バイト先"
+  requires none
+  ensures none
+  effects none
+  unchecked "番地の計算のみ"
+{
+  return raw.int_to_addr(base + i);
+}
+
+// --- 許可リストと上限（起動時に一度だけ読む）---
+
+fn byte_at(base: Int, i: Int) -> Int
+  intent "整数の番地 base の i バイト目"
+  requires none
+  ensures none
+  effects none
+  unchecked "base+i は読める"
+{
+  return raw.load_u8(at(base, i));
+}
+
+fn abs_ok(base: Int, len: Int) -> Bool
+  intent "base..base+len が絶対パス（先頭 '/'、NUL・'..' の成分・空の成分なし、4096 バイト以下）か"
+  requires none
+  ensures none
+  effects none
+  unchecked "base..base+len は読める"
+{
+  if len < 1 || len > 4096 {
+    return false;
+  }
+  if byte_at(base, 0) != 47 {
+    return false;
+  }
+  let mut i = 1;
+  let mut start = 1;
+  while i <= len {
+    let mut c = 47;
+    if i < len {
+      c = byte_at(base, i);
+    }
+    if c == 0 {
+      return false;
+    }
+    if c == 47 {
+      let seg = i - start;
+      if seg == 0 && len != 1 {
+        return false;
+      }
+      if seg == 2 && byte_at(base, start) == 46 && byte_at(base, start + 1) == 46 {
+        return false;
+      }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn name_bytes_allow() -> Addr
+  intent "環境変数名 SIGIL_PROCESS_ALLOW の領域（19 バイト）を作る"
+  requires none
+  ensures none
+  effects none
+  unchecked "19 バイトを確保して書く。呼び出し側が返す"
+{
+  let a = raw.alloc(19, 1);
+  let n = "SIGIL_PROCESS_ALLOW".as_bytes();
+  let mut i = 0;
+  while i < 19 {
+    raw.store_u8(raw.offset(a, i), n.get(i).unwrap_or(0));
+    i = i + 1;
+  }
+  return a;
+}
+
+fn name_bytes_max() -> Addr
+  intent "環境変数名 SIGIL_PROCESS_MAX の領域（17 バイト）を作る"
+  requires none
+  ensures none
+  effects none
+  unchecked "17 バイトを確保して書く。呼び出し側が返す"
+{
+  let a = raw.alloc(17, 1);
+  let n = "SIGIL_PROCESS_MAX".as_bytes();
+  let mut i = 0;
+  while i < 17 {
+    raw.store_u8(raw.offset(a, i), n.get(i).unwrap_or(0));
+    i = i + 1;
+  }
+  return a;
+}
+
+fn list_valid(base: Int, len: Int) -> Bool
+  intent "':' 区切りの許可リストが、すべて絶対パスで、空の項・重複がないか"
+  requires none
+  ensures none
+  effects none
+  unchecked "base..base+len は読める"
+{
+  if len == 0 {
+    return false;
+  }
+  let mut i = 0;
+  let mut start = 0;
+  while i <= len {
+    let mut c = 58;
+    if i < len {
+      c = byte_at(base, i);
+    }
+    if c == 58 {
+      if !abs_ok(base + start, i - start) {
+        return false;
+      }
+      let mut js = 0;
+      while js < start {
+        let mut je = js;
+        while je < start - 1 && byte_at(base, je) != 58 {
+          je = je + 1;
+        }
+        if je - js == i - start && same(base + js, base + start, i - start) {
+          return false;
+        }
+        js = je + 1;
+      }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn same(a: Int, b: Int, n: Int) -> Bool
+  intent "a..a+n と b..b+n が同じバイト列か"
+  requires none
+  ensures none
+  effects none
+  unchecked "どちらも n バイト読める"
+{
+  let mut i = 0;
+  while i < n {
+    if raw.load_u8(at(a, i)) != raw.load_u8(at(b, i)) {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn init_state() -> Int
+  intent "状態の塊を一度だけ作って大域に置く。許可リストと同時起動の上限を、環境変数から読む"
+  requires none
+  ensures none
+  effects none
+  unchecked "塊は alloc_words。環境変数の値は get が返した String（頭とデータ）で、読んだ後に free で返す。初回の同時呼び出しの競合は ADR 0088 補足の注意どおり"
+{
+  if STATE != 0 {
+    return STATE;
+  }
+  let st = alloc_words(6);
+  set_word(st, 3, 1);
+  // 許可リスト。
+  let np = name_bytes_allow();
+  let v = get(np, 19);
+  raw.free(np, 19, 1);
+  if raw.addr_to_int(v) != 0 {
+    let data = raw.load_addr(v);
+    let len = raw.load_i64(raw.offset(v, 8));
+    if len > 0 && len <= 65536 && list_valid(raw.addr_to_int(data), len) {
+      let copy = raw.alloc(len, 1);
+      let mut i = 0;
+      while i < len {
+        raw.store_u8(raw.offset(copy, i), raw.load_u8(raw.offset(data, i)));
+        i = i + 1;
+      }
+      set_word(st, 0, 1);
+      set_word(st, 1, raw.addr_to_int(copy));
+      set_word(st, 2, len);
+    }
+    free(v);
+  }
+  // 同時起動の上限。範囲外・解析不能は 1。
+  let mp = name_bytes_max();
+  let m = get(mp, 17);
+  raw.free(mp, 17, 1);
+  let mut maxc = 4;
+  if raw.addr_to_int(m) != 0 {
+    let data = raw.load_addr(m);
+    let len = raw.load_i64(raw.offset(m, 8));
+    let mut valid = len == 1;
+    let mut value = 0;
+    if valid {
+      value = raw.load_u8(data) - 48;
+      if value < 1 || value > 4 {
+        valid = false;
+      }
+    }
+    free(m);
+    if valid {
+      maxc = value;
+    } else {
+      maxc = 1;
+    }
+  }
+  set_word(st, 3, maxc);
+  if STATE != 0 {
+    // 競合に負けた。作った塊を返して、先にできたものを使う。
+    let own = word(st, 1);
+    if own != 0 {
+      raw.free(raw.int_to_addr(own), word(st, 2), 1);
+    }
+    free_words(st, 6);
+    return STATE;
+  }
+  STATE = raw.addr_to_int(st);
+  return STATE;
+}
+
+fn state() -> Addr
+  intent "状態の塊（なければ作る）"
+  requires none
+  ensures none
+  effects none
+  unchecked "init_state の結果は有効な塊"
+{
+  return raw.int_to_addr(init_state());
+}
+
+fn allowed(prog: Int, plen: Int) -> Bool
+  intent "プログラムのパスが許可リストの項のどれかと完全一致するか。リストが無効なら必ず偽"
+  requires none
+  ensures none
+  effects none
+  unchecked "prog..prog+plen は読める。許可リストの塊は起動後に書き換えない"
+{
+  let st = state();
+  if word(st, 0) != 1 {
+    return false;
+  }
+  let base = word(st, 1);
+  let len = word(st, 2);
+  let mut i = 0;
+  let mut start = 0;
+  while i <= len {
+    let mut c = 58;
+    if i < len {
+      c = byte_at(base, i);
+    }
+    if c == 58 {
+      if i - start == plen && same(base + start, prog, plen) {
+        return true;
+      }
+      start = i + 1;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn diagnose_once()
+  intent "許可リストが無効のとき、最初の 1 回だけ固定文を標準エラーに出す"
+  requires none
+  ensures none
+  effects none
+  unchecked "枠の数と同じ作法の原子的な旗。固定文を書いて返す"
+{
+  let st = state();
+  if word(st, 0) == 1 {
+    return;
+  }
+  if raw.atomic_cas_i64(raw.offset(st, 40), 0, 1) != 0 {
+    return;
+  }
+  let msg = "sigil: process: SIGIL_PROCESS_ALLOW が未設定・空・不正のため process.run は全て拒否される\n".as_bytes();
+  let n = msg.byte_len();
+  let b = raw.alloc(n, 1);
+  let mut i = 0;
+  while i < n {
+    raw.store_u8(raw.offset(b, i), msg.get(i).unwrap_or(0));
+    i = i + 1;
+  }
+  raw.syscall(1, 2, raw.addr_to_int(b), n, 0, 0, 0);
+  raw.free(b, n, 1);
+}
+
+fn take_slot() -> Bool
+  intent "同時起動の枠を 1 つ取る。上限に達していれば取らずに偽（待たない）"
+  requires none
+  ensures none
+  effects none
+  unchecked "枠の数の語に対する原子操作（比較交換）だけ"
+{
+  let st = state();
+  let a = raw.offset(st, 32);
+  let maxc = word(st, 3);
+  while true {
+    let cur = raw.atomic_load_i64(a);
+    if cur >= maxc {
+      return false;
+    }
+    if raw.atomic_cas_i64(a, cur, cur + 1) == cur {
+      return true;
+    }
+  }
+  return false;
+}
+
+fn give_slot()
+  intent "取った枠を戻す（あらゆる終わり方で 1 回だけ呼ぶ）"
+  requires none
+  ensures none
+  effects none
+  unchecked "枠の数の語に対する原子操作だけ"
+{
+  let st = state();
+  let a = raw.offset(st, 32);
+  while true {
+    let cur = raw.atomic_load_i64(a);
+    if raw.atomic_cas_i64(a, cur, cur - 1) == cur {
+      return;
+    }
+  }
+}

@@ -122,6 +122,9 @@ pub const OPAQUE_TYPES: &[(&str, usize, Layer)] = &[
     // 壁時計補正の公開型（ADR 0075 決定 2）。
     ("ClockAdjustError", 0, Layer::Os),
     ("ClockSlewStatus", 0, Layer::Os),
+    // 外部プロセス起動（ADR 0088）。`ProcessError` は腕を `match` できる列挙、`ProcessOutput` は欄を読める構造体。
+    ("ProcessOutput", 0, Layer::Os),
+    ("ProcessError", 0, Layer::Os),
     // UDP（ADR 0057 決定 1）。`UdpSocket`・`UdpClient` は 1 つの値が 1 つの fd を所有し、破棄で閉じる（`TcpClient` と同じ性質）。
     // `UdpReceiveError` は腕を `match` できる列挙（`UDP_RECEIVE_ERROR_ARMS`）。
     ("UdpSocket", 0, Layer::Os),
@@ -417,6 +420,21 @@ pub const CLOCK_ADJUST_ERROR_ARMS: &[&str] = &[
 ];
 /// `ClockAdjustError` のうち `Int` を 1 つ持つ腕。
 pub const CLOCK_ADJUST_ERROR_PAYLOAD_ARM: &str = "Other";
+/// `ProcessError` の腕（ADR 0088 決定 1）。並びは `std.os.process` の宣言と同じ。`Signaled` だけが `Int`（シグナル番号）と
+/// `Bool`（`descendants_killed`）を持つ（`PROCESS_ERROR_PAYLOAD_ARM`）。
+pub const PROCESS_ERROR_ARMS: &[&str] = &[
+    "NotAllowed",
+    "BadArgument",
+    "Busy",
+    "Timeout",
+    "OutputTooLarge",
+    "Signaled",
+    "SpawnFailed",
+];
+/// `ProcessError` のうち `Int`・`Bool` を持つ腕。
+pub const PROCESS_ERROR_PAYLOAD_ARM: &str = "Signaled";
+/// `ProcessOutput` のフィールド（`code: Int`・`stdout: Bytes`・`stderr: Bytes`・`descendants_killed: Bool`。ADR 0088 決定 1）。
+pub const PROCESS_OUTPUT_FIELDS: &[&str] = &["code", "stdout", "stderr", "descendants_killed"];
 /// `ClockSlewStatus` のフィールド（すべて `Int`。ADR 0075 決定 2）。並びは `std.os.clock` の宣言と同じ。
 pub const CLOCK_SLEW_STATUS_FIELDS: &[&str] = &["clock_state", "applied_rate_ppb"];
 /// `UdpReceiveError` の腕（ADR 0057 決定 2）。並びは `std.os.net` の宣言と同じ。
@@ -810,6 +828,14 @@ pub const NAMESPACED_FNS: &[(Layer, &str, &str, &str)] = &[
     ),
     (Layer::Os, "env", "args() -> List<String>", "env"),
     (Layer::Os, "process", "exit(code: Int) -> Unit", "process"),
+    // 外部プロセス起動（ADR 0088 決定 1。実体は `std.os.process.run`、lower が名前で結ぶ）。実行ファイルは絶対パス、
+    // 環境変数は `(名前, 値)` の組の一覧、`cwd` は絶対パス。許可リスト・上限は ADR 0088 決定 2〜4。
+    (
+        Layer::Os,
+        "process",
+        "run(program: &String, args: &List<String>, env: &List<(String, String)>, cwd: &String, timeout_ms: Int, max_output: Int) -> Result<ProcessOutput, ProcessError>",
+        "process",
+    ),
     (
         Layer::Os,
         "fs",
@@ -1874,6 +1900,9 @@ mod tests {
             "env.get",
             "env.args",
             "process.exit",
+            "process.run",
+            "ProcessOutput",
+            "ProcessError",
             "fs.read",
             "fs.write",
             "fs.read_bytes",
@@ -2343,6 +2372,8 @@ mod tests {
                         | "NetError"
                         | "ClockAdjustError"
                         | "ClockSlewStatus"
+                        | "ProcessOutput"
+                        | "ProcessError"
                         | "PgConfig"
                         | "PgConnectLimits"
                         | "PgConn"

@@ -67,6 +67,8 @@ pub const NET_MODULE: &str = "std.os.net";
 pub const RANDOM_MODULE: &str = "std.os.random";
 /// OS 壁時計の最小境界（ADR 0037 6-6a）。
 pub const CLOCK_MODULE: &str = "std.os.clock";
+/// 外部プロセス起動 `process.run` の実体（ADR 0088）。評価器とネイティブが同じ Sigil の関数を動かす。
+pub const PROCESS_MODULE: &str = "std.os.process";
 /// `net.listen` の実体（結合後の名前）。lower が名前で結ぶ。
 pub const NET_LISTEN_FN: &str = "std.os.net.listen";
 /// fd を所有する値（`TcpListener`・`TcpStream`・`TcpClient`）の破棄で呼ぶ関数（結合後の名前）。ネイティブは `sigil_rt_net_close` の
@@ -253,6 +255,7 @@ pub const EMBEDDED: &[(&str, &str)] = &[
     (NET_MODULE, include_str!("os_net.sigil")),
     (RANDOM_MODULE, include_str!("os_random.sigil")),
     (CLOCK_MODULE, include_str!("os_clock.sigil")),
+    (PROCESS_MODULE, include_str!("os_process.sigil")),
     (HTTP_LIMITS_MODULE, include_str!("http_limits.sigil")),
     (HTTP_MODULE, include_str!("http.sigil")),
     (JSON_MODULE, include_str!("json.sigil")),
@@ -294,6 +297,7 @@ pub fn implicit_roots(opts: &crate::effects::Options) -> Vec<&'static str> {
             NET_MODULE,
             RANDOM_MODULE,
             CLOCK_MODULE,
+            PROCESS_MODULE,
             HTTP_LIMITS_MODULE,
             HTTP_MODULE,
             PG_MODULE,

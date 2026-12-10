@@ -50,7 +50,7 @@ pub fn rel_ok(p: &String) -> Bool
 }
 
 pub fn file_status(dir: &String, rel: &String) -> Int
-  intent "許可ディレクトリ dir の相対パス rel が、シンボリックリンクを辿らず読めるファイルか。0 可、403 安全でない・範囲外・リンク、404 無い"
+  intent "許可ディレクトリ dir の相対パス rel が、シンボリックリンクを辿らず読めるファイルか。0 可、403 安全でない・範囲外・リンク・通常のファイルでないもの、404 無い"
   requires none
   ensures none
   effects fs
@@ -58,28 +58,94 @@ pub fn file_status(dir: &String, rel: &String) -> Int
   if !rel_ok(&rel) {
     return 403;
   }
-  match Dir.open(&Path.new(&dir)) {
-    Err(_) => {
-      return 404;
+  // 親ディレクトリを O_NOFOLLOW で開き（中間のリンク・'..' の脱出は拒否）、最終成分を一覧から探して通常のファイルか確かめる。
+  // 最終成分を open しないので、FIFO・デバイスで開く側が止まらず、ディレクトリ・リンクは 403 になる。
+  let rb = rel.as_bytes();
+  let rn = rb.byte_len();
+  let mut cut = 0;
+  let mut i = 0;
+  while i < rn {
+    if rb.get(i).unwrap_or(0) == 47 {
+      cut = i + 1;
     }
-    Ok(d) => {
-      // 中間の成分のリンクと '..' の脱出は Dir.open_file が O_NOFOLLOW で拒否する。最終の成分もリンクは辿らない（既定）。
-      let opts = OpenOptions.new();
-      match d.open_file(&Path.new(&rel), &opts) {
-        Ok(f) => {
-          let _ = f.close();
-          let _ = d.close();
-          return 0;
-        }
-        Err(IoError.NotFound(_)) => {
-          let _ = d.close();
-          return 404;
-        }
-        Err(_) => {
-          let _ = d.close();
-          return 403;
+    i = i + 1;
+  }
+  let mut parent = dir.clone();
+  let mut name = rel.clone();
+  if cut > 0 {
+    match rb.slice(0, cut - 1) {
+      Ok(pb) => {
+        match pb.to_string_utf8() {
+          Ok(ps) => {
+            parent = Path.new(&dir).join(&ps).as_bytes().to_string_utf8().unwrap_or("");
+          }
+          Err(_) => {
+            return 403;
+          }
         }
       }
+      Err(_) => {
+        return 403;
+      }
+    }
+    match rb.slice(cut, rn) {
+      Ok(nb) => {
+        match nb.to_string_utf8() {
+          Ok(ns) => {
+            name = ns;
+          }
+          Err(_) => {
+            return 403;
+          }
+        }
+      }
+      Err(_) => {
+        return 403;
+      }
+    }
+  }
+  match Dir.open(&Path.new(&parent)) {
+    Err(IoError.NotFound(_)) => {
+      return 404;
+    }
+    Err(_) => {
+      return 403;
+    }
+    Ok(d) => {
+      let mut found = 404;
+      let mut go = true;
+      while go {
+        match d.read_entries(256) {
+          Err(_) => {
+            let _ = d.close();
+            return 403;
+          }
+          Ok(entries) => {
+            if entries.len() == 0 {
+              go = false;
+            }
+            let mut k = 0;
+            while k < entries.len() {
+              match entries.get(k) {
+                Some(e) => {
+                  if e.name() == name {
+                    if e.is_file() && !e.is_symlink() {
+                      found = 0;
+                    } else {
+                      found = 403;
+                    }
+                    go = false;
+                  }
+                }
+                None => {}
+              }
+              k = k + 1;
+            }
+          }
+        }
+      }
+      let _ = d.close();
+      return found;
     }
   }
 }
@@ -215,7 +281,7 @@ pub struct Config {
 }
 
 pub fn parse_config(argv: &List<String>) -> Option<Config>
-  intent "起動引数を読む。許可するのは --allow-dir <絶対パス>（複数可）・--compiler <絶対パス>・--port <0..65535> だけで、それ以外（--trust-base を含む）は拒否する（起動構成で固定。ADR 0043 決定 4）"
+  intent "起動引数を読む（重複する --allow-dir・--compiler・--port は拒否）。許可するのは --allow-dir <絶対パス>（複数可）・--compiler <絶対パス>・--port <0..65535> だけで、それ以外（--trust-base を含む）は拒否する（起動構成で固定。ADR 0043 決定 4）"
   requires none
   ensures none
   effects none
@@ -223,6 +289,8 @@ pub fn parse_config(argv: &List<String>) -> Option<Config>
   let mut dirs = List.new();
   let mut compiler = "";
   let mut port = 8080;
+  let mut seen_compiler = false;
+  let mut seen_port = false;
   let mut i = 0;
   while i < argv.len() {
     if i + 1 >= argv.len() {
@@ -246,15 +314,32 @@ pub fn parse_config(argv: &List<String>) -> Option<Config>
       if !abs_ok(&value) {
         return None;
       }
+      let mut k = 0;
+      while k < dirs.len() {
+        match dirs.get(k) {
+          Some(d) => {
+            if d == value {
+              return None;
+            }
+          }
+          None => {}
+        }
+        k = k + 1;
+      }
       dirs.push(value.clone());
     } else {
       if flag == "--compiler" {
-        if !abs_ok(&value) {
+        if !abs_ok(&value) || seen_compiler {
           return None;
         }
+        seen_compiler = true;
         compiler = value.clone();
       } else {
         if flag == "--port" {
+          if seen_port {
+            return None;
+          }
+          seen_port = true;
           match value.parse_int() {
             Ok(n) => {
               if n < 0 || n > 65535 {
@@ -362,7 +447,11 @@ pub fn query_value(q: &Bytes, key: &String) -> Option<String>
           out.push(h * 16 + l);
           j = j + 3;
         } else {
-          out.push(c);
+          if c == 43 {
+            out.push(32);
+          } else {
+            out.push(c);
+          }
           j = j + 1;
         }
       }
@@ -467,7 +556,9 @@ fn handle(r: &HttpRequest) -> HttpResponse
             }
           }
         }
-        None => {}
+        None => {
+          return error_response(403, &"Forbidden");
+        }
       }
       if idx < 0 || idx >= cfg.dirs.len() {
         return error_response(403, &"Forbidden");
@@ -508,7 +599,7 @@ pub fn probe(dir: String, rel: String) -> Int
 }
 
 fn warm_up(cfg: &Config) -> Int
-  intent "待ち受けの前に process.run を 1 回単独で呼ぶ（状態の初回作成の競合を避ける。ADR 0089 決定 6）。コンパイラが許可リストに無い・起動できないときは起動を拒否する（0 可、4 許可なし、5 起動できない）"
+  intent "待ち受けの前に process.run を 1 回単独で呼ぶ（状態の初回作成の競合を避ける。ADR 0089 決定 6）。コンパイラが許可リストに無い・起動できない・時間切れ・シグナル死・出力超過のときは起動を拒否する（0 可、4 許可なし、5 それ以外の失敗）"
   requires none
   ensures none
   effects process
@@ -519,7 +610,7 @@ fn warm_up(cfg: &Config) -> Int
   return match process.run(&cfg.compiler, &args, &opts) {
     Err(ProcessError.NotAllowed) => 4,
     Err(ProcessError.SpawnFailed) => 5,
-    Err(_) => 0,
+    Err(_) => 5,
     Ok(_) => 0,
   };
 }
@@ -559,6 +650,18 @@ pub fn main() -> Int
       let w = warm_up(&cfg);
       if w != 0 {
         return w;
+      }
+      // process.run はワーカーを最大 30 秒止める。ワーカー数が「同時起動の上限 4 ＋ accept ＋ 予備 1」未満だと、枠が埋まった間に
+      // 5 件目を処理するワーカーが残らず、429 ではなく待ち行列になる（ADR 0088 決定 5）。配備条件として SIGIL_WORKERS ≥ 6 を要求する。
+      match env.get(&"SIGIL_WORKERS").unwrap_or("0").parse_int() {
+        Ok(n) => {
+          if n < 6 {
+            return 7;
+          }
+        }
+        Err(_) => {
+          return 7;
+        }
       }
       match net.listen(&"127.0.0.1", cfg.port, limits().backlog()) {
         Err(_) => {

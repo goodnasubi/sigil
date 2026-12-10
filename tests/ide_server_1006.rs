@@ -8,6 +8,10 @@ use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
+extern "C" {
+    fn mkfifo(path: *const std::os::raw::c_char, mode: u32) -> i32;
+}
+
 struct Fixture {
     root: PathBuf,
     ws: PathBuf,
@@ -24,8 +28,10 @@ fn fixture(tag: &str) -> Fixture {
     std::fs::write(root.join("outside/s.txt"), "secret").unwrap();
     symlink(root.join("outside"), ws.join("link")).unwrap();
     symlink(root.join("outside/s.txt"), ws.join("flink")).unwrap();
+    let fifo = std::ffi::CString::new(ws.join("fifo").to_str().unwrap()).unwrap();
+    assert_eq!(unsafe { mkfifo(fifo.as_ptr(), 0o600) }, 0);
     let compiler = root.join("fake.sh");
-    std::fs::write(&compiler, "#!/bin/sh\necho '{\"spec\":true}'\n").unwrap();
+    std::fs::write(&compiler, "#!/bin/sh\n[ -f \"$0.slow\" ] && sleep 3\nprintf '{\"spec\":true,\"args\":\"%s\",\"pwd\":\"%s\"}' \"$*\" \"$PWD\"\n").unwrap();
     std::fs::set_permissions(&compiler, std::fs::Permissions::from_mode(0o755)).unwrap();
     Fixture { root, ws, compiler }
 }
@@ -37,12 +43,23 @@ fn server_cmd(f: &Fixture, extra: &[&str], allow: &str) -> Command {
         .args(extra)
         .env("SIGIL_PROCESS_ALLOW", allow)
         .env_remove("SIGIL_PROCESS_MAX")
+        .env("SIGIL_WORKERS", "8")
         .stdin(Stdio::null());
     let _ = f;
     c
 }
 
-fn start(f: &Fixture) -> (Child, u16) {
+/// 試験が途中で落ちてもサーバーを残さない。
+struct Server(Child);
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn start(f: &Fixture) -> (Server, u16) {
     let mut c = server_cmd(
         f,
         &[
@@ -71,7 +88,7 @@ fn start(f: &Fixture) -> (Child, u16) {
         .trim()
         .parse()
         .expect("port line");
-    (child, port)
+    (Server(child), port)
 }
 
 fn get(port: u16, target: &str) -> (u16, String) {
@@ -96,11 +113,18 @@ fn parse(s: &mut TcpStream) -> (u16, String) {
 #[test]
 fn serves_spec_and_rejects_escapes() {
     let f = fixture("serve");
-    let (mut child, port) = start(&f);
+    let (_srv, port) = start(&f);
     let r = |t: &str| get(port, t).0;
     let (st, body) = get(port, "/api/spec?dir=0&path=a.sigil");
     assert_eq!(st, 200);
     assert!(body.contains("\"spec\":true"), "{body}");
+    // コンパイラへ渡る引数と cwd は固定の形（spec --json --root <dir> <絶対パス>）
+    let ws = f.ws.to_str().unwrap();
+    assert!(
+        body.contains(&format!("spec --json --root {ws} {ws}/a.sigil")),
+        "{body}"
+    );
+    assert!(body.contains(&format!("\"pwd\":\"{ws}\"")), "{body}");
     for bad in [
         "path=..%2Foutside%2Fs.txt",
         "path=%2Fetc%2Fpasswd",
@@ -113,6 +137,9 @@ fn serves_spec_and_rejects_escapes() {
         assert_eq!(r(&format!("/api/spec?dir=0&{bad}")), 403, "{bad}");
     }
     assert_eq!(r("/api/spec?dir=0&path=nope.sigil"), 404);
+    assert_eq!(r("/api/spec?dir=0&path=sub"), 403, "directory");
+    assert_eq!(r("/api/spec?dir=0&path=fifo"), 403, "fifo");
+    assert_eq!(r("/api/spec?path=a.sigil"), 403, "dir required");
     assert_eq!(r("/api/spec?dir=3&path=a.sigil"), 403);
     assert_eq!(r("/api/spec?dir=0"), 403);
     assert_eq!(r("/other"), 404);
@@ -123,8 +150,6 @@ fn serves_spec_and_rejects_escapes() {
     )
     .unwrap();
     assert_eq!(parse(&mut s).0, 405);
-    child.kill().unwrap();
-    let _ = child.wait();
     let _ = std::fs::remove_dir_all(&f.root);
 }
 
@@ -153,6 +178,30 @@ fn refuses_bad_startup_arguments() {
     assert_eq!(
         ok(&["--allow-dir", ws, "--compiler", c, "--port", "70000"]),
         Some(2)
+    );
+    assert_eq!(
+        ok(&["--allow-dir", ws, "--allow-dir", ws, "--compiler", c]),
+        Some(2),
+        "duplicate dir"
+    );
+    assert_eq!(
+        ok(&["--allow-dir", ws, "--compiler", c, "--compiler", c]),
+        Some(2),
+        "duplicate compiler"
+    );
+    assert_eq!(
+        ok(&[
+            "--allow-dir",
+            ws,
+            "--compiler",
+            c,
+            "--port",
+            "1",
+            "--port",
+            "2"
+        ]),
+        Some(2),
+        "duplicate port"
     );
     // コンパイラが許可表にない
     assert_eq!(
@@ -190,5 +239,89 @@ fn refuses_workspace_over_scan_limit() {
         ),
         Some(3)
     );
+    let _ = std::fs::remove_dir_all(&f.root);
+}
+
+#[test]
+fn refuses_to_start_with_too_few_workers() {
+    let f = fixture("workers");
+    let c = f.compiler.to_str().unwrap();
+    let args = [
+        "--allow-dir",
+        f.ws.to_str().unwrap(),
+        "--compiler",
+        c,
+        "--port",
+        "0",
+    ];
+    for w in ["", "4", "5", "x"] {
+        let out = server_cmd(&f, &args, c)
+            .env("SIGIL_WORKERS", w)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            "7",
+            "workers={w:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&f.root);
+}
+
+/// ネイティブビルドで、同時 5 件目が待たされず 429 になる（ADR 0088 決定 5・7）。
+#[test]
+fn native_fifth_concurrent_request_gets_429_immediately() {
+    let f = fixture("native");
+    std::fs::write(format!("{}.slow", f.compiler.display()), "").unwrap();
+    let bin = f.root.join("ide_native");
+    let st = Command::new(env!("CARGO_BIN_EXE_sigil"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["build", "--raw-argv", "ide/server.sigil", "main", "-o"])
+        .arg(&bin)
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let c = f.compiler.to_str().unwrap();
+    let mut cmd = Command::new(&bin);
+    cmd.args([
+        "--allow-dir",
+        f.ws.to_str().unwrap(),
+        "--compiler",
+        c,
+        "--port",
+        "0",
+    ])
+    .env("SIGIL_PROCESS_ALLOW", c)
+    .env("SIGIL_WORKERS", "8")
+    .env_remove("SIGIL_PROCESS_MAX")
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null());
+    let mut child = cmd.spawn().unwrap();
+    let mut out = child.stdout.take().unwrap();
+    let srv = Server(child);
+    let mut line = Vec::new();
+    let mut b = [0u8; 1];
+    while out.read(&mut b).unwrap() == 1 && b[0] != b'\n' {
+        line.push(b[0]);
+    }
+    let port: u16 = String::from_utf8(line).unwrap().trim().parse().unwrap();
+    let t0 = std::time::Instant::now();
+    let hs: Vec<_> = (0..5)
+        .map(|_| {
+            std::thread::spawn(move || {
+                let t = std::time::Instant::now();
+                (get(port, "/api/spec?dir=0&path=a.sigil").0, t.elapsed())
+            })
+        })
+        .collect();
+    let rs: Vec<_> = hs.into_iter().map(|h| h.join().unwrap()).collect();
+    let n429: Vec<_> = rs.iter().filter(|r| r.0 == 429).collect();
+    assert_eq!(rs.iter().filter(|r| r.0 == 200).count(), 4, "{rs:?}");
+    assert_eq!(n429.len(), 1, "{rs:?}");
+    assert!(n429[0].1 < std::time::Duration::from_secs(2), "{rs:?}");
+    assert!(t0.elapsed() < std::time::Duration::from_secs(30));
+    drop(srv);
     let _ = std::fs::remove_dir_all(&f.root);
 }

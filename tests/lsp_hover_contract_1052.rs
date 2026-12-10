@@ -230,3 +230,27 @@ fn repeated_hover_reuses_the_proof_and_a_changed_text_never_shows_a_stale_proved
     assert_eq!(proofs, 2, "証明の回数");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn results_that_depend_on_the_project_on_disk_are_not_reused_when_saved() {
+    use sigil::check_status::ItemStatus::*;
+    use sigil::lsp::contract_status_reusable as reusable;
+    let unrep = Unverified("UnreproducedCandidate: 再現できなかった".into());
+    let big = Unverified("CounterExampleTooLarge: 長すぎる".into());
+    // 保存済み: 再現はディスクのプロジェクト（依存を含む）で行うので、再現の成否で決まる結果は再利用しない
+    assert!(!reusable(&unrep, true));
+    assert!(!reusable(&big, true));
+    assert!(!reusable(&CounterExample("x=1".into()), true));
+    // 未保存: 再現を試みないので本文だけで決まり、再利用してよい
+    assert!(reusable(&unrep, false));
+    assert!(reusable(&big, false));
+    assert!(!reusable(&CounterExample("x=1".into()), false));
+    // 本文だけで決まる結果は、どちらでも再利用する。時間切れはどちらでも再利用しない
+    for saved in [true, false] {
+        assert!(reusable(&Passed, saved));
+        assert!(reusable(&Unverified("OutOfScope: 対象外".into()), saved));
+        assert!(reusable(&Unverified("MayOverflow: x".into()), saved));
+        assert!(reusable(&Stale("Stale: x".into()), saved));
+        assert!(!reusable(&Unverified("Timeout: 上限".into()), saved));
+    }
+}

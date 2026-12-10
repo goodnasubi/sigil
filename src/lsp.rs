@@ -225,6 +225,24 @@ pub struct Server<W: Write> {
 /// hover の契約の行のために証明器にかけた回数（試験が、同じ版への繰り返し hover で再実行しないことを確かめる）。
 pub static CONTRACT_PROOFS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+/// 契約の行の判定結果を再利用してよいか。証明器の判定は文書の本文だけで決まるが、次は決まらないので再利用しない:
+/// 反例（再現がディスクのプロジェクトに依る）、時間切れ（壁時計で決まる）、保存済み文書での「再現できなかった」
+/// （`UnreproducedCandidate`・`CounterExampleTooLarge`。再現はディスク上のプロジェクト全体＝依存モジュールを含めて実行するので、
+/// 依存を直して保存すると結果が変わる）。未保存の文書では再現を試みず本文だけで決まるので、後者も再利用してよい。
+pub fn contract_status_reusable(status: &crate::check_status::ItemStatus, saved: bool) -> bool {
+    use crate::check_status::ItemStatus;
+    match status {
+        ItemStatus::CounterExample(_) => false,
+        ItemStatus::Unverified(r) => {
+            !r.starts_with("Timeout")
+                && !(saved
+                    && (r.starts_with("UnreproducedCandidate")
+                        || r.starts_with("CounterExampleTooLarge")))
+        }
+        _ => true,
+    }
+}
+
 /// 契約の行の再利用の上限（項目数。超えたら捨てて作り直す）。
 const CONTRACT_CACHE_MAX: usize = 512;
 
@@ -520,11 +538,7 @@ impl<W: Write> Server<W> {
             },
         )?;
         let line = format!("契約の検証: {}\n", ci.status.display());
-        let reusable = match &ci.status {
-            crate::check_status::ItemStatus::CounterExample(_) => false,
-            crate::check_status::ItemStatus::Unverified(r) => !r.starts_with("Timeout"),
-            _ => true,
-        };
+        let reusable = contract_status_reusable(&ci.status, saved);
         if reusable {
             let mut c = self.contract_cache.borrow_mut();
             if c.len() >= CONTRACT_CACHE_MAX {

@@ -926,6 +926,27 @@ fn now_ms(h: Int) -> Int
   return ld(h + 96) * 1000 + ld(h + 104) / 1000000;
 }
 
+fn append_output(out: &mut Bytes, buffer: Addr, len: Int)
+  intent "パイプから受け取ったバイト列を順序どおりに末尾へ追加する"
+  requires none
+  ensures none
+  effects none
+  unchecked "buffer は 8 バイト境界に整列した読み取り領域で、read が初期化した len バイトだけを読む"
+{
+  let mut i = 0;
+  while i + 8 <= len {
+    // x86-64 では 8 バイトをリトルエンディアンの 1 語として読める。
+    let value = raw.load_i64(raw.offset(buffer, i));
+    out.push_u32_le(value & 0xFFFFFFFF);
+    out.push_u32_le(value >> 32);
+    i = i + 8;
+  }
+  while i < len {
+    out.push(raw.load_u8(raw.offset(buffer, i)));
+    i = i + 1;
+  }
+}
+
 pub fn run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<ProcessOutput, ProcessError>
   intent "許可された実行ファイルを、シェルなし・空の環境・明示した作業ディレクトリで起動し、終了まで待って結果を返す（ADR 0088・0089）"
   requires none
@@ -1021,20 +1042,15 @@ pub fn run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<P
         let n = raw.syscall(0, fd, h + 512, 4096, 0, 0, 0);
         if n > 0 {
           progress = true;
-          let mut c = 0;
-          while c < n {
-            if got < max_out {
-              if fd == ofd {
-                outb.push(byte_at(h, 512 + c));
-              } else {
-                errb.push(byte_at(h, 512 + c));
-              }
-            }
-            got = got + 1;
-            c = c + 1;
-          }
+          got = got + n;
           if got > max_out {
             kind = 2;
+          } else {
+            if fd == ofd {
+              append_output(&mut outb, at(h, 512), n);
+            } else {
+              append_output(&mut errb, at(h, 512), n);
+            }
           }
         } else {
           if n != 0 - 4 && n != 0 - 11 {

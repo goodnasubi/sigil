@@ -45,7 +45,8 @@ fn each_command(f: &Path, out: &Path, expect: &str) {
         vec!["parse", f],
         vec!["fmt", f],
         vec!["fmt", "--check", f],
-        vec!["spec", f],
+        // spec の入口は load と同じ確認（Issue #1010）なので、根を明示する（既定の根の外のファイルは読む前に拒否される）
+        vec!["spec", "--root", root, f],
         vec!["check", f],
         vec!["run", "--root", root, f, "main"],
         vec!["build", "--root", root, f, "main", "-o", out],

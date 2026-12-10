@@ -1,1 +1,54 @@
-{"model": "jev-1.13.0", "note": "再構成した写し（原本ではない）。原本は見張り側 hidden_files にある。", "state": "【再構成】PR #1041 のレビューコメントの結果表と ADR 0094 の問いから再構成した写し。原本の state 全文は見張り側 hidden_files/typesafe-adr0094-20261210-input.json にある。\n評価軸（固定）: SigilはAIが実装し人間は仕様だけをレビューする言語（ADR 0001）。契約状態の表示は人間が仕様をレビューする根拠になるため、偽の『証明済み』を最も重い誤りとする。最小信頼基盤・独立検証・既定拒否（証明できなければ未検証）・契約は実行時にも検査され続けること・依存クレートを足さない方針・評価器との意味の一致を維持する。", "questions": {"prover_shape": {"type": "choice", "criteria": {"own_minimal_staged": "自前の最小証明器（Rust、依存なし）を対象を絞って段階的に作る", "external_solver_trusted": "外部ソルバーの『証明できた』をそのまま採用する", "external_untrusted_checked": "外部ソルバーは候補を出すだけで、自前の検証核が確かめて初めて採用する"}}, "proved_condition": {"type": "choice", "criteria": {"all_five_conditions": "証明核が閉じる・対象の部分集合の内側・桁あふれ不在・探索上限の内側・版への結び付け、の5条件すべて", "solver_closed_only": "証明核が閉じれば足りる", "type_checked_implies": "型検査合格で足りる"}}, "status_unit": {"type": "choice", "criteria": {"per_item_with_module_rollup": "契約の結果は項目単位、モジュール単位は集約", "module_only": "モジュール単位のまま", "per_item_all_checks": "型・効果も項目別"}}, "counter_example_policy": {"type": "choice", "criteria": {"replay_in_evaluator": "評価器で再現できた反例だけ出す", "trust_prover": "証明核の出力をそのまま出す", "never": "反例は出さない"}}, "version_binding": {"type": "choice", "criteria": {"source_digest_and_time": "ソース内容のダイジェストと実行時刻で結び付ける", "time_only": "時刻のみ", "path_only": "パスのみ（H4dのまま）"}}, "stages": {"type": "choice", "criteria": {"six_stages": "段0〜6（段6は任意）の六段", "three_stages": "三段", "one_pr": "一括"}}}}
+{
+  "model": "jev-1.13.0",
+  "state": "Sigil ADR 0094「契約証明器の採用方針」（Issue #1040、PR #1041）の決定1〜6を正式判定する。起草者（Claude）の暫定案と比較案はADR末尾の表のとおりで、判定の途中で評価軸を変えない。\n\n評価軸（ADR記載の案を固定）: Sigil は AI がコードを書き人間は仕様だけをレビューする言語である（ADR 0001）。契約状態の表示は、人間が仕様をレビューするときの根拠になるため、偽の「証明済み」は最も重い誤りとする。最小信頼基盤・独立検証・既定拒否（証明できなければ未検証）・契約は実行時にも検査され続けること・依存クレートを足さない方針・評価器との意味の一致を維持する。\n\nSigilの理念と所有者の明示方針（必ず含める）: 理念は絶対に守る（trust none・最小信頼基盤・独立検証・既定拒否、人間が不幸にならないこと）。「楽だから」は決定の理由にならない。仕様の決定・変更・削除はエージェントが「AIエージェントにとって良い理想の形」を考えtypesafe-aiで判定して決めてよい（2026-11-08規制変更、条件は人間が不幸にならないこと、決定はADR/Issueに記録し人間が後から確認・覆せる状態を保つ）。契約は実行時にも検査され続け、静的証明は実行時検査を弱めず省かない（省く最適化は別判断）。契約の意味は実行時の評価が決め、証明器は評価器と食い違ってはならない。黙って証明済みに読まない（型検査合格・対象外・時間切れ・内部エラーは証明済みではない）。依存クレートは足さない（Cargo.tomlの依存追加にはADRと単独PRが要る）。FROM scratchのIDEコンテナ（ADR 0093）に外部バイナリを入れず、process.runの許可表（ADR 0088）を広げない。契約の言語を証明器の都合で先に狭めない（ADR 0006観点4）。開発を留めない。src/limits.rs・.github/CODEOWNERSは人間のみ。\n\n背景: 契約（requires・ensures）は実行時に検査される（ADR 0006決定5）。静的証明器は無く、sigil check --jsonのContractVerificationは常にUnverifiedで、画面3は「証明済み」も「実際の反例」も出せない。P2完了検証はこれをP2-5完了宣言不可の理由の1つとし「採用する証明器をADRで決める必要がある」と記録。決めないこと: 証明器本体・check_status・画面3の実装、契約言語の拡張（ループ不変条件・量化子）、停止性の証明、篩型の静的証明、外部ソルバーの採用（段6の別ADR）、src/limits.rs等の変更。\n\n各問いの材料はADR末尾の表のとおり。各問いごとに、理念・評価軸・所有者方針に最も合う選択肢を1つ選ぶこと。",
+  "questions": {
+    "prover_shape": {
+      "type": "choice",
+      "criteria": {
+        "own_minimal_staged": "決定1のA（暫定採用案）: 自前の最小証明器（Rust、依存なし）を対象を小さな部分集合に絞って作り段階的に広げる。信頼基盤・依存・コンテナの最小構成。外部ソルバーは将来段6の別ADRで候補出し役としてのみ検討。",
+        "external_solver_trusted": "決定1のB: Z3・cvc5などの外部ソルバーを起動し、その「証明できた」をそのまま採用する。ソルバー全体が信頼基盤に入り、偽の証明済みの経路が増える。外部バイナリとprocess.run許可表の拡大を伴う。",
+        "external_untrusted_checked": "決定1のC: 外部ソルバーは候補を出すだけとし、自前の小さな検証核が証明書または反例を確かめて初めて採用する。検証核が要り、初版には大きい。"
+      }
+    },
+    "proved_condition": {
+      "type": "choice",
+      "criteria": {
+        "all_five_conditions": "決定2（暫定）: 証明済み（Passed）と出してよいのは5条件すべて（全ensuresがrequires仮定で閉じた／全構成要素が対象部分集合内／Int桁あふれ・0除算の不在も同じ証明で示された／探索上限内／検査した版に結び付き）のときだけ。それ以外は理由分類つきUnverified。",
+        "solver_closed_only": "証明核が閉じれば足りる（桁あふれ・0除算の不在や版の結び付けは証明済みの条件にしない）。",
+        "type_checked_implies": "型検査合格で足りる（型検査のPassedを証明済みと読む）。"
+      }
+    },
+    "status_unit": {
+      "type": "choice",
+      "criteria": {
+        "per_item_with_module_rollup": "決定3（暫定）: 契約を持つ項目（関数）ごとの結果を互換の欄追加で持ち、モジュール単位は集約（全PassedならPassed、1件でもCounterExampleならCounterExample、それ以外Unverified、契約なしはUnverified/NoContracts）。型・効果検査の項目別は持たない（ADR 0092決定1維持）。",
+        "module_only": "H4dのままモジュール単位の1件のみ（項目別を持たない）。",
+        "per_item_all_checks": "型検査・効果検査も含め全検査を項目別に持つ。"
+      }
+    },
+    "counter_example_policy": {
+      "type": "choice",
+      "criteria": {
+        "replay_in_evaluator": "決定4（暫定）: 反例は、証明核が見つけた入力がrequiresを満たし評価器で実際に実行してensuresが偽になることを確認できたときだけ出す。再現できない候補はUnverified（UnreproducedCandidate）。再現実行はeffects noneに限り上限つき。",
+        "trust_prover": "証明核の出力をそのまま反例として出す（評価器での再現確認をしない）。",
+        "never": "反例は出さない。"
+      }
+    },
+    "version_binding": {
+      "type": "choice",
+      "criteria": {
+        "source_digest_and_time": "決定4（暫定）: 各結果に検査したソース内容のダイジェストと検査実行時刻を付け、現在のソースと違えばStaleと出す。キャッシュは決めない。",
+        "time_only": "時刻のみで版に結び付ける。",
+        "path_only": "H4dのままパス（SnapshotId, ModulePath, ItemName, CheckKind）のみで結び付け、同じパスのソース変更は検知しない。"
+      }
+    },
+    "stages": {
+      "type": "choice",
+      "criteria": {
+        "six_stages": "決定6（暫定）: 段0（本ADRマージと正式判定反映）〜段5（完了検証再実施）の分割、段6（外部ソルバー候補出し役）は任意・別ADR。各段1PR・1レーン、評価器との差分試験を段1に置く。",
+        "three_stages": "3段（証明核＋連携、表示、完了検証）にまとめる。",
+        "one_pr": "一括で1PRにまとめる。"
+      }
+    }
+  }
+}

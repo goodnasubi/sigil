@@ -1,1 +1,69 @@
-{"model": "jev-1.13.0", "note": "再構成した写し（原本ではない）。確率・confidence は PR #1041 のレビューコメントの表による。proved_condition の他の選択肢の確率はコメントに内訳が無く、1.0 だけを記す。トークン数は不明。", "answers": {"prover_shape": {"type": "choice", "choice": "own_minimal_staged", "confidence": 0.98, "probabilities": {"own_minimal_staged": 0.99, "external_untrusted_checked": 0.01, "external_solver_trusted": 0.0}}, "proved_condition": {"type": "choice", "choice": "all_five_conditions", "confidence": 1.0, "probabilities": {"all_five_conditions": 1.0}}, "status_unit": {"type": "choice", "choice": "per_item_with_module_rollup", "confidence": 0.82, "probabilities": {"per_item_with_module_rollup": 0.88, "module_only": 0.09, "per_item_all_checks": 0.03}}, "counter_example_policy": {"type": "choice", "choice": "replay_in_evaluator", "confidence": 0.91, "probabilities": {"replay_in_evaluator": 0.94, "never": 0.06, "trust_prover": 0.0}}, "version_binding": {"type": "choice", "choice": "source_digest_and_time", "confidence": 0.91, "probabilities": {"source_digest_and_time": 0.94, "path_only": 0.05, "time_only": 0.01}}, "stages": {"type": "choice", "choice": "six_stages", "confidence": 0.96, "probabilities": {"six_stages": 0.97, "one_pr": 0.02, "three_stages": 0.01}}}}
+{
+  "model": "jev-1.13.0",
+  "answers": {
+    "prover_shape": {
+      "type": "choice",
+      "choice": "own_minimal_staged",
+      "confidence": 0.98,
+      "probabilities": {
+        "own_minimal_staged": 0.99,
+        "external_solver_trusted": 0.0,
+        "external_untrusted_checked": 0.01
+      }
+    },
+    "proved_condition": {
+      "type": "choice",
+      "choice": "all_five_conditions",
+      "confidence": 1.0,
+      "probabilities": {
+        "all_five_conditions": 1.0,
+        "solver_closed_only": 0.0,
+        "type_checked_implies": 0.0
+      }
+    },
+    "status_unit": {
+      "type": "choice",
+      "choice": "per_item_with_module_rollup",
+      "confidence": 0.82,
+      "probabilities": {
+        "per_item_with_module_rollup": 0.88,
+        "module_only": 0.09,
+        "per_item_all_checks": 0.03
+      }
+    },
+    "counter_example_policy": {
+      "type": "choice",
+      "choice": "replay_in_evaluator",
+      "confidence": 0.91,
+      "probabilities": {
+        "replay_in_evaluator": 0.94,
+        "trust_prover": 0.0,
+        "never": 0.06
+      }
+    },
+    "version_binding": {
+      "type": "choice",
+      "choice": "source_digest_and_time",
+      "confidence": 0.91,
+      "probabilities": {
+        "source_digest_and_time": 0.94,
+        "time_only": 0.01,
+        "path_only": 0.05
+      }
+    },
+    "stages": {
+      "type": "choice",
+      "choice": "six_stages",
+      "confidence": 0.96,
+      "probabilities": {
+        "six_stages": 0.97,
+        "three_stages": 0.01,
+        "one_pr": 0.02
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 2648,
+    "output_tokens": 290
+  }
+}

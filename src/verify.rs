@@ -21,6 +21,8 @@ const UNINIT: u8 = 1;
 const INIT: u8 = 2;
 const MOVED: u8 = 4;
 const DROPPED: u8 = 8;
+/// 移動済みの値を破棄した（何もしない破棄）。`DROPPED`（実際に破棄した）とは区別する（#1015）。
+const NOOP_DROPPED: u8 = 16;
 
 #[derive(Clone, PartialEq, Eq, Default)]
 struct State {
@@ -538,7 +540,7 @@ impl<'a> Fn<'a> {
             return;
         }
         let s = st.local[p.base];
-        if s & (MOVED | DROPPED) != 0 {
+        if s & (MOVED | DROPPED | NOOP_DROPPED) != 0 {
             self.err(bb, format!("移動または破棄した値 {p} を使っている"));
             return;
         }
@@ -597,14 +599,22 @@ impl<'a> Fn<'a> {
                     return;
                 }
                 if p.proj.is_empty() {
-                    // 移動済み（`MOVED` だけ）の破棄は何もしない。破棄済みの可能性がある（`DROPPED` を含む）ものは、合流の後でも誤り。
-                    if st.local[p.base] & DROPPED != 0 {
+                    // 移動済み（`MOVED` だけ）の破棄は何もしない。実際に破棄した可能性がある（`DROPPED` を含む）ものは、合流の後でも誤り。
+                    // 何もしない破棄（`NOOP_DROPPED`）の直後の破棄も誤りだが、合流で「まだ作っていない（`UNINIT`）」の可能性が残る
+                    // 場合は許す。ループで「値を作る → 移動 → 後始末の破棄」を繰り返すと、次の周回の先頭で、まだ作っていないその局所の
+                    // 後始末の破棄（呼び出しの失敗時の経路）に来るため（#1015）。
+                    let cur = st.local[p.base];
+                    if cur & DROPPED != 0 || (cur & NOOP_DROPPED != 0 && cur & UNINIT == 0) {
                         self.err(
                             bb,
                             format!("すでに破棄したかもしれない {p} をもう一度破棄している"),
                         );
                     }
-                    st.local[p.base] = DROPPED;
+                    st.local[p.base] = if cur == MOVED || cur == NOOP_DROPPED {
+                        NOOP_DROPPED
+                    } else {
+                        DROPPED
+                    };
                     st.paths[p.base].clear();
                 } else if !st.paths[p.base].contains(&p.proj) {
                     st.paths[p.base].push(p.proj.clone());

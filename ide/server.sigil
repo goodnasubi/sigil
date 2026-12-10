@@ -858,25 +858,54 @@ fn detail_text(o: &ProcessOutput) -> Bytes
   return web.json_quote(&"");
 }
 
-fn spec_response(cfg: &Config, idx: Int, dir: &String, rel: &String) -> HttpResponse
-  intent "許可ディレクトリのファイルの仕様を、固定の起動構成のコンパイラ（sigil spec --json）で求めて {dir,path,spec} に包んで返す。並行 4・30 秒・応答 16 MiB の上限は process.run が守る。コンパイラの非 0 終了は 422（SPEC_FAILED）、出力が JSON でなければ 502（INVALID_SPEC_JSON）"
+fn analysis_now() -> Option<Int>
+  intent "解析要求の期限に使う単調時計のナノ秒"
   requires none
   ensures none
-  effects process
+  effects clock
 {
-  let full = Path.new(&dir).join(&rel);
-  let file = full.as_bytes().to_string_utf8().unwrap_or("");
-  let mut args = List.new();
-  args.push("spec");
-  args.push("--json");
-  args.push("--root");
-  args.push(dir.clone());
-  args.push(file);
-  let opts = RunOptions { cwd: dir.clone(), env: List.new(), timeout_ms: 30000, max_output: 16777216 };
-  match process.run(&cfg.compiler, &args, &opts) {
+  return clock.monotonic_nanos();
+}
+
+fn analysis_timeout() -> HttpResponse
+  intent "解析要求の時間切れを返す"
+  requires none
+  ensures none
+  effects none
+{
+  return error_response(504, &"ANALYSIS_TIMEOUT");
+}
+
+fn remaining_nanos(deadline: Int) -> Int
+  intent "要求の期限までの残り時間。時計を読めなければ期限切れとして扱う"
+  requires none
+  ensures none
+  effects clock
+{
+  return deadline - analysis_now().unwrap_or(deadline);
+}
+
+fn spec_response(cfg: &Config, deadline: Int, idx: Int, dir: &String, rel: &String) -> HttpResponse
+  intent "許可ディレクトリのファイルの仕様を {dir,path,spec} に包んで返す。最終 JSON の 16 MiB 超過は 502（RESPONSE_TOO_LARGE）、コンパイラの非 0 終了は 422（SPEC_FAILED）、出力が JSON でなければ 502（INVALID_SPEC_JSON）"
+  requires none
+  ensures none
+  effects clock, process
+{
+  match run_compiler(&cfg, deadline, &dir, &rel, &"spec") {
+    Err(resp) => {
+      return resp;
+    }
     Ok(o) => {
       if o.code != 0 {
         return json_response(422, error_body(&"SPEC_FAILED", &detail_text(&o), true));
+      }
+      let mut body = "{\"dir\":".as_bytes();
+      body.extend(&int_text(idx));
+      body.extend(&",\"path\":".as_bytes());
+      body.extend(&web.json_quote(&rel));
+      body.extend(&",\"spec\":".as_bytes());
+      if body.byte_len() + o.stdout.byte_len() + 1 > 16777216 {
+        return error_response(502, &"RESPONSE_TOO_LARGE");
       }
       match json.parse(&o.stdout) {
         Err(_) => {
@@ -884,26 +913,9 @@ fn spec_response(cfg: &Config, idx: Int, dir: &String, rel: &String) -> HttpResp
         }
         Ok(_) => {}
       }
-      let mut body = "{\"dir\":".as_bytes();
-      body.extend(&int_text(idx));
-      body.extend(&",\"path\":".as_bytes());
-      body.extend(&web.json_quote(&rel));
-      body.extend(&",\"spec\":".as_bytes());
       body.extend(&o.stdout);
       body.push(125);
       return json_response(200, body);
-    }
-    Err(ProcessError.Busy) => {
-      return error_response(429, &"TOO_MANY_REQUESTS");
-    }
-    Err(ProcessError.Timeout) => {
-      return error_response(504, &"ANALYSIS_TIMEOUT");
-    }
-    Err(ProcessError.OutputTooLarge) => {
-      return error_response(502, &"RESPONSE_TOO_LARGE");
-    }
-    Err(_) => {
-      return error_response(500, &"INTERNAL_ERROR");
     }
   }
 }
@@ -916,17 +928,17 @@ fn proc_error(e: &ProcessError) -> HttpResponse
 {
   return match e {
     ProcessError.Busy => error_response(429, &"TOO_MANY_REQUESTS"),
-    ProcessError.Timeout => error_response(504, &"ANALYSIS_TIMEOUT"),
+    ProcessError.Timeout => analysis_timeout(),
     ProcessError.OutputTooLarge => error_response(502, &"RESPONSE_TOO_LARGE"),
     _ => error_response(500, &"INTERNAL_ERROR"),
   };
 }
 
-fn run_compiler(cfg: &Config, dir: &String, rel: &String, sub: &String) -> Result<ProcessOutput, HttpResponse>
-  intent "固定の起動構成のコンパイラで `sigil <sub> --json --root <dir> <file>` を実行する（sub は spec か check）。並行 4・30 秒・16 MiB の上限は process.run が守る"
+fn run_compiler(cfg: &Config, deadline: Int, dir: &String, rel: &String, sub: &String) -> Result<ProcessOutput, HttpResponse>
+  intent "固定の起動構成のコンパイラで `sigil <sub> --json --root <dir> <file>` を実行する（sub は spec か check）。要求全体の残り時間を process.run に渡す。並行 4・出力 16 MiB の上限も process.run が守る"
   requires none
   ensures none
-  effects process
+  effects clock, process
 {
   let full = Path.new(&dir).join(&rel);
   let file = full.as_bytes().to_string_utf8().unwrap_or("");
@@ -936,8 +948,17 @@ fn run_compiler(cfg: &Config, dir: &String, rel: &String, sub: &String) -> Resul
   args.push("--root");
   args.push(dir.clone());
   args.push(file);
-  let opts = RunOptions { cwd: dir.clone(), env: List.new(), timeout_ms: 30000, max_output: 16777216 };
-  return match process.run(&cfg.compiler, &args, &opts) {
+  // 切り捨てて、残りが 1 ミリ秒未満なら新たに子プロセスを起動しない。
+  let timeout_ms = remaining_nanos(deadline) / 1000000;
+  if timeout_ms < 1 {
+    return Err(analysis_timeout());
+  }
+  let opts = RunOptions { cwd: dir.clone(), env: List.new(), timeout_ms: timeout_ms, max_output: 16777216 };
+  let run = process.run(&cfg.compiler, &args, &opts);
+  if remaining_nanos(deadline) <= 0 {
+    return Err(analysis_timeout());
+  }
+  return match run {
     Ok(o) => Ok(o),
     Err(e) => Err(proc_error(&e)),
   };
@@ -1399,13 +1420,13 @@ fn spec_view_body(spec: &JsonValue, check: &JsonValue) -> Bytes
   return b;
 }
 
-fn spec_view_response(cfg: &Config, dir: &String, rel: &String) -> HttpResponse
+fn spec_view_response(cfg: &Config, deadline: Int, dir: &String, rel: &String) -> HttpResponse
   intent "許可ディレクトリのファイルの仕様を、型付き表示用 SpecView で返す（GET /api/spec_view）。spec・check の 2 回を固定の起動構成のコンパイラで実行し、表示に要る欄だけ詰め替える。本文が 1 MiB 未満に収まらなければ、切り捨てず 502（SPEC_VIEW_TOO_LARGE）で中止する（ADR 0041 の上限を維持）。spec の非 0 終了は 422（SPEC_FAILED）。check は 0・1（診断あり）を結果として扱い、それ以外は 422"
   requires none
   ensures none
-  effects process
+  effects clock, process
 {
-  match run_compiler(&cfg, &dir, &rel, &"spec") {
+  match run_compiler(&cfg, deadline, &dir, &rel, &"spec") {
     Err(resp) => {
       return resp;
     }
@@ -1413,7 +1434,7 @@ fn spec_view_response(cfg: &Config, dir: &String, rel: &String) -> HttpResponse
       if so.code != 0 {
         return json_response(422, error_body(&"SPEC_FAILED", &detail_text(&so), true));
       }
-      match run_compiler(&cfg, &dir, &rel, &"check") {
+      match run_compiler(&cfg, deadline, &dir, &rel, &"check") {
         Err(resp) => {
           return resp;
         }
@@ -1778,13 +1799,13 @@ fn snap_dir(dir: &String, snap: &String) -> String
   return Path.new(&dir).join(&snap).as_bytes().to_string_utf8().unwrap_or("");
 }
 
-fn spec_side(cfg: &Config, root: &String, rel: &String) -> Result<JsonValue, HttpResponse>
+fn spec_side(cfg: &Config, deadline: Int, root: &String, rel: &String) -> Result<JsonValue, HttpResponse>
   intent "スナップショット root の中のモジュール rel の sigil spec --json を求めて JSON にする。非 0 終了は 422（SPEC_FAILED）、JSON でない・形が違うは 502（INVALID_SPEC_JSON）"
   requires none
   ensures none
-  effects process
+  effects clock, process
 {
-  match run_compiler(&cfg, &root, &rel, &"spec") {
+  match run_compiler(&cfg, deadline, &root, &rel, &"spec") {
     Err(resp) => {
       return Err(resp);
     }
@@ -1807,13 +1828,13 @@ fn spec_side(cfg: &Config, root: &String, rel: &String) -> Result<JsonValue, Htt
   }
 }
 
-fn check_side(cfg: &Config, root: &String, rel: &String) -> Result<Bytes, HttpResponse>
+fn check_side(cfg: &Config, deadline: Int, root: &String, rel: &String) -> Result<Bytes, HttpResponse>
   intent "スナップショット root の中のモジュール rel の sigil check --json の checks を、CheckView の JSON 配列にして返す（status はコンパイラの出力のまま）。終了値 0（通過）と 1（診断あり）を結果として扱い、それ以外は 422"
   requires none
   ensures none
-  effects process
+  effects clock, process
 {
-  match run_compiler(&cfg, &root, &rel, &"check") {
+  match run_compiler(&cfg, deadline, &root, &rel, &"check") {
     Err(resp) => {
       return Err(resp);
     }
@@ -2387,20 +2408,20 @@ pub struct ModuleResult {
   body: Bytes,
 }
 
-fn module_pair(cfg: &Config, ra: &String, rb: &String, path: &String, in_a: Bool, in_b: Bool) -> Result<ModuleResult, HttpResponse>
+fn module_pair(cfg: &Config, deadline: Int, ra: &String, rb: &String, path: &String, in_a: Bool, in_b: Bool) -> Result<ModuleResult, HttpResponse>
   intent "1 つのモジュール（スナップショットからの相対パス path）の差分。kind は 0 変更なし、1 追加（B だけ）、2 削除（A だけ）、3 変更。変更のあるモジュールだけ check を実行して、前後の検査の状態（ContractVerification の Unverified を含む。コンパイラの出力のまま）を付ける"
   requires none
   ensures none
-  effects process
+  effects clock, process
 {
   let empty = ItemsDiff { added: Bytes.new(), removed: Bytes.new(), modified: Bytes.new(), n: 0 };
   if in_a && !in_b {
-    match spec_side(&cfg, &ra, &path) {
+    match spec_side(&cfg, deadline, &ra, &path) {
       Err(resp) => {
         return Err(resp);
       }
       Ok(sa) => {
-        match check_side(&cfg, &ra, &path) {
+        match check_side(&cfg, deadline, &ra, &path) {
           Err(resp) => {
             return Err(resp);
           }
@@ -2418,12 +2439,12 @@ fn module_pair(cfg: &Config, ra: &String, rb: &String, path: &String, in_a: Bool
     }
   }
   if in_b && !in_a {
-    match spec_side(&cfg, &rb, &path) {
+    match spec_side(&cfg, deadline, &rb, &path) {
       Err(resp) => {
         return Err(resp);
       }
       Ok(sb) => {
-        match check_side(&cfg, &rb, &path) {
+        match check_side(&cfg, deadline, &rb, &path) {
           Err(resp) => {
             return Err(resp);
           }
@@ -2440,12 +2461,12 @@ fn module_pair(cfg: &Config, ra: &String, rb: &String, path: &String, in_a: Bool
       }
     }
   }
-  match spec_side(&cfg, &ra, &path) {
+  match spec_side(&cfg, deadline, &ra, &path) {
     Err(resp) => {
       return Err(resp);
     }
     Ok(sa) => {
-      match spec_side(&cfg, &rb, &path) {
+      match spec_side(&cfg, deadline, &rb, &path) {
         Err(resp) => {
           return Err(resp);
         }
@@ -2462,9 +2483,9 @@ fn module_pair(cfg: &Config, ra: &String, rb: &String, path: &String, in_a: Bool
           if d.n == 0 && mc.byte_len() == 0 {
             return Ok(ModuleResult { kind: 0, body: Bytes.new() });
           }
-          return match check_side(&cfg, &ra, &path) {
+          return match check_side(&cfg, deadline, &ra, &path) {
             Err(resp) => Err(resp),
-            Ok(ca) => match check_side(&cfg, &rb, &path) {
+            Ok(ca) => match check_side(&cfg, deadline, &rb, &path) {
               Err(resp) => Err(resp),
               Ok(cb) => Ok(ModuleResult { kind: 3, body: module_json(&module_name_of(&sb), &mc, &ca, &cb, &d) }),
             },
@@ -2475,11 +2496,11 @@ fn module_pair(cfg: &Config, ra: &String, rb: &String, path: &String, in_a: Bool
   }
 }
 
-fn spec_diff_response(cfg: &Config, dir: &String, a: &String, b: &String) -> HttpResponse
+fn spec_diff_response(cfg: &Config, deadline: Int, dir: &String, a: &String, b: &String) -> HttpResponse
   intent "2 つのスナップショット（許可ディレクトリの相対パス a・b）の仕様差分 SpecDiff を返す（GET /api/spec_diff。ADR 0091）。モジュールは .sigil ファイル 1 つ（スナップショットからの相対パスで対応づける）、項目は種類・名前・出現順の鍵で対応づける。リネームは推測せず削除と追加。解析の失敗（非 0 終了）は 422（SPEC_FAILED）で中止し、本文が 1 MiB 未満に収まらなければ切り捨てず 502（SPEC_DIFF_TOO_LARGE）"
   requires none
   ensures none
-  effects fs, process
+  effects clock, fs, process
 {
   match module_files(&dir, &a) {
     Err(resp) => {
@@ -2515,7 +2536,7 @@ fn spec_diff_response(cfg: &Config, dir: &String, a: &String, b: &String) -> Htt
           let mut k = 0;
           while k < paths.len() {
             let p = str_at(&paths, k);
-            match module_pair(&cfg, &ra, &rb, &p, has_path(&fa, &p), has_path(&fb, &p)) {
+            match module_pair(&cfg, deadline, &ra, &rb, &p, has_path(&fa, &p), has_path(&fb, &p)) {
               Err(resp) => {
                 return resp;
               }
@@ -2567,11 +2588,11 @@ fn spec_diff_response(cfg: &Config, dir: &String, a: &String, b: &String) -> Htt
   }
 }
 
-fn spec_diff_entry(cfg: &Config, q: &Bytes) -> HttpResponse
+fn spec_diff_entry(cfg: &Config, deadline: Int, q: &Bytes) -> HttpResponse
   intent "GET /api/spec_diff?req={\"dir\":<番号>,\"a\":\"<相対パス>\",\"b\":\"<相対パス>\"} の入口。欄の過不足・型の違い・JSON でないものは 400（BAD_REQUEST）、dir の範囲外・安全でないパス・リンク・ディレクトリでないものは 403、無いものは 404。それ以外は spec_diff_response"
   requires none
   ensures none
-  effects fs, process
+  effects clock, fs, process
 {
   match req_value(&q) {
     None => {
@@ -2640,7 +2661,7 @@ fn spec_diff_entry(cfg: &Config, q: &Bytes) -> HttpResponse
               if st_a == 404 || st_b == 404 {
                 return error_response(404, &"NOT_FOUND");
               }
-              return spec_diff_response(&cfg, &dir, &sa, &sb);
+              return spec_diff_response(&cfg, deadline, &dir, &sa, &sb);
             }
           }
         }
@@ -2809,13 +2830,13 @@ fn verify_shape_ok(check: &JsonValue) -> Bool
   return true;
 }
 
-fn verify_side(cfg: &Config, root: &String, rel: &String) -> Result<JsonValue, HttpResponse>
+fn verify_side(cfg: &Config, deadline: Int, root: &String, rel: &String) -> Result<JsonValue, HttpResponse>
   intent "スナップショット root の中のモジュール rel の sigil check --json を実行して JSON にする。終了値 0（通過）と 1（診断あり）を結果として扱い、それ以外は 422（SPEC_FAILED）、JSON でない・形が違う・語彙が違うは 502（INVALID_SPEC_JSON）"
   requires none
   ensures none
-  effects process
+  effects clock, process
 {
-  match run_compiler(&cfg, &root, &rel, &"check") {
+  match run_compiler(&cfg, deadline, &root, &rel, &"check") {
     Err(resp) => {
       return Err(resp);
     }
@@ -2895,13 +2916,13 @@ fn diag_col(cn: &List<JsonNode>, d: Int) -> Int
   return int_node(&cn, ci).unwrap_or(0);
 }
 
-fn module_verification(cfg: &Config, root: &String, rel: &String, ts: &Option<Int>) -> Result<Bytes, HttpResponse>
+fn module_verification(cfg: &Config, deadline: Int, root: &String, rel: &String, ts: &Option<Int>) -> Result<Bytes, HttpResponse>
   intent "1 つのモジュール（スナップショットからの相対パス rel）の検証結果 ModuleVerification {path,results,diagnostics,items} の JSON。results は sigil check --json の checks を、状態・理由・診断の添字をコンパイラの出力のまま CheckResult にする（検査の単位はモジュール。コンパイラは項目単位の状態を持たない）。diagnostics は診断（行・桁・メッセージ）と、その行を含む項目の名前（場所の対応づけだけ）。items は sigil spec --json の項目と、その項目に当たる診断の添字。spec が通らなければ items は空で、診断はそのまま出す"
   requires none
   ensures none
-  effects process
+  effects clock, process
 {
-  match verify_side(&cfg, &root, &rel) {
+  match verify_side(&cfg, deadline, &root, &rel) {
     Err(resp) => {
       return Err(resp);
     }
@@ -2912,8 +2933,12 @@ fn module_verification(cfg: &Config, root: &String, rel: &String, ts: &Option<In
       let cs = field_items(&cn, cr, &"checks");
       let mut sn = List.new();
       let mut items = List.new();
-      match run_compiler(&cfg, &root, &rel, &"spec") {
-        Err(_) => {}
+      match run_compiler(&cfg, deadline, &root, &rel, &"spec") {
+        Err(resp) => {
+          if resp.status() == 504 {
+            return Err(resp);
+          }
+        }
         Ok(o) => {
           if o.code == 0 {
             match json.parse(&o.stdout) {
@@ -3023,7 +3048,7 @@ fn module_verification(cfg: &Config, root: &String, rel: &String, ts: &Option<In
   }
 }
 
-fn verification_response(cfg: &Config, dir: &String, snap: &String) -> HttpResponse
+fn verification_response(cfg: &Config, deadline: Int, dir: &String, snap: &String) -> HttpResponse
   intent "スナップショット（許可ディレクトリの相対パス snap）の各モジュール（.sigil ファイル。スナップショットからの相対パスの辞書順、16 個まで）の検証結果 Verification {snapshot,modules} を返す（GET /api/verification。ADR 0092）。検査はモジュール単位でコンパイラの状態をそのまま渡し、証明済みを作らない。解析の失敗は 422・形違いは 502・本文が 1 MiB 未満に収まらなければ切り捨てず 502（VERIFICATION_TOO_LARGE）"
   requires none
   ensures none
@@ -3041,7 +3066,7 @@ fn verification_response(cfg: &Config, dir: &String, snap: &String) -> HttpRespo
       body.extend(&",\"modules\":[".as_bytes());
       let mut k = 0;
       while k < files.len() {
-        match module_verification(&cfg, &root, &str_at(&files, k), &ts) {
+        match module_verification(&cfg, deadline, &root, &str_at(&files, k), &ts) {
           Err(resp) => {
             return resp;
           }
@@ -3066,7 +3091,7 @@ fn verification_response(cfg: &Config, dir: &String, snap: &String) -> HttpRespo
   }
 }
 
-fn verification_entry(cfg: &Config, q: &Bytes) -> HttpResponse
+fn verification_entry(cfg: &Config, deadline: Int, q: &Bytes) -> HttpResponse
   intent "GET /api/verification?req={\"dir\":<番号>,\"snapshot\":\"<相対パス>\"} の入口。欄の過不足・型の違い・JSON でないものは 400（BAD_REQUEST）、dir の範囲外・安全でないパス・リンク・ディレクトリでないものは 403、無いものは 404。それ以外は verification_response"
   requires none
   ensures none
@@ -3125,7 +3150,7 @@ fn verification_entry(cfg: &Config, q: &Bytes) -> HttpResponse
               if st == 404 {
                 return error_response(404, &"NOT_FOUND");
               }
-              return verification_response(&cfg, &dir, &snap);
+              return verification_response(&cfg, deadline, &dir, &snap);
             }
           }
         }
@@ -3135,6 +3160,43 @@ fn verification_entry(cfg: &Config, q: &Bytes) -> HttpResponse
 }
 
 fn handle(r: &HttpRequest, snapshots: &List<Bytes>) -> HttpResponse
+  intent "解析 API の受付から応答の生成まで 30 秒の期限を共有する"
+  requires none
+  ensures none
+  effects clock, env, fs, process, task.spawn, task.suspend
+{
+  let path = r.path();
+  if path == "/api/spec".as_bytes() || path == "/api/spec_view".as_bytes() ||
+      path == "/api/spec_diff".as_bytes() || path == "/api/verification".as_bytes() {
+    match analysis_now() {
+      None => {
+        return error_response(500, &"INTERNAL_ERROR");
+      }
+      Some(start) => {
+        let deadline = start + 30000000000;
+        match task.timeout(30000, || handle_request(&r, &snapshots, deadline)) {
+          None => {
+            return analysis_timeout();
+          }
+          Some(response) => {
+            if remaining_nanos(deadline) <= 0 {
+              return analysis_timeout();
+            }
+            return response;
+          }
+        }
+      }
+    }
+  }
+  let response = handle_request(&r, &snapshots, 0);
+  // /api/spec のために HTTP の本文上限を引き上げても、他の経路には既定の上限を適用する。
+  if response.body().byte_len() > http.default_limits().response_body() {
+    return HttpResponse.new(500, Bytes.new());
+  }
+  return response;
+}
+
+fn handle_request(r: &HttpRequest, snapshots: &List<Bytes>, deadline: Int) -> HttpResponse
   intent "GET /api/spec?dir=<番号>&path=<相対パス>: {dir,path,spec}。GET /api/spec_view?req={dir,path}: 型付き表示用 SpecView（H4b）。GET /api/spec_diff?req={dir,a,b}: 2 つのスナップショットの仕様差分 SpecDiff（H4c）。GET /api/workspace?dir=<番号>: 起動時のスナップショット。--client-dir があれば、それ以外の GET はビルド済みクライアントの静的配信。それ以外は 404、GET 以外は 405、範囲外・安全でないパスは 403"
   requires none
   ensures none
@@ -3158,10 +3220,10 @@ fn handle(r: &HttpRequest, snapshots: &List<Bytes>) -> HttpResponse
       }
       let q = r.query();
       if is_diff {
-        return spec_diff_entry(&cfg, &q);
+        return spec_diff_entry(&cfg, deadline, &q);
       }
       if is_verify {
-        return verification_entry(&cfg, &q);
+        return verification_entry(&cfg, deadline, &q);
       }
       let mut idx = 0;
       let mut view_path = "";
@@ -3254,9 +3316,9 @@ fn handle(r: &HttpRequest, snapshots: &List<Bytes>) -> HttpResponse
                 return error_response(404, &"NOT_FOUND");
               }
               if is_view {
-                return spec_view_response(&cfg, &dir, &rel);
+                return spec_view_response(&cfg, deadline, &dir, &rel);
               }
-              return spec_response(&cfg, idx, &dir, &rel);
+              return spec_response(&cfg, deadline, idx, &dir, &rel);
             }
           }
         }
@@ -3317,12 +3379,14 @@ fn workers_ok(v: &String) -> Bool
 }
 
 fn limits() -> HttpLimits
-  intent "HTTP の既定の上限"
+  intent "HTTP の上限。解析 API の 504 を返すための余裕を取り、仕様 JSON の全体を 16 MiB まで許可する"
   requires none
   ensures none
   effects none
 {
-  return http.default_limits();
+  // process.run の終了処理（ADR 0088）と 504 の生成に余裕を取る。
+  let l = http.default_limits().with_handler_ms(31000);
+  return l.with_response_body(16777216);
 }
 
 pub fn main() -> Int

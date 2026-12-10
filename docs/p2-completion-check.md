@@ -4,7 +4,7 @@
 - **基準コミット**: `0f305ae285c12d27f08736c979d6b23a5058d981`（2026-12-10 時点の `origin/main`、[PR #1025](https://github.com/goodnasubi/sigil/pull/1025) マージ直後）
 - **作成日**: 2026-12-10（JST）
 - **作成環境**: Codex Cloud
-- **結論**: **P2-5、P2 全体とも完了宣言不可**。H4a〜H4e の成果物は揃った。仕様の階層表示、契約証明・反例の連携、IDE 稼働中の LSP 診断・仕様参照、要求全体の上限に残りがある。
+- **結論**: **P2-5、P2 全体とも完了宣言不可**。H4a〜H4e の成果物は揃った。仕様の階層表示、契約証明・反例の連携、IDE 稼働中の LSP 診断・仕様参照に残りがある。要求全体の上限は Issue #1028 の追補を §2 に記録した。
 
 ## 1. 照合の方法と限界
 
@@ -73,7 +73,7 @@ Atelier の照合は [Issue #951 時点の記録（Atelier `92e35e6`）](https:/
 | クライアント両出力 `--client js\|wasm` | H4e の `src/ide.rs` は `--client` を検査し、選んだ出力をサーバーに渡す。`tests/ide_cli_1024.rs` の `flags_take_effect` が Wasm の配信を、`three_screens_render_identically_for_js_and_wasm` が同じ Chromium 操作で 3 画面の DOM と Wasm の MIME を確認する（PR #1025 の手元実行記録、時刻は比較対象外）。 | **満たす**。ホスト上の Chromium で両出力を照合。IDE の Firefox／WebKit 実行と、ブラウザからコンテナに直接つなぐ形は未検証。 |
 | AI 向け LSP の維持 | H3（PR #1000）の `tests/lsp_consistency_999.rs` は `sigil check --json` と LSP 診断、`sigil spec --json` の `text` と `textDocument/hover` の一致を確認する。H4e の `lsp_keeps_working_while_the_ide_runs` は IDE の HTTP 応答と、同時起動した LSP の `initialize` 応答を確認する。 | **一部**。IDE 稼働中に診断と hover まで実行する試験、および同一入力の CLI・LSP・IDE の三者の自動比較は未検証。 |
 | 安全境界の防御 | `ide/server.sigil` は許可先を検査し、固定のコンパイラをシェルを介さず起動する。`tests/ide_server_1006.rs` はパス・リンク・不正な許可番号・非 GET・起動時の `--trust-base` の拒否と固定引数を、`ide_client_1011`・`ide_diff_1020`・`ide_verify_1022` は各 API／静的配信の境界を確認する。H4e の外部待ち受けとコンテナでも拒否を試す。 | **満たす**（試験対象のパス・コマンド境界）。コンテナでは `/workspace` への明示的な読み取り専用マウントで照合した。 |
-| 並行・上限の遮断 | H4a の `tests/ide_server_1006.rs` はネイティブサーバーで同時解析 4 件を通し 5 件目を即時 429、単一コンパイラ実行の時間切れを 504、出力超過を 502 とし、出力超過後は再び 200 を返すことを確認する。起動時走査の 1,000 件／50 MiB と、各画面 API の 1 MiB 未満の応答制限にも負例がある。 | **一部**。`ide/server.sigil` の 30 秒は `process.run` 1 回ごとの上限で、複数の `spec`／`check` を順次呼ぶ画面 API の要求全体に期限がない。`/api/spec` は 16 MiB のコンパイラ出力制限の後で包みを加え、最終 JSON 応答に対する同上限の確認がない。Docker の試験範囲は起動・配信・パス境界まで。 |
+| 並行・上限の遮断 | H4a の `tests/ide_server_1006.rs` はネイティブサーバーで同時解析 4 件を通し 5 件目を即時 429 とする。評価器では単一コンパイラ実行の時間切れを 504、出力超過を 502 とし、出力超過後は再び 200 を返すことを確認する。起動時走査の 1,000 件／50 MiB と、各画面 API の 1 MiB 未満の応答制限にも負例がある。Issue #1028 の `tests/ide_request_limit_1028.rs` は要求全体の期限超過で 504（`ANALYSIS_TIMEOUT`）、直後の別要求で 200、`/api/spec` の最終 JSON は 16 MiB ちょうどなら 200、1 バイト超えると 502（`RESPONSE_TOO_LARGE`）になることを検証する。 | **満たす**（ネイティブサーバー）。`/api/spec`・`/api/spec_view`・`/api/spec_diff`・`/api/verification` は、ハンドラーの入口で単調時計による 30 秒の期限を設定する。解析処理を 30 秒のタスク期限で囲い、コンパイラには残り時間を渡す。応答を返す前にも期限を確認する。Docker の試験範囲は起動・配信・パス境界まで。 |
 
 H4b〜H4e の Chromium 操作の根拠は、各 PR の手元実行記録と上記テストの検査内容。基準コミットの `.github/workflows/ci.yml` の `browser` ジョブは IDE のテストを実行対象に含めていないため、その緑を IDE のブラウザ操作実績には数えない。`ide-container` はブラウザを介さず HTTP までを確認する。
 
@@ -87,15 +87,15 @@ ADR 本文の 4 項を、従来の記録と同じ 6 つの観点で判定する�
 | 2 | 同じ UI／フルスタック適合例と共通の検査・意味論（本文 1） | **一部**。`wasm_browser_943`・`fullstack_browser_949`・`fullstack_bearer_browser_1001` が同じソースの両出力を実ブラウザで比較。`wasm_conformance_browser_953` が SIR 評価器と値・停止・破棄・出力を比較する（[基準直前の browser ジョブ](https://github.com/goodnasubi/sigil/actions/runs/48499396539/job/148989876398)）。`wasm_only_float_bits` は JS の生成拒否を確認するケースであり、ADR 0042 決定 1 の対応集合一致は未達。ブラウザからコンテナの公開ポートへの直接接続は未検証。 |
 | 3 | P1 配布形態の IDE、3 画面の一連の操作、両出力の選択（本文 2） | **一部**。`docker/ide/Dockerfile` の起動と 3 API の疎通は [PR #1025 の ide-container](https://github.com/goodnasubi/sigil/actions/runs/48499396539/job/148989876366) で確認。両出力には `ide_cli_1024` の Chromium 試験がある。コンテナへ直接つないだ両出力のブラウザ操作は未検証で、契約証明済み・実際の反例を版に結び付ける経路も残る。 |
 | 4 | LSP 診断・仕様参照を維持し、CLI と IDE の仕様・検査結果の一致を自動確認（本文 3） | **一部**。`lsp_consistency_999` が CLI と LSP、`ide_server_1006` が仕様取得 API から `spec --json` に渡す引数と返却形式を確認する。IDE の検査結果と CLI の検査結果の自動照合、および IDE 稼働中に診断・仕様参照まで通す試験が残る。H3 の照合の内訳は [LSP の検証記録](lsp-consistency.md) を参照。 |
-| 5 | 適合・境界拒否・ブラウザ操作・コンテナ統合の検証記録と必要な安全確認・承認（本文 4） | **一部**。上記のテストと CI 実績、[ブラウザ実績](browser-verification.md)、[DTO 照合記録](dto-stability-record.md)、[H4e のレビュー承認](https://github.com/goodnasubi/sigil/pull/1025#issuecomment-7579401950) がある。[H4 開始](https://github.com/goodnasubi/sigil/issues/1003#issuecomment-7563766203) と [`process.run` の導入](https://github.com/goodnasubi/sigil/issues/1007#issuecomment-7571078547) について所有者の明示承認を確認した。H4 開始時に了承された残課題は完了判定に引き継いだ。IDE の要求全体の時間上限とコンテナでのブラウザ統合の検証が残り、個別 ADR が求める安全確認・承認の全件照合も未検証。 |
+| 5 | 適合・境界拒否・ブラウザ操作・コンテナ統合の検証記録と必要な安全確認・承認（本文 4） | **一部**。上記のテストと CI 実績、[ブラウザ実績](browser-verification.md)、[DTO 照合記録](dto-stability-record.md)、[H4e のレビュー承認](https://github.com/goodnasubi/sigil/pull/1025#issuecomment-7579401950) がある。[H4 開始](https://github.com/goodnasubi/sigil/issues/1003#issuecomment-7563766203) と [`process.run` の導入](https://github.com/goodnasubi/sigil/issues/1007#issuecomment-7571078547) について所有者の明示承認を確認した。H4 開始時に了承された残課題は完了判定に引き継いだ。コンテナでのブラウザ統合の検証が残り、個別 ADR が求める安全確認・承認の全件照合も未検証。 |
 | 6 | P1 公開前の #547〜#552 を P2 開始を理由に解決済みと扱わない（本文 4） | **満たす**。[ADR 0038](decisions/0038-p2-scope.md) の別管理に従い、[#547](https://github.com/goodnasubi/sigil/issues/547)〜[#552](https://github.com/goodnasubi/sigil/issues/552) の状態は各 Issue の判断に委ねる。[公開前の追跡 #659](https://github.com/goodnasubi/sigil/issues/659) は照会時もオープン。 |
 
 ## 4. 完了宣言と次段候補
 
-**P2-5、P2 全体とも完了宣言不可。** ADR 0085 決定 3 は ADR 0043 決定 7 の全行の照合を要求する。P2 全体には、これに加えて両出力の対応集合一致と段ごとの安全確認が残る。次段候補は、判定を妨げている条件から順に並べた。
+**P2-5、P2 全体とも完了宣言不可。** ADR 0085 決定 3 は ADR 0043 決定 7 の全行の照合を要求する。P2 全体には、これに加えて両出力の対応集合一致と段ごとの安全確認が残る。候補 1 は Issue #1028 で対応し、残る候補は判定を妨げている条件から順に並べた。
 
-1. **IDE の要求全体の上限**。30 秒の要求単位の遮断と、遮断後も別要求を処理できることを確認する。外部公開前の対策は #659 で引き続き管理する。
-2. **仕様の階層表示と検証画面の契約状態**。ワークスペースのモジュール階層を表示し、証明済み・実際の反例を検査した版に結び付けて表示・検証する。証明結果が得られない間は `Unverified` を維持する。
+1. **IDE の要求全体の上限（対応済み）**。30 秒の要求単位の遮断、遮断直後の別要求の正常応答、`/api/spec` の最終 JSON 応答上限を §2 に記録した。外部公開前の対策は #659 で引き続き管理する。
+2. **仕様の階層表示と検証画面の契約状態**。ワークスペースのモジュール階層を表示し、証明済み・実際の反例を検査した版に結び付けて表示・検証する。契約状態の連携には、採用する証明器を ADR で決める必要がある。証明結果が得られない間は `Unverified` を維持する。
 3. **CLI・IDE・LSP の一致**。同一ワークスペースと版で CLI と IDE の仕様・検査結果を比較し、IDE 稼働中の LSP 診断と hover まで確認する。
 4. **コンテナへ直接接続するブラウザ試験**。IDE の 3 画面とフルスタック（通常・Bearer）の両出力を、コンテナの公開ポートに接続して操作する。
 5. **P2-4 の適合差**。`Float.to_bits`／`Float.from_bits` の両出力の対応集合を揃え、共通適合例を更新する。予備域枯渇時の停止の区別と許可一覧の照合を進める。合否条件外の性能比較（実行時間・生成物サイズ・起動時間）も記録する。

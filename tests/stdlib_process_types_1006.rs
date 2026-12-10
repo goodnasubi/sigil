@@ -118,8 +118,16 @@ fn registered_types_have_the_declared_field_types() {
         "  let args = List.new();\n  let pair = EnvPair { name: \"A\", value: \"b\" };\n  let opts = RunOptions { cwd: \"/\", env: List.new(), timeout_ms: 1000, max_output: 4096 };\n  match process.run(&p, &args, &opts) {\n    Ok(o) => {\n      let n = o.code;\n      let k = o.descendants_killed;\n      if k { return 1; }\n      return n;\n    }\n    Err(ProcessError.Signaled(sig, killed)) => { return sig; }\n    Err(e) => { return 0; }\n  }",
     );
     assert_eq!(check_msg(&ok), "", "{ok}");
+    // `stdout`・`stderr` は `Bytes`、`env` の要素は `EnvPair`、`Signaled` の第 2 ペイロードは `Bool` として使える（登録側の型）。
+    let typed = app(
+        "  let mut env = List.new();\n  env.push(EnvPair { name: \"A\", value: \"b\" });\n  let args = List.new();\n  let opts = RunOptions { cwd: \"/\", env: env, timeout_ms: 1000, max_output: 4096 };\n  match process.run(&p, &args, &opts) {\n    Ok(o) => { return o.stdout.byte_len() + o.stderr.byte_len(); }\n    Err(ProcessError.Signaled(sig, killed)) => {\n      if killed { return sig; }\n      return 0;\n    }\n    Err(e) => { return 0; }\n  }",
+    );
+    assert_eq!(check_msg(&typed), "", "{typed}");
     // 型の違う欄・ペイロードは受け付けない。
     for bad in [
+        "  let mut env = List.new();\n  env.push(1);\n  let opts = RunOptions { cwd: \"/\", env: env, timeout_ms: 1000, max_output: 4096 };\n  return 0;",
+        "  let args = List.new();\n  let opts = RunOptions { cwd: \"/\", env: List.new(), timeout_ms: 1000, max_output: 4096 };\n  match process.run(&p, &args, &opts) {\n    Ok(o) => { return o.stdout; }\n    Err(e) => { return 0; }\n  }",
+        "  let args = List.new();\n  let opts = RunOptions { cwd: \"/\", env: List.new(), timeout_ms: 1000, max_output: 4096 };\n  match process.run(&p, &args, &opts) {\n    Ok(o) => { return 0; }\n    Err(ProcessError.Signaled(sig, killed)) => { return killed; }\n    Err(e) => { return 0; }\n  }",
         "  let opts = RunOptions { cwd: 1, env: List.new(), timeout_ms: 1000, max_output: 4096 };\n  return 0;",
         "  let opts = RunOptions { cwd: \"/\", env: List.new(), timeout_ms: \"x\", max_output: 4096 };\n  return 0;",
         "  let pair = EnvPair { name: 1, value: \"b\" };\n  return 0;",

@@ -257,12 +257,41 @@ fn same(a: Int, b: Int, n: Int) -> Bool
   return true;
 }
 
+fn read_env(np: Addr, nl: Int, buf: Addr, cap: Int) -> Int
+  intent "環境変数 np..np+nl の値を buf（cap バイト）へ書き、バイト数を返す。無ければ -1、cap を超えれば -2"
+  requires cap > 0
+  ensures none
+  effects none
+  unchecked "評価器は擬似 syscall 0x7002（ADR 0089。評価器の env は組み込みで ENVP を持たないため）、ネイティブは std.os.env.get。np..np+nl と buf..buf+cap は有効"
+{
+  if raw.syscall(28672, 0, 0, 0, 0, 0, 0) == 0 {
+    return raw.syscall(28674, raw.addr_to_int(np), nl, raw.addr_to_int(buf), cap, 0, 0);
+  }
+  let v = get(np, nl);
+  if raw.addr_to_int(v) == 0 {
+    return 0 - 1;
+  }
+  let data = raw.load_addr(v);
+  let len = raw.load_i64(raw.offset(v, 8));
+  if len > cap {
+    free(v);
+    return 0 - 2;
+  }
+  let mut i = 0;
+  while i < len {
+    raw.store_u8(raw.offset(buf, i), raw.load_u8(raw.offset(data, i)));
+    i = i + 1;
+  }
+  free(v);
+  return len;
+}
+
 fn init_state() -> Int
   intent "状態の塊を一度だけ作って大域に置く。許可リストと同時起動の上限を、環境変数から読む。前提: 最初の呼び出しはサーバーの待ち受け前に 1 回、単独で行う（STATE の公開は原子的でなく、同時の初回呼び出しの競合は未対策。ADR 0089 決定 6）"
   requires none
   ensures none
   effects none
-  unchecked "塊は alloc_words。環境変数の値は get が返した String（頭とデータ）で、読んだ後に free で返す。初回の同時呼び出しの競合は ADR 0088 補足の注意どおり"
+  unchecked "塊は alloc_words。値は read_env が書いたバッファから読み、使い終えたら返す。初回の同時呼び出しの競合は ADR 0089 決定 6 の前提どおり"
 {
   if STATE != 0 {
     return STATE;
@@ -271,47 +300,36 @@ fn init_state() -> Int
   set_word(st, 3, 1);
   // 許可リスト。
   let np = name_bytes_allow();
-  let v = get(np, 19);
+  let buf = raw.alloc(65536, 1);
+  let len = read_env(np, 19, buf, 65536);
   raw.free(np, 19, 1);
-  if raw.addr_to_int(v) != 0 {
-    let data = raw.load_addr(v);
-    let len = raw.load_i64(raw.offset(v, 8));
-    if len > 0 && len <= 65536 && list_valid(raw.addr_to_int(data), len) {
-      let copy = raw.alloc(len, 1);
-      let mut i = 0;
-      while i < len {
-        raw.store_u8(raw.offset(copy, i), raw.load_u8(raw.offset(data, i)));
-        i = i + 1;
-      }
-      set_word(st, 0, 1);
-      set_word(st, 1, raw.addr_to_int(copy));
-      set_word(st, 2, len);
+  if len > 0 && list_valid(raw.addr_to_int(buf), len) {
+    let copy = raw.alloc(len, 1);
+    let mut i = 0;
+    while i < len {
+      raw.store_u8(raw.offset(copy, i), raw.load_u8(raw.offset(buf, i)));
+      i = i + 1;
     }
-    free(v);
+    set_word(st, 0, 1);
+    set_word(st, 1, raw.addr_to_int(copy));
+    set_word(st, 2, len);
   }
+  raw.free(buf, 65536, 1);
   // 同時起動の上限。範囲外・解析不能は 1。
   let mp = name_bytes_max();
-  let m = get(mp, 17);
+  let mb = raw.alloc(16, 1);
+  let ml = read_env(mp, 17, mb, 16);
   raw.free(mp, 17, 1);
   let mut maxc = 4;
-  if raw.addr_to_int(m) != 0 {
-    let data = raw.load_addr(m);
-    let len = raw.load_i64(raw.offset(m, 8));
-    let mut valid = len == 1;
-    let mut value = 0;
-    if valid {
-      value = raw.load_u8(data) - 48;
-      if value < 1 || value > 4 {
-        valid = false;
-      }
-    }
-    free(m);
-    if valid {
+  if ml != 0 - 1 {
+    let value = raw.load_u8(mb) - 48;
+    if ml == 1 && value >= 1 && value <= 4 {
       maxc = value;
     } else {
       maxc = 1;
     }
   }
+  raw.free(mb, 16, 1);
   set_word(st, 3, maxc);
   if STATE != 0 {
     // 競合に負けた。作った塊を返して、先にできたものを使う。
@@ -430,4 +448,664 @@ fn give_slot()
       return;
     }
   }
+}
+
+// --- 起動と待ち（ADR 0088 決定 1〜5、ADR 0089）---
+// 一時領域（arena）の配置（バイト）: 0 計画 5 語 | 40 out 4 語 | 72 pollfd 2 本 | 88 status | 96 timespec | 112 siginfo(128)
+//   | 240 誤りパイプの伝言 16 | 256 パイプの fd 3 組 | 288 移した fd 7 語 | 512 読み取りバッファ 4096 | 4608 以降 argv・envp・文字列。
+
+fn ld(a: Int) -> Int
+  intent "整数の番地の 8 バイトを読む"
+  requires none
+  ensures none
+  effects none
+  unchecked "a は読める 8 バイト"
+{
+  return raw.load_i64(at(a, 0));
+}
+
+fn st(a: Int, v: Int)
+  intent "整数の番地へ 8 バイトを書く"
+  requires none
+  ensures none
+  effects none
+  unchecked "a は書ける 8 バイト"
+{
+  raw.store_i64(at(a, 0), v);
+}
+
+fn ld32(a: Int) -> Int
+  intent "整数の番地の 4 バイト（リトルエンディアン、符号なし）を読む"
+  requires none
+  ensures none
+  effects none
+  unchecked "a は読める 4 バイト"
+{
+  return byte_at(a, 0) + byte_at(a, 1) * 256 + byte_at(a, 2) * 65536 + byte_at(a, 3) * 16777216;
+}
+
+fn str_len(s: &String) -> Int
+  intent "文字列のバイト数"
+  requires none
+  ensures none
+  effects none
+{
+  return s.as_bytes().byte_len();
+}
+
+fn str_nul_free(s: &String) -> Bool
+  intent "文字列に NUL を含まないか"
+  requires none
+  ensures none
+  effects none
+{
+  let b = s.as_bytes();
+  let n = b.byte_len();
+  let mut i = 0;
+  while i < n {
+    if b.get(i).unwrap_or(0) == 0 {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn str_eq(a: &String, b: &String) -> Bool
+  intent "2 つの文字列が同じバイト列か"
+  requires none
+  ensures none
+  effects none
+{
+  let x = a.as_bytes();
+  let y = b.as_bytes();
+  let n = x.byte_len();
+  if n != y.byte_len() {
+    return false;
+  }
+  let mut i = 0;
+  while i < n {
+    if x.get(i).unwrap_or(0) != y.get(i).unwrap_or(1) {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn name_ok(s: &String) -> Bool
+  intent "環境変数名が [A-Z_][A-Z0-9_]* で 1〜64 バイトか"
+  requires none
+  ensures none
+  effects none
+{
+  let b = s.as_bytes();
+  let n = b.byte_len();
+  if n < 1 || n > 64 {
+    return false;
+  }
+  let mut i = 0;
+  while i < n {
+    let c = b.get(i).unwrap_or(0);
+    let upper = c >= 65 && c <= 90;
+    let digit = c >= 48 && c <= 57;
+    if !(upper || c == 95 || (digit && i > 0)) {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn input_size(program: &String, args: &List<String>, opts: &RunOptions) -> Int
+  intent "入力の規則（ADR 0088 決定 3）を検査し、合計のバイト数を返す。違反は -1"
+  requires none
+  ensures none
+  effects none
+{
+  let plen = str_len(&program);
+  let clen = str_len(&opts.cwd);
+  if plen < 1 || plen > 4096 || clen < 1 || clen > 4096 {
+    return 0 - 1;
+  }
+  if !str_nul_free(&program) || !str_nul_free(&opts.cwd) {
+    return 0 - 1;
+  }
+  if opts.timeout_ms < 1 || opts.timeout_ms > 30000 {
+    return 0 - 1;
+  }
+  if opts.max_output < 1 || opts.max_output > 16777216 {
+    return 0 - 1;
+  }
+  let nargs = args.len();
+  if nargs > 64 {
+    return 0 - 1;
+  }
+  let mut total = plen + clen;
+  let mut i = 0;
+  while i < nargs {
+    match args.get(i) {
+      Some(a) => {
+        if str_len(&a) > 4096 || !str_nul_free(&a) {
+          return 0 - 1;
+        }
+        total = total + str_len(&a);
+      }
+      None => {
+        return 0 - 1;
+      }
+    }
+    i = i + 1;
+  }
+  let nenv = opts.env.len();
+  if nenv > 16 {
+    return 0 - 1;
+  }
+  let mut j = 0;
+  while j < nenv {
+    match opts.env.get(j) {
+      Some(p) => {
+        if !name_ok(&p.name) || str_len(&p.value) > 4096 || !str_nul_free(&p.value) {
+          return 0 - 1;
+        }
+        total = total + str_len(&p.name) + str_len(&p.value);
+        let mut k = 0;
+        while k < j {
+          match opts.env.get(k) {
+            Some(q) => {
+              if str_eq(&p.name, &q.name) {
+                return 0 - 1;
+              }
+            }
+            None => {
+              return 0 - 1;
+            }
+          }
+          k = k + 1;
+        }
+      }
+      None => {
+        return 0 - 1;
+      }
+    }
+    j = j + 1;
+  }
+  if total > 524288 {
+    return 0 - 1;
+  }
+  return total;
+}
+
+fn put_bytes(a: Int, s: &String) -> Int
+  intent "文字列のバイトを番地 a から書き、NUL を足す。バイト数を返す"
+  requires none
+  ensures none
+  effects none
+  unchecked "a から len+1 バイトは書ける"
+{
+  let b = s.as_bytes();
+  let n = b.byte_len();
+  let mut i = 0;
+  while i < n {
+    raw.store_u8(at(a, i), b.get(i).unwrap_or(0));
+    i = i + 1;
+  }
+  raw.store_u8(at(a, n), 0);
+  return n;
+}
+
+fn fill_plan(h: Int, program: &String, args: &List<String>, opts: &RunOptions)
+  intent "arena に、計画（program・argv・envp・cwd・out）と文字列を組み立てる"
+  requires none
+  ensures none
+  effects none
+  unchecked "arena は input_size の合計に十分な大きさ（4608 + 配列 + 文字列）で 0 埋め済み"
+{
+  let nargs = args.len();
+  let nenv = opts.env.len();
+  let argv = h + 4608;
+  let envp = argv + (nargs + 2) * 8;
+  let mut s = envp + (nenv + 1) * 8;
+  st(h, s);
+  let pl = put_bytes(s, &program);
+  s = s + pl + 1;
+  st(h + 24, s);
+  let cl = put_bytes(s, &opts.cwd);
+  s = s + cl + 1;
+  st(argv, ld(h));
+  let mut i = 0;
+  while i < nargs {
+    match args.get(i) {
+      Some(a) => {
+        st(argv + (i + 1) * 8, s);
+        let n = put_bytes(s, &a);
+        s = s + n + 1;
+      }
+      None => {
+        unit();
+      }
+    }
+    i = i + 1;
+  }
+  let mut j = 0;
+  while j < nenv {
+    match opts.env.get(j) {
+      Some(p) => {
+        st(envp + j * 8, s);
+        let nn = put_bytes(s, &p.name);
+        raw.store_u8(at(s, nn), 61);
+        let vn = put_bytes(s + nn + 1, &p.value);
+        s = s + nn + 1 + vn + 1;
+      }
+      None => {
+        unit();
+      }
+    }
+    j = j + 1;
+  }
+  st(h + 8, argv);
+  st(h + 16, envp);
+  st(h + 32, h + 40);
+}
+
+fn arena_size(program: &String, args: &List<String>, opts: &RunOptions, total: Int) -> Int
+  intent "arena の大きさ（ヘッダ 4608 + argv + envp + 文字列と NUL と '='）"
+  requires none
+  ensures none
+  effects none
+{
+  return 4608 + (args.len() + 2) * 8 + (opts.env.len() + 1) * 8 + total + args.len() + 3 + opts.env.len() * 2 + 64;
+}
+
+fn close_fd(fd: Int)
+  intent "fd を閉じる（負は何もしない）"
+  requires none
+  ensures none
+  effects none
+  unchecked "close(2) の発行"
+{
+  if fd >= 0 {
+    raw.syscall(3, fd, 0, 0, 0, 0, 0);
+  }
+}
+
+fn high(fd: Int) -> Int
+  intent "fd を 3 以上の番号へ移す（F_DUPFD_CLOEXEC、元は閉じる）。失敗は負"
+  requires none
+  ensures none
+  effects none
+  unchecked "fcntl と close の発行"
+{
+  let r = raw.syscall(72, fd, 1030, 3, 0, 0, 0);
+  close_fd(fd);
+  return r;
+}
+
+fn spawn_native(h: Int) -> Int
+  intent "ネイティブの起動経路。評価器の専用プリミティブ（擬似 syscall）と同じ手順・同じ失敗の段を Sigil で書いたもの。成功は 0、失敗は -errno（段を out[3] に）"
+  requires none
+  ensures none
+  effects none
+  unchecked "arena の計画は検査済み。子の経路は確保を含まず raw.syscall と読み書きだけを使う（ADR 0089 決定 1）"
+{
+  st(h + 64, 0);
+  let mut i = 0;
+  while i < 3 {
+    let r = raw.syscall(293, h + 256 + i * 8, 524288, 0, 0, 0, 0);
+    if r < 0 {
+      let mut k = 0;
+      while k < i {
+        close_fd(ld32(h + 256 + k * 8));
+        close_fd(ld32(h + 260 + k * 8));
+        k = k + 1;
+      }
+      st(h + 64, 1);
+      return r;
+    }
+    i = i + 1;
+  }
+  // /dev/null（固定のパスは arena の 224 バイト目に書く）。
+  let np = h + 224;
+  let dn = "/dev/null".as_bytes();
+  let mut d = 0;
+  while d < 9 {
+    raw.store_u8(at(np, d), dn.get(d).unwrap_or(0));
+    d = d + 1;
+  }
+  raw.store_u8(at(np, 9), 0);
+  let nul = raw.syscall(257, 0 - 100, np, 524288, 0, 0, 0);
+  if nul < 0 {
+    let mut k = 0;
+    while k < 6 {
+      close_fd(ld32(h + 256 + (k / 2) * 8 + (k % 2) * 4));
+      k = k + 1;
+    }
+    st(h + 64, 2);
+    return nul;
+  }
+  // 7 本（読み 3 組の 6 本と /dev/null）を fd 3 以上へ移す。移した番号は arena の 288 バイト目から 7 語。
+  let mut m = 0;
+  while m < 7 {
+    let mut src = nul;
+    if m < 6 {
+      src = ld32(h + 256 + (m / 2) * 8 + (m % 2) * 4);
+    }
+    let r = high(src);
+    if r < 0 {
+      let mut k = 0;
+      while k < m {
+        close_fd(ld(h + 288 + k * 8));
+        k = k + 1;
+      }
+      let mut q = m + 1;
+      while q < 7 {
+        if q < 6 {
+          close_fd(ld32(h + 256 + (q / 2) * 8 + (q % 2) * 4));
+        } else {
+          close_fd(nul);
+        }
+        q = q + 1;
+      }
+      st(h + 64, 1);
+      return r;
+    }
+    st(h + 288 + m * 8, r);
+    m = m + 1;
+  }
+  let out_r = ld(h + 288);
+  let out_w = ld(h + 296);
+  let err_r = ld(h + 304);
+  let err_w = ld(h + 312);
+  let ep_r = ld(h + 320);
+  let ep_w = ld(h + 328);
+  let dev0 = ld(h + 336);
+  let pid = raw.syscall(57, 0, 0, 0, 0, 0, 0);
+  if pid == 0 {
+    // 子。確保・ロック・Sigil の関数呼び出し以外の副作用を含まない。失敗は段と errno を誤りパイプへ書いて exit_group。
+    let msg = h + 240;
+    let mut stage = 1;
+    let mut r = raw.syscall(109, 0, 0, 0, 0, 0, 0);
+    if r >= 0 {
+      stage = 2;
+      r = raw.syscall(292, out_w, 1, 0, 0, 0, 0);
+    }
+    if r >= 0 {
+      r = raw.syscall(292, err_w, 2, 0, 0, 0, 0);
+    }
+    if r >= 0 {
+      r = raw.syscall(292, dev0, 0, 0, 0, 0, 0);
+    }
+    if r >= 0 {
+      stage = 3;
+      r = raw.syscall(436, 3, 4294967295, 4, 0, 0, 0);
+    }
+    if r >= 0 {
+      stage = 4;
+      r = raw.syscall(80, ld(h + 24), 0, 0, 0, 0, 0);
+    }
+    if r >= 0 {
+      stage = 5;
+      r = raw.syscall(59, ld(h), ld(h + 8), ld(h + 16), 0, 0, 0);
+    }
+    st(msg, stage);
+    st(msg + 8, 0 - r);
+    raw.syscall(1, ep_w, msg, 16, 0, 0, 0);
+    while true {
+      raw.syscall(231, 127, 0, 0, 0, 0, 0);
+    }
+  }
+  if pid < 0 {
+    let mut k = 0;
+    while k < 7 {
+      close_fd(ld(h + 288 + k * 8));
+      k = k + 1;
+    }
+    st(h + 64, 3);
+    return pid;
+  }
+  raw.syscall(109, pid, pid, 0, 0, 0, 0);
+  close_fd(out_w);
+  close_fd(err_w);
+  close_fd(dev0);
+  close_fd(ep_w);
+  let msg2 = h + 240;
+  let mut n = 0 - 4;
+  while n == 0 - 4 {
+    n = raw.syscall(0, ep_r, msg2, 16, 0, 0, 0);
+  }
+  close_fd(ep_r);
+  if n == 0 {
+    st(h + 40, pid);
+    st(h + 48, out_r);
+    st(h + 56, err_r);
+    return 0;
+  }
+  let mut w = 0 - 4;
+  while w == 0 - 4 {
+    w = raw.syscall(61, pid, h + 88, 0, 0, 0, 0);
+  }
+  close_fd(out_r);
+  close_fd(err_r);
+  if n == 16 {
+    st(h + 64, 10 + ld(msg2));
+    let e = ld(msg2 + 8);
+    if e < 1 {
+      return 0 - 5;
+    }
+    return 0 - e;
+  }
+  st(h + 64, 10);
+  return 0 - 5;
+}
+
+fn spawn(h: Int) -> Int
+  intent "子を起こす。評価器は専用プリミティブ（擬似 syscall 0x7000 で判別）、ネイティブは Sigil の経路。成功は 0、失敗は -errno"
+  requires none
+  ensures none
+  effects none
+  unchecked "arena の計画は検査済み。擬似 syscall はカーネルでは -ENOSYS"
+{
+  if raw.syscall(28672, 0, 0, 0, 0, 0, 0) == 0 {
+    return raw.syscall(28673, h, 0, 0, 0, 0, 0);
+  }
+  return spawn_native(h);
+}
+
+fn now_ms(h: Int) -> Int
+  intent "単調時計のミリ秒"
+  requires none
+  ensures none
+  effects none
+  unchecked "arena の timespec（96）に書く"
+{
+  raw.syscall(228, 1, h + 96, 0, 0, 0, 0);
+  return ld(h + 96) * 1000 + ld(h + 104) / 1000000;
+}
+
+pub fn run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<ProcessOutput, ProcessError>
+  intent "許可された実行ファイルを、シェルなし・空の環境・明示した作業ディレクトリで起動し、終了まで待って結果を返す（ADR 0088・0089）"
+  requires none
+  ensures none
+  effects process
+  unchecked "arena・枠・fd はあらゆる終わり方で返す。syscall は std.os.process の許可表の形だけ"
+{
+  let total = input_size(&program, &args, &opts);
+  if total < 0 {
+    return Err(ProcessError.BadArgument);
+  }
+  let size = arena_size(&program, &args, &opts, total);
+  let a = raw.alloc(size, 8);
+  raw.set(a, 0, size);
+  let h = raw.addr_to_int(a);
+  fill_plan(h, &program, &args, &opts);
+  let pl = str_len(&program);
+  if !abs_ok(ld(h), pl) || !abs_ok(ld(h + 24), str_len(&opts.cwd)) {
+    raw.free(a, size, 8);
+    return Err(ProcessError.BadArgument);
+  }
+  if !allowed(ld(h), pl) {
+    diagnose_once();
+    raw.free(a, size, 8);
+    return Err(ProcessError.NotAllowed);
+  }
+  if !take_slot() {
+    raw.free(a, size, 8);
+    return Err(ProcessError.Busy);
+  }
+  let sp = spawn(h);
+  if sp < 0 {
+    give_slot();
+    raw.free(a, size, 8);
+    return Err(ProcessError.SpawnFailed);
+  }
+  let pid = ld(h + 40);
+  let mut ofd = ld(h + 48);
+  let mut efd = ld(h + 56);
+  let max_out = opts.max_output;
+  let start = now_ms(h);
+  let deadline = start + opts.timeout_ms;
+  let mut outb = Bytes.new();
+  let mut errb = Bytes.new();
+  let mut got = 0;
+  let mut kind = 0;
+  let mut killed = false;
+  let mut kill_done = false;
+  let mut exited = false;
+  let mut exit_at = 0;
+  let mut sicode = 0;
+  let mut sistat = 0;
+  let mut go = true;
+  let mut give_up_at = 0;
+  while go {
+    let mut nf = 0;
+    let mut f0 = 0 - 1;
+    let mut f1 = 0 - 1;
+    if ofd >= 0 {
+      st(h + 72 + nf * 8, ofd + 4294967296);
+      f0 = ofd;
+      nf = nf + 1;
+    }
+    if efd >= 0 {
+      st(h + 72 + nf * 8, efd + 4294967296);
+      if nf == 0 {
+        f0 = efd;
+      } else {
+        f1 = efd;
+      }
+      nf = nf + 1;
+    }
+    let t = now_ms(h);
+    let remaining = deadline - t;
+    if remaining <= 0 {
+      kind = 1;
+      go = false;
+    } else {
+      let mut slice = remaining;
+      if slice > 25 {
+        slice = 25;
+      }
+      raw.syscall(7, h + 72, nf, slice, 0, 0, 0);
+      let mut idx = 0;
+      while idx < nf && kind == 0 {
+        let fd = if_fd(idx, f0, f1);
+        let rev = (ld(h + 72 + idx * 8) / 281474976710656) % 65536;
+        if rev != 0 {
+          let n = raw.syscall(0, fd, h + 512, 4096, 0, 0, 0);
+          if n > 0 {
+            let mut c = 0;
+            while c < n {
+              if got < max_out {
+                if fd == ofd {
+                  outb.push(byte_at(h, 512 + c));
+                } else {
+                  errb.push(byte_at(h, 512 + c));
+                }
+              }
+              got = got + 1;
+              c = c + 1;
+            }
+            if got > max_out {
+              kind = 2;
+            }
+          } else {
+            if n != 0 - 4 && n != 0 - 11 {
+              close_fd(fd);
+              if fd == ofd {
+                ofd = 0 - 1;
+              } else {
+                efd = 0 - 1;
+              }
+            }
+          }
+        }
+        idx = idx + 1;
+      }
+      if kind != 0 {
+        go = false;
+      } else {
+        if !exited {
+          raw.syscall(247, 1, pid, h + 112, 16777221, 0, 0);
+          if ld32(h + 112 + 16) != 0 {
+            exited = true;
+            exit_at = t;
+            sicode = ld32(h + 112 + 8);
+            sistat = ld32(h + 112 + 24);
+          }
+        }
+        if exited && ofd < 0 && efd < 0 {
+          go = false;
+        } else {
+          if exited && !kill_done && now_ms(h) - exit_at >= 100 {
+            let kr = raw.syscall(62, 0 - pid, 9, 0, 0, 0, 0);
+            killed = kr == 0;
+            kill_done = true;
+            give_up_at = now_ms(h) + 100;
+          }
+          if kill_done && now_ms(h) >= give_up_at {
+            go = false;
+          }
+        }
+      }
+    }
+  }
+  if kind != 0 && !kill_done {
+    let kr = raw.syscall(62, 0 - pid, 9, 0, 0, 0, 0);
+    if kind == 0 {
+      killed = kr == 0;
+    }
+  }
+  close_fd(ofd);
+  close_fd(efd);
+  let mut w = 0 - 4;
+  while w == 0 - 4 {
+    w = raw.syscall(61, pid, h + 88, 0, 0, 0, 0);
+  }
+  if !exited {
+    // 時間切れ・出力超過で自分が殺した。終了の理由は kind が決める。
+    sicode = 2;
+  }
+  give_slot();
+  raw.free(a, size, 8);
+  if kind == 2 {
+    return Err(ProcessError.OutputTooLarge);
+  }
+  if kind == 1 {
+    return Err(ProcessError.Timeout);
+  }
+  if sicode == 1 {
+    return Ok(ProcessOutput { code: sistat, stdout: outb, stderr: errb, descendants_killed: killed });
+  }
+  return Err(ProcessError.Signaled(sistat, killed));
+}
+
+fn if_fd(idx: Int, f0: Int, f1: Int) -> Int
+  intent "pollfd の idx 番目の fd"
+  requires none
+  ensures none
+  effects none
+{
+  if idx == 0 {
+    return f0;
+  }
+  return f1;
 }

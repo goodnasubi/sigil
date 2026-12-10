@@ -10,6 +10,7 @@
 mod binary_io;
 mod call;
 mod expr;
+mod process;
 mod sched;
 mod shadow;
 #[cfg(test)]

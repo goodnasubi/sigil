@@ -1284,8 +1284,44 @@ impl<'p> M<'p> {
                     )
                 {
                     self.eval_fs_double_syscall(n, [a0, a1, a2, a3, a4, a5])
+                } else if n == super::process::SYS_SIGIL_SPAWN_PROBE {
+                    0
+                } else if n == super::process::SYS_SIGIL_GETENV {
+                    // 評価器の `env` と同じ参照先（差し替え表があればそれだけ、なければ実環境）。名前は `env.get` と同じ制限。
+                    let name = String::from_utf8_lossy(unsafe {
+                        std::slice::from_raw_parts(a0 as usize as *const u8, a1 as usize)
+                    })
+                    .into_owned();
+                    let value = if name.contains(['\0', '=']) {
+                        None
+                    } else {
+                        match &self.env {
+                            Some(vars) => vars.get(&name).cloned(),
+                            None => {
+                                std::env::var_os(&name).map(|s| s.to_string_lossy().into_owned())
+                            }
+                        }
+                    };
+                    match value {
+                        None => -1,
+                        Some(v) if v.len() as i64 > a3 => -2,
+                        Some(v) => {
+                            unsafe {
+                                std::ptr::copy_nonoverlapping(
+                                    v.as_ptr(),
+                                    a2 as usize as *mut u8,
+                                    v.len(),
+                                );
+                            }
+                            v.len() as i64
+                        }
+                    }
+                } else if n == super::process::SYS_SIGIL_SPAWN {
+                    super::process::spawn(a0 as usize)
                 } else {
-                    issue_syscall(n, [a0, a1, a2, a3, a4, a5])
+                    let r = issue_syscall(n, [a0, a1, a2, a3, a4, a5]);
+                    super::process::after(n, [a0, a1, a2, a3, a4, a5], r);
+                    r
                 };
                 if n == SYS_MMAP && !(-4095..0).contains(&ret) {
                     let len = (a1 as usize).div_ceil(PAGE) * PAGE;
@@ -1719,6 +1755,90 @@ impl<'p> M<'p> {
                     );
                 }
             }
+            // 外部プロセスの起動（ADR 0089 決定 1・5）。`std.os.process` が使う形だけを通す。
+            super::process::SYS_SIGIL_SPAWN_PROBE => {}
+            super::process::SYS_SIGIL_SPAWN => self.check_spawn(a, loc)?,
+            super::process::SYS_SIGIL_GETENV => {
+                if a[1] < 1 || a[1] > 256 || a[3] < 1 || a[3] > 65536 || a[4] != 0 || a[5] != 0 {
+                    return Err(self.syscall_stop(
+                        loc,
+                        "raw.syscall getenv: 名前は 1..=256 バイト、cap は 1..=65536（未使用引数は 0）",
+                    ));
+                }
+                self.check_raw_access(addr_of(a[0], "name")?, a[1] as usize, loc)?;
+                self.check_raw_access(addr_of(a[2], "buf")?, a[3] as usize, loc)?;
+            }
+            SYS_POLL => {
+                let nfds = a[1];
+                if !(0..=2).contains(&nfds)
+                    || !(0..=30_100).contains(&a[2])
+                    || a[3..].iter().any(|&x| x != 0)
+                {
+                    return Err(self.syscall_stop(
+                        loc,
+                        "raw.syscall poll: nfds は 0（待つだけ）〜2、timeout は 0..=30100 ms（未使用引数は 0）",
+                    ));
+                }
+                let fds = addr_of(a[0], "fds")?;
+                if nfds > 0 {
+                    self.check_raw_access(fds, nfds as usize * 8, loc)?;
+                }
+                for i in 0..nfds as usize {
+                    let fd = i32::from_le_bytes(std::array::from_fn(|k| unsafe {
+                        *((fds + i * 8 + k) as *const u8)
+                    })) as i64;
+                    let events = i16::from_le_bytes(std::array::from_fn(|k| unsafe {
+                        *((fds + i * 8 + 4 + k) as *const u8)
+                    }));
+                    if !super::process::owns_fd(fd) || events != 1 {
+                        return Err(self.syscall_stop(
+                            loc,
+                            "raw.syscall poll: 起こした子の読み取り fd だけ、events は POLLIN のみ許可",
+                        ));
+                    }
+                }
+            }
+            SYS_WAIT4 => {
+                if !super::process::is_child(a[0])
+                    || !matches!(a[2], 0 | 1)
+                    || a[3] != 0
+                    || a[4] != 0
+                    || a[5] != 0
+                {
+                    return Err(self.syscall_stop(
+                        loc,
+                        "raw.syscall wait4: 起こした子の pid だけ、options は 0 か WNOHANG、rusage は 0",
+                    ));
+                }
+                self.check_raw_access(addr_of(a[1], "status")?, 4, loc)?;
+            }
+            SYS_WAITID => {
+                // P_PID（1）・起こした子・WEXITED|WNOHANG|WNOWAIT（回収しない）・siginfo 128 バイト・rusage なし。
+                if a[0] != 1
+                    || !super::process::is_child(a[1])
+                    || a[3] != 0x100_0005
+                    || a[4] != 0
+                    || a[5] != 0
+                {
+                    return Err(self.syscall_stop(
+                        loc,
+                        "raw.syscall waitid: P_PID・起こした子・WEXITED|WNOHANG|WNOWAIT のみ許可",
+                    ));
+                }
+                self.check_raw_access(addr_of(a[2], "infop")?, 128, loc)?;
+            }
+            SYS_KILL => {
+                if a[1] != 9
+                    || a[0] >= 0
+                    || !super::process::is_child(a[0].saturating_neg())
+                    || a[2..].iter().any(|&x| x != 0)
+                {
+                    return Err(self.syscall_stop(
+                        loc,
+                        "raw.syscall kill: 起こした子のプロセスグループへの SIGKILL（9）だけ許可",
+                    ));
+                }
+            }
             SYS_EXIT_GROUP => {
                 return Err(self.syscall_stop(
                     loc,
@@ -1876,6 +1996,41 @@ impl<'p> M<'p> {
     }
 
     /// NUL 終端のパスで、終端までが 1 つの生きた塊の範囲内であること。
+    /// 子を起こす擬似 syscall の計画の検証（ADR 0089 決定 1）。計画は 5 語（program, argv, envp, cwd, out）。
+    /// 文字列は生きた領域の NUL 終端、配列は NULL 終端（argv は argv[0] と引数 64 と NULL の 66 項、envp は 16 組と NULL の 17 項まで）、out は 4 語。
+    fn check_spawn(&self, a: [i64; 6], loc: StopId) -> Result<(), E> {
+        let plan = usize::try_from(a[0])
+            .map_err(|_| self.syscall_stop(loc, "raw.syscall spawn: plan が負の番地"))?;
+        if a[1..].iter().any(|&x| x != 0) {
+            return Err(self.syscall_stop(loc, "raw.syscall spawn: 未使用引数は 0"));
+        }
+        self.check_raw_access(plan, 40, loc)?;
+        let word = |i: usize| unsafe { *((plan + i * 8) as *const usize) };
+        let (program, argv, envp, cwd, out) = (word(0), word(1), word(2), word(3), word(4));
+        self.check_path(program, loc)?;
+        if unsafe { *(program as *const u8) } != b'/' {
+            return Err(self.syscall_stop(loc, "raw.syscall spawn: program は絶対パス"));
+        }
+        self.check_path(cwd, loc)?;
+        self.check_raw_access(out, 32, loc)?;
+        for (arr, max) in [(argv, 66usize), (envp, 17usize)] {
+            let mut i = 0;
+            loop {
+                if i >= max {
+                    return Err(self.syscall_stop(loc, "raw.syscall spawn: 配列が長すぎる"));
+                }
+                self.check_raw_access(arr + i * 8, 8, loc)?;
+                let p = unsafe { *((arr + i * 8) as *const usize) };
+                if p == 0 {
+                    break;
+                }
+                self.check_path(p, loc)?;
+                i += 1;
+            }
+        }
+        Ok(())
+    }
+
     fn check_path(&self, addr: usize, loc: StopId) -> Result<(), E> {
         self.check_raw_access(addr, 1, loc)?;
         let (&start, c) = self.chunks.range(..=addr).next_back().expect("検証済み");
@@ -2418,7 +2573,7 @@ impl<'p> M<'p> {
 }
 
 /// システムコールを発行する（`raw.syscall` の実体。引数の検証は呼び出し側が済ませる）。Linux x86-64 以外では -1。
-fn issue_syscall(n: i64, a: [i64; 6]) -> i64 {
+pub(super) fn issue_syscall(n: i64, a: [i64; 6]) -> i64 {
     let ret: i64;
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     unsafe {
@@ -2502,6 +2657,10 @@ pub(super) fn free_dir_buf(addr: usize) {
 const PAGE: usize = 4096;
 const STAT_SIZE: usize = 144;
 const SYS_READ: i64 = 0;
+const SYS_POLL: i64 = 7;
+const SYS_WAIT4: i64 = 61;
+const SYS_KILL: i64 = 62;
+const SYS_WAITID: i64 = 247;
 const SYS_WRITE: i64 = 1;
 const SYS_CLOSE: i64 = 3;
 const SYS_FSTAT: i64 = 5;

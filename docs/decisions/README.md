@@ -108,3 +108,4 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0086](0086-lsp-spec-via-hover.md) | LSP の仕様参照は hover が担う（`sigil/spec` の名は実装しない。ADR 0043 決定 5 補足） | 提案（予約: Issue #999、typesafe-ai 正式判定済み。入出力を records/ に記録） |
 | [0087](0087-workshop3-design-record.md) | 工房段 (iii) 設計の確定記録（司令塔の席のインタフェース・ガードレール分類表・記録庫。ADR 0083 決めないこと 3 点・ADR 0085 条件 2 の写し） | 提案（予約: Issue #1003、設計書の確定内容の写しで新しい仕様判断を含まない。置き場所は typesafe-ai 正式判定済み） |
 | [0088](0088-process-run-operation.md) | `process.run` 外部プロセス起動の標準操作（シェルなし・許可リスト・上限付き。ADR 0004・0043・0085 補足） | 提案（予約: Issue #1007、typesafe-ai 判定は ADR 内に記録） |
+| [0089](0089-process-run-spawn-primitive.md) | `process.run` の起動経路（評価器専用 spawn プリミティブ）・署名・許可表の確定（ADR 0088 補足） | 提案（Issue #1006 / PR #1009） |

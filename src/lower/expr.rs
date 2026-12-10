@@ -830,10 +830,13 @@ impl<'a> L<'a> {
                     || r.name == "net.udp_bind"
                     || r.name == "net.udp_open"
                     || r.name == "random.bytes"
+                    || r.name == "process.run"
                     || r.name.starts_with("clock.")
                 {
                     self.core_only = false;
-                    let full = if r.name == "random.bytes" {
+                    let full = if r.name == "process.run" {
+                        format!("{}.run", crate::stdlib::embedded::PROCESS_MODULE)
+                    } else if r.name == "random.bytes" {
                         format!("{}.bytes", crate::stdlib::embedded::RANDOM_MODULE)
                     } else if let Some(f) = r.name.strip_prefix("clock.") {
                         format!("{}.{f}", crate::stdlib::embedded::CLOCK_MODULE)

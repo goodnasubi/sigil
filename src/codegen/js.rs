@@ -11,6 +11,7 @@
 //! `host.traceDrop` への破棄記録（評価器の `trace_drops` と同じ列）。段 7 の借用一般形（利用者関数の
 //! `&mut` 引数・戻り値、集成値への借用、借用経由の欄アクセス・`match`・メソッド呼び出し、再借用、
 //! クロージャによる外側の変数の更新）と集成値の比較（`==`／`!=` と、型検査が許す順序比較）。
+//! P2-4 の共通対応集合には `Float.to_bits`／`from_bits` と `String.byte_len` も含む（Issue #1070）。
 //! 実ブラウザ確認を要する形など対応集合の外は生成前に走査して拒否する
 //! （部分的な `.mjs` を残さず、既存の出力を上書きしない。黙示の native／Wasm 切り替えはしない）。
 //!
@@ -2431,28 +2432,41 @@ impl<'a> Gen<'a> {
                         )
                     }
                     Callee::Builtin(
-                        b @ (Builtin::StrLen | Builtin::StrIsEmpty | Builtin::StrTrim),
-                    )
-                    | Callee::Builtin(b @ Builtin::ToFloat) => {
-                        let a = args.first().and_then(|a| self.operand(f, a));
+                        b @ (Builtin::StrLen
+                        | Builtin::StrByteLen
+                        | Builtin::StrIsEmpty
+                        | Builtin::StrTrim
+                        | Builtin::ToFloat
+                        | Builtin::FloatToBits
+                        | Builtin::FloatFromBits),
+                    ) => {
+                        let [arg] = args.as_slice() else {
+                            self.unsupported(f, line, format!("標準操作 {b:?} の引数の個数"));
+                            return String::new();
+                        };
+                        let a = self.operand(f, arg);
                         let d = self.dest(f, dest);
                         let (Some((x, s)), Some(d)) = (a, d) else {
                             return String::new();
                         };
-                        let want = if *b == Builtin::ToFloat {
-                            Sc::Int
-                        } else {
-                            Sc::Str
+                        let want = match b {
+                            Builtin::ToFloat | Builtin::FloatFromBits => Sc::Int,
+                            Builtin::FloatToBits => Sc::Float,
+                            _ => Sc::Str,
                         };
-                        if s != want || args.len() != 1 {
+                        if s != want {
                             self.unsupported(f, line, format!("標準操作 {b:?} の引数の型"));
                             return String::new();
                         }
                         let e = match b {
                             Builtin::StrLen => format!("charCount({x})"),
+                            Builtin::StrByteLen => format!("BigInt(strAsBytes({x}).n)"),
                             Builtin::StrIsEmpty => format!("({x}.length === 0)"),
                             Builtin::StrTrim => format!("trimStr({x})"),
-                            _ => format!("Number({x})"),
+                            Builtin::ToFloat => format!("Number({x})"),
+                            Builtin::FloatToBits => format!("floatToBits({x})"),
+                            Builtin::FloatFromBits => format!("floatFromBits({x})"),
+                            _ => unreachable!(),
                         };
                         format!("        l[{d}] = {e}; fr.bb = {next}; continue;\n")
                     }
@@ -3317,7 +3331,21 @@ const UI_RUNTIME: &str = concat!(
 );
 
 /// 生成物に同梱するランタイム（枠の積み山・境界の検査・ホスト呼び出し）。外部のコードも Node.js の API も要求しない。
-const RUNTIME: &str = r#"function fmtFloat(x) {
+const RUNTIME: &str = r#"const floatBitsView = new DataView(new ArrayBuffer(8));
+
+// Float の binary64 と Int の符号付き i64 の間でビットを再解釈する。
+// NaN の符号・ペイロードは JS エンジンに依存する（ADR 0039／0042）。
+function floatToBits(x) {
+  floatBitsView.setFloat64(0, x);
+  return floatBitsView.getBigInt64(0);
+}
+
+function floatFromBits(x) {
+  floatBitsView.setBigInt64(0, x);
+  return floatBitsView.getFloat64(0);
+}
+
+function fmtFloat(x) {
   if (x !== x) return "NaN";
   if (x === Infinity) return "inf";
   if (x === -Infinity) return "-inf";

@@ -110,3 +110,4 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0088](0088-process-run-operation.md) | `process.run` 外部プロセス起動の標準操作（シェルなし・許可リスト・上限付き。ADR 0004・0043・0085 補足） | 提案（予約: Issue #1007、typesafe-ai 判定は ADR 内に記録） |
 | [0089](0089-process-run-spawn-primitive.md) | `process.run` の起動経路（評価器専用 spawn プリミティブ）・署名・許可表の確定（ADR 0088 補足） | 提案（Issue #1006 / PR #1009） |
 | [0090](0090-ide-client-spec-view.md) | クライアントの仕様表示（H4b）— 型付き表示用 API・静的配信・`--client js`／`--client wasm`（ADR 0085 決定 4 補足） | 提案（Issue #1011） |
+| [0091](0091-ide-spec-diff.md) | 仕様差分（H4c）— 差分用 API・スナップショットの突き合わせ・画面 2（ADR 0085 決定 4 補足） | 提案（Issue #1020） |

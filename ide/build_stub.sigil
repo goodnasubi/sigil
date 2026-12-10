@@ -7,8 +7,12 @@ module ide.build_stub
   targets server
   trust none
 
+use ide.client_dto.DiffReq;
+use ide.client_dto.SpecDiff;
 use ide.client_dto.SpecReq;
 use ide.client_dto.SpecView;
+use ide.client_dto.diff_endpoint;
+use ide.client_dto.empty_spec_diff;
 use ide.client_dto.empty_spec_view;
 use ide.client_dto.spec_endpoint;
 
@@ -21,6 +25,15 @@ fn empty_view(r: SpecReq) -> Result<SpecView, AppError>
   return Ok(empty_spec_view());
 }
 
+fn empty_diff(r: DiffReq) -> Result<SpecDiff, AppError>
+  intent "生成専用: 空の差分を返す（この入口は配備しない）"
+  requires none
+  ensures none
+  effects none
+{
+  return Ok(empty_spec_diff());
+}
+
 fn serve_stub() -> Int
   intent "生成専用: 型付きエンドポイントを登録して待ち受ける（配備しない）"
   requires none
@@ -29,6 +42,7 @@ fn serve_stub() -> Int
 {
   let mut router = server.router();
   server.handle(&mut router, spec_endpoint(), empty_view);
+  server.handle(&mut router, diff_endpoint(), empty_diff);
   return match server.serve(router, 0) {
     Ok(_) => 0,
     Err(_) => 7,

@@ -319,6 +319,16 @@ pub fn read_source(path: &Path) -> Result<String, String> {
     read_bounded(&mut h, path)
 }
 
+/// 根の下の補助ファイル（`trust-base.list` など。モジュールではない）を、`load` と同じ確認で読む:
+/// 開いたファイルが通常ファイルで、実体が根の下にあり、確認と読み込みが同じ開いたファイルであること（Issue #1010）。
+/// 根の外へのリンクは読まずに拒否する。
+pub fn read_inside_root(root: &Path, file: &Path) -> Result<String, String> {
+    let mut h = open_nonblocking(file).map_err(|e| e.to_string())?;
+    check_regular(&h, file)?;
+    real_inside_root(root, file, Some(&h))?;
+    read_bounded(&mut h, file)
+}
+
 /// ファイルを開き、**その開いたファイルから**読み、同じ開いたファイルを実体の確認に使う
 /// （ADR 0021 の 2-2b の条件: 確認と読み込みを同じ開いたファイルで）。
 pub fn load(root: &Path, file: &Path) -> Result<(String, crate::ast::File), LoadError> {

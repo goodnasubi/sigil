@@ -45,7 +45,7 @@ impl Ck {
     /// `own` のときだけ、置き場所と適合を検査する（取り込んだ実装は、書いたモジュールで検査済み）。
     pub(super) fn register_impl_for(&mut self, i: &ImplForDecl, own: bool) -> R<()> {
         self.span = i.span;
-        let (generics, trait_bounds) = self.generics(&i.generics, true)?;
+        let (generics, trait_bounds) = self.generics(&i.generics, true, false)?;
         self.tparams = generics.iter().map(|(n, _)| n.clone()).collect();
         let ity = self.resolve(&i.ty, Pos::Other);
         self.tparams.clear();
@@ -94,7 +94,7 @@ impl Ck {
         let mut fns = vec![];
         for f in &i.fns {
             self.span = f.span;
-            let sig = self.signature(f, Some((&head, &i.ty)), &generics, &trait_bounds)?;
+            let sig = self.signature(f, Some((&head, &i.ty)), &generics, &trait_bounds, false)?;
             fns.push((f.clone(), sig));
         }
         if own {

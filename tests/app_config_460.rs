@@ -443,12 +443,40 @@ fn forwarded_headers_have_no_trust_configuration_or_client_ip_api() {
 }
 
 #[test]
-fn module_has_no_ambient_file_or_raw_capability() {
+fn file_effects_are_confined_to_static_loading_and_server_start() {
+    use sigil::ast::{Effect, Item, Trust};
+
     let src = include_str!("../src/stdlib/web.sigil");
     let file = sigil::parser::parse_std(src).unwrap();
-    assert_eq!(file.module.trust, sigil::ast::Trust::None);
-    for forbidden in ["fs.read", "fs.write", "raw.", "unchecked"] {
-        assert!(!src.contains(forbidden));
+    assert_eq!(file.module.trust, Trust::None);
+    for forbidden in ["fs.write", "raw.", "unchecked"] {
+        assert!(!src.contains(forbidden), "{forbidden}");
+    }
+    let functions = file.items.iter().flat_map(|item| match item {
+        Item::Fn(f) => std::slice::from_ref(f),
+        Item::Impl(i) => &i.fns,
+        Item::ImplFor(i) => &i.fns,
+        _ => &[],
+    });
+    // 起動時の静的ファイル読み込みに限り、明示的なファイル効果を許す。
+    for f in functions {
+        for effect in &f.effects {
+            if matches!(effect, Effect::Category(path) if path.first().is_some_and(|head| head == "fs"))
+            {
+                assert!(
+                    matches!(
+                        f.name.as_str(),
+                        "static_entries"
+                            | "static_read"
+                            | "load_static"
+                            | "load_static_inner"
+                            | "serve"
+                    ),
+                    "{}: 想定外のファイル効果",
+                    f.name
+                );
+            }
+        }
     }
 }
 

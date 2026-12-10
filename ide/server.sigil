@@ -55,6 +55,24 @@ pub fn file_status(dir: &String, rel: &String) -> Int
   ensures none
   effects fs
 {
+  return entry_status(&dir, &rel, false);
+}
+
+fn dir_status(dir: &String, rel: &String) -> Int
+  intent "許可ディレクトリ dir の相対パス rel が、シンボリックリンクを辿らず走査できるディレクトリか（H4c のスナップショット）。0 可、403 安全でない・範囲外・リンク・ディレクトリでないもの、404 無い"
+  requires none
+  ensures none
+  effects fs
+{
+  return entry_status(&dir, &rel, true);
+}
+
+fn entry_status(dir: &String, rel: &String, want_dir: Bool) -> Int
+  intent "file_status と dir_status の本体。親ディレクトリを O_NOFOLLOW で開き、最終成分を一覧から探して、通常のファイル（want_dir が偽）またはディレクトリ（真）で、リンクでないことを確かめる"
+  requires none
+  ensures none
+  effects fs
+{
   if !rel_ok(&rel) {
     return 403;
   }
@@ -139,7 +157,13 @@ pub fn file_status(dir: &String, rel: &String) -> Int
               match entries.get(k) {
                 Some(e) => {
                   if e.name() == name {
-                    if e.is_file() && !e.is_symlink() {
+                    let mut kind_ok = false;
+                    if want_dir {
+                      kind_ok = e.is_dir();
+                    } else {
+                      kind_ok = e.is_file();
+                    }
+                    if kind_ok && !e.is_symlink() {
                       found = 0;
                     } else {
                       found = 403;
@@ -697,6 +721,15 @@ fn error_message(code: &String) -> String
   if code == "SPEC_FAILED" {
     return "仕様の取得に失敗しました";
   }
+  if code == "SPEC_DIFF_TOO_LARGE" {
+    return "差分の結果が 1 MiB の上限を超えるため、省略せずに中止しました";
+  }
+  if code == "TOO_MANY_MODULES" {
+    return "スナップショットのモジュール（.sigil ファイル）が上限の 16 個を超えています";
+  }
+  if code == "WORKSPACE_TOO_LARGE" {
+    return "スナップショットが走査の上限（1,000 件・50 MiB・深さ 32）を超えています";
+  }
   return "内部エラーです";
 }
 
@@ -1193,7 +1226,16 @@ fn has_str(nodes: &List<JsonNode>, idx: Int, name: &String) -> Bool
 }
 
 fn shape_ok(spec: &JsonValue, check: &JsonValue) -> Bool
-  intent "コンパイラの出力の形の検査（想定と違えば詰め替えず 502 にする。黙って空に劣化させない）: spec はオブジェクトで module.name が文字列・items が配列で各要素の kind・name が文字列、check はオブジェクトで checks が配列で各要素の kind・status が文字列"
+  intent "spec と check の両方の出力の形の検査（spec_shape_ok と check_shape_ok）"
+  requires none
+  ensures none
+  effects none
+{
+  return spec_shape_ok(&spec) && check_shape_ok(&check);
+}
+
+fn spec_shape_ok(spec: &JsonValue) -> Bool
+  intent "sigil spec --json の出力の形の検査（想定と違えば詰め替えず 502 にする。黙って空に劣化させない）: オブジェクトで module.name が文字列・items が配列で各要素の kind・name が文字列"
   requires none
   ensures none
   effects none
@@ -1233,6 +1275,15 @@ fn shape_ok(spec: &JsonValue, check: &JsonValue) -> Bool
     }
     i = i + 1;
   }
+  return true;
+}
+
+fn check_shape_ok(check: &JsonValue) -> Bool
+  intent "sigil check --json の出力の形の検査: オブジェクトで checks が配列で各要素の kind・status が文字列"
+  requires none
+  ensures none
+  effects none
+{
   let cn = check.nodes();
   let cr = check.root();
   if obj_len(&cn, cr) < 0 {
@@ -1577,8 +1628,746 @@ fn bytes_at(xs: &List<Bytes>, i: Int) -> Bytes
   };
 }
 
+// ---- H4c: 仕様差分（GET /api/spec_diff。ADR 0091）----
+
+fn int_str(n: Int) -> String
+  intent "整数の 10 進文字列"
+  requires none
+  ensures none
+  effects none
+{
+  return int_text(n).to_string_utf8().unwrap_or("");
+}
+
+fn sorted_strs(xs: &List<String>) -> List<String>
+  intent "文字列の列を辞書順に並べる（互いに異なる要素。順位で取り出す。n は 16 個まで）"
+  requires none
+  ensures none
+  effects none
+{
+  let n = xs.len();
+  let mut out = List.new();
+  let mut r = 0;
+  while r < n {
+    let mut i = 0;
+    while i < n {
+      let xi = str_at(&xs, i);
+      let mut rank = 0;
+      let mut j = 0;
+      while j < n {
+        let xj = str_at(&xs, j);
+        if xj < xi {
+          rank = rank + 1;
+        }
+        j = j + 1;
+      }
+      if rank == r {
+        out.push(xi);
+      }
+      i = i + 1;
+    }
+    r = r + 1;
+  }
+  return out;
+}
+
+fn module_files(dir: &String, snap: &String) -> Result<List<String>, HttpResponse>
+  intent "スナップショット（許可ディレクトリの相対パス snap）の中のモジュール（.sigil ファイル）の、スナップショットからの相対パスを辞書順で返す。走査はリンクを辿らず、1,000 件・50 MiB・深さ 32 の上限を守る。モジュールが 16 個を超えたら黙って切らず誤り（422 TOO_MANY_MODULES）"
+  requires none
+  ensures none
+  effects fs
+{
+  let full = Path.new(&dir).join(&snap).as_bytes().to_string_utf8().unwrap_or("");
+  let mut paths = List.new();
+  let mut sizes = List.new();
+  match scan_dir(&full, &"", 0, 0, 0, &mut paths, &mut sizes) {
+    Err(e) => {
+      if e == 3 {
+        return Err(error_response(403, &"FORBIDDEN"));
+      }
+      return Err(error_response(413, &"WORKSPACE_TOO_LARGE"));
+    }
+    Ok(_) => {}
+  }
+  let mut mods = List.new();
+  let mut i = 0;
+  while i < paths.len() {
+    let p = str_at(&paths, i);
+    if ends_with(&p.as_bytes(), &".sigil") {
+      if !rel_ok(&p) {
+        return Err(error_response(403, &"FORBIDDEN"));
+      }
+      mods.push(p);
+    }
+    i = i + 1;
+  }
+  if mods.len() > 16 {
+    return Err(json_response(422, error_body(&"TOO_MANY_MODULES", &Bytes.new(), false)));
+  }
+  return Ok(sorted_strs(&mods));
+}
+
+fn has_path(xs: &List<String>, p: &String) -> Bool
+  intent "文字列の列に p があるか"
+  requires none
+  ensures none
+  effects none
+{
+  let want = p.clone();
+  let mut i = 0;
+  while i < xs.len() {
+    if str_at(&xs, i) == want {
+      return true;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn snap_dir(dir: &String, snap: &String) -> String
+  intent "許可ディレクトリとスナップショットの相対パスをつなぐ（コンパイラの --root になる）"
+  requires none
+  ensures none
+  effects none
+{
+  return Path.new(&dir).join(&snap).as_bytes().to_string_utf8().unwrap_or("");
+}
+
+fn spec_side(cfg: &Config, root: &String, rel: &String) -> Result<JsonValue, HttpResponse>
+  intent "スナップショット root の中のモジュール rel の sigil spec --json を求めて JSON にする。非 0 終了は 422（SPEC_FAILED）、JSON でない・形が違うは 502（INVALID_SPEC_JSON）"
+  requires none
+  ensures none
+  effects process
+{
+  match run_compiler(&cfg, &root, &rel, &"spec") {
+    Err(resp) => {
+      return Err(resp);
+    }
+    Ok(o) => {
+      if o.code != 0 {
+        return Err(json_response(422, error_body(&"SPEC_FAILED", &detail_text(&o), true)));
+      }
+      match json.parse(&o.stdout) {
+        Err(_) => {
+          return Err(error_response(502, &"INVALID_SPEC_JSON"));
+        }
+        Ok(v) => {
+          if !spec_shape_ok(&v) {
+            return Err(error_response(502, &"INVALID_SPEC_JSON"));
+          }
+          return Ok(v);
+        }
+      }
+    }
+  }
+}
+
+fn check_side(cfg: &Config, root: &String, rel: &String) -> Result<Bytes, HttpResponse>
+  intent "スナップショット root の中のモジュール rel の sigil check --json の checks を、CheckView の JSON 配列にして返す（status はコンパイラの出力のまま）。終了値 0（通過）と 1（診断あり）を結果として扱い、それ以外は 422"
+  requires none
+  ensures none
+  effects process
+{
+  match run_compiler(&cfg, &root, &rel, &"check") {
+    Err(resp) => {
+      return Err(resp);
+    }
+    Ok(o) => {
+      if o.code != 0 && o.code != 1 {
+        return Err(json_response(422, error_body(&"SPEC_FAILED", &detail_text(&o), true)));
+      }
+      match json.parse(&o.stdout) {
+        Err(_) => {
+          return Err(error_response(502, &"INVALID_SPEC_JSON"));
+        }
+        Ok(v) => {
+          if !check_shape_ok(&v) {
+            return Err(error_response(502, &"INVALID_SPEC_JSON"));
+          }
+          let cn = v.nodes();
+          let cs = field_items(&cn, v.root(), &"checks");
+          let mut b = "[".as_bytes();
+          let mut k = 0;
+          while k < cs.len() {
+            if k > 0 {
+              b.push(44);
+            }
+            b.extend(&check_json(&cn, int_at(&cs, k)));
+            k = k + 1;
+          }
+          b.push(93);
+          return Ok(b);
+        }
+      }
+    }
+  }
+}
+
+fn item_key(nodes: &List<JsonNode>, items: &List<Int>, i: Int) -> String
+  intent "項目の同一性の鍵: 種類・名前・同じ種類と名前の中での出現順（ADR 0091 決定 2。名前の変更は推測せず、鍵が変われば削除と追加になる）"
+  requires none
+  ensures none
+  effects none
+{
+  let it = int_at(&items, i);
+  let kind = or_empty(field_str(&nodes, it, &"kind"));
+  let name = or_empty(field_str(&nodes, it, &"name"));
+  let mut occ = 0;
+  let mut k = 0;
+  while k < i {
+    let ik = int_at(&items, k);
+    if or_empty(field_str(&nodes, ik, &"kind")) == kind && or_empty(field_str(&nodes, ik, &"name")) == name {
+      occ = occ + 1;
+    }
+    k = k + 1;
+  }
+  return cat2(&cat2(&cat2(&kind, &"|"), &cat2(&name, &"|")), &int_str(occ));
+}
+
+fn item_keys(nodes: &List<JsonNode>, items: &List<Int>) -> List<String>
+  intent "項目すべての鍵"
+  requires none
+  ensures none
+  effects none
+{
+  let mut out = List.new();
+  let mut i = 0;
+  while i < items.len() {
+    out.push(item_key(&nodes, &items, i));
+    i = i + 1;
+  }
+  return out;
+}
+
+fn index_of(xs: &List<String>, key: &String) -> Int
+  intent "文字列の列の中の key の位置（無ければ -1）"
+  requires none
+  ensures none
+  effects none
+{
+  let want = key.clone();
+  let mut i = 0;
+  while i < xs.len() {
+    if str_at(&xs, i) == want {
+      return i;
+    }
+    i = i + 1;
+  }
+  return 0 - 1;
+}
+
+pub struct Fields {
+  vals: List<String>,
+  has: List<Int>,
+}
+
+fn field_label(i: Int) -> String
+  intent "比較する欄の名前（SpecItem の欄の名前と同じ。順序は item_fields と同じ）"
+  requires none
+  ensures none
+  effects none
+{
+  if i == 0 {
+    return "visibility";
+  }
+  if i == 1 {
+    return "purpose";
+  }
+  if i == 2 {
+    return "params";
+  }
+  if i == 3 {
+    return "returns";
+  }
+  if i == 4 {
+    return "pre";
+  }
+  if i == 5 {
+    return "post";
+  }
+  if i == 6 {
+    return "effs";
+  }
+  return "members";
+}
+
+fn push_opt(f: &mut Fields, o: Option<String>)
+  intent "欄の値（有るか・文字列）を足す"
+  requires none
+  ensures none
+  effects none
+{
+  match o {
+    Some(t) => {
+      f.vals.push(t);
+      f.has.push(1);
+    }
+    None => {
+      f.vals.push("");
+      f.has.push(0);
+    }
+  }
+}
+
+fn item_fields(nodes: &List<JsonNode>, item: Int) -> Fields
+  intent "項目の比較する 8 欄（visibility・purpose・params・returns・pre・post・effs・members）を、表示と同じ文字列にする。params・effs・members は列を区切り文字でつないだ文字列（空の列は空文字）"
+  requires none
+  ensures none
+  effects none
+{
+  let kind = or_empty(field_str(&nodes, item, &"kind"));
+  let mut f = Fields { vals: List.new(), has: List.new() };
+  push_opt(&mut f, field_str(&nodes, item, &"visibility"));
+  push_opt(&mut f, field_str(&nodes, item, &"intent"));
+  let ps = field_items(&nodes, item, &"params");
+  let mut ptext = "";
+  let mut i = 0;
+  while i < ps.len() {
+    let p = int_at(&ps, i);
+    if i > 0 {
+      ptext = cat2(&ptext, &", ");
+    }
+    let one = cat2(&cat2(&or_empty(field_str(&nodes, p, &"name")), &": "), &cat2(&cat2(&or_empty(field_str(&nodes, p, &"mode")), &" "), &or_empty(field_str(&nodes, p, &"type"))));
+    ptext = cat2(&ptext, &one);
+    i = i + 1;
+  }
+  push_opt(&mut f, Some(ptext));
+  push_opt(&mut f, field_str(&nodes, item, &"returns"));
+  push_opt(&mut f, field_str(&nodes, item, &"requires"));
+  push_opt(&mut f, field_str(&nodes, item, &"ensures"));
+  let es = field_items(&nodes, item, &"effects");
+  let mut etext = "";
+  let mut k = 0;
+  while k < es.len() {
+    if k > 0 {
+      etext = cat2(&etext, &", ");
+    }
+    etext = cat2(&etext, &or_empty(str_at_node(&nodes, int_at(&es, k))));
+    k = k + 1;
+  }
+  push_opt(&mut f, Some(etext));
+  let ms = members_of(&nodes, item, &kind);
+  let mut mtext = "";
+  let mut m = 0;
+  while m < ms.len() {
+    if m > 0 {
+      mtext = cat2(&mtext, &"; ");
+    }
+    mtext = cat2(&mtext, &str_at(&ms, m));
+    m = m + 1;
+  }
+  push_opt(&mut f, Some(mtext));
+  return f;
+}
+
+fn opt_at(f: &Fields, i: Int) -> Option<String>
+  intent "欄 i の値（無ければ None）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut o = None;
+  if int_at(&f.has, i) == 1 {
+    o = Some(str_at(&f.vals, i));
+  }
+  return o;
+}
+
+fn changes_json(an: &List<JsonNode>, a: Int, bn: &List<JsonNode>, b: Int) -> Bytes
+  intent "同じ鍵の 2 項目の、変わった欄の FieldChange {field,before,after} の JSON 配列（中身。角括弧なし）。変わっていなければ空"
+  requires none
+  ensures none
+  effects none
+{
+  let fa = item_fields(&an, a);
+  let fb = item_fields(&bn, b);
+  let mut out = Bytes.new();
+  let mut i = 0;
+  while i < 8 {
+    let ha = int_at(&fa.has, i);
+    let hb = int_at(&fb.has, i);
+    if ha != hb || str_at(&fa.vals, i) != str_at(&fb.vals, i) {
+      if out.byte_len() > 0 {
+        out.push(44);
+      }
+      out.extend(&"{\"field\":".as_bytes());
+      out.extend(&web.json_quote(&field_label(i)));
+      out.extend(&",\"before\":".as_bytes());
+      out.extend(&opt_json(&opt_at(&fa, i)));
+      out.extend(&",\"after\":".as_bytes());
+      out.extend(&opt_json(&opt_at(&fb, i)));
+      out.push(125);
+    }
+    i = i + 1;
+  }
+  return out;
+}
+
+pub struct ItemsDiff {
+  added: Bytes,
+  removed: Bytes,
+  modified: Bytes,
+  n: Int,
+}
+
+fn all_items_json(nodes: &List<JsonNode>, items: &List<Int>) -> Bytes
+  intent "項目すべての SpecItem の JSON 配列の中身（角括弧なし）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut b = Bytes.new();
+  let mut i = 0;
+  while i < items.len() {
+    if i > 0 {
+      b.push(44);
+    }
+    b.extend(&item_json(&nodes, int_at(&items, i)));
+    i = i + 1;
+  }
+  return b;
+}
+
+fn diff_items(an: &List<JsonNode>, ai: &List<Int>, bn: &List<JsonNode>, bi: &List<Int>) -> ItemsDiff
+  intent "2 つのモジュールの項目を鍵で突き合わせる。A だけにある項目は removed、B だけにある項目は added、両方にあって欄が変わった項目は modified（変わった欄の前後）。n は差分の総数（0 なら同じ）"
+  requires none
+  ensures none
+  effects none
+{
+  let ak = item_keys(&an, &ai);
+  let bk = item_keys(&bn, &bi);
+  let mut d = ItemsDiff { added: Bytes.new(), removed: Bytes.new(), modified: Bytes.new(), n: 0 };
+  let mut i = 0;
+  while i < ai.len() {
+    let a = int_at(&ai, i);
+    let j = index_of(&bk, &str_at(&ak, i));
+    if j < 0 {
+      if d.removed.byte_len() > 0 {
+        d.removed.push(44);
+      }
+      d.removed.extend(&item_json(&an, a));
+      d.n = d.n + 1;
+    } else {
+      let ch = changes_json(&an, a, &bn, int_at(&bi, j));
+      if ch.byte_len() > 0 {
+        if d.modified.byte_len() > 0 {
+          d.modified.push(44);
+        }
+        d.modified.extend(&"{\"kind\":".as_bytes());
+        d.modified.extend(&web.json_quote(&or_empty(field_str(&an, a, &"kind"))));
+        d.modified.extend(&",\"name\":".as_bytes());
+        d.modified.extend(&web.json_quote(&or_empty(field_str(&an, a, &"name"))));
+        d.modified.extend(&",\"changes\":[".as_bytes());
+        d.modified.extend(&ch);
+        d.modified.extend(&"]}".as_bytes());
+        d.n = d.n + 1;
+      }
+    }
+    i = i + 1;
+  }
+  let mut j2 = 0;
+  while j2 < bi.len() {
+    if index_of(&ak, &str_at(&bk, j2)) < 0 {
+      if d.added.byte_len() > 0 {
+        d.added.push(44);
+      }
+      d.added.extend(&item_json(&bn, int_at(&bi, j2)));
+      d.n = d.n + 1;
+    }
+    j2 = j2 + 1;
+  }
+  return d;
+}
+
+fn module_name_of(v: &JsonValue) -> String
+  intent "spec の module.name"
+  requires none
+  ensures none
+  effects none
+{
+  let n = v.nodes();
+  return or_empty(field_str(&n, field_idx(&n, v.root(), &"module"), &"name"));
+}
+
+fn module_json(name: &String, before: &Bytes, after: &Bytes, d: &ItemsDiff) -> Bytes
+  intent "ModuleDiff {module_name,checks_before,checks_after,added_items,removed_items,modified_items} の JSON"
+  requires none
+  ensures none
+  effects none
+{
+  let mut b = "{\"module_name\":".as_bytes();
+  b.extend(&web.json_quote(&name));
+  b.extend(&",\"checks_before\":".as_bytes());
+  b.extend(&before.clone());
+  b.extend(&",\"checks_after\":".as_bytes());
+  b.extend(&after.clone());
+  b.extend(&",\"added_items\":[".as_bytes());
+  b.extend(&d.added);
+  b.extend(&"],\"removed_items\":[".as_bytes());
+  b.extend(&d.removed);
+  b.extend(&"],\"modified_items\":[".as_bytes());
+  b.extend(&d.modified);
+  b.extend(&"]}".as_bytes());
+  return b;
+}
+
+pub struct ModuleResult {
+  kind: Int,
+  body: Bytes,
+}
+
+fn module_pair(cfg: &Config, ra: &String, rb: &String, path: &String, in_a: Bool, in_b: Bool) -> Result<ModuleResult, HttpResponse>
+  intent "1 つのモジュール（スナップショットからの相対パス path）の差分。kind は 0 変更なし、1 追加（B だけ）、2 削除（A だけ）、3 変更。変更のあるモジュールだけ check を実行して、前後の検査の状態（ContractVerification の Unverified を含む。コンパイラの出力のまま）を付ける"
+  requires none
+  ensures none
+  effects process
+{
+  let empty = ItemsDiff { added: Bytes.new(), removed: Bytes.new(), modified: Bytes.new(), n: 0 };
+  if in_a && !in_b {
+    match spec_side(&cfg, &ra, &path) {
+      Err(resp) => {
+        return Err(resp);
+      }
+      Ok(sa) => {
+        match check_side(&cfg, &ra, &path) {
+          Err(resp) => {
+            return Err(resp);
+          }
+          Ok(ca) => {
+            let an = sa.nodes();
+            let ai = field_items(&an, sa.root(), &"items");
+            let d = ItemsDiff { added: Bytes.new(), removed: all_items_json(&an, &ai), modified: Bytes.new(), n: ai.len() };
+            return Ok(ModuleResult { kind: 2, body: module_json(&module_name_of(&sa), &ca, &"[]".as_bytes(), &d) });
+          }
+        }
+      }
+    }
+  }
+  if in_b && !in_a {
+    match spec_side(&cfg, &rb, &path) {
+      Err(resp) => {
+        return Err(resp);
+      }
+      Ok(sb) => {
+        match check_side(&cfg, &rb, &path) {
+          Err(resp) => {
+            return Err(resp);
+          }
+          Ok(cb) => {
+            let bn = sb.nodes();
+            let bi = field_items(&bn, sb.root(), &"items");
+            let d = ItemsDiff { added: all_items_json(&bn, &bi), removed: Bytes.new(), modified: Bytes.new(), n: bi.len() };
+            return Ok(ModuleResult { kind: 1, body: module_json(&module_name_of(&sb), &"[]".as_bytes(), &cb, &d) });
+          }
+        }
+      }
+    }
+  }
+  match spec_side(&cfg, &ra, &path) {
+    Err(resp) => {
+      return Err(resp);
+    }
+    Ok(sa) => {
+      match spec_side(&cfg, &rb, &path) {
+        Err(resp) => {
+          return Err(resp);
+        }
+        Ok(sb) => {
+          let an = sa.nodes();
+          let bn = sb.nodes();
+          let ai = field_items(&an, sa.root(), &"items");
+          let bi = field_items(&bn, sb.root(), &"items");
+          let d = diff_items(&an, &ai, &bn, &bi);
+          let name_same = module_name_of(&sa) == module_name_of(&sb);
+          if d.n == 0 && name_same {
+            return Ok(ModuleResult { kind: 0, body: Bytes.new() });
+          }
+          return match check_side(&cfg, &ra, &path) {
+            Err(resp) => Err(resp),
+            Ok(ca) => match check_side(&cfg, &rb, &path) {
+              Err(resp) => Err(resp),
+              Ok(cb) => Ok(ModuleResult { kind: 3, body: module_json(&module_name_of(&sb), &ca, &cb, &d) }),
+            },
+          };
+        }
+      }
+    }
+  }
+}
+
+fn spec_diff_response(cfg: &Config, dir: &String, a: &String, b: &String) -> HttpResponse
+  intent "2 つのスナップショット（許可ディレクトリの相対パス a・b）の仕様差分 SpecDiff を返す（GET /api/spec_diff。ADR 0091）。モジュールは .sigil ファイル 1 つ（スナップショットからの相対パスで対応づける）、項目は種類・名前・出現順の鍵で対応づける。リネームは推測せず削除と追加。解析の失敗（非 0 終了）は 422（SPEC_FAILED）で中止し、本文が 1 MiB 未満に収まらなければ切り捨てず 502（SPEC_DIFF_TOO_LARGE）"
+  requires none
+  ensures none
+  effects fs, process
+{
+  match module_files(&dir, &a) {
+    Err(resp) => {
+      return resp;
+    }
+    Ok(fa) => {
+      match module_files(&dir, &b) {
+        Err(resp) => {
+          return resp;
+        }
+        Ok(fb) => {
+          let ra = snap_dir(&dir, &a);
+          let rb = snap_dir(&dir, &b);
+          let mut all = List.new();
+          let mut i = 0;
+          while i < fa.len() {
+            all.push(str_at(&fa, i));
+            i = i + 1;
+          }
+          let mut j = 0;
+          while j < fb.len() {
+            let p = str_at(&fb, j);
+            if !has_path(&fa, &p) {
+              all.push(p);
+            }
+            j = j + 1;
+          }
+          let paths = sorted_strs(&all);
+          let mut added = Bytes.new();
+          let mut removed = Bytes.new();
+          let mut modified = Bytes.new();
+          let mut unchanged = 0;
+          let mut k = 0;
+          while k < paths.len() {
+            let p = str_at(&paths, k);
+            match module_pair(&cfg, &ra, &rb, &p, has_path(&fa, &p), has_path(&fb, &p)) {
+              Err(resp) => {
+                return resp;
+              }
+              Ok(mr) => {
+                if mr.kind == 0 {
+                  unchanged = unchanged + 1;
+                }
+                if mr.kind == 1 {
+                  if added.byte_len() > 0 {
+                    added.push(44);
+                  }
+                  added.extend(&mr.body);
+                }
+                if mr.kind == 2 {
+                  if removed.byte_len() > 0 {
+                    removed.push(44);
+                  }
+                  removed.extend(&mr.body);
+                }
+                if mr.kind == 3 {
+                  if modified.byte_len() > 0 {
+                    modified.push(44);
+                  }
+                  modified.extend(&mr.body);
+                }
+              }
+            }
+            k = k + 1;
+          }
+          let mut body = "{\"added_modules\":[".as_bytes();
+          body.extend(&added);
+          body.extend(&"],\"removed_modules\":[".as_bytes());
+          body.extend(&removed);
+          body.extend(&"],\"modified_modules\":[".as_bytes());
+          body.extend(&modified);
+          body.extend(&"],\"unchanged_modules\":".as_bytes());
+          body.extend(&int_text(unchanged));
+          body.push(125);
+          if body.byte_len() > 1048575 {
+            return error_response(502, &"SPEC_DIFF_TOO_LARGE");
+          }
+          return json_response(200, body);
+        }
+      }
+    }
+  }
+}
+
+fn spec_diff_entry(cfg: &Config, q: &Bytes) -> HttpResponse
+  intent "GET /api/spec_diff?req={\"dir\":<番号>,\"a\":\"<相対パス>\",\"b\":\"<相対パス>\"} の入口。欄の過不足・型の違い・JSON でないものは 400（BAD_REQUEST）、dir の範囲外・安全でないパス・リンク・ディレクトリでないものは 403、無いものは 404。それ以外は spec_diff_response"
+  requires none
+  ensures none
+  effects fs, process
+{
+  match req_value(&q) {
+    None => {
+      return error_response(400, &"BAD_REQUEST");
+    }
+    Some(rb) => {
+      match json.parse(&rb) {
+        Err(_) => {
+          return error_response(400, &"BAD_REQUEST");
+        }
+        Ok(v) => {
+          let nodes = v.nodes();
+          let root = v.root();
+          if obj_len(&nodes, root) != 3 {
+            return error_response(400, &"BAD_REQUEST");
+          }
+          let di = field_idx(&nodes, root, &"dir");
+          let ai = field_idx(&nodes, root, &"a");
+          let bi = field_idx(&nodes, root, &"b");
+          if di < 0 || ai < 0 || bi < 0 {
+            return error_response(400, &"BAD_REQUEST");
+          }
+          let mut idx = 0;
+          match int_node(&nodes, di) {
+            Some(n) => {
+              idx = n;
+            }
+            None => {
+              return error_response(400, &"BAD_REQUEST");
+            }
+          }
+          let mut sa = "";
+          match str_at_node(&nodes, ai) {
+            Some(t) => {
+              sa = t;
+            }
+            None => {
+              return error_response(400, &"BAD_REQUEST");
+            }
+          }
+          let mut sb = "";
+          match str_at_node(&nodes, bi) {
+            Some(t) => {
+              sb = t;
+            }
+            None => {
+              return error_response(400, &"BAD_REQUEST");
+            }
+          }
+          if idx < 0 || idx >= cfg.dirs.len() {
+            return error_response(403, &"FORBIDDEN");
+          }
+          match cfg.dirs.get(idx) {
+            None => {
+              return error_response(403, &"FORBIDDEN");
+            }
+            Some(dir) => {
+              let st_a = dir_status(&dir, &sa);
+              if st_a == 403 {
+                return error_response(403, &"FORBIDDEN");
+              }
+              let st_b = dir_status(&dir, &sb);
+              if st_b == 403 {
+                return error_response(403, &"FORBIDDEN");
+              }
+              if st_a == 404 || st_b == 404 {
+                return error_response(404, &"NOT_FOUND");
+              }
+              return spec_diff_response(&cfg, &dir, &sa, &sb);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 fn handle(r: &HttpRequest, snapshots: &List<Bytes>) -> HttpResponse
-  intent "GET /api/spec?dir=<番号>&path=<相対パス>: {dir,path,spec}。GET /api/spec_view?req={dir,path}: 型付き表示用 SpecView（H4b）。GET /api/workspace?dir=<番号>: 起動時のスナップショット。--client-dir があれば、それ以外の GET はビルド済みクライアントの静的配信。それ以外は 404、GET 以外は 405、範囲外・安全でないパスは 403"
+  intent "GET /api/spec?dir=<番号>&path=<相対パス>: {dir,path,spec}。GET /api/spec_view?req={dir,path}: 型付き表示用 SpecView（H4b）。GET /api/spec_diff?req={dir,a,b}: 2 つのスナップショットの仕様差分 SpecDiff（H4c）。GET /api/workspace?dir=<番号>: 起動時のスナップショット。--client-dir があれば、それ以外の GET はビルド済みクライアントの静的配信。それ以外は 404、GET 以外は 405、範囲外・安全でないパスは 403"
   requires none
   ensures none
   effects env, fs, process
@@ -1586,18 +2375,22 @@ fn handle(r: &HttpRequest, snapshots: &List<Bytes>) -> HttpResponse
   let is_spec = r.path() == "/api/spec".as_bytes();
   let is_view = r.path() == "/api/spec_view".as_bytes();
   let is_workspace = r.path() == "/api/workspace".as_bytes();
+  let is_diff = r.path() == "/api/spec_diff".as_bytes();
   match parse_config(&env.args()) {
     None => {
       return error_response(500, &"INTERNAL_ERROR");
     }
     Some(cfg) => {
-      if !is_spec && !is_view && !is_workspace {
+      if !is_spec && !is_view && !is_workspace && !is_diff {
         return static_response(&cfg, &r);
       }
       if r.method() != "GET" {
         return error_response(405, &"METHOD_NOT_ALLOWED");
       }
       let q = r.query();
+      if is_diff {
+        return spec_diff_entry(&cfg, &q);
+      }
       let mut idx = 0;
       let mut view_path = "";
       if is_view {

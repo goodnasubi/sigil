@@ -1,5 +1,5 @@
-// H4b: クライアントの仕様表示が使う型（ADR 0041 決定 2、ADR 0085 決定 4、Issue #1011）。
-// サーバー（ide/server.sigil）の GET /api/spec_view の応答と欄の名前・型を一致させる（過不足は DecodeError になる）。
+// H4b・H4c: クライアントの仕様表示・仕様差分が使う型（ADR 0041 決定 2、ADR 0085 決定 4、Issue #1011・#1020）。
+// サーバー（ide/server.sigil）の GET /api/spec_view・GET /api/spec_diff の応答と欄の名前・型を一致させる（過不足は DecodeError になる）。
 
 module ide.client_dto
   targets bare, browser, server
@@ -66,4 +66,65 @@ pub fn empty_spec_view() -> SpecView
   effects none
 {
   return SpecView { module_name: "", items: List.new(), checks: List.new() };
+}
+
+pub struct DiffReq {
+  dir: Int,
+  a: String,
+  b: String,
+}
+
+pub struct FieldChange {
+  field: String,
+  before: Option<String>,
+  after: Option<String>,
+}
+
+pub struct ItemDiff {
+  kind: String,
+  name: String,
+  changes: List<FieldChange>,
+}
+
+pub struct ModuleDiff {
+  module_name: String,
+  checks_before: List<CheckView>,
+  checks_after: List<CheckView>,
+  added_items: List<SpecItem>,
+  removed_items: List<SpecItem>,
+  modified_items: List<ItemDiff>,
+}
+
+pub struct SpecDiff {
+  added_modules: List<ModuleDiff>,
+  removed_modules: List<ModuleDiff>,
+  modified_modules: List<ModuleDiff>,
+  unchanged_modules: Int,
+}
+
+pub fn diff_endpoint() -> Endpoint<DiffReq, SpecDiff>
+  intent "仕様差分のエンドポイント（GET。要求は req クエリの JSON）"
+  requires none
+  ensures none
+  effects none
+{
+  return client.endpoint("/api/spec_diff", HttpMethod.Get);
+}
+
+pub fn diff_req(dir: Int, a: String, b: String) -> DiffReq
+  intent "差分の要求を作る（スナップショット a と b は許可ディレクトリからの相対パス）"
+  requires none
+  ensures none
+  effects none
+{
+  return DiffReq { dir: dir, a: a, b: b };
+}
+
+pub fn empty_spec_diff() -> SpecDiff
+  intent "空の差分（生成専用の入口が使う）"
+  requires none
+  ensures none
+  effects none
+{
+  return SpecDiff { added_modules: List.new(), removed_modules: List.new(), modified_modules: List.new(), unchanged_modules: 0 };
 }

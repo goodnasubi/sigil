@@ -1,13 +1,19 @@
-// H4b: Sigil 製 IDE のクライアント（仕様表示画面。ADR 0085 決定 4、Issue #1011）。--client js と --client wasm の両方で同じ表示・操作になる。
-// 表示するのはサーバーの型付き応答（GET /api/spec_view）だけで、契約は実行時に検査されるだけで証明済みではない（Unverified をそのまま出す）。
+// H4b・H4c: Sigil 製 IDE のクライアント（画面 1: 仕様表示、画面 2: 仕様差分。ADR 0085 決定 4、Issue #1011・#1020）。--client js と --client wasm の両方で同じ表示・操作になる。
+// 表示するのはサーバーの型付き応答（GET /api/spec_view・GET /api/spec_diff）だけで、契約は実行時に検査されるだけで証明済みではない（Unverified をそのまま出す）。
 
 module ide.client
   targets browser
   trust none
 
 use ide.client_dto.CheckView;
+use ide.client_dto.FieldChange;
+use ide.client_dto.ItemDiff;
+use ide.client_dto.ModuleDiff;
+use ide.client_dto.SpecDiff;
 use ide.client_dto.SpecItem;
 use ide.client_dto.SpecView;
+use ide.client_dto.diff_endpoint;
+use ide.client_dto.diff_req;
 use ide.client_dto.spec_endpoint;
 use ide.client_dto.spec_req;
 
@@ -15,12 +21,47 @@ struct Model {
   path: String,
   status: String,
   view: Option<SpecView>,
+  snap_a: String,
+  snap_b: String,
+  diff_status: String,
+  diff: Option<SpecDiff>,
 }
 
 enum Event {
   PathText(String),
   Show,
   Done(Result<SpecView, ClientError>),
+  AText(String),
+  BText(String),
+  Diff,
+  DiffDone(Result<SpecDiff, ClientError>),
+}
+
+fn a_event(s: String) -> Event
+  intent "スナップショット A の入力をイベントにする"
+  requires none
+  ensures none
+  effects none
+{
+  return Event.AText(s);
+}
+
+fn b_event(s: String) -> Event
+  intent "スナップショット B の入力をイベントにする"
+  requires none
+  ensures none
+  effects none
+{
+  return Event.BText(s);
+}
+
+fn diff_done_event(r: Result<SpecDiff, ClientError>) -> Event
+  intent "差分の通信結果をイベントにする"
+  requires none
+  ensures none
+  effects none
+{
+  return Event.DiffDone(r);
 }
 
 fn path_event(s: String) -> Event
@@ -54,7 +95,13 @@ fn status_text(c: Int) -> String
     return "見つかりません (404)";
   }
   if c == 422 {
-    return "仕様の取得に失敗しました (422)";
+    return "仕様の取得に失敗したか、スナップショットのモジュールが上限（16 個）を超えています (422)";
+  }
+  if c == 413 {
+    return "スナップショットが走査の上限を超えています (413)";
+  }
+  if c == 400 {
+    return "要求の形が正しくありません (400)";
   }
   if c == 429 {
     return "同時の解析が上限に達しています (429)";
@@ -168,6 +215,213 @@ fn check_text(c: &CheckView) -> String
   return b.to_string_utf8().unwrap_or("");
 }
 
+fn field_label(f: &String) -> String
+  intent "差分の欄の名前を日本語にする（型は引数・戻り値・構成、効果は効果、契約は事前条件・事後条件）"
+  requires none
+  ensures none
+  effects none
+{
+  if f == "params" {
+    return "引数";
+  }
+  if f == "returns" {
+    return "戻り値";
+  }
+  if f == "pre" {
+    return "事前条件";
+  }
+  if f == "post" {
+    return "事後条件";
+  }
+  if f == "effs" {
+    return "効果";
+  }
+  if f == "visibility" {
+    return "公開範囲";
+  }
+  if f == "purpose" {
+    return "意図";
+  }
+  return "構成";
+}
+
+fn change_text(c: &FieldChange) -> String
+  intent "欄の変更 1 つの表示（欄: 変更前 → 変更後。無い値は「なし」）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut b = field_label(&c.field).as_bytes();
+  b.extend(&": ".as_bytes());
+  b.extend(&c.before.clone().unwrap_or("なし").as_bytes());
+  b.extend(&" → ".as_bytes());
+  b.extend(&c.after.clone().unwrap_or("なし").as_bytes());
+  return b.to_string_utf8().unwrap_or("");
+}
+
+fn item_diff_text(d: &ItemDiff) -> String
+  intent "変更された項目 1 つの表示（種類・名前と、変わった欄の前後。契約・型・効果の比較）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut b = "  ~ ".as_bytes();
+  b.extend(&d.kind.as_bytes());
+  b.push(32);
+  b.extend(&d.name.as_bytes());
+  let mut i = 0;
+  while i < d.changes.len() {
+    match d.changes.get(i) {
+      Some(c) => {
+        let own = c.clone();
+        b.extend(&" | ".as_bytes());
+        b.extend(&change_text(&own).as_bytes());
+      }
+      None => {}
+    }
+    i = i + 1;
+  }
+  return b.to_string_utf8().unwrap_or("");
+}
+
+fn prefixed(prefix: String, text: String) -> String
+  intent "先頭に印をつける"
+  requires none
+  ensures none
+  effects none
+{
+  let mut b = prefix.as_bytes();
+  b.extend(&text.as_bytes());
+  return b.to_string_utf8().unwrap_or("");
+}
+
+fn module_lines(label: String, md: &ModuleDiff, out: &mut List<String>)
+  intent "モジュールの差分の行（見出し・前後の検査・項目の追加・削除・変更）。検査は ContractVerification の Unverified を含めコンパイラの状態のまま出し、証明済みの表示は作らない"
+  requires none
+  ensures none
+  effects none
+{
+  let mut head = label.as_bytes();
+  head.extend(&" モジュール ".as_bytes());
+  head.extend(&md.module_name.as_bytes());
+  out.push(head.to_string_utf8().unwrap_or(""));
+  let mut i = 0;
+  while i < md.checks_before.len() {
+    match md.checks_before.get(i) {
+      Some(c) => {
+        let own = c.clone();
+        out.push(prefixed("  検査(前) ", check_text(&own)));
+      }
+      None => {}
+    }
+    i = i + 1;
+  }
+  let mut j = 0;
+  while j < md.checks_after.len() {
+    match md.checks_after.get(j) {
+      Some(c) => {
+        let own = c.clone();
+        out.push(prefixed("  検査(後) ", check_text(&own)));
+      }
+      None => {}
+    }
+    j = j + 1;
+  }
+  let mut k = 0;
+  while k < md.added_items.len() {
+    match md.added_items.get(k) {
+      Some(it) => {
+        let own = it.clone();
+        out.push(prefixed("  + ", item_text(&own)));
+      }
+      None => {}
+    }
+    k = k + 1;
+  }
+  let mut m = 0;
+  while m < md.removed_items.len() {
+    match md.removed_items.get(m) {
+      Some(it) => {
+        let own = it.clone();
+        out.push(prefixed("  - ", item_text(&own)));
+      }
+      None => {}
+    }
+    m = m + 1;
+  }
+  let mut n = 0;
+  while n < md.modified_items.len() {
+    match md.modified_items.get(n) {
+      Some(d) => {
+        let own = d.clone();
+        out.push(item_diff_text(&own));
+      }
+      None => {}
+    }
+    n = n + 1;
+  }
+}
+
+fn diff_lines(d: &SpecDiff) -> List<String>
+  intent "差分全体の行（追加・削除・変更のモジュールの順）。リネームは推測せず、削除と追加として出る"
+  requires none
+  ensures none
+  effects none
+{
+  let mut out = List.new();
+  let mut i = 0;
+  while i < d.added_modules.len() {
+    match d.added_modules.get(i) {
+      Some(md) => {
+        let own = md.clone();
+        module_lines("[追加]", &own, &mut out);
+      }
+      None => {}
+    }
+    i = i + 1;
+  }
+  let mut j = 0;
+  while j < d.removed_modules.len() {
+    match d.removed_modules.get(j) {
+      Some(md) => {
+        let own = md.clone();
+        module_lines("[削除]", &own, &mut out);
+      }
+      None => {}
+    }
+    j = j + 1;
+  }
+  let mut k = 0;
+  while k < d.modified_modules.len() {
+    match d.modified_modules.get(k) {
+      Some(md) => {
+        let own = md.clone();
+        module_lines("[変更]", &own, &mut out);
+      }
+      None => {}
+    }
+    k = k + 1;
+  }
+  return out;
+}
+
+fn diff_summary(d: &SpecDiff) -> String
+  intent "差分の件数の要約"
+  requires none
+  ensures none
+  effects none
+{
+  let mut b = "追加 ".as_bytes();
+  b.extend(&ui.display(&d.added_modules.len()).as_bytes());
+  b.extend(&" / 削除 ".as_bytes());
+  b.extend(&ui.display(&d.removed_modules.len()).as_bytes());
+  b.extend(&" / 変更 ".as_bytes());
+  b.extend(&ui.display(&d.modified_modules.len()).as_bytes());
+  b.extend(&" / 変更なし ".as_bytes());
+  b.extend(&ui.display(&d.unchanged_modules).as_bytes());
+  return b.to_string_utf8().unwrap_or("");
+}
+
 fn li(text: String) -> UiNode<Event>
   intent "行を作る"
   requires none
@@ -237,6 +491,47 @@ fn view(m: &Model) -> UiNode<Event>
   ca.push(ui.id("checks"));
   let mut ua = List.new();
   ua.push(ui.id("items"));
+  let mut aa = List.new();
+  aa.push(ui.id("snap-a"));
+  aa.push(ui.on_input(UiInputMap { event: a_event }));
+  let mut ab = List.new();
+  ab.push(ui.id("snap-b"));
+  ab.push(ui.on_input(UiInputMap { event: b_event }));
+  let mut da = List.new();
+  da.push(ui.id("diff"));
+  da.push(ui.on_click(Event.Diff));
+  let mut dk = List.new();
+  dk.push(ui.text("差分"));
+  let mut dsa = List.new();
+  dsa.push(ui.id("diff-status"));
+  let mut dsk = List.new();
+  dsk.push(ui.text(m.diff_status.clone()));
+  let mut summary = "";
+  let mut lines = List.new();
+  match m.diff {
+    Some(d) => {
+      let own = d.clone();
+      summary = diff_summary(&own);
+      let ls = diff_lines(&own);
+      let mut q = 0;
+      while q < ls.len() {
+        match ls.get(q) {
+          Some(t) => {
+            lines.push(li(t.clone()));
+          }
+          None => {}
+        }
+        q = q + 1;
+      }
+    }
+    None => {}
+  }
+  let mut sma = List.new();
+  sma.push(ui.id("diff-summary"));
+  let mut smk = List.new();
+  smk.push(ui.text(summary));
+  let mut dla = List.new();
+  dla.push(ui.id("diff-lines"));
   let mut top = List.new();
   top.push(ui.element(UiTag.Input, ia, List.new()));
   top.push(ui.element(UiTag.Button, ba, bk));
@@ -244,6 +539,12 @@ fn view(m: &Model) -> UiNode<Event>
   top.push(ui.element(UiTag.H2, ma, mk));
   top.push(ui.element(UiTag.Ul, ca, checks));
   top.push(ui.element(UiTag.Ul, ua, items));
+  top.push(ui.element(UiTag.Input, aa, List.new()));
+  top.push(ui.element(UiTag.Input, ab, List.new()));
+  top.push(ui.element(UiTag.Button, da, dk));
+  top.push(ui.element(UiTag.Span, dsa, dsk));
+  top.push(ui.element(UiTag.H2, sma, smk));
+  top.push(ui.element(UiTag.Ul, dla, lines));
   return ui.element(UiTag.Div, List.new(), top);
 }
 
@@ -259,6 +560,39 @@ fn update(m: &mut Model, e: Event)
     }
     Event.Show => {
       m.status = "読み込み中";
+    }
+    Event.AText(t) => {
+      m.snap_a = t;
+    }
+    Event.BText(t) => {
+      m.snap_b = t;
+    }
+    Event.Diff => {
+      m.diff_status = "読み込み中";
+    }
+    Event.DiffDone(r) => {
+      match r {
+        Ok(v) => {
+          m.diff_status = "ok";
+          m.diff = Some(v);
+        }
+        Err(ClientError.NetworkError) => {
+          m.diff_status = "通信に失敗しました";
+          m.diff = None;
+        }
+        Err(ClientError.StatusError(c)) => {
+          m.diff_status = status_text(c);
+          m.diff = None;
+        }
+        Err(ClientError.DecodeError) => {
+          m.diff_status = "応答の形が想定と違います（上限超過を含む）";
+          m.diff = None;
+        }
+        Err(ClientError.InvalidToken) => {
+          m.diff_status = "認証に失敗しました";
+          m.diff = None;
+        }
+      }
     }
     Event.Done(r) => {
       match r {
@@ -288,7 +622,7 @@ fn update(m: &mut Model, e: Event)
 }
 
 fn effect(m: &Model, e: Event)
-  intent "表示イベントで型付き要求（GET /api/spec_view）を発行する"
+  intent "表示・差分イベントで型付き要求（GET /api/spec_view・GET /api/spec_diff）を発行する"
   requires none
   ensures none
   effects net.client
@@ -297,6 +631,9 @@ fn effect(m: &Model, e: Event)
   match e {
     Event.Show => {
       client.fetch(&ep, spec_req(0, m.path.clone()), done_event);
+    }
+    Event.Diff => {
+      client.fetch(&diff_endpoint(), diff_req(0, m.snap_a.clone(), m.snap_b.clone()), diff_done_event);
     }
     _ => {}
   }
@@ -308,5 +645,5 @@ fn start(root: UiRoot) -> Result<UiMount, UiError>
   ensures none
   effects dom
 {
-  return client.mount(root, Model { path: "", status: "", view: None }, ClientProgram { program: UiProgram { view: view, update: update }, effect: effect });
+  return client.mount(root, Model { path: "", status: "", view: None, snap_a: "", snap_b: "", diff_status: "", diff: None }, ClientProgram { program: UiProgram { view: view, update: update }, effect: effect });
 }

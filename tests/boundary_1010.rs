@@ -157,3 +157,100 @@ fn swapping_the_path_between_check_and_read_is_rejected() {
     }
     let _ = std::fs::remove_dir_all(&f.base);
 }
+
+#[test]
+fn spec_entry_read_is_bound_to_the_checked_file() {
+    // `sigil spec` の入口の読み（`modpath::spec_source`）も、読んだ本文と確認した実体が同じファイルであること。
+    let f = fx("spec_entry");
+    std::fs::write(f.root.join("m.sigil"), module("m", "inside")).unwrap();
+    let ok = sigil::modpath::spec_source(&f.root, &f.root.join("m.sigil"), &mut || {});
+    assert!(ok.is_ok(), "control without a swap: {ok:?}");
+
+    // 外のファイルへのリンクを、開く前から置く → 本文を返さず拒否
+    std::fs::remove_file(f.root.join("m.sigil")).unwrap();
+    symlink(f.outside.join("o.sigil"), f.root.join("m.sigil")).unwrap();
+    let r = sigil::modpath::spec_source(&f.root, &f.root.join("m.sigil"), &mut || {});
+    assert!(
+        r.is_err(),
+        "a link to outside must not return a body: {r:?}"
+    );
+
+    // 読んだあとに外へのリンクへ差し替える → 拒否（外の本文は返らない）
+    std::fs::remove_file(f.root.join("m.sigil")).unwrap();
+    std::fs::write(f.root.join("m.sigil"), module("m", "inside")).unwrap();
+    let mut swap = || {
+        std::fs::remove_file(f.root.join("m.sigil")).unwrap();
+        symlink(f.outside.join("o.sigil"), f.root.join("m.sigil")).unwrap();
+    };
+    let r = sigil::modpath::spec_source(&f.root, &f.root.join("m.sigil"), &mut swap);
+    assert!(r.is_err(), "swap after read must be rejected: {r:?}");
+    let _ = std::fs::remove_dir_all(&f.base);
+}
+
+#[test]
+fn spec_never_returns_outside_content_while_the_path_flips() {
+    // 反例（PR #1012 レビュー）: 入口のパスを「外のファイルへのリンク」と「根の中の通常ファイル」に切り替え続けながら
+    // `sigil spec --json` を何度も起こしても、出力に外の内容（OUTSIDE_SECRET）が現れない。
+    let f = fx("flip");
+    std::fs::write(f.outside.join("a.sigil"), module("a", SECRET)).unwrap();
+    let real = f.root.join("real.sigil");
+    std::fs::write(&real, module("a", "inside")).unwrap();
+    let entry = f.root.join("a.sigil");
+    let _ = std::fs::remove_file(&entry);
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flipper = {
+        let stop = stop.clone();
+        let root = f.root.clone();
+        let outside = f.outside.join("a.sigil");
+        let real = real.clone();
+        std::thread::spawn(move || {
+            let mut n = 0u64;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                // rename は原子的なので、パスは常にどちらかを指す
+                let tmp = root.join("tmp_link");
+                let _ = std::fs::remove_file(&tmp);
+                let target = if n.is_multiple_of(2) { &outside } else { &real };
+                symlink(target, &tmp).unwrap();
+                let _ = std::fs::rename(&tmp, root.join("a.sigil"));
+                n += 1;
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        })
+    };
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    let mut leaked = 0;
+    let mut passed = 0;
+    for _ in 0..120 {
+        let (ok, text) = sigil(&f.root, &["spec", "--json", "--root", ".", "a.sigil"]);
+        if text.contains(SECRET) {
+            leaked += 1;
+        }
+        if ok {
+            passed += 1;
+        }
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    flipper.join().unwrap();
+    assert_eq!(leaked, 0, "outside content leaked {leaked} times");
+    // 内側を指している間は読める（締めすぎない）。切り替えの最中に一度も通らないことは考えにくいが、保証はしない
+    eprintln!("flip: passed={passed}/120");
+    let _ = std::fs::remove_dir_all(&f.base);
+}
+
+#[test]
+fn trust_base_list_keeps_legitimate_shapes() {
+    // 締めすぎの回帰: 無い・宙ぶらりんのリンクは「一覧なし」、根の中の実体へのリンクは読める。
+    // 内容が読まれたかは、未知のモジュール名を書いた一覧で `check` の結果が変わるかではなく、拒否の有無（読めない誤りが出ないこと）で見る。
+    let f = fx("tb_ok");
+    let (ok, text) = sigil(&f.root, &["check", "--root", ".", "a.sigil"]);
+    assert!(ok, "no list: {text}");
+    symlink(f.root.join("nowhere.list"), f.root.join("trust-base.list")).unwrap();
+    let (ok, text) = sigil(&f.root, &["check", "--root", ".", "a.sigil"]);
+    assert!(ok, "dangling link is treated as absent: {text}");
+    std::fs::remove_file(f.root.join("trust-base.list")).unwrap();
+    std::fs::write(f.root.join("real.list"), "# comment\n").unwrap();
+    symlink(f.root.join("real.list"), f.root.join("trust-base.list")).unwrap();
+    let (ok, text) = sigil(&f.root, &["check", "--root", ".", "a.sigil"]);
+    assert!(ok, "link to a file inside the root is readable: {text}");
+    let _ = std::fs::remove_dir_all(&f.base);
+}

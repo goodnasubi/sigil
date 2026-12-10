@@ -345,6 +345,16 @@ pub fn load_with_hook(
     load_full(root, file, between, &mut |_| {})
 }
 
+/// `sigil spec` の入口の読み込み: `load` と同じ確認（開いたファイルから読み、同じ開いたファイルで実体が根の下か確かめる）で
+/// 入口のソースを読む。`between` は読んだあと・構文解析の前に呼ばれる（差し替えを試験するための差し込み口。Issue #1010）。
+pub fn spec_source(
+    root: &Path,
+    file: &Path,
+    between: &mut dyn FnMut(),
+) -> Result<String, LoadError> {
+    load_with_hook(root, file, between).map(|(src, _)| src)
+}
+
 /// `load_with_hook` の、読んだ本文を構文解析の前に `sink` へ渡す版（構文解析に失敗した本文も受け取れる。
 /// 言語サーバーが診断の範囲に使う）。
 pub fn load_full(

@@ -78,7 +78,6 @@ fn start(allow_dir: &Path, compiler: &str, client_dir: Option<&Path>) -> (Server
 
 struct Resp {
     status: u16,
-    head: String,
     body: String,
 }
 
@@ -95,7 +94,6 @@ fn request(port: u16, method: &str, target: &str) -> Resp {
     let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
     Resp {
         status: head[9..12].parse().unwrap(),
-        head: head.to_lowercase(),
         body: body.to_string(),
     }
 }
@@ -114,10 +112,6 @@ fn enc(s: &str) -> String {
             }
         })
         .collect()
-}
-
-fn view(port: u16, req_json: &str) -> Resp {
-    get(port, &format!("/api/spec_view?req={}", enc(req_json)))
 }
 
 fn diff(port: u16, req_json: &str) -> Resp {

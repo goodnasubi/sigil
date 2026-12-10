@@ -98,8 +98,8 @@
 |---|---|---|
 | `file` | 文字列 | 入力として渡したパス |
 | `kind` | 文字列 | `TypeCheck`・`EffectCheck`・`ContractVerification`（ADR 0043 決定 3 の `CheckKind`） |
-| `status` | 文字列 | `Passed`・`Failed`・`Unverified`、`ContractVerification` だけは `CounterExample` も（ADR 0043 決定 3 の語彙。`ContractVerification` の `Passed` が「証明済み」） |
-| `reason` | 文字列／null | `Unverified` のとき必須の理由。`ContractVerification` が集約の `CounterExample`・`Stale` のときも理由（件数の内訳・`Stale:` の説明）。それ以外は null |
+| `status` | 文字列 | `Passed`・`Failed`・`Unverified`、`ContractVerification` だけは `CounterExample`・`Stale` も（ADR 0043 決定 3、ADR 0094 決定 4 の語彙。`ContractVerification` の `Passed` が「証明済み」。`Stale` は検査中にソースが変わったときだけ） |
+| `reason` | 文字列／null | `Unverified`・`Stale` のとき必須の理由。`ContractVerification` が集約の `CounterExample` のときも理由（件数の内訳）。`Stale` の理由は `Stale:` で始まる説明。それ以外は null |
 | `diagnostic` | 整数／null | 結び付く診断の `diagnostics` の添字。無ければ null |
 
 - `TypeCheck`・`EffectCheck` は**ファイルが通ったときだけ `Passed`**。失敗時は誤りの種類で分かる側だけが `Failed`、もう一方は完了していないので `Unverified`（理由付き）。字句・構文の失敗と読めないファイルは両方 `Unverified`。
@@ -113,8 +113,8 @@
 |---|---|---|
 | `file` | 文字列 | 入力として渡したパス |
 | `item` | 文字列 | 関数名 |
-| `status` | 文字列 | `Passed`（証明済み）・`CounterExample`・`Unverified` |
-| `reason` | 文字列／null | `Unverified` のとき必須。`分類: 説明` の形で、分類は `NoContracts`・`OutOfScope`・`Timeout`・`ResourceLimit`・`Incomplete`・`MayOverflow`・`VacuousRequires`・`ProverError`・`UnreproducedCandidate`・`CounterExampleTooLarge`。それ以外は null |
+| `status` | 文字列 | `Passed`（証明済み）・`CounterExample`・`Unverified`・`Stale`（下の説明） |
+| `reason` | 文字列／null | `Unverified`・`Stale` のとき必須。`分類: 説明` の形で、`Stale` は `Stale: 説明`、`Unverified` の分類は `NoContracts`・`OutOfScope`・`Timeout`・`ResourceLimit`・`Incomplete`・`MayOverflow`・`VacuousRequires`・`ProverError`・`UnreproducedCandidate`・`CounterExampleTooLarge`。それ以外は null |
 | `counter_example` | 文字列／null | `CounterExample` のとき `引数名=値, ...`（256 バイトまで。超えたら `Unverified`）。それ以外は null |
 | `digest` | 文字列 | 検査したソース（証明器にかけた内容）のダイジェスト。`sha256:` と 64 桁の 16 進（既存の SHA-256 の実装。版の識別が目的） |
 | `checked_at` | 整数／null | 検査の実行時刻（Unix 秒。取れなければ null） |
@@ -122,7 +122,9 @@
 - `Passed` は証明器が `Proved` と判定した項目だけ（ADR 0094 決定 2 の 5 条件。意味は `docs/contract-prover-subset.md`）。対象外・時間切れ・示せない等はすべて `Unverified` で、契約の誤りを意味しない。契約は実行時にも検査され続け、静的証明で省かない。
 - `CounterExample` は、証明核の反例を**評価器で実行して `ensures` 違反を再現できた**ものだけ（決定 4）。再現できない候補は `Unverified`（`UnreproducedCandidate`）。
 - 証明の時間の上限は 1 項目あたり 5 秒（既定）。
-- **`Stale`（ADR 0094 決定 4）**: `status` が `Stale` の項目は、検査したソースと結果を使う時点のソースが違う。`sigil check --json` は、検査のあとにファイルを読み直し、`digest` が違えば（読み直せなければ）そのファイルの項目をすべて `Stale`（理由は `Stale:` で始まる）にし、反例も証明済みも検査した版のものとして出さない。このときモジュール単位の `ContractVerification` も、項目の有無によらず `Stale`。検査のあとに結果を読む側（IDE など）は、現在のソースの `sha256:` ダイジェストと結果の `digest` を比べ、違えば `Stale` と表示する（`check_status::is_stale`）。同じ内容なら同じ `digest` で、判定も同じ（`checked_at` だけが違いうる）。サーバーは要求のたびに検査し、結果を保存しない。
+- **`Stale`（ADR 0094 決定 4）**: `status` が `Stale` の項目は、検査したソースと結果を使う時点のソースが違う。`sigil check --json` は、検査のあとにファイルを読み直し、`digest` が違えば（読み直せなければ）そのファイルの項目をすべて `Stale`（理由は `Stale:` で始まる）にし、反例も証明済みも検査した版のものとして出さない。このときモジュール単位の `ContractVerification` も、項目の有無によらず `Stale`。**読み直しの時点**: 複数のファイルを渡したときも、読み直しは**そのファイルの検査（証明器にかける処理）の直後**にファイルごとに行う。すべての検査が終わってからまとめて読み直すのではない（後のファイルの検査に時間がかかっても、先のファイルの `Stale` の判定は検査の直後の内容で決まる）。
+
+**読む側の照合（ADR 0094 決定 5 の補足）**: 結果を**保持して後で使う**読む側（IDE の画面が前回の結果を残す、拡張が結果を覚えておく、など）は、使う時点の現在のソースの `sha256:` ダイジェストと結果の `digest` を比べ、違えば `Stale` と表示することが**必須**（`check_status::is_stale`。同じ内容なら同じ `digest` で、判定も同じ。`checked_at` だけが違いうる）。要求ごとに検査して結果をその場で表示するだけで保存しない読む側は、照合を要しない（検査と表示のあいだの変化は、上の「検査のあとの読み直し」が `Stale` にする）。IDE サーバー（`GET /api/verification`）は後者で、`contracts` をコンパイラの出力のまま通し、導き直さない。IDE のクライアントは、結果を出したあとに入力を変えたら前回の結果に「陳腐化」の印を付ける（既存）。LSP の hover は、開いている文書の内容を証明器にかけて状態の行を出す（保存した内容と違うときは、反例を評価器で再現できないので `UnreproducedCandidate` の `Unverified` になる）。
 
 ### 契約を検査したファイルごとの版（`sources` の要素）
 

@@ -1,5 +1,5 @@
 // H4b・H4c・H4d・#1038: Sigil 製 IDE のクライアント（画面 1: ワークスペースの階層表示と仕様表示、画面 2: 仕様差分、画面 3: 検証結果。ADR 0085 決定 4、Issue #1011・#1020・#1022）。--client js と --client wasm の両方で同じ表示・操作になる。
-// 表示するのはサーバーの型付き応答（GET /api/spec_view・GET /api/spec_diff・GET /api/verification）だけで、契約は実行時に検査されるだけで証明済みではない（Unverified をそのまま出す）。
+// 表示するのはサーバーの型付き応答（GET /api/spec_view・GET /api/spec_diff・GET /api/verification）だけで、契約の状態（証明済み・反例あり・未検証・陳腐化）はコンパイラの出力のまま出し、「証明済み」は Passed からだけ出す（契約は実行時にも検査され続ける）。
 
 module ide.client
   targets browser
@@ -506,7 +506,7 @@ fn status_label(kind: &String, status: &String) -> String
 {
   if status == "Passed" {
     if kind == "ContractVerification" {
-      return "成功（Passed）";
+      return "証明済み（Passed）";
     }
     return "成功（Passed。契約の証明ではない）";
   }
@@ -563,8 +563,68 @@ fn result_text(r: &CheckResultView, stale: Bool) -> String
   return b.to_string_utf8().unwrap_or("");
 }
 
+fn contract_status_label(status: &String) -> String
+  intent "契約の項目の状態の表示名。「証明済み」は Passed（証明器が証明した）からだけ出す。反例あり・未検証・陳腐化はそれぞれの語で出し、証明済みとは書かない（ADR 0094 決定 2）。語彙外はそのまま出す"
+  requires none
+  ensures none
+  effects none
+{
+  if status == "Passed" {
+    return "証明済み（Passed）";
+  }
+  if status == "CounterExample" {
+    return "反例あり（CounterExample）";
+  }
+  if status == "Unverified" {
+    return "未検証（Unverified）";
+  }
+  if status == "Stale" {
+    return "陳腐化（Stale）";
+  }
+  return status.clone();
+}
+
+fn contract_text(c: &ContractView, stale: Bool) -> String
+  intent "契約の項目 1 つの表示（契約 項目名: 状態。未検証・陳腐化は理由（分類つき）を、反例ありは反例を、検査の時刻があれば添える。入力が変わって古くなった結果には先頭に「陳腐化」を付ける）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut b = "  ".as_bytes();
+  if stale {
+    b.extend(&"[陳腐化: 入力が変わったため前回の結果] ".as_bytes());
+  }
+  b.extend(&"契約 ".as_bytes());
+  b.extend(&c.item.as_bytes());
+  b.extend(&": ".as_bytes());
+  b.extend(&contract_status_label(&c.status).as_bytes());
+  match c.reason.clone() {
+    Some(t) => {
+      b.extend(&"（".as_bytes());
+      b.extend(&t.as_bytes());
+      b.extend(&"）".as_bytes());
+    }
+    None => {}
+  }
+  match c.counter_example.clone() {
+    Some(t) => {
+      b.extend(&" 反例: ".as_bytes());
+      b.extend(&t.as_bytes());
+    }
+    None => {}
+  }
+  match c.checked_at {
+    Some(n) => {
+      b.extend(&" 時刻(UNIX秒): ".as_bytes());
+      b.extend(&ui.display(&n).as_bytes());
+    }
+    None => {}
+  }
+  return b.to_string_utf8().unwrap_or("");
+}
+
 fn module_verify_lines(mv: &ModuleVerification, stale: Bool, out: &mut List<String>)
-  intent "モジュールの検証結果の行（見出し・検査 3 つ・診断・項目）。検査の単位はモジュールで、項目の行は名前と、その項目に当たる診断の数だけを出す（項目ごとの状態はコンパイラが持たないので、導き直さない）"
+  intent "モジュールの検証結果の行（見出し・検査 3 つ・契約の項目別の結果・診断・項目）。型検査・効果検査の単位はモジュールで、項目の行は名前と、その項目に当たる診断の数だけを出す（型・効果の項目別の状態はコンパイラが持たないので、導き直さない）。契約の項目別の結果はコンパイラ（sigil check --json の contracts）の出力のまま出し、導き直さない"
   requires none
   ensures none
   effects none
@@ -582,6 +642,17 @@ fn module_verify_lines(mv: &ModuleVerification, stale: Bool, out: &mut List<Stri
       None => {}
     }
     i = i + 1;
+  }
+  let mut ci = 0;
+  while ci < mv.contracts.len() {
+    match mv.contracts.get(ci) {
+      Some(c) => {
+        let own = c.clone();
+        out.push(contract_text(&own, stale));
+      }
+      None => {}
+    }
+    ci = ci + 1;
   }
   let mut j = 0;
   while j < mv.diagnostics.len() {

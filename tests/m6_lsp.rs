@@ -688,6 +688,13 @@ fn lsp_hover_matches_spec() {
         .map(|c| format!("{}\n", c.trim_end()))
         .unwrap();
     let line_of = |needle: &str| src.lines().position(|l| l.contains(needle)).unwrap() as i64;
+    // 契約を持つ関数の hover は、`sigil spec` の塊の末尾に契約の検証の行が付く（ADR 0094 決定 5）。塊の部分だけを比べる。
+    let body = |h: Option<String>| {
+        h.map(|h| match h.rfind("契約の検証: ") {
+            Some(i) => h[..i].to_string(),
+            None => h,
+        })
+    };
     let mut c = Client::start(&[]);
     let caps = c.initialize(&[]);
     let caps = caps.get("result").unwrap().get("capabilities").unwrap();
@@ -698,7 +705,7 @@ fn lsp_hover_matches_spec() {
     // 宣言: 名前の上、引数の行、4 節の行。
     for (l, ch) in [(decl, 4), (decl, 0), (decl + 1, 4), (decl + 3, 10)] {
         assert_eq!(
-            c.hover(&p, l, ch).as_deref(),
+            body(c.hover(&p, l, ch)).as_deref(),
             Some(chunk.as_str()),
             "{l}:{ch}"
         );
@@ -707,7 +714,7 @@ fn lsp_hover_matches_spec() {
     assert_eq!(c.hover(&p, decl + 7, 4), None);
     // 呼び出しの箇所。
     let call = line_of("deposit(&mut a");
-    assert_eq!(c.hover(&p, call, 3).as_deref(), Some(chunk.as_str()));
+    assert_eq!(body(c.hover(&p, call, 3)).as_deref(), Some(chunk.as_str()));
     // 型の宣言の名前。
     let st = line_of("struct Account");
     let got = c.hover(&p, st, 8).unwrap();

@@ -159,11 +159,21 @@ pub struct ItemVerification {
   diagnostics: List<Int>,
 }
 
+pub struct ContractView {
+  item: String,
+  status: String,
+  reason: Option<String>,
+  counter_example: Option<String>,
+  digest: String,
+  checked_at: Option<Int>,
+}
+
 pub struct ModuleVerification {
   path: String,
   results: List<CheckResultView>,
   diagnostics: List<DiagnosticView>,
   items: List<ItemVerification>,
+  contracts: List<ContractView>,
 }
 
 pub struct Verification {

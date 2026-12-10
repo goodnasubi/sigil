@@ -1,0 +1,312 @@
+// H4b: Sigil 製 IDE のクライアント（仕様表示画面。ADR 0085 決定 4、Issue #1011）。--client js と --client wasm の両方で同じ表示・操作になる。
+// 表示するのはサーバーの型付き応答（GET /api/spec_view）だけで、契約は実行時に検査されるだけで証明済みではない（Unverified をそのまま出す）。
+
+module ide.client
+  targets browser
+  trust none
+
+use ide.client_dto.CheckView;
+use ide.client_dto.SpecItem;
+use ide.client_dto.SpecView;
+use ide.client_dto.spec_endpoint;
+use ide.client_dto.spec_req;
+
+struct Model {
+  path: String,
+  status: String,
+  view: Option<SpecView>,
+}
+
+enum Event {
+  PathText(String),
+  Show,
+  Done(Result<SpecView, ClientError>),
+}
+
+fn path_event(s: String) -> Event
+  intent "入力をイベントにする"
+  requires none
+  ensures none
+  effects none
+{
+  return Event.PathText(s);
+}
+
+fn done_event(r: Result<SpecView, ClientError>) -> Event
+  intent "通信結果をイベントにする"
+  requires none
+  ensures none
+  effects none
+{
+  return Event.Done(r);
+}
+
+fn status_text(c: Int) -> String
+  intent "サーバーの誤り状態を、黙らず理由が分かる文にする"
+  requires none
+  ensures none
+  effects none
+{
+  if c == 403 {
+    return "許可されていないパスです (403)";
+  }
+  if c == 404 {
+    return "見つかりません (404)";
+  }
+  if c == 422 {
+    return "仕様の取得に失敗しました (422)";
+  }
+  if c == 429 {
+    return "同時の解析が上限に達しています (429)";
+  }
+  if c == 502 {
+    return "解析結果が大きすぎるか、不正です。表示を省略せず中止しました (502)";
+  }
+  if c == 504 {
+    return "解析が時間切れになりました (504)";
+  }
+  let mut b = "サーバーの誤り ".as_bytes();
+  b.extend(&ui.display(&c).as_bytes());
+  return b.to_string_utf8().unwrap_or("");
+}
+
+fn push_list(b: &mut Bytes, xs: List<String>, sep: String)
+  intent "文字列の列を区切りでつなげて b へ足す（空なら「なし」）。借用した値を別の関数へ渡し直さない（Wasm 出力で、借用の渡し直しが壊れるため。ADR 0090 の「見つけた問題」）"
+  requires none
+  ensures none
+  effects none
+{
+  if xs.len() == 0 {
+    b.extend(&"なし".as_bytes());
+    return;
+  }
+  let mut i = 0;
+  while i < xs.len() {
+    if i > 0 {
+      b.extend(&sep.as_bytes());
+    }
+    match xs.get(i) {
+      Some(v) => {
+        b.extend(&v.as_bytes());
+      }
+      None => {}
+    }
+    i = i + 1;
+  }
+}
+
+fn item_text(it: &SpecItem) -> String
+  intent "項目 1 つの表示（種類・名前・公開範囲・意図・引数・戻り値・事前条件・事後条件・効果・メンバー）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut b = it.kind.as_bytes();
+  b.push(32);
+  b.extend(&it.name.as_bytes());
+  b.extend(&" [".as_bytes());
+  b.extend(&it.visibility.clone().unwrap_or("-").as_bytes());
+  b.push(93);
+  if it.purpose.is_some() {
+    b.extend(&" | 意図: ".as_bytes());
+    b.extend(&it.purpose.clone().unwrap_or("").as_bytes());
+  }
+  if it.params.len() > 0 {
+    b.extend(&" | 引数: ".as_bytes());
+    let mut i = 0;
+    while i < it.params.len() {
+      if i > 0 {
+        b.extend(&", ".as_bytes());
+      }
+      match it.params.get(i) {
+        Some(p) => {
+          b.extend(&p.name.as_bytes());
+          b.push(40);
+          b.extend(&p.mode.as_bytes());
+          b.push(32);
+          b.extend(&p.ty.as_bytes());
+          b.push(41);
+        }
+        None => {}
+      }
+      i = i + 1;
+    }
+  }
+  if it.returns.is_some() {
+    b.extend(&" | 戻り値: ".as_bytes());
+    b.extend(&it.returns.clone().unwrap_or("").as_bytes());
+  }
+  if it.kind == "fn" || it.kind == "method" {
+    b.extend(&" | 事前条件: ".as_bytes());
+    b.extend(&it.pre.clone().unwrap_or("なし").as_bytes());
+    b.extend(&" | 事後条件: ".as_bytes());
+    b.extend(&it.post.clone().unwrap_or("なし").as_bytes());
+    b.extend(&" | 効果: ".as_bytes());
+    push_list(&mut b, it.effs.clone(), ", ");
+  }
+  if it.members.len() > 0 {
+    b.extend(&" | ".as_bytes());
+    push_list(&mut b, it.members.clone(), ", ");
+  }
+  return b.to_string_utf8().unwrap_or("");
+}
+
+fn check_text(c: &CheckView) -> String
+  intent "検査 1 つの表示。Unverified は理由とともにそのまま出し、証明済みの表示は作らない"
+  requires none
+  ensures none
+  effects none
+{
+  let mut b = c.kind.as_bytes();
+  b.extend(&": ".as_bytes());
+  b.extend(&c.status.as_bytes());
+  if c.reason.is_some() {
+    b.extend(&"（".as_bytes());
+    b.extend(&c.reason.clone().unwrap_or("").as_bytes());
+    b.extend(&"）".as_bytes());
+  }
+  return b.to_string_utf8().unwrap_or("");
+}
+
+fn li(text: String) -> UiNode<Event>
+  intent "行を作る"
+  requires none
+  ensures none
+  effects none
+{
+  let mut k = List.new();
+  k.push(ui.text(text));
+  return ui.element(UiTag.Li, List.new(), k);
+}
+
+fn view(m: &Model) -> UiNode<Event>
+  intent "パス入力・表示ボタン・状態・検査・項目の一覧"
+  requires none
+  ensures none
+  effects none
+{
+  let mut ia = List.new();
+  ia.push(ui.id("path"));
+  ia.push(ui.on_input(UiInputMap { event: path_event }));
+  let mut ba = List.new();
+  ba.push(ui.id("show"));
+  ba.push(ui.on_click(Event.Show));
+  let mut bk = List.new();
+  bk.push(ui.text("表示"));
+  let mut sa = List.new();
+  sa.push(ui.id("status"));
+  let mut sk = List.new();
+  sk.push(ui.text(m.status.clone()));
+  let mut checks = List.new();
+  let mut items = List.new();
+  let mut mname = "";
+  match m.view {
+    Some(v) => {
+      mname = v.module_name.clone();
+      let mut i = 0;
+      while i < v.checks.len() {
+        match v.checks.get(i) {
+          Some(c) => {
+            // 一覧の要素は複製してから読む（Wasm 出力で、借用した要素の欄が読めない。ADR 0090 の「見つけた問題」）
+            let own = c.clone();
+            checks.push(li(check_text(&own)));
+          }
+          None => {}
+        }
+        i = i + 1;
+      }
+      let mut j = 0;
+      while j < v.items.len() {
+        match v.items.get(j) {
+          Some(it) => {
+            let own = it.clone();
+            items.push(li(item_text(&own)));
+          }
+          None => {}
+        }
+        j = j + 1;
+      }
+    }
+    None => {}
+  }
+  let mut ma = List.new();
+  ma.push(ui.id("module"));
+  let mut mk = List.new();
+  mk.push(ui.text(mname));
+  let mut ca = List.new();
+  ca.push(ui.id("checks"));
+  let mut ua = List.new();
+  ua.push(ui.id("items"));
+  let mut top = List.new();
+  top.push(ui.element(UiTag.Input, ia, List.new()));
+  top.push(ui.element(UiTag.Button, ba, bk));
+  top.push(ui.element(UiTag.Span, sa, sk));
+  top.push(ui.element(UiTag.H2, ma, mk));
+  top.push(ui.element(UiTag.Ul, ca, checks));
+  top.push(ui.element(UiTag.Ul, ua, items));
+  return ui.element(UiTag.Div, List.new(), top);
+}
+
+fn update(m: &mut Model, e: Event)
+  intent "入力と通信結果を反映する（失敗は黙らず状態に出す）"
+  requires none
+  ensures none
+  effects none
+{
+  match e {
+    Event.PathText(s) => {
+      m.path = s;
+    }
+    Event.Show => {
+      m.status = "読み込み中";
+    }
+    Event.Done(r) => {
+      match r {
+        Ok(v) => {
+          m.status = "ok";
+          m.view = Some(v);
+        }
+        Err(ClientError.NetworkError) => {
+          m.status = "通信に失敗しました";
+          m.view = None;
+        }
+        Err(ClientError.StatusError(c)) => {
+          m.status = status_text(c);
+          m.view = None;
+        }
+        Err(ClientError.DecodeError) => {
+          m.status = "応答の形が想定と違います（上限超過を含む）";
+          m.view = None;
+        }
+        Err(ClientError.InvalidToken) => {
+          m.status = "認証に失敗しました";
+          m.view = None;
+        }
+      }
+    }
+  }
+}
+
+fn effect(m: &Model, e: Event)
+  intent "表示イベントで型付き要求（GET /api/spec_view）を発行する"
+  requires none
+  ensures none
+  effects net.client
+{
+  let ep = spec_endpoint();
+  match e {
+    Event.Show => {
+      client.fetch(&ep, spec_req(0, m.path.clone()), done_event);
+    }
+    _ => {}
+  }
+}
+
+fn start(root: UiRoot) -> Result<UiMount, UiError>
+  intent "仕様表示画面を開始する"
+  requires none
+  ensures none
+  effects dom
+{
+  return client.mount(root, Model { path: "", status: "", view: None }, ClientProgram { program: UiProgram { view: view, update: update }, effect: effect });
+}

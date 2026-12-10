@@ -1,0 +1,36 @@
+// H4b: クライアントの生成専用の入口（Issue #1011）。`sigil build --target fullstack` は、クライアントの型付きエンドポイントが
+// サーバーの入口から `server.handle` で登録されていることを生成前に確かめる。H4a の IDE サーバー（ide/server.sigil）は
+// `std.http` で直接組む（効果の上限のため `std.web` の Router を使えない）ので、この入口は同じ型のエンドポイントを登録するだけで、
+// 生成物のうち <出力>/server/app は使わない（配るのは <出力>/client）。応答は固定の空の仕様で、実際の仕様は ide/server.sigil が返す。
+
+module ide.build_stub
+  targets server
+  trust none
+
+use ide.client_dto.SpecReq;
+use ide.client_dto.SpecView;
+use ide.client_dto.empty_spec_view;
+use ide.client_dto.spec_endpoint;
+
+fn empty_view(r: SpecReq) -> Result<SpecView, AppError>
+  intent "生成専用: 空の仕様を返す（この入口は配備しない）"
+  requires none
+  ensures none
+  effects none
+{
+  return Ok(empty_spec_view());
+}
+
+fn serve_stub() -> Int
+  intent "生成専用: 型付きエンドポイントを登録して待ち受ける（配備しない）"
+  requires none
+  ensures none
+  effects clock, console, env, fs, net.server, task.spawn, task.suspend
+{
+  let mut router = server.router();
+  server.handle(&mut router, spec_endpoint(), empty_view);
+  return match server.serve(router, 0) {
+    Ok(_) => 0,
+    Err(_) => 7,
+  };
+}

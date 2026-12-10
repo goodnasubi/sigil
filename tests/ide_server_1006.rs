@@ -294,7 +294,7 @@ fn native_fifth_concurrent_request_gets_429_immediately() {
         "0",
     ])
     .env("SIGIL_PROCESS_ALLOW", c)
-    .env("SIGIL_WORKERS", "8")
+    .env("SIGIL_WORKERS", "6")
     .env_remove("SIGIL_PROCESS_MAX")
     .stdout(Stdio::piped())
     .stderr(Stdio::null());

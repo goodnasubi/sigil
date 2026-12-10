@@ -125,14 +125,17 @@ pub fn file_status(dir: &String, rel: &String) -> Int
             if entries.len() == 0 {
               go = false;
             }
-            seen = seen + entries.len();
-            if seen > 5000 {
-              // 一覧読みの上限（1 要求で大量のエントリを読まされない）。超えたら可にしない
-              go = false;
-              found = 403;
-            }
             let mut k = 0;
             while k < entries.len() {
+              seen = seen + 1;
+              if seen > 5000 && go {
+                // 一覧読みの上限（1 要求で大量のエントリを読まされない）。1 件ごとに見て、超えたら可にしない
+                go = false;
+                found = 403;
+              }
+              if !go && found != 404 {
+                k = entries.len();
+              }
               match entries.get(k) {
                 Some(e) => {
                   if e.name() == name {

@@ -787,7 +787,7 @@ impl Ck {
 
     pub(super) fn register_impl(&mut self, i: &ImplDecl, own: bool, std: bool) -> R<()> {
         self.span = i.span;
-        let (outer, outer_tb) = self.generics(&i.generics, true, false)?;
+        let (outer, outer_tb) = self.generics(&i.generics, true, std)?;
         self.tparams = outer.iter().map(|(n, _)| n.clone()).collect();
         let ity = self.resolve(&i.ty, Pos::Other);
         self.tparams.clear();
@@ -842,7 +842,7 @@ impl Ck {
                     );
                 }
             }
-            let sig = self.signature(f, Some((&tn, &i.ty)), &outer, &outer_tb, false)?;
+            let sig = self.signature(f, Some((&tn, &i.ty)), &outer, &outer_tb, std)?;
             self.methods.insert(key, sig);
         }
         Ok(())
@@ -1062,20 +1062,22 @@ impl Ck {
         // `client` の標準操作（ADR 0041 決定 5）。段 1 は `endpoint` だけ。名前の使用は呼び出し側で記録する。
         let gate = std::mem::replace(&mut self.ui_gate, false);
         for (sig, effects) in crate::stdlib::CLIENT_FNS {
-            let (name, s) = self.std_sig_in(
-                &crate::stdlib::free_source(crate::stdlib::Layer::Core, sig, effects),
-                true,
-            )?;
+            let (name, s) = self.std_sig(&crate::stdlib::free_source(
+                crate::stdlib::Layer::Core,
+                sig,
+                effects,
+            ))?;
             self.fns.insert(format!("client.{name}"), s);
         }
         self.ui_gate = gate;
         // `server` の標準操作（ADR 0041 決定 5、Issue #909）。`targets server` だけで使える検査は呼び出し側（`server_only`）。
         let gate = std::mem::replace(&mut self.ui_gate, false);
         for (sig, effects) in crate::stdlib::SERVER_FNS {
-            let (name, s) = self.std_sig_in(
-                &crate::stdlib::free_source(crate::stdlib::Layer::Core, sig, effects),
-                true,
-            )?;
+            let (name, s) = self.std_sig(&crate::stdlib::free_source(
+                crate::stdlib::Layer::Core,
+                sig,
+                effects,
+            ))?;
             self.fns.insert(format!("server.{name}"), s);
         }
         self.ui_gate = gate;
@@ -1181,7 +1183,8 @@ impl Ck {
                 );
             }
             let src = crate::stdlib::raw_source(d.layer, &d.signature, &d.effects, &d.requires);
-            let (name, s) = self.std_sig(&src)?;
+            // 検査オプションで外から渡された原始操作も含むため、型名との衝突を検査する。
+            let (name, s) = self.std_sig_in(&src, false)?;
             let key = format!("raw.{name}");
             if self.fns.contains_key(&key) {
                 return self.err(
@@ -1236,15 +1239,15 @@ impl Ck {
     }
 
     fn std_sig(&mut self, src: &str) -> R<(String, Sig)> {
-        self.std_sig_in(src, false)
+        self.std_sig_in(src, true)
     }
 
-    fn std_sig_in(&mut self, src: &str, isolated: bool) -> R<(String, Sig)> {
+    fn std_sig_in(&mut self, src: &str, standard: bool) -> R<(String, Sig)> {
         let file = self.std_parse(src)?;
         let Some(Item::Fn(f)) = file.items.first() else {
             return self.err(ErrorKind::Unsupported, "標準ライブラリの表が読めない");
         };
-        let sig = self.signature(f, None, &[], &[], isolated)?;
+        let sig = self.signature(f, None, &[], &[], standard)?;
         Ok((f.name.clone(), sig))
     }
 

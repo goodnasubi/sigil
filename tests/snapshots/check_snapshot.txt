@@ -1239,7 +1239,7 @@ spec:
   効果: なし
 
 === tests/data/messy.expected.sigil
-check: 41:1: 型エラー: 型引数 `E` が同じ名前の型を隠している
+check: 35:1: 型エラー: 効果 `net.connect` は、効果のカテゴリの表にない
 spec:
 モジュール m.a
   出力先: サーバー
@@ -1276,7 +1276,7 @@ spec:
   効果: なし
 
 === tests/data/messy.sigil
-check: 41:1: 型エラー: 型引数 `E` が同じ名前の型を隠している
+check: 25:1: 型エラー: 効果 `net.connect` は、効果のカテゴリの表にない
 spec:
 モジュール m.a
   出力先: サーバー

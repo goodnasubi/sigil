@@ -1007,6 +1007,10 @@ pub fn run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<P
     if slice < 0 || final_pass {
       slice = 0;
     }
+    if exited && !final_pass && slice < 5 {
+      // 終了を観測した後は期限を見ない。期限を過ぎても猶予の間は忙しく回らないよう、最低 5ms 待つ。
+      slice = 5;
+    }
     raw.syscall(7, h + 72, nf, slice, 0, 0, 0);
     let mut progress = false;
     let mut idx = 0;
@@ -1052,7 +1056,7 @@ pub fn run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<P
         raw.syscall(247, 1, pid, h + 112, 16777221, 0, 0);
         if ld32(h + 112 + 16) != 0 {
           exited = true;
-          exit_at = t;
+          exit_at = now_ms(h);
           sicode = ld32(h + 112 + 8);
           sistat = ld32(h + 112 + 24);
         }
@@ -1067,7 +1071,7 @@ pub fn run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<P
               go = false;
             }
           } else {
-            if t - exit_at >= 100 {
+            if now_ms(h) - exit_at >= 100 {
               let kr = raw.syscall(62, 0 - pid, 9, 0, 0, 0, 0);
               killed = kr == 0;
               kill_done = true;

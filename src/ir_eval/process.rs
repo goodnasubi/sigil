@@ -5,7 +5,7 @@
 //! 確保・ロック・パニックを含まず、`issue_syscall`（インラインの `syscall` 命令）だけを使う。
 //!
 //! 起こした子の pid と、その標準出力・標準エラーの読み取り fd は、ここで記録する。`wait4`・`kill`・`poll`・`close` の許可表の検証は、
-//! この記録にあるものだけを通す。回収（`wait4` が pid を返す）で pid を、`close` の成功で fd を、記録から消す。
+//! この記録にあるものだけを通す。回収（`wait4` が pid を返すか `ECHILD`）で pid を、`close` の成功か `EINTR` で fd を、記録から消す。
 
 use super::call::issue_syscall;
 use std::sync::Mutex;

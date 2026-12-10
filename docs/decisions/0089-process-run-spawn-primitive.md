@@ -117,4 +117,16 @@ PR #1009 の最初の版が入れた平坦な引数は**撤回**し、補足と�
 - `std.web` のハンドラは効果の天井に `fs`・`process` が無い（ADR 0033 C1）ため、H4a は `std.http` を直接使う。ADR 0043 の「`std.web`」はこの点で読み替える（逸脱として記録。天井の変更は別の判断）。
 - `file_status` の親ディレクトリの一覧読みは 5,000 エントリまで（1 件ごとに数え、超えたら 403。5,001 件目以降の対象は可にならない）。非 UTF-8 のエントリ名を含むディレクトリは `read_entries` が失敗し 403 になる（可用性の限界として記録。安全境界は保たれる）。
 - 配備条件を満たさない起動の終了値は 7 で、理由の出力は行わない（終了値だけで切り分ける。標準エラーへ書く手段は確認していない）。
-- 起動時の走査はディレクトリも 1 件として数える（1,000 件の上限に含める。空ディレクトリの大量配置で走査の時間・保持量が無制限にならないため。上限値そのものは変えない）。重複する `--allow-dir` の判定は末尾の `/` を 1 つ外して比べる。
+- 起動時の走査は全てのエントリ（通常ファイル・ディレクトリ・シンボリックリンク・FIFO 等）を 1 件として数える（1,000 件の上限に含める。数えない種類の大量配置で走査の時間・保持量が無制限にならないため。上限値は変えないが、リンクやディレクトリを多く含むワークスペースは通常ファイルだけの場合より上限に当たりやすい）。重複する `--allow-dir` の判定は末尾の `/` を 1 つ外して比べる。
+
+## H4a サーバーの仕様判断（PR #1009 comment 7573693350、typesafe-ai 正式判定）
+
+判断の手順（Sigil 理念→typesafe-ai）で決定された内容と、その実装（`ide/server.sigil`）を記録する。
+
+1. **DTO（C: Atelier に合わせた包み）**。成功は `{dir:<番号>, path:<相対パス>, spec:<sigil spec --json の値そのまま>}`、エラーは全て `{error:{code:"UPPER_SNAKE", message:"固定の日本語文"}}`。コードは 403 `FORBIDDEN`・404 `NOT_FOUND`・405 `METHOD_NOT_ALLOWED`・429 `TOO_MANY_REQUESTS`・504 `ANALYSIS_TIMEOUT`・502 `RESPONSE_TOO_LARGE`／`INVALID_SPEC_JSON`・500 `INTERNAL_ERROR`・422 `SPEC_FAILED`。`spec` の内容（`format:1,module,items`）は変えず、標準出力を再直列化せずそのまま埋め込む。標準出力が JSON として解析できなければ 502 `INVALID_SPEC_JSON`。
+   - **Atelier の DTO との差**（Atelier 実物 `src/server.mjs`・`src/sigil-runner.mjs`・`src/check-result.mjs` を読んだ決定者の調査による）: Atelier の成功本文にある `provisional:true`・`stage:"stage-1-prototype"`（試作マーカー）は落とす。`workspace:{id,name}`（Atelier 側レジストリの識別子）は、Sigil サーバーの識別子が `--allow-dir` の番号だけなので `dir` に置き換える。Atelier の `GET /api/spec-tree`（`modules:[{path,ok,spec|error}]`）は本 PR では作らず、`GET /api/workspace`（ファイル一覧）で代える。検査結果の DTO（`kind,status,diagnostics,timestamp`）は H4d の範囲。
+2. **`GET /api/workspace?dir=<番号>`（A: 起動時走査のスナップショット）**。`{dir,total_files,total_bytes,files:[{path,bytes}]}`。通常ファイルのみ（シンボリックリンク・ディレクトリは含めない）、相対パスのバイト列の辞書順。**契約: 起動後のファイルの増減は反映しない**（要求ごとの再走査は上限の穴になるため採らない）。範囲外の `dir`・省略は 403、GET 以外は 405。上限（エントリ 1,000 件・50 MiB・深さ 32）は起動時の検査のまま。
+3. **422 の本文（B）**。`{error:{code:"SPEC_FAILED", message:"固定文", detail:<文字列>}}`。`detail` は標準エラー（空なら標準出力）の先頭最大 4 KiB（UTF-8 として切れる位置まで縮める）を JSON エスケープした文字列。空なら空文字列。
+4. **TOCTOU（A: コンパイラ側の境界検査を正とし、H4a では既知の限界）**。`file_status` が確認してからコンパイラがパスで開き直すまでの間に成分がリンクへ差し替えられると、許可範囲外のファイルの仕様が返りうる。また対象ファイルの `use`（import）先がコンパイラのどこまで届くかは未確認で、入口ファイルだけを検査している。直し方は、コンパイラ側で `O_NOFOLLOW` 相当の境界検査（import 先を含む）を行うこと。コンパイラの変更は H4a の範囲外で、別 Issue で扱う。fd の受け渡し（B）とスナップショットの複製（C）は採らない。**このサーバーは信頼できないクライアントの同時書き込みがあるワークスペースには置かない**（許可ディレクトリを書き換えられる主体は、そもそも許可範囲の外へ出す意図を持ちうる）。
+5. **`--compiler`（A: H4a は現状維持）**。`--compiler`（必須）と `SIGIL_PROCESS_ALLOW` の二重設定は H4a では残す。H4e（`sigil ide`）で、既定を自バイナリにして畳む。
+6. **`std.http` の読み替え（決定）**。ADR 0043 の「`std.web`」は、H4a に限り `std.http` の直接使用と読み替える。`std.web` のハンドラは効果の天井（`clock, console, db, env, random, task`）に `fs`・`process` が無く（ADR 0033 C1）、サーバーの目的（ファイルを読みコンパイラを起こす）と両立しないため。`std.web` の天井の変更は別の大きな判断として切り分け、行わない。

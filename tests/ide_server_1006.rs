@@ -25,13 +25,15 @@ fn fixture(tag: &str) -> Fixture {
     std::fs::create_dir_all(ws.join("sub")).unwrap();
     std::fs::create_dir_all(root.join("outside")).unwrap();
     std::fs::write(ws.join("a.sigil"), "x").unwrap();
+    std::fs::write(ws.join("z.sigil"), "zz").unwrap();
+    std::fs::write(ws.join("sub/b.sigil"), "bbb").unwrap();
     std::fs::write(root.join("outside/s.txt"), "secret").unwrap();
     symlink(root.join("outside"), ws.join("link")).unwrap();
     symlink(root.join("outside/s.txt"), ws.join("flink")).unwrap();
     let fifo = std::ffi::CString::new(ws.join("fifo").to_str().unwrap()).unwrap();
     assert_eq!(unsafe { mkfifo(fifo.as_ptr(), 0o600) }, 0);
     let compiler = root.join("fake.sh");
-    std::fs::write(&compiler, "#!/bin/sh\n[ -f \"$0.slow\" ] && sleep 3\n[ -f \"$0.fail\" ] && { echo oops; exit 1; }\n[ -f \"$0.big\" ] && { head -c 17000000 /dev/zero; exit 0; }\n[ -f \"$0.hang\" ] && sleep 40\nprintf '{\"spec\":true,\"args\":\"%s\",\"pwd\":\"%s\"}' \"$*\" \"$PWD\"\n").unwrap();
+    std::fs::write(&compiler, "#!/bin/sh\n[ -f \"$0.slow\" ] && sleep 3\n[ -f \"$0.fail\" ] && { echo oops; echo err-detail >&2; exit 1; }\n[ -f \"$0.failbig\" ] && { head -c 10000 /dev/zero | tr '\\0' x >&2; exit 1; }\n[ -f \"$0.nonjson\" ] && { echo not-json; exit 0; }\n[ -f \"$0.big\" ] && { head -c 17000000 /dev/zero; exit 0; }\n[ -f \"$0.hang\" ] && sleep 40\nprintf '{\"spec\":true,\"args\":\"%s\",\"pwd\":\"%s\"}' \"$*\" \"$PWD\"\n").unwrap();
     std::fs::set_permissions(&compiler, std::fs::Permissions::from_mode(0o755)).unwrap();
     Fixture { root, ws, compiler }
 }
@@ -116,7 +118,10 @@ fn serves_spec_and_rejects_escapes() {
     let r = |t: &str| get(port, t).0;
     let (st, body) = get(port, "/api/spec?dir=0&path=a.sigil");
     assert_eq!(st, 200);
-    assert!(body.contains("\"spec\":true"), "{body}");
+    assert!(
+        body.starts_with("{\"dir\":0,\"path\":\"a.sigil\",\"spec\":{\"spec\":true"),
+        "{body}"
+    );
     // コンパイラへ渡る引数と cwd は固定の形（spec --json --root <dir> <絶対パス>）
     let ws = f.ws.to_str().unwrap();
     assert!(
@@ -142,6 +147,15 @@ fn serves_spec_and_rejects_escapes() {
     assert_eq!(r("/api/spec?dir=3&path=a.sigil"), 403);
     assert_eq!(r("/api/spec?dir=0"), 403);
     assert_eq!(r("/other"), 404);
+    let (_, body) = get(port, "/api/spec?dir=0&path=..%2Fx");
+    assert!(
+        body.starts_with("{\"error\":{\"code\":\"FORBIDDEN\",\"message\":\""),
+        "{body}"
+    );
+    assert!(
+        !body.contains(".."),
+        "the error never echoes the input: {body}"
+    );
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
     write!(
         s,
@@ -340,10 +354,36 @@ fn maps_compiler_failure_and_oversized_output() {
     let f = fixture("map");
     let (_srv, port) = start(&f);
     marker(&f, "fail", true);
-    assert_eq!(get(port, "/api/spec?dir=0&path=a.sigil").0, 422);
+    let (st, body) = get(port, "/api/spec?dir=0&path=a.sigil");
+    assert_eq!(st, 422);
+    assert!(
+        body.starts_with("{\"error\":{\"code\":\"SPEC_FAILED\",\"message\":"),
+        "{body}"
+    );
+    assert!(
+        body.contains("\"detail\":\"err-detail\\u000a\"}}"),
+        "stderr first: {body}"
+    );
     marker(&f, "fail", false);
+    marker(&f, "failbig", true);
+    let (st, body) = get(port, "/api/spec?dir=0&path=a.sigil");
+    assert_eq!(st, 422);
+    let detail = body.split("\"detail\":\"").nth(1).unwrap();
+    assert_eq!(
+        detail.trim_end_matches("\"}}").len(),
+        4096,
+        "detail is capped at 4 KiB"
+    );
+    marker(&f, "failbig", false);
+    marker(&f, "nonjson", true);
+    let (st, body) = get(port, "/api/spec?dir=0&path=a.sigil");
+    assert_eq!(st, 502);
+    assert!(body.contains("\"code\":\"INVALID_SPEC_JSON\""), "{body}");
+    marker(&f, "nonjson", false);
     marker(&f, "big", true);
-    assert_eq!(get(port, "/api/spec?dir=0&path=a.sigil").0, 502);
+    let (st, body) = get(port, "/api/spec?dir=0&path=a.sigil");
+    assert_eq!(st, 502);
+    assert!(body.contains("\"code\":\"RESPONSE_TOO_LARGE\""), "{body}");
     marker(&f, "big", false);
     assert_eq!(get(port, "/api/spec?dir=0&path=a.sigil").0, 200);
     let _ = std::fs::remove_dir_all(&f.root);
@@ -356,7 +396,9 @@ fn compiler_timeout_is_504() {
     let (_srv, port) = start(&f);
     marker(&f, "hang", true);
     let t = std::time::Instant::now();
-    assert_eq!(get(port, "/api/spec?dir=0&path=a.sigil").0, 504);
+    let (st, body) = get(port, "/api/spec?dir=0&path=a.sigil");
+    assert_eq!(st, 504);
+    assert!(body.contains("\"code\":\"ANALYSIS_TIMEOUT\""), "{body}");
     assert!(t.elapsed() >= std::time::Duration::from_secs(29));
     assert!(
         t.elapsed() < std::time::Duration::from_secs(40),
@@ -416,6 +458,12 @@ fn scan_limits_bytes_depth_and_empty_directories() {
     }
     std::fs::create_dir_all(&p).unwrap();
     assert_eq!(run(&deep), Some(3));
+    let links = f.root.join("links");
+    std::fs::create_dir_all(&links).unwrap();
+    for i in 0..1001 {
+        symlink("/nonexistent", links.join(format!("l{i}"))).unwrap();
+    }
+    assert_eq!(run(&links), Some(3), "symlinks are counted too");
     let dirs = f.root.join("dirs");
     for i in 0..1001 {
         std::fs::create_dir_all(dirs.join(format!("d{i}"))).unwrap();
@@ -424,7 +472,9 @@ fn scan_limits_bytes_depth_and_empty_directories() {
     let _ = std::fs::remove_dir_all(&f.root);
 }
 
-/// 親ディレクトリの一覧読みは 5,000 件まで。起動後に 5,100 件に育ったディレクトリでは、後ろの対象が可にならない。
+/// 親ディレクトリの一覧読みは 5,000 件まで。順序は OS 依存で境界ちょうどは固定できないため、主張は「後ろの対象が可にならない（200 と 403 の両方が出る）」までと弱い。
+/// 要求は 510 件（200 の分は偽コンパイラを起動する）。重く不安定になる場合は刻みを粗くしてよい。
+/// 起動後に 5,100 件に育ったディレクトリでは、後ろの対象が可にならない。
 #[test]
 fn listing_is_capped_at_5000_entries() {
     let f = fixture("cap");
@@ -443,5 +493,27 @@ fn listing_is_capped_at_5000_entries() {
         }
     }
     assert!(ok > 0 && forbidden > 0, "ok={ok} forbidden={forbidden}");
+    let _ = std::fs::remove_dir_all(&f.root);
+}
+
+/// `GET /api/workspace`: 起動時のスナップショット（通常ファイルのみ・相対パスの辞書順）。起動後の増減は反映しない。
+#[test]
+fn workspace_snapshot_is_taken_at_startup() {
+    let f = fixture("snap");
+    let (_srv, port) = start(&f);
+    let expect = "{\"dir\":0,\"total_files\":3,\"total_bytes\":6,\"files\":[{\"path\":\"a.sigil\",\"bytes\":1},{\"path\":\"sub/b.sigil\",\"bytes\":3},{\"path\":\"z.sigil\",\"bytes\":2}]}";
+    let (st, body) = get(port, "/api/workspace?dir=0");
+    assert_eq!((st, body.as_str()), (200, expect));
+    std::fs::write(f.ws.join("later.sigil"), "new").unwrap();
+    assert_eq!(
+        get(port, "/api/workspace?dir=0").1,
+        expect,
+        "no growth after startup"
+    );
+    assert_eq!(get(port, "/api/workspace?dir=1").0, 403);
+    assert_eq!(get(port, "/api/workspace").0, 403);
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(s, "POST /api/workspace?dir=0 HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+    assert_eq!(parse(&mut s).0, 405);
     let _ = std::fs::remove_dir_all(&f.root);
 }

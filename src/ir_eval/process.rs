@@ -36,6 +36,7 @@ const F_DUPFD_CLOEXEC: i64 = 1030;
 const AT_FDCWD: i64 = -100;
 const CLOSE_RANGE_CLOEXEC: i64 = 4;
 const EINTR: i64 = 4;
+const ECHILD: i64 = 10;
 
 #[derive(Default)]
 struct Table {
@@ -62,9 +63,10 @@ pub(super) fn owns_fd(fd: i64) -> bool {
 
 /// 許可表を通った後の、発行結果に応じた記録の更新（`wait4` が pid を返した、`close` が成功した）。
 pub(super) fn after(n: i64, a: [i64; 6], ret: i64) {
-    if n == SYS_WAIT4 && ret > 0 && ret == a[0] {
-        table().pids.retain(|&p| p != ret);
-    } else if n == SYS_CLOSE && ret == 0 {
+    // 回収した（pid が返った）か、回収できる子がもういない（`ECHILD`）。`close` は成功か `EINTR`（Linux では fd は閉じている）。
+    if n == SYS_WAIT4 && ((ret > 0 && ret == a[0]) || ret == -ECHILD) {
+        table().pids.retain(|&p| p != a[0]);
+    } else if n == SYS_CLOSE && (ret == 0 || ret == -EINTR) {
         table().fds.retain(|&f| f != a[0]);
     }
 }

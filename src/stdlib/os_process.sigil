@@ -322,8 +322,12 @@ fn init_state() -> Int
   raw.free(mp, 17, 1);
   let mut maxc = 4;
   if ml != 0 - 1 {
-    let value = raw.load_u8(mb) - 48;
-    if ml == 1 && value >= 1 && value <= 4 {
+    // 1 文字の 1..4 だけが有効。それ以外（長すぎて読めなかった -2 を含む）は 1。バッファは ml == 1 のときだけ読む。
+    let mut value = 0;
+    if ml == 1 {
+      value = raw.load_u8(mb) - 48;
+    }
+    if value >= 1 && value <= 4 {
       maxc = value;
     } else {
       maxc = 1;
@@ -952,6 +956,8 @@ pub fn run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<P
     raw.free(a, size, 8);
     return Err(ProcessError.Busy);
   }
+  let start = now_ms(h);
+  let deadline = start + opts.timeout_ms;
   let sp = spawn(h);
   if sp < 0 {
     give_slot();
@@ -962,20 +968,18 @@ pub fn run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<P
   let mut ofd = ld(h + 48);
   let mut efd = ld(h + 56);
   let max_out = opts.max_output;
-  let start = now_ms(h);
-  let deadline = start + opts.timeout_ms;
   let mut outb = Bytes.new();
   let mut errb = Bytes.new();
   let mut got = 0;
   let mut kind = 0;
   let mut killed = false;
   let mut kill_done = false;
+  let mut final_pass = false;
   let mut exited = false;
   let mut exit_at = 0;
   let mut sicode = 0;
   let mut sistat = 0;
   let mut go = true;
-  let mut give_up_at = 0;
   while go {
     let mut nf = 0;
     let mut f0 = 0 - 1;
@@ -996,74 +1000,85 @@ pub fn run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<P
     }
     let t = now_ms(h);
     let remaining = deadline - t;
-    if remaining <= 0 {
-      kind = 1;
+    let mut slice = 25;
+    if remaining < slice {
+      slice = remaining;
+    }
+    if slice < 0 || final_pass {
+      slice = 0;
+    }
+    raw.syscall(7, h + 72, nf, slice, 0, 0, 0);
+    let mut progress = false;
+    let mut idx = 0;
+    while idx < nf && kind == 0 {
+      let fd = if_fd(idx, f0, f1);
+      let rev = (ld(h + 72 + idx * 8) / 281474976710656) % 65536;
+      if rev != 0 {
+        let n = raw.syscall(0, fd, h + 512, 4096, 0, 0, 0);
+        if n > 0 {
+          progress = true;
+          let mut c = 0;
+          while c < n {
+            if got < max_out {
+              if fd == ofd {
+                outb.push(byte_at(h, 512 + c));
+              } else {
+                errb.push(byte_at(h, 512 + c));
+              }
+            }
+            got = got + 1;
+            c = c + 1;
+          }
+          if got > max_out {
+            kind = 2;
+          }
+        } else {
+          if n != 0 - 4 && n != 0 - 11 {
+            close_fd(fd);
+            if fd == ofd {
+              ofd = 0 - 1;
+            } else {
+              efd = 0 - 1;
+            }
+          }
+        }
+      }
+      idx = idx + 1;
+    }
+    if kind != 0 {
       go = false;
     } else {
-      let mut slice = remaining;
-      if slice > 25 {
-        slice = 25;
-      }
-      raw.syscall(7, h + 72, nf, slice, 0, 0, 0);
-      let mut idx = 0;
-      while idx < nf && kind == 0 {
-        let fd = if_fd(idx, f0, f1);
-        let rev = (ld(h + 72 + idx * 8) / 281474976710656) % 65536;
-        if rev != 0 {
-          let n = raw.syscall(0, fd, h + 512, 4096, 0, 0, 0);
-          if n > 0 {
-            let mut c = 0;
-            while c < n {
-              if got < max_out {
-                if fd == ofd {
-                  outb.push(byte_at(h, 512 + c));
-                } else {
-                  errb.push(byte_at(h, 512 + c));
-                }
-              }
-              got = got + 1;
-              c = c + 1;
-            }
-            if got > max_out {
-              kind = 2;
-            }
-          } else {
-            if n != 0 - 4 && n != 0 - 11 {
-              close_fd(fd);
-              if fd == ofd {
-                ofd = 0 - 1;
-              } else {
-                efd = 0 - 1;
-              }
-            }
-          }
+      if !exited {
+        raw.syscall(247, 1, pid, h + 112, 16777221, 0, 0);
+        if ld32(h + 112 + 16) != 0 {
+          exited = true;
+          exit_at = t;
+          sicode = ld32(h + 112 + 8);
+          sistat = ld32(h + 112 + 24);
         }
-        idx = idx + 1;
       }
-      if kind != 0 {
-        go = false;
-      } else {
-        if !exited {
-          raw.syscall(247, 1, pid, h + 112, 16777221, 0, 0);
-          if ld32(h + 112 + 16) != 0 {
-            exited = true;
-            exit_at = t;
-            sicode = ld32(h + 112 + 8);
-            sistat = ld32(h + 112 + 24);
-          }
-        }
-        if exited && ofd < 0 && efd < 0 {
+      if exited {
+        // 直接の子が先に終わったら、期限は見ない（終了コードで返す。猶予と読み切りだけで終わる）。
+        if ofd < 0 && efd < 0 {
           go = false;
         } else {
-          if exited && !kill_done && now_ms(h) - exit_at >= 100 {
-            let kr = raw.syscall(62, 0 - pid, 9, 0, 0, 0, 0);
-            killed = kr == 0;
-            kill_done = true;
-            give_up_at = now_ms(h) + 100;
+          if final_pass {
+            if !progress {
+              go = false;
+            }
+          } else {
+            if t - exit_at >= 100 {
+              let kr = raw.syscall(62, 0 - pid, 9, 0, 0, 0, 0);
+              killed = kr == 0;
+              kill_done = true;
+              final_pass = true;
+            }
           }
-          if kill_done && now_ms(h) >= give_up_at {
-            go = false;
-          }
+        }
+      } else {
+        if remaining <= 0 {
+          kind = 1;
+          go = false;
         }
       }
     }

@@ -294,6 +294,22 @@ fn go(p: &String, a1: &String, a2: &String, timeout: Int, maxo: Int)
   report(process.run(&p, &args, &opts));
 }
 
+fn many(n: Int)
+  intent "引数を n 個渡す（上限 64 ちょうどと超過。評価器とネイティブで同じ結果）"
+  requires none
+  ensures none
+  effects process, console
+{
+  let mut args = List.new();
+  let mut i = 0;
+  while i < n {
+    args.push("x");
+    i = i + 1;
+  }
+  let opts = RunOptions { cwd: "/", env: List.new(), timeout_ms: 5000, max_output: 4096 };
+  report(process.run(&"/bin/echo", &args, &opts));
+}
+
 pub fn main() -> Int
   intent "評価器とネイティブの一致を見る固定の場面（境界から離れた入力。ADR 0088 決定 7）"
   requires none
@@ -309,6 +325,8 @@ pub fn main() -> Int
   go(&"/bin/sh", &"-c", &"sleep 5 & exit 0", 5000, 4096);
   go(&"/nonexistent", &"-", &"-", 5000, 4096);
   go(&"/bin/ls", &"-", &"-", 5000, 4096);
+  many(64);
+  many(65);
   go(&"bin/echo", &"-", &"-", 5000, 4096);
   return 0;
 }
@@ -357,5 +375,28 @@ fn evaluator_and_native_agree() {
     assert!(
         n.contains("OutputTooLarge") && n.contains("Timeout") && n.contains("NotAllowed"),
         "{n}"
+    );
+}
+
+#[test]
+fn child_exit_before_the_deadline_is_not_a_timeout_even_if_a_grandchild_holds_the_pipe() {
+    // 直接の子は期限（400ms）の前（約 300ms）に終わる。孫が出力パイプを握り、猶予（100ms）が期限をまたぐ。ADR 0088 決定 4:
+    // 子の終了コードで返し（Timeout にしない）、孫のためにグループを強制終了する。
+    let t = std::time::Instant::now();
+    assert_eq!(
+        run(
+            Some(ALLOW),
+            "/bin/sh",
+            "-c",
+            "sleep 5 & sleep 0.3; exit 0",
+            400,
+            4096
+        ),
+        ok("0", "0", "0", "true")
+    );
+    assert!(
+        t.elapsed() < std::time::Duration::from_secs(3),
+        "{:?}",
+        t.elapsed()
     );
 }

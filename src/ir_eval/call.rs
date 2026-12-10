@@ -1997,7 +1997,7 @@ impl<'p> M<'p> {
 
     /// NUL 終端のパスで、終端までが 1 つの生きた塊の範囲内であること。
     /// 子を起こす擬似 syscall の計画の検証（ADR 0089 決定 1）。計画は 5 語（program, argv, envp, cwd, out）。
-    /// 文字列は生きた領域の NUL 終端、配列は NULL 終端（argv は 65 項、envp は 17 項まで）、out は 4 語。
+    /// 文字列は生きた領域の NUL 終端、配列は NULL 終端（argv は argv[0] と引数 64 と NULL の 66 項、envp は 16 組と NULL の 17 項まで）、out は 4 語。
     fn check_spawn(&self, a: [i64; 6], loc: StopId) -> Result<(), E> {
         let plan = usize::try_from(a[0])
             .map_err(|_| self.syscall_stop(loc, "raw.syscall spawn: plan が負の番地"))?;
@@ -2013,7 +2013,7 @@ impl<'p> M<'p> {
         }
         self.check_path(cwd, loc)?;
         self.check_raw_access(out, 32, loc)?;
-        for (arr, max) in [(argv, 65usize), (envp, 17usize)] {
+        for (arr, max) in [(argv, 66usize), (envp, 17usize)] {
             let mut i = 0;
             loop {
                 if i >= max {

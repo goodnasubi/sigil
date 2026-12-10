@@ -84,7 +84,7 @@ case "$conclusion" in
     else
       # 同じ run は 1 回だけ記録する（本文・コメントに run の URL があれば済み）
       seen="$(api "repos/$repo/issues/$open_issue" --jq '.body // ""' | grep -cF "$url" || true)"
-      seen_c="$(api "repos/$repo/issues/$open_issue/comments?per_page=100" --jq '.[].body' | grep -cF "$url" || true)"
+      seen_c="$(api --paginate "repos/$repo/issues/$open_issue/comments?per_page=100" --jq '.[].body' | grep -cF "$url" || true)"
       if [ "$seen" -gt 0 ] || [ "$seen_c" -gt 0 ]; then
         echo "Issue #$open_issue に run $run_id は記録済み: 何もしない"
       else
@@ -104,7 +104,7 @@ case "$conclusion" in
       # 古いコミットの success run（再実行など）で、現在の障害を閉じない。
       # Issue に記録された失敗のコミットすべてに対し、この run のコミットが同じか先（子孫）であるときだけ閉じる。
       fail_shas="$( { api "repos/$repo/issues/$open_issue" --jq '.body // ""'
-                      api "repos/$repo/issues/$open_issue/comments?per_page=100" --jq '.[].body'; } \
+                      api --paginate "repos/$repo/issues/$open_issue/comments?per_page=100" --jq '.[].body'; } \
         | sed -n 's/^- コミット: \([0-9a-f]\{40\}\)$/\1/p' | sort -u)"
       if [ -z "$fail_shas" ]; then
         echo "Issue #$open_issue に失敗のコミットの記録が無い: 新旧を比べられないので閉じない"

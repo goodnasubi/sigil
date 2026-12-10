@@ -7,7 +7,8 @@
 # 動き（Issue 1 件で追う。ラベル ci:main-red）:
 #   - 対象の run が failure / timed_out で、開いている ci:main-red の Issue が無い → Issue を作る。
 #   - あれば、その run が未記録のときだけコメントを足す（同じ run は 1 回だけ）。
-#   - 対象の run が success で、開いている Issue がある → 復旧のコメントを足して閉じる。
+#   - 対象の run が success で、開いている Issue がある → 復旧のコメントを足して閉じる。ただし run のコミットが、Issue に記録された
+#     すべての失敗のコミットと同じか先でなければ閉じない（古いコミットの success run の再実行で誤って閉じないため）。
 #   - cancelled / skipped などは何もしない（結論が出ていない）。
 #
 # 使い方:
@@ -100,6 +101,25 @@ case "$conclusion" in
     ;;
   success)
     if [ -n "$open_issue" ]; then
+      # 古いコミットの success run（再実行など）で、現在の障害を閉じない。
+      # Issue に記録された失敗のコミットすべてに対し、この run のコミットが同じか先（子孫）であるときだけ閉じる。
+      fail_shas="$( { api "repos/$repo/issues/$open_issue" --jq '.body // ""'
+                      api "repos/$repo/issues/$open_issue/comments?per_page=100" --jq '.[].body'; } \
+        | sed -n 's/^- コミット: \([0-9a-f]\{40\}\)$/\1/p' | sort -u)"
+      if [ -z "$fail_shas" ]; then
+        echo "Issue #$open_issue に失敗のコミットの記録が無い: 新旧を比べられないので閉じない"
+        exit 0
+      fi
+      for fsha in $fail_shas; do
+        rel="$(api "repos/$repo/compare/$fsha...$sha" --jq '.status' 2>/dev/null || echo unknown)"
+        case "$rel" in
+          ahead|identical) ;;
+          *)
+            echo "run $run_id のコミット $sha は、記録された失敗 $fsha より先ではない（$rel）: 閉じない"
+            exit 0
+            ;;
+        esac
+      done
       echo "main の CI が復旧: Issue #$open_issue を閉じる"
       do_write api -X POST "repos/$repo/issues/$open_issue/comments" \
         -f body="main の CI が success になりました（$url、コミット $sha）。この Issue を閉じます。"

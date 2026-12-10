@@ -24,7 +24,7 @@ Pull Request では全量 `test` が skipped になる。全量が赤くなる�
 
 - `scripts/main-ci-alert.sh`: 対象の run（既定は main の最新の完了済みの push の run）の結論を見て、
   - `failure`・`timed_out`: 開いている `ci:main-red` の Issue が無ければ作り、あれば未記録の run だけコメントを足す。
-  - `success`: 開いている Issue があれば、復旧のコメントを足して閉じる。
+  - `success`: 開いている Issue があれば、復旧のコメントを足して閉じる。ただし run のコミットが、Issue に記録されたすべての失敗のコミットと同じか先（compare API で ahead / identical）でなければ閉じない。古いコミットの success run の再実行で、現在の障害を閉じないため。記録が無いときも閉じない。
   - `cancelled` など: 何もしない。
   - `--dry-run` は書き込まず、することを表示する。Issue には run の ID・URL・SHA・失敗したジョブ名だけを書く（コミットメッセージや作者名は書かない）。
 - `.github/workflows/main-ci-alert.yml`: `workflow_run`（CI が main で完了）・`schedule`（6 時間ごとの取りこぼしの見直し）・`workflow_dispatch`（`run_id`・`dry_run` を指定できる）。権限は `contents: read`・`actions: read`・`issues: write` だけで、Pull Request のコードは取り出さない。
@@ -41,7 +41,7 @@ run 48494930974: 結論 failure（aabf5727e90f88890a2558f98db11fd6e9664b0f）
 …（失敗したジョブ: test）
 ```
 
-`gh` を差し替えた試験で、「開いている Issue に未記録の失敗 run を追記する」「記録済みなら何もしない」「success で開いている Issue を閉じる」「cancelled は何もしない」も確認した。
+`gh` を差し替えた試験で、「開いている Issue に未記録の失敗 run を追記する」「記録済みなら何もしない」「success で開いている Issue を閉じる」「success でもコミットが失敗より古い（behind）、または失敗のコミットの記録が無いなら閉じない」「cancelled は何もしない」も確認した。
 
 マージ後（ワークフローは既定ブランチに載ってから動く）: Actions の「main CI alert」を `workflow_dispatch` で `run_id=48494930974`・`dry_run=true` として実行すると、ログに同じ出力が出る（書き込みなし）。`dry_run=false` にすると実際に Issue が作られるので、確認後は閉じる。以後は main の CI が失敗するたび（または 6 時間以内）に Issue が立つ。
 

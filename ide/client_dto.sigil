@@ -1,0 +1,69 @@
+// H4b: クライアントの仕様表示が使う型（ADR 0041 決定 2、ADR 0085 決定 4、Issue #1011）。
+// サーバー（ide/server.sigil）の GET /api/spec_view の応答と欄の名前・型を一致させる（過不足は DecodeError になる）。
+
+module ide.client_dto
+  targets bare, browser, server
+  trust none
+
+pub struct SpecReq {
+  dir: Int,
+  path: String,
+}
+
+pub struct SpecParam {
+  name: String,
+  mode: String,
+  ty: String,
+}
+
+pub struct SpecItem {
+  kind: String,
+  name: String,
+  visibility: Option<String>,
+  purpose: Option<String>,
+  params: List<SpecParam>,
+  returns: Option<String>,
+  pre: Option<String>,
+  post: Option<String>,
+  effs: List<String>,
+  members: List<String>,
+}
+
+pub struct CheckView {
+  kind: String,
+  status: String,
+  reason: Option<String>,
+}
+
+pub struct SpecView {
+  module_name: String,
+  items: List<SpecItem>,
+  checks: List<CheckView>,
+}
+
+pub fn spec_endpoint() -> Endpoint<SpecReq, SpecView>
+  intent "仕様表示のエンドポイント（GET。要求は req クエリの JSON）"
+  requires none
+  ensures none
+  effects none
+{
+  return client.endpoint("/api/spec_view", HttpMethod.Get);
+}
+
+pub fn spec_req(dir: Int, path: String) -> SpecReq
+  intent "要求を作る"
+  requires none
+  ensures none
+  effects none
+{
+  return SpecReq { dir: dir, path: path };
+}
+
+pub fn empty_spec_view() -> SpecView
+  intent "空の仕様（生成専用の入口が使う）"
+  requires none
+  ensures none
+  effects none
+{
+  return SpecView { module_name: "", items: List.new(), checks: List.new() };
+}

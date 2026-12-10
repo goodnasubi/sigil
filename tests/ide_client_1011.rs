@@ -146,6 +146,7 @@ if [ "$cmd" = check ]; then
     echo '{"format":1,"ok":false,"diagnostics":[{"file":"a","kind":"TypeMismatch","phase":"check","line":1,"col":1,"message":"x"}],"checks":[{"file":"a","kind":"TypeCheck","status":"Failed","reason":null,"diagnostic":0},{"file":"a","kind":"EffectCheck","status":"Unverified","reason":"完了していない","diagnostic":null},{"file":"a","kind":"ContractVerification","status":"Unverified","reason":"静的証明器が無い","diagnostic":null}]}'
     exit 1
   fi
+  [ -f "$0.checkshape" ] && { echo '{"format":1,"ok":true,"diagnostics":[]}'; exit 0; }
   [ -f "$0.checkcrash" ] && { echo boom >&2; exit 2; }
   echo '{"format":1,"ok":true,"diagnostics":[],"checks":[{"file":"a","kind":"TypeCheck","status":"Passed","reason":null,"diagnostic":null},{"file":"a","kind":"EffectCheck","status":"Passed","reason":null,"diagnostic":null},{"file":"a","kind":"ContractVerification","status":"Unverified","reason":"静的証明器が無い","diagnostic":null}]}'
   exit 0
@@ -266,6 +267,12 @@ fn spec_view_is_typed_closed_and_fails_closed() {
         d.body
     );
     flag(&c, "checkdiag", false);
+    // コンパイラの出力の形が想定と違う（checks が無い）ときは、空に劣化させず 502（INVALID_SPEC_JSON）
+    flag(&c, "checkshape", true);
+    let sh = view(port, r#"{"dir":0,"path":"a.sigil"}"#);
+    assert_eq!(sh.status, 502, "{}", sh.body);
+    assert!(sh.body.contains("INVALID_SPEC_JSON"), "{}", sh.body);
+    flag(&c, "checkshape", false);
 
     // 1 MiB に収まらない結果は、切り捨てず明示的に 502（SPEC_VIEW_TOO_LARGE）
     flag(&c, "huge", true);

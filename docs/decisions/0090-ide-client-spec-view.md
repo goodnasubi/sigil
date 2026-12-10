@@ -52,3 +52,9 @@ Wasm 出力（`--emit wasm`）で、JS 出力と結果が食い違う（JS 出�
 - `tests/ide_client_1011.rs`: 偽のコンパイラで `/api/spec_view` の形・400・403・404・405・422・502（1 MiB 超）・`Unverified`・`Failed` の表示、`--client-dir` の GET 限定・固定 MIME・リンク/`..`/絶対パス/POST の拒否・CSP、起動引数の拒否を固定する。実のコンパイラを使うサーバーを Chromium（Playwright）で操作し、js と wasm で画面の文字列が一致すること、`ContractVerification: Unverified（理由）` が出て「証明済み」が出ないこと、404・403・上限超過（502）が黙らず表示されることを確かめる。
 - H4a の安全境界・上限（許可ディレクトリ、並行 4・30 秒・16 MiB・1,000 件・50 MiB、`SIGIL_WORKERS` ≥ 6）は変えていない（`tests/ide_server_1006.rs` が通る）。ブラウザからの任意コマンドの実行・`--trust-base` の変更は受け付けない。
 - **未検証**: Chromium 以外（Firefox・WebKit）の実ブラウザ。Node.js／Playwright の無い環境ではブラウザの試験を読み飛ばす（`SIGIL_REQUIRE_BROWSERS` で必須にできる）。
+
+## 現状の制約（後段で扱う）
+
+- 画面は `dir`（許可ディレクトリの番号）を 0 に固定している。`--allow-dir` が複数あるときの 2 件目以降を選ぶ UI は後段（API と DTO は `dir` に対応済み）。
+- `spec` と `check` は 2 回の別実行で、間にファイルが書き換わると表示がずれうる（どちらも同じ境界検査を通る。非原子的）。
+- 静的配信の 8 MiB 超（413）は試験で固定していない。

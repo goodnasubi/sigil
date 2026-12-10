@@ -1183,6 +1183,90 @@ fn check_json(nodes: &List<JsonNode>, c: Int) -> Bytes
   return b;
 }
 
+fn has_str(nodes: &List<JsonNode>, idx: Int, name: &String) -> Bool
+  intent "オブジェクトの欄 name があり、文字列か"
+  requires none
+  ensures none
+  effects none
+{
+  return field_str(&nodes, idx, &name).is_some();
+}
+
+fn shape_ok(spec: &JsonValue, check: &JsonValue) -> Bool
+  intent "コンパイラの出力の形の検査（想定と違えば詰め替えず 502 にする。黙って空に劣化させない）: spec はオブジェクトで module.name が文字列・items が配列で各要素の kind・name が文字列、check はオブジェクトで checks が配列で各要素の kind・status が文字列"
+  requires none
+  ensures none
+  effects none
+{
+  let sn = spec.nodes();
+  let sr = spec.root();
+  if obj_len(&sn, sr) < 0 {
+    return false;
+  }
+  let mi = field_idx(&sn, sr, &"module");
+  if mi < 0 || !has_str(&sn, mi, &"name") {
+    return false;
+  }
+  let ii = field_idx(&sn, sr, &"items");
+  if ii < 0 {
+    return false;
+  }
+  match sn.get(ii) {
+    Some(n) => {
+      match n {
+        JsonNode.Array(_) => {}
+        _ => {
+          return false;
+        }
+      }
+    }
+    None => {
+      return false;
+    }
+  }
+  let items = items_at_node(&sn, ii);
+  let mut i = 0;
+  while i < items.len() {
+    let it = int_at(&items, i);
+    if !has_str(&sn, it, &"kind") || !has_str(&sn, it, &"name") {
+      return false;
+    }
+    i = i + 1;
+  }
+  let cn = check.nodes();
+  let cr = check.root();
+  if obj_len(&cn, cr) < 0 {
+    return false;
+  }
+  let ci = field_idx(&cn, cr, &"checks");
+  if ci < 0 {
+    return false;
+  }
+  match cn.get(ci) {
+    Some(n) => {
+      match n {
+        JsonNode.Array(_) => {}
+        _ => {
+          return false;
+        }
+      }
+    }
+    None => {
+      return false;
+    }
+  }
+  let cs = items_at_node(&cn, ci);
+  let mut k = 0;
+  while k < cs.len() {
+    let c = int_at(&cs, k);
+    if !has_str(&cn, c, &"kind") || !has_str(&cn, c, &"status") {
+      return false;
+    }
+    k = k + 1;
+  }
+  return true;
+}
+
 fn spec_view_body(spec: &JsonValue, check: &JsonValue) -> Bytes
   intent "sigil spec --json と sigil check --json の出力を、閉じた型 SpecView {module_name, items, checks} のワイヤ形式にする"
   requires none
@@ -1251,6 +1335,9 @@ fn spec_view_response(cfg: &Config, dir: &String, rel: &String) -> HttpResponse
                   return error_response(502, &"INVALID_SPEC_JSON");
                 }
                 Ok(cv) => {
+                  if !shape_ok(&sv, &cv) {
+                    return error_response(502, &"INVALID_SPEC_JSON");
+                  }
                   let body = spec_view_body(&sv, &cv);
                   if body.byte_len() > 1048575 {
                     return error_response(502, &"SPEC_VIEW_TOO_LARGE");

@@ -96,7 +96,7 @@
 
 - **状態**: **実施済み**（2026-12-10、見張り側、typesafe-ai `jev-1.13.0`）。6 問すべて起草者の暫定案と一致し、決定内容と段表の変更は無い（レーンの欄と条件の文言は、別系統のレビューの指摘で明確化した）。評価軸は下の案のとおりで、判定の途中で変えていない。
 - **判定の対象外**: 決定 5（CLI・LSP・IDE の共有）と、空虚な証明の扱いは、6 問に含まれていない。正式判定を経ていない**暫定案**で、所有者が後から覆せる。
-- **入出力**: 原本は見張り側の `~/workspace/goals/sigil-development/hidden_files/typesafe-adr0094-20261210-{input,output}.json`（この環境からは読めない）。`docs/decisions/records/typesafe-adr0094-20261210-{input,output}.json` は、レビューのコメント（[PR #1041 の判定コメント](https://github.com/goodnasubi/sigil/pull/1041#issuecomment-7585276456)）の結果表と本 ADR の問いから**再構成した写し**で、原本の `state` 全文・トークン数は含まない（`note` 欄に明記）。
+- **入出力**: 原本は見張り側の `~/workspace/goals/sigil-development/hidden_files/typesafe-adr0094-20261210-{input,output}.json`。`docs/decisions/records/typesafe-adr0094-20261210-{input,output}.json` は、その原本の内容の写しで（`state` 全文・トークン数を含む。当初は判定コメントの結果表から再構成した写しを置いていたが、原本の内容へ差し替えた）、判定の入出力を記録として残す。
 
 ### 判定結果（2026-12-10、`jev-1.13.0`）
 

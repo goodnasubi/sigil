@@ -565,7 +565,7 @@ pub fn parse_config(argv: &List<String>) -> Option<Config>
 }
 
 fn host_ok(h: &String) -> Bool
-  intent "--host が IPv4/IPv6 の数値表記に使う文字（16 進数字・'.'・':'）だけの 1〜45 バイトか（名前解決や空白・NUL を受け付けない。net.listen が最終の構文検査をする）"
+  intent "--host が IPv4/IPv6 の数値表記に使う文字（16 進数字・'.'・':'。'.' と ':' の併用＝IPv4 写像は net.listen が受け付けないので拒否）だけの 2〜45 バイトか（名前解決や空白・NUL を受け付けない。net.listen が最終の構文検査をする）"
   requires none
   ensures none
   effects none
@@ -575,17 +575,23 @@ fn host_ok(h: &String) -> Bool
   if n < 2 || n > 45 {
     return false;
   }
+  let mut dot = false;
+  let mut colon = false;
   let mut i = 0;
   while i < n {
     let c = b.get(i).unwrap_or(0);
-    let digit = c >= 48 && c <= 58;
+    let digit = c >= 48 && c <= 57;
     let hex = (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
-    if !(digit || hex || c == 46) {
+    if c == 46 {
+      dot = true;
+    } else if c == 58 {
+      colon = true;
+    } else if !(digit || hex) {
       return false;
     }
     i = i + 1;
   }
-  return true;
+  return !(dot && colon);
 }
 
 fn trim_slash(p: &String) -> String

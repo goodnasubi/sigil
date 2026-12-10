@@ -244,6 +244,7 @@ fn bad_arguments_are_rejected_without_listening() {
         vec!["--port", "1", "--port", "2"],
         vec!["--host", "localhost"],
         vec!["--host", "1.2.3.4/x"],
+        vec!["--host", "::ffff:127.0.0.1"],
         vec!["--host", ""],
         vec!["--host", "127.0.0.1", "--host", "127.0.0.1"],
         vec!["--client", "dart"],
@@ -523,4 +524,62 @@ fn three_screens_render_identically_for_js_and_wasm() {
         assert!(!out.contains("証明済み"), "{out}");
     }
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn cache_location_is_never_a_shared_temp_fallback_and_broken_cache_is_rebuilt() {
+    let d = tmp("cachecase");
+    // どの場所の指定も無ければ、共有の temp へ落とさずエラー（終了コード 1）
+    let o = Command::new(SIGIL)
+        .current_dir(&d)
+        .args(["ide", "--port", "0"])
+        .env_remove("SIGIL_IDE_CACHE")
+        .env_remove("XDG_CACHE_HOME")
+        .env_remove("HOME")
+        .output()
+        .unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(String::from_utf8_lossy(&o.stderr).contains("キャッシュの場所"));
+    // 生成物が欠けたキャッシュは、次の起動で作り直す（index.html だけ残っていても再利用しない）。共有のキャッシュは壊さず、複製で試す
+    let mine = d.join("cache");
+    assert!(Command::new("cp")
+        .arg("-r")
+        .arg(cache())
+        .arg(&mine)
+        .status()
+        .unwrap()
+        .success());
+    let key = std::fs::read_dir(&mine)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let app = key.join("js/client/app.mjs");
+    assert!(app.is_file());
+    std::fs::remove_file(&app).unwrap();
+    let mut child = Command::new(SIGIL)
+        .current_dir(&d)
+        .args(["ide", "--port", "0"])
+        .env("SIGIL_IDE_CACHE", &mine)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut out = child.stdout.take().unwrap();
+    let mut line = Vec::new();
+    let mut b = [0u8; 1];
+    while out.read(&mut b).unwrap() == 1 && b[0] != b'\n' {
+        line.push(b[0]);
+    }
+    let _srv = Server(child);
+    let port: u16 = String::from_utf8(line).unwrap().trim().parse().unwrap();
+    assert_eq!(get(port, "/app.mjs").status, 200);
+    assert!(app.is_file());
+    let _ = std::fs::remove_dir_all(&d);
 }

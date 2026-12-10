@@ -27,9 +27,11 @@ struct Opts {
 }
 
 fn host_ok(h: &str) -> bool {
+    // IPv4（'.' だけ）か IPv6（':' だけ）の数値表記に使う文字だけ。両方を含む形（IPv4 写像）は net.listen が受け付けないので入口で拒否する
     (2..=45).contains(&h.len())
         && h.bytes()
             .all(|c| c.is_ascii_hexdigit() || c == b'.' || c == b':')
+        && !(h.contains('.') && h.contains(':'))
 }
 
 fn parse(args: &[String]) -> Result<Opts, String> {
@@ -135,35 +137,81 @@ fn cache_key(exe: &Path) -> Result<String, String> {
     Ok(format!("{h:016x}"))
 }
 
-fn cache_base() -> PathBuf {
+/// キャッシュの場所。`SIGIL_IDE_CACHE`、`$XDG_CACHE_HOME/sigil/ide`、`$HOME/.cache/sigil/ide` の順で、どれも無ければエラー
+/// （共有の一時ディレクトリへ黙って落とさない。予測できる共有の場所に他者が先置きした生成物を配信しないため）。
+fn cache_base() -> Result<PathBuf, String> {
     if let Some(p) = std::env::var_os("SIGIL_IDE_CACHE").filter(|p| !p.is_empty()) {
-        return PathBuf::from(p);
+        return Ok(PathBuf::from(p));
     }
     if let Some(p) = std::env::var_os("XDG_CACHE_HOME").filter(|p| !p.is_empty()) {
-        return PathBuf::from(p).join("sigil").join("ide");
+        return Ok(PathBuf::from(p).join("sigil").join("ide"));
     }
     if let Some(p) = std::env::var_os("HOME").filter(|p| !p.is_empty()) {
-        return PathBuf::from(p).join(".cache").join("sigil").join("ide");
+        return Ok(PathBuf::from(p).join(".cache").join("sigil").join("ide"));
     }
-    std::env::temp_dir().join("sigil-ide")
+    Err(
+        "キャッシュの場所が決まらない（SIGIL_IDE_CACHE・XDG_CACHE_HOME・HOME のどれかが要る）"
+            .into(),
+    )
+}
+
+/// リンクでないディレクトリか（先置きされたリンクを辿らない）。
+fn real_dir(p: &Path) -> bool {
+    fs::symlink_metadata(p).map(|m| m.is_dir()).unwrap_or(false)
+}
+
+/// 生成物が揃っているか（`index.html` だけでなく、主要なファイルが全部ある）。
+fn client_complete(dir: &Path, emit: &str) -> bool {
+    let mut names = vec!["index.html", "boot.mjs", "app.mjs"];
+    if emit == "wasm" {
+        names.push("app.wasm");
+    }
+    real_dir(dir)
+        && names.iter().all(|n| {
+            fs::symlink_metadata(dir.join(n))
+                .map(|m| m.is_file())
+                .unwrap_or(false)
+        })
 }
 
 fn materialize(root: &Path) -> Result<(), String> {
     let src = root.join("src").join("ide");
     fs::create_dir_all(&src).map_err(|e| format!("{}: {e}", src.display()))?;
+    if !real_dir(root) || !real_dir(&root.join("src")) || !real_dir(&src) {
+        return Err(format!(
+            "{} がリンクか、ディレクトリではない",
+            root.display()
+        ));
+    }
     for (n, s) in SOURCES {
         let p = src.join(n);
-        if fs::read_to_string(&p).ok().as_deref() != Some(s) {
-            fs::write(&p, s).map_err(|e| format!("{}: {e}", p.display()))?;
+        let is_file = fs::symlink_metadata(&p)
+            .map(|m| m.is_file())
+            .unwrap_or(false);
+        if is_file && fs::read_to_string(&p).ok().as_deref() == Some(s) {
+            continue;
         }
+        // リンク等が置かれていれば辿らずに消してから書く
+        if fs::symlink_metadata(&p).is_ok() {
+            fs::remove_file(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        }
+        fs::write(&p, s).map_err(|e| format!("{}: {e}", p.display()))?;
     }
     Ok(())
 }
 
 fn build_client(exe: &Path, root: &Path, emit: &str) -> Result<PathBuf, String> {
     let out = root.join(emit);
-    if out.join("client").join("index.html").is_file() {
+    if client_complete(&out.join("client"), emit) {
         return Ok(out.join("client"));
+    }
+    if fs::symlink_metadata(&out).is_ok() {
+        // 欠けた・壊れた生成物は作り直す（リンクは辿らず消す）
+        let _ = if real_dir(&out) {
+            fs::remove_dir_all(&out)
+        } else {
+            fs::remove_file(&out)
+        };
     }
     let tmp = root.join(format!("build-{emit}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp);
@@ -198,7 +246,7 @@ fn build_client(exe: &Path, root: &Path, emit: &str) -> Result<PathBuf, String> 
     if fs::rename(&tmp, &out).is_err() {
         let _ = fs::remove_dir_all(&tmp);
     }
-    if out.join("client").join("index.html").is_file() {
+    if client_complete(&out.join("client"), emit) {
         Ok(out.join("client"))
     } else {
         Err(format!("クライアント（{emit}）の生成物がない"))
@@ -225,7 +273,7 @@ pub fn run(args: &[String]) -> ExitCode {
 fn launch(opts: &Opts) -> Result<ExitCode, String> {
     let exe = std::env::current_exe().map_err(|e| format!("実行ファイルの場所: {e}"))?;
     let exe = fs::canonicalize(exe).map_err(|e| format!("実行ファイルの場所: {e}"))?;
-    let root = cache_base().join(cache_key(&exe)?);
+    let root = cache_base()?.join(cache_key(&exe)?);
     let root = {
         fs::create_dir_all(&root).map_err(|e| format!("{}: {e}", root.display()))?;
         fs::canonicalize(&root).map_err(|e| format!("{}: {e}", root.display()))?

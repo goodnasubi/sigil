@@ -448,9 +448,53 @@ impl<W: Write> Server<W> {
             all.extend(crate::spec::extract_with(t, &self.opts).ok());
         }
         let names = self.results.get(uri).map_or(&[][..], |r| &r.names[..]);
-        let value = hover::hover(&text, line as u32 + 1, col as u32 + 1, &own, &all, names)?;
+        let mut value = hover::hover(&text, line as u32 + 1, col as u32 + 1, &own, &all, names)?;
+        // 契約を持つ自分の関数の宣言なら、契約の検証の状態を 1 行足す（ADR 0094 決定 5。判定は `check_status` に 1 つだけ）。
+        if let Some(line) = self.contract_line(uri, &text, &own, &value) {
+            if !value.ends_with('\n') {
+                value.push('\n');
+            }
+            value.push_str(&line);
+        }
         let md = obj(vec![("kind", "plaintext".into()), ("value", value.into())]);
         Some(obj(vec![("contents", md)]))
+    }
+
+    /// hover の塊が、この文書の関数・メソッドの `SpecItem` の文そのものなら、その契約の状態の行（`契約の検証: ...`。改行で終わる）。
+    /// 反例の再現はディスクの内容で行う。文書が未保存の編集を含むときは再現できないので `Unverified` に倒れる（保守側）。
+    fn contract_line(
+        &self,
+        uri: &str,
+        text: &str,
+        own: &crate::spec::Spec,
+        value: &str,
+    ) -> Option<String> {
+        // 型検査・効果検査を通った入口だけ（CLI は通ったファイルだけを証明器にかける。通っていない文書に状態を付けない）。
+        let passed = self
+            .results
+            .get(uri)
+            .is_some_and(|r| r.diags.iter().all(|(_, d)| d.is_empty()));
+        if !passed {
+            return None;
+        }
+        let item = own
+            .items
+            .iter()
+            .find(|i| matches!(i.body, crate::spec::Body::Fn { .. }) && i.text() == value)?;
+        let path = uri_to_path(uri)?;
+        let file = crate::parse(text).ok()?;
+        let root = self.root_for(&path, text);
+        let on_disk = std::fs::read_to_string(&path).ok();
+        let saved = on_disk.as_deref() == Some(text);
+        let ci = crate::check_status::contract_item_for(
+            &file,
+            &item.name,
+            &crate::prove::Options::default(),
+            &mut |name, inputs| {
+                saved && crate::check_status::reproduces_in_project(&root, &path, name, inputs)
+            },
+        )?;
+        Some(format!("契約の検証: {}\n", ci.status.display()))
     }
 
     /// 閉じた文書は入口でなくなる。その文書に出していた診断を消し、その文書を読んでいた入口は検査し直す。

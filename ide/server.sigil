@@ -2747,6 +2747,56 @@ fn null_or_int_ok(nodes: &List<JsonNode>, obj: Int, name: &String, required: Boo
   return is_null_node(&nodes, i) || int_node(&nodes, i).is_some();
 }
 
+fn contracts_shape_ok(cn: &List<JsonNode>, cr: Int) -> Bool
+  intent "sigil check --json の contracts（契約の項目別の結果。ADR 0094 決定 3・4）の形の検査: 欄が無いのは可（空として扱う）。あれば配列で、各要素の item・digest が文字列、status が契約項目の語彙（Passed・CounterExample・Unverified・Stale。Failed は無い）、reason・counter_example が null か文字列、checked_at が null か整数。Passed は reason も反例も無く、CounterExample は反例だけ（reason は null）、Unverified・Stale は reason だけ（反例は null）であること。想定と違えば詰め替えず false"
+  requires none
+  ensures none
+  effects none
+{
+  let ci = field_idx(&cn, cr, &"contracts");
+  if ci < 0 {
+    return true;
+  }
+  match cn.get(ci) {
+    Some(n) => {
+      match n {
+        JsonNode.Array(_) => {}
+        _ => {
+          return false;
+        }
+      }
+    }
+    None => {
+      return false;
+    }
+  }
+  let cs = items_at_node(&cn, ci);
+  let mut k = 0;
+  while k < cs.len() {
+    let c = int_at(&cs, k);
+    let st = or_empty(field_str(&cn, c, &"status"));
+    if !has_str(&cn, c, &"item") || !has_str(&cn, c, &"digest") || !(st == "Passed" || st == "CounterExample" || st == "Unverified" || st == "Stale") {
+      return false;
+    }
+    if !null_or_str_ok(&cn, c, &"reason", true) || !null_or_str_ok(&cn, c, &"counter_example", true) || !null_or_int_ok(&cn, c, &"checked_at", true) {
+      return false;
+    }
+    let has_reason = field_str(&cn, c, &"reason").is_some();
+    let has_ce = field_str(&cn, c, &"counter_example").is_some();
+    if st == "Passed" && (has_reason || has_ce) {
+      return false;
+    }
+    if st == "CounterExample" && (has_reason || !has_ce) {
+      return false;
+    }
+    if (st == "Unverified" || st == "Stale") && (!has_reason || has_ce) {
+      return false;
+    }
+    k = k + 1;
+  }
+  return true;
+}
+
 fn verify_shape_ok(check: &JsonValue) -> Bool
   intent "sigil check --json の出力の、検証結果表示のための形の検査: check_shape_ok に加え、checks が 3 件で TypeCheck・EffectCheck・ContractVerification が 1 件ずつであること、各検査の kind・status が ADR 0043 決定 3 の語彙であること、reason・counter_example が null か文字列、diagnostic が null か diagnostics の範囲内の整数であること、diagnostics が配列で各要素の kind・phase・message が文字列・line・col が null か整数であること。想定と違えば詰め替えず 502 にする（値を黙って落とさない）"
   requires none
@@ -2827,7 +2877,7 @@ fn verify_shape_ok(check: &JsonValue) -> Bool
   if seen_type != 1 || seen_effect != 1 || seen_contract != 1 {
     return false;
   }
-  return true;
+  return contracts_shape_ok(&cn, cr);
 }
 
 fn verify_side(cfg: &Config, deadline: Int, root: &String, rel: &String) -> Result<JsonValue, HttpResponse>
@@ -2917,7 +2967,7 @@ fn diag_col(cn: &List<JsonNode>, d: Int) -> Int
 }
 
 fn module_verification(cfg: &Config, deadline: Int, root: &String, rel: &String, ts: &Option<Int>) -> Result<Bytes, HttpResponse>
-  intent "1 つのモジュール（スナップショットからの相対パス rel）の検証結果 ModuleVerification {path,results,diagnostics,items} の JSON。results は sigil check --json の checks を、状態・理由・診断の添字をコンパイラの出力のまま CheckResult にする（検査の単位はモジュール。コンパイラは項目単位の状態を持たない）。diagnostics は診断（行・桁・メッセージ）と、その行を含む項目の名前（場所の対応づけだけ）。items は sigil spec --json の項目と、その項目に当たる診断の添字。spec が通らなければ items は空で、診断はそのまま出す"
+  intent "1 つのモジュール（スナップショットからの相対パス rel）の検証結果 ModuleVerification {path,results,diagnostics,items,contracts} の JSON。results は sigil check --json の checks を、状態・理由・診断の添字をコンパイラの出力のまま CheckResult にする（型検査・効果検査の単位はモジュール。コンパイラは型・効果の項目単位の状態を持たない）。contracts は sigil check --json の contracts（契約を持つ項目ごとの結果。ADR 0094）を、状態・理由・反例・版（digest・checked_at）をコンパイラの出力のまま ContractView にする（導き直さない。検査は要求ごとに行うので、版の照合はしない）。diagnostics は診断（行・桁・メッセージ）と、その行を含む項目の名前（場所の対応づけだけ）。items は sigil spec --json の項目と、その項目に当たる診断の添字。spec が通らなければ items は空で、診断はそのまま出す"
   requires none
   ensures none
   effects clock, process
@@ -2931,6 +2981,7 @@ fn module_verification(cfg: &Config, deadline: Int, root: &String, rel: &String,
       let cr = cv.root();
       let ds = field_items(&cn, cr, &"diagnostics");
       let cs = field_items(&cn, cr, &"checks");
+      let ct = field_items(&cn, cr, &"contracts");
       let mut sn = List.new();
       let mut items = List.new();
       match run_compiler(&cfg, deadline, &root, &rel, &"spec") {
@@ -3041,6 +3092,33 @@ fn module_verification(cfg: &Config, deadline: Int, root: &String, rel: &String,
         }
         b.extend(&"]}".as_bytes());
         i = i + 1;
+      }
+      b.extend(&"],\"contracts\":[".as_bytes());
+      let mut t = 0;
+      while t < ct.len() {
+        let c = int_at(&ct, t);
+        if t > 0 {
+          b.push(44);
+        }
+        b.extend(&"{\"item\":".as_bytes());
+        b.extend(&web.json_quote(&or_empty(field_str(&cn, c, &"item"))));
+        b.extend(&",\"status\":".as_bytes());
+        b.extend(&web.json_quote(&or_empty(field_str(&cn, c, &"status"))));
+        b.extend(&",\"reason\":".as_bytes());
+        b.extend(&opt_json(&field_str(&cn, c, &"reason")));
+        b.extend(&",\"counter_example\":".as_bytes());
+        b.extend(&opt_json(&field_str(&cn, c, &"counter_example")));
+        b.extend(&",\"digest\":".as_bytes());
+        b.extend(&web.json_quote(&or_empty(field_str(&cn, c, &"digest"))));
+        b.extend(&",\"checked_at\":".as_bytes());
+        let cx = field_idx(&cn, c, &"checked_at");
+        let mut at = None;
+        if cx >= 0 {
+          at = int_node(&cn, cx);
+        }
+        b.extend(&opt_int_json(&at));
+        b.push(125);
+        t = t + 1;
       }
       b.extend(&"]}".as_bytes());
       return Ok(b);

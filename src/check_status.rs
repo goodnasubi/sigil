@@ -129,6 +129,16 @@ impl ItemStatus {
         }
     }
 
+    /// 人が読む表示の 1 行（IDE の画面 3 と LSP の hover が同じ語を使う。「証明済み」は `Passed` だけ。ADR 0094 決定 5）。
+    pub fn display(&self) -> String {
+        match self {
+            ItemStatus::Passed => "証明済み（Passed）".into(),
+            ItemStatus::CounterExample(c) => format!("反例あり（CounterExample）: {c}"),
+            ItemStatus::Unverified(r) => format!("未検証（Unverified）: {r}"),
+            ItemStatus::Stale(r) => format!("陳腐化（Stale）: {r}"),
+        }
+    }
+
     /// `Unverified` の理由の分類（`:` の前）。
     fn category(&self) -> Option<&str> {
         match self {
@@ -212,36 +222,71 @@ pub fn contract_items(
     let mut out = Vec::new();
     for it in &file.items {
         match it {
-            Item::Fn(f) if has_contract(f) => {
-                let status = match prove::prove_fn(file, &f.name, opts) {
-                    Verdict::Proved => ItemStatus::Passed,
-                    Verdict::Unverified(r) => ItemStatus::Unverified(reason_text(&r)),
-                    Verdict::CounterExample(inputs) => {
-                        let text = fmt_inputs(&inputs);
-                        if !reproduce(&f.name, &inputs) {
-                            ItemStatus::Unverified(
-                                "UnreproducedCandidate: 証明器の反例の候補を評価器で再現できなかった".into(),
-                            )
-                        } else if text.len() > COUNTER_EXAMPLE_MAX {
-                            ItemStatus::Unverified(
-                                "CounterExampleTooLarge: 反例が長すぎて出せない".into(),
-                            )
-                        } else {
-                            ItemStatus::CounterExample(text)
-                        }
-                    }
-                };
-                out.push(ContractItem {
-                    item: f.name.clone(),
-                    status,
-                });
-            }
+            Item::Fn(f) if has_contract(f) => out.push(ContractItem {
+                item: f.name.clone(),
+                status: fn_status(file, f, opts, reproduce),
+            }),
             Item::Impl(d) => impl_items(&mut out, &impl_type_name(&d.ty), &d.fns),
             Item::ImplFor(d) => impl_items(&mut out, &impl_type_name(&d.ty), &d.fns),
             _ => {}
         }
     }
     out
+}
+
+/// 項目名（`contracts` の `item`）が `name` の項目 1 つだけの結果（LSP の hover 用）。
+/// `contract_items` と同じ判定を、その項目だけに行う（他の項目は証明器にかけない）。契約を持たなければ `None`。
+pub fn contract_item_for(
+    file: &ast::File,
+    name: &str,
+    opts: &prove::Options,
+    reproduce: &mut Reproduce<'_>,
+) -> Option<ContractItem> {
+    for it in &file.items {
+        match it {
+            Item::Fn(f) if has_contract(f) && f.name == name => {
+                return Some(ContractItem {
+                    item: f.name.clone(),
+                    status: fn_status(file, f, opts, reproduce),
+                });
+            }
+            _ => {}
+        }
+    }
+    // `impl` の関数は `contract_items` と同じ扱い（段 2 の対象外）。
+    let mut v = Vec::new();
+    for it in &file.items {
+        match it {
+            Item::Impl(d) => impl_items(&mut v, &impl_type_name(&d.ty), &d.fns),
+            Item::ImplFor(d) => impl_items(&mut v, &impl_type_name(&d.ty), &d.fns),
+            _ => {}
+        }
+    }
+    v.into_iter().find(|i| i.item == name)
+}
+
+fn fn_status(
+    file: &ast::File,
+    f: &ast::FnDecl,
+    opts: &prove::Options,
+    reproduce: &mut Reproduce<'_>,
+) -> ItemStatus {
+    match prove::prove_fn(file, &f.name, opts) {
+        Verdict::Proved => ItemStatus::Passed,
+        Verdict::Unverified(r) => ItemStatus::Unverified(reason_text(&r)),
+        Verdict::CounterExample(inputs) => {
+            let text = fmt_inputs(&inputs);
+            if !reproduce(&f.name, &inputs) {
+                ItemStatus::Unverified(
+                    "UnreproducedCandidate: 証明器の反例の候補を評価器で再現できなかった".into(),
+                )
+            } else if text.len() > COUNTER_EXAMPLE_MAX {
+                ItemStatus::Unverified("CounterExampleTooLarge: 反例が長すぎて出せない".into())
+            } else {
+                ItemStatus::CounterExample(text)
+            }
+        }
+    }
 }
 
 fn impl_items(out: &mut Vec<ContractItem>, ty: &str, fns: &[ast::FnDecl]) {

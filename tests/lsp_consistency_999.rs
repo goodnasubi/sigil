@@ -347,6 +347,16 @@ fn lsp_and_check_agree_on_the_repository_examples() {
 
 const ALL: &str = "module m.all\n  targets browser, server\n  trust none\n\ntype Port = Int where self >= 1 && self <= 65535;\n\nstruct Pair<T: Equatable + Sendable>\n{\n  a: T,\n  b: T,\n}\n\nenum Shape\n{\n  Dot,\n  Circle(Int),\n  Rect(Int, Int),\n}\n\npub trait Show {\n  fn show(self: &Self) -> String\n    intent \"見せる\"\n    requires none\n    ensures none\n    effects none;\n}\n\nfn id<T>(x: T) -> T\n  intent \"恒等\"\n  requires x == x\n  ensures result == x\n  effects none\n{\n  return x;\n}\n\nimpl Pair<Int>\n{\n  fn first(p: &Pair<Int>) -> Int\n    intent \"最初\"\n    requires none\n    ensures none\n    effects none\n  {\n    return p.a;\n  }\n}\n\nimpl Show for Shape {\n  fn show(self: &Shape) -> String\n    intent \"見せる\"\n    requires none\n    ensures none\n    effects none\n  {\n    return \"s\";\n  }\n}\n";
 
+/// hover の末尾の契約の検証の行（ADR 0094 決定 5）を外した本体と、その行。行は関数・メソッドで契約を持つものだけに付く。
+fn split_contract_line(got: &str) -> (&str, Option<&str>) {
+    match got.rfind("契約の検証: ") {
+        Some(i) if got[..i].ends_with('\n') && got[i..].matches('\n').count() == 1 => {
+            (&got[..i], Some(got[i..].trim_end()))
+        }
+        _ => (got, None),
+    }
+}
+
 /// `name` が単語として現れる最初の列（0 始まり、ASCII の行）。
 fn word_col(line: &str, name: &str) -> Option<usize> {
     let b = line.as_bytes();
@@ -392,9 +402,13 @@ fn lsp_hover_equals_spec_json_text_for_every_item() {
             - 1;
         let col = word_col(lines[line], short)
             .unwrap_or_else(|| panic!("{name}: 宣言の行に名前が無い: {}", lines[line]));
-        let got = c.hover(&p, line as i64, col as i64);
+        let got = c.hover(&p, line as i64, col as i64).unwrap();
         let want = it.get("text").unwrap().as_str().unwrap();
-        assert_eq!(got.as_deref(), Some(want), "{kind} {name}");
+        let (body, ctr) = split_contract_line(&got);
+        assert_eq!(body, want, "{kind} {name}");
+        // この試料は型検査を通らない（構造体の型引数の制約）。通っていない文書には契約の行を付けない（CLI は通ったファイルだけを
+        // 証明器にかける）。通る文書での行の付き方と、CLI・IDE との一致は `ide_contracts_1049.rs`。
+        assert!(ctr.is_none(), "{kind} {name}: {got}");
         seen.push(kind.to_string());
     }
     for k in ["type", "struct", "enum", "trait", "fn", "method"] {
@@ -445,7 +459,10 @@ fn lsp_hover_follows_the_spec_after_an_edit() {
         .as_str()
         .unwrap()
         .to_string();
-    assert_eq!(got, want);
+    let (body, ctr) = split_contract_line(&got);
+    assert_eq!(body, want);
+    // 型検査を通らない試料なので、契約の行は付かない（「証明済み」を出さない）。
+    assert!(ctr.is_none(), "{got}");
     assert_eq!(c.finish().1, 0);
 }
 

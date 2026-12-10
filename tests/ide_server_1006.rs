@@ -33,7 +33,7 @@ fn fixture(tag: &str) -> Fixture {
     let fifo = std::ffi::CString::new(ws.join("fifo").to_str().unwrap()).unwrap();
     assert_eq!(unsafe { mkfifo(fifo.as_ptr(), 0o600) }, 0);
     let compiler = root.join("fake.sh");
-    std::fs::write(&compiler, "#!/bin/sh\n[ -f \"$0.slow\" ] && sleep 3\n[ -f \"$0.fail\" ] && { echo oops; echo err-detail >&2; exit 1; }\n[ -f \"$0.failbig\" ] && { head -c 10000 /dev/zero | tr '\\0' x >&2; exit 1; }\n[ -f \"$0.nonjson\" ] && { echo not-json; exit 0; }\n[ -f \"$0.big\" ] && { head -c 17000000 /dev/zero; exit 0; }\n[ -f \"$0.hang\" ] && sleep 40\nprintf '{\"spec\":true,\"args\":\"%s\",\"pwd\":\"%s\"}' \"$*\" \"$PWD\"\n").unwrap();
+    std::fs::write(&compiler, "#!/bin/sh\n[ -f \"$0.slow\" ] && sleep 3\n[ -f \"$0.fail\" ] && { echo oops; echo err-detail >&2; exit 1; }\n[ -f \"$0.failbig\" ] && { head -c 10000 /dev/zero | tr '\\0' x >&2; exit 1; }\n[ -f \"$0.failbin\" ] && { printf '\\377\\376bad' >&2; echo fallback; exit 1; }\n[ -f \"$0.failempty\" ] && exit 1\n[ -f \"$0.nonjson\" ] && { echo not-json; exit 0; }\n[ -f \"$0.big\" ] && { head -c 17000000 /dev/zero; exit 0; }\n[ -f \"$0.hang\" ] && sleep 40\nprintf '{\"spec\":true,\"args\":\"%s\",\"pwd\":\"%s\"}' \"$*\" \"$PWD\"\n").unwrap();
     std::fs::set_permissions(&compiler, std::fs::Permissions::from_mode(0o755)).unwrap();
     Fixture { root, ws, compiler }
 }
@@ -375,6 +375,19 @@ fn maps_compiler_failure_and_oversized_output() {
         "detail is capped at 4 KiB"
     );
     marker(&f, "failbig", false);
+    marker(&f, "failbin", true);
+    let (st, body) = get(port, "/api/spec?dir=0&path=a.sigil");
+    assert_eq!(st, 422);
+    assert!(
+        body.contains("\"detail\":\"fallback\\u000a\"}}"),
+        "invalid-UTF-8 stderr falls back to stdout: {body}"
+    );
+    marker(&f, "failbin", false);
+    marker(&f, "failempty", true);
+    let (st, body) = get(port, "/api/spec?dir=0&path=a.sigil");
+    assert_eq!(st, 422);
+    assert!(body.ends_with("\"detail\":\"\"}}"), "empty detail: {body}");
+    marker(&f, "failempty", false);
     marker(&f, "nonjson", true);
     let (st, body) = get(port, "/api/spec?dir=0&path=a.sigil");
     assert_eq!(st, 502);

@@ -161,7 +161,7 @@ pub fn file_status(dir: &String, rel: &String) -> Int
 }
 
 fn scan_dir(path: &String, prefix: &String, files: Int, bytes: Int, depth: Int, paths: &mut List<String>, sizes: &mut List<Int>) -> Result<(Int, Int), Int>
-  intent "ディレクトリを走査して (ファイル数, 総バイト数) を返し、通常ファイルの相対パスとバイト数を paths・sizes へ足す（全てのエントリを 1 件として数える）。シンボリックリンクは数えず辿らない。上限超過は Err（1 件数、2 バイト数、3 読めない、4 深すぎる）"
+  intent "ディレクトリを走査して (ファイル数, 総バイト数) を返し、通常ファイルの相対パスとバイト数を paths・sizes へ足す（全てのエントリを 1 件として数える）。シンボリックリンクは数えるが辿らない。上限超過は Err（1 件数、2 バイト数、3 読めない、4 深すぎる）"
   requires none
   ensures none
   effects fs
@@ -709,16 +709,12 @@ fn error_response(status: Int, code: &String) -> HttpResponse
   return json_response(status, error_body(&code, &Bytes.new(), false));
 }
 
-fn detail_text(o: &ProcessOutput) -> Bytes
-  intent "422 の detail: 標準エラー（無ければ標準出力）の先頭最大 4 KiB を、UTF-8 として切れる位置まで縮めて JSON の文字列にする。空なら空文字列"
+fn quote_prefix(src: &Bytes) -> Option<Bytes>
+  intent "src の先頭最大 4 KiB を、UTF-8 として切れる位置まで縮めて JSON の文字列にする。src が空、または解析できなければ None"
   requires none
   ensures none
   effects none
 {
-  let mut src = o.stderr.clone();
-  if src.byte_len() == 0 {
-    src = o.stdout.clone();
-  }
   let mut n = src.byte_len();
   if n > 4096 {
     n = 4096;
@@ -729,7 +725,7 @@ fn detail_text(o: &ProcessOutput) -> Bytes
       Ok(part) => {
         match part.to_string_utf8() {
           Ok(text) => {
-            return web.json_quote(&text);
+            return Some(web.json_quote(&text));
           }
           Err(_) => {
             n = n - 1;
@@ -741,6 +737,27 @@ fn detail_text(o: &ProcessOutput) -> Bytes
       }
     }
     tries = tries + 1;
+  }
+  return None;
+}
+
+fn detail_text(o: &ProcessOutput) -> Bytes
+  intent "422 の detail（JSON の文字列）: 標準エラーの先頭最大 4 KiB。空か UTF-8 として解析できなければ標準出力の先頭最大 4 KiB。どちらも使えなければ空文字列（診断を丸ごと落とす場合がある。置換文字では残さない）"
+  requires none
+  ensures none
+  effects none
+{
+  match quote_prefix(&o.stderr) {
+    Some(q) => {
+      return q;
+    }
+    None => {}
+  }
+  match quote_prefix(&o.stdout) {
+    Some(q) => {
+      return q;
+    }
+    None => {}
   }
   return web.json_quote(&"");
 }

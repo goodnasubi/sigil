@@ -277,6 +277,108 @@ fn timeout_and_resource_limit_are_unverified() {
     );
 }
 
+// ---- レビュー指摘（PR #1043）の回帰試験 ----
+
+/// P1(a): 入れ子の呼び出しの仮定は、外側の呼び出しが実行される経路の条件つきでだけ使える。
+#[test]
+fn nested_call_assumption_is_guarded_by_outer_condition() {
+    let src = format!(
+        "{}{}{}",
+        func(
+            "h",
+            "x: Int",
+            "Int",
+            "x >= 100",
+            "result == x",
+            "  return x;"
+        ),
+        func(
+            "g",
+            "x: Int",
+            "Int",
+            "h(x) >= 0",
+            "result == x",
+            "  return x;"
+        ),
+        func(
+            "f",
+            "x: Int",
+            "Int",
+            "x >= 0",
+            "result >= 100",
+            "  if x >= 100 {\n    return g(x);\n  } else {\n    return x;\n  }"
+        ),
+    );
+    // f(0) = 0 は ensures 違反。偽の Proved にしてはならない。
+    assert_ne!(verdict(&src, "f"), Verdict::Proved);
+    assert!(matches!(verdict(&src, "f"), Verdict::CounterExample(_)));
+}
+
+/// P1(b): 引数の演算の桁あふれは、その呼び出し自身の requires（戻った後にしか成り立たない）では示せない。
+#[test]
+fn later_call_assumption_cannot_discharge_earlier_overflow() {
+    let src = format!(
+        "{}{}",
+        func(
+            "g",
+            "x: Int",
+            "Int",
+            "x < 100",
+            "result == x",
+            "  return x;"
+        ),
+        func(
+            "f",
+            "x: Int",
+            "Int",
+            "x >= 0",
+            "result < 100",
+            "  return g(x + 1);"
+        ),
+    );
+    assert_ne!(verdict(&src, "f"), Verdict::Proved);
+    assert_eq!(*unverified(&verdict(&src, "f")), Reason::MayOverflow);
+}
+
+/// P2: 係数が i128 の端になる制約でも落ちず、Unverified に倒れる。
+#[test]
+fn extreme_coefficients_do_not_panic() {
+    let f = func(
+        "big",
+        "x: Int",
+        "Int",
+        "((x * 4611686018427387904) * 4611686018427387904) * (0 - 8) <= 0",
+        "result == x",
+        "  return x;",
+    );
+    assert!(matches!(verdict(&f, "big"), Verdict::Unverified(_)));
+}
+
+/// P2: requires の中の呼び出しで空虚になる場合も VacuousRequires。
+#[test]
+fn vacuous_requires_through_call_is_detected() {
+    let src = format!(
+        "{}{}",
+        func(
+            "g",
+            "x: Int",
+            "Int",
+            "none",
+            "result < 0",
+            "  return 0 - 1;"
+        ),
+        func(
+            "f",
+            "x: Int",
+            "Int",
+            "g(x) > 0",
+            "result == x",
+            "  return x;"
+        ),
+    );
+    assert_eq!(*unverified(&verdict(&src, "f")), Reason::VacuousRequires);
+}
+
 // ---- 差分試験 ----
 
 struct Rng(u64);

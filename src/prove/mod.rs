@@ -135,8 +135,10 @@ struct Lower<'a> {
     file: &'a File,
     bounds: Vec<(i128, i128)>,
     assumptions: Vec<Formula>,
-    /// `(その時点の経路条件, 桁あふれを調べる値)`。
-    obligations: Vec<(Formula, Poly)>,
+    /// `(その時点の経路条件, 桁あふれを調べる値, その時点までに積んだ呼び出し仮定の数)`。
+    /// 呼び出しの仮定は「その呼び出しが戻った後」でしか使えないので、義務ごとに時点を持つ。
+    obligations: Vec<(Formula, Poly, usize)>,
+    deadline: Instant,
     stack: Vec<String>,
     quiet: u32,
 }
@@ -209,7 +211,8 @@ impl<'a> Lower<'a> {
 
     fn range(&mut self, cond: &Formula, p: &Poly) {
         if self.quiet == 0 {
-            self.obligations.push((cond.clone(), p.clone()));
+            self.obligations
+                .push((cond.clone(), p.clone(), self.assumptions.len()));
         }
     }
 
@@ -227,6 +230,9 @@ impl<'a> Lower<'a> {
     }
 
     fn ev(&mut self, e: &Expr, env: &Env, res: Option<&Val>, cond: &Formula) -> Result<Val, Fail> {
+        if Instant::now() >= self.deadline {
+            return Err(Fail::Stop(Stop::Timeout));
+        }
         match e {
             Expr::Int(s) => match s.parse::<i64>() {
                 Ok(v) => Ok(Val::I(Poly::constant(v as i128))),
@@ -383,11 +389,11 @@ impl<'a> Lower<'a> {
         self.stack.push(name.clone());
         self.quiet += 1;
         let req = match &f.requires {
-            Some(r) => self.ev_bool(r, &cenv, None, &Formula::True),
+            Some(r) => self.ev_bool(r, &cenv, None, cond),
             None => Ok(Formula::True),
         };
         let ens = match &f.ensures {
-            Some(en) => self.ev_bool(en, &cenv, Some(&rv), &Formula::True),
+            Some(en) => self.ev_bool(en, &cenv, Some(&rv), cond),
             None => Ok(Formula::True),
         };
         self.quiet -= 1;
@@ -493,11 +499,13 @@ fn prove_inner(file: &File, name: &str, opts: &Options) -> Result<Verdict, Fail>
     let Some(ens) = &f.ensures else {
         return Ok(Verdict::Unverified(Reason::NoContracts));
     };
+    let deadline = Instant::now() + opts.timeout;
     let mut lw = Lower {
         file,
         bounds: Vec::new(),
         assumptions: Vec::new(),
         obligations: Vec::new(),
+        deadline,
         stack: vec![name.to_string()],
         quiet: 0,
     };
@@ -511,36 +519,40 @@ fn prove_inner(file: &File, name: &str, opts: &Options) -> Result<Verdict, Fail>
         Some(r) => lw.ev_bool(r, &env, None, &Formula::True)?,
         None => Formula::True,
     };
+    // 空虚判定に使う仮定は、requires の評価までに積んだものだけ。
+    let n_req = lw.assumptions.len();
     let paths = lw.exec(f, env.clone())?;
-    let mut goals: Vec<(Formula, Formula)> = Vec::new();
+    let mut goals: Vec<(Formula, Formula, usize)> = Vec::new();
     for (cond, val) in &paths {
         let e = lw.ev_bool(ens, &env, Some(val), cond)?;
-        goals.push((cond.clone(), e));
+        goals.push((cond.clone(), e, lw.assumptions.len()));
     }
-    let mut solver = Solver::new(Instant::now() + opts.timeout, opts.max_steps);
+    let mut solver = Solver::new(deadline, opts.max_steps);
     solver.bounds = lw.bounds.clone();
-    if f.requires.is_some() && solver.unsat(std::slice::from_ref(&req))? {
+    let assume_upto = |k: usize| {
+        lw.assumptions[..k]
+            .iter()
+            .cloned()
+            .fold(Formula::True, Formula::and)
+    };
+    if f.requires.is_some() && solver.unsat(&[req.clone(), assume_upto(n_req)])? {
         return Ok(Verdict::Unverified(Reason::VacuousRequires));
     }
-    let assume = lw
-        .assumptions
-        .iter()
-        .cloned()
-        .fold(Formula::True, Formula::and);
     let mut proved = true;
-    for (cond, p) in &lw.obligations {
+    for (cond, p, k) in &lw.obligations {
+        let assume = assume_upto(*k);
         let out = Formula::or(
             Formula::le(Poly::constant(I64_MAX + 1).sub(p)?),
             Formula::le(p.sub(&Poly::constant(I64_MIN - 1))?),
         );
-        if !solver.unsat(&[req.clone(), assume.clone(), cond.clone(), out])? {
+        if !solver.unsat(&[req.clone(), assume, cond.clone(), out])? {
             proved = false;
             break;
         }
     }
     if proved {
-        for (cond, e) in &goals {
-            if !solver.unsat(&[req.clone(), assume.clone(), cond.clone(), e.not()?])? {
+        for (cond, e, k) in &goals {
+            if !solver.unsat(&[req.clone(), assume_upto(*k), cond.clone(), e.not()?])? {
                 proved = false;
                 break;
             }
@@ -549,11 +561,11 @@ fn prove_inner(file: &File, name: &str, opts: &Options) -> Result<Verdict, Fail>
     if proved {
         return Ok(Verdict::Proved);
     }
-    Ok(search(file, f, opts))
+    Ok(search(file, f, deadline))
 }
 
 /// 示せなかった関数に対して、具体値で反例を探す。
-fn search(file: &File, f: &FnDecl, opts: &Options) -> Verdict {
+fn search(file: &File, f: &FnDecl, deadline: Instant) -> Verdict {
     const INTS: [i64; 15] = [
         0,
         1,
@@ -571,7 +583,6 @@ fn search(file: &File, f: &FnDecl, opts: &Options) -> Verdict {
         i64::MIN + 1,
         1 << 32,
     ];
-    let deadline = Instant::now() + opts.timeout;
     let cands: Vec<Vec<Value>> = f
         .params
         .iter()

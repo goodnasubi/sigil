@@ -312,8 +312,10 @@ impl Solver {
                 if v < base && a != 0 {
                     if a > 0 {
                         bounds[v].1 = bounds[v].1.min(c.c.div_euclid(a));
-                    } else {
-                        bounds[v].0 = bounds[v].0.max(-c.c.div_euclid(-a));
+                    } else if let Some(na) = a.checked_neg() {
+                        if let Some(b) = c.c.div_euclid(na).checked_neg() {
+                            bounds[v].0 = bounds[v].0.max(b);
+                        }
                     }
                 }
             }
@@ -330,14 +332,16 @@ impl Solver {
         }
         for (m, id) in &monos {
             if let Some((lo, hi)) = mono_interval(&bounds, m) {
-                cs.push(Lin {
-                    co: BTreeMap::from([(*id, 1)]),
-                    c: hi,
-                });
-                cs.push(Lin {
-                    co: BTreeMap::from([(*id, -1)]),
-                    c: -lo,
-                });
+                if let Some(nlo) = lo.checked_neg() {
+                    cs.push(Lin {
+                        co: BTreeMap::from([(*id, 1)]),
+                        c: hi,
+                    });
+                    cs.push(Lin {
+                        co: BTreeMap::from([(*id, -1)]),
+                        c: nlo,
+                    });
+                }
             }
         }
         self.fm(cs)
@@ -367,7 +371,7 @@ impl Solver {
         loop {
             let mut next = Vec::new();
             for c in cs {
-                match norm(c) {
+                match norm(c)? {
                     Norm::Contra => return Ok(true),
                     Norm::Trivial => {}
                     Norm::Keep(c) => next.push(c),
@@ -430,23 +434,26 @@ enum Norm {
     Keep(Lin),
 }
 
-fn norm(mut l: Lin) -> Norm {
+fn norm(mut l: Lin) -> Result<Norm, Stop> {
     l.co.retain(|_, a| *a != 0);
     if l.co.is_empty() {
-        return if l.c >= 0 {
+        return Ok(if l.c >= 0 {
             Norm::Trivial
         } else {
             Norm::Contra
-        };
+        });
     }
-    let g = l.co.values().fold(0i128, |g, a| gcd(g, a.abs()));
+    let mut g = 0i128;
+    for a in l.co.values() {
+        g = gcd(g, a.checked_abs().ok_or(Stop::ResourceLimit)?);
+    }
     if g > 1 {
         for a in l.co.values_mut() {
             *a /= g;
         }
         l.c = l.c.div_euclid(g);
     }
-    Norm::Keep(l)
+    Ok(Norm::Keep(l))
 }
 
 fn gcd(a: i128, b: i128) -> i128 {
@@ -460,7 +467,7 @@ fn gcd(a: i128, b: i128) -> i128 {
 /// `p`（`x` の係数が正）と `n`（負）から `x` を消した制約。
 fn combine(p: &Lin, n: &Lin, x: usize) -> Result<Lin, Stop> {
     let ap = p.co[&x];
-    let an = -n.co[&x];
+    let an = n.co[&x].checked_neg().ok_or(Stop::ResourceLimit)?;
     let mut co: BTreeMap<usize, i128> = BTreeMap::new();
     for (v, a) in &p.co {
         if *v != x {

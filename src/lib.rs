@@ -25,6 +25,7 @@ pub mod modpath;
 pub mod native;
 pub mod parser;
 pub mod project;
+pub mod prove;
 pub mod report;
 #[path = "shared/args.rs"]
 pub mod shared_args;

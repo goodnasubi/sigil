@@ -7,6 +7,9 @@
 //! - IDE の実行中も `sigil lsp` が動くこと。
 #![cfg(unix)]
 
+#[path = "common/playwright.rs"]
+mod playwright;
+
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -402,21 +405,6 @@ fn lsp_keeps_working_while_the_ide_runs() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-fn have_playwright() -> bool {
-    Command::new("node")
-        .args(["-e", "require('playwright')"])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
-}
-
-fn node_path() -> String {
-    match Command::new("npm").args(["root", "-g"]).output() {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
-        _ => std::env::var("NODE_PATH").unwrap_or_default(),
-    }
-}
-
 const DRIVER: &str = r#"
 const { chromium } = require('playwright');
 (async () => {
@@ -465,7 +453,7 @@ const { chromium } = require('playwright');
 
 #[test]
 fn three_screens_render_identically_for_js_and_wasm() {
-    if !have_playwright() {
+    if !playwright::available() {
         assert!(
             std::env::var_os("SIGIL_REQUIRE_BROWSERS").is_none(),
             "Node.js と Playwright が必須だが見つからない"
@@ -481,10 +469,9 @@ fn three_screens_render_identically_for_js_and_wasm() {
     let mut outs = Vec::new();
     for client in ["js", "wasm"] {
         let (_s, port) = start(&ws, &["--client", client, "--port", "0"]);
-        let o = Command::new("node")
+        let o = playwright::node()
             .arg(&script)
             .arg(port.to_string())
-            .env("NODE_PATH", node_path())
             .output()
             .unwrap();
         assert!(

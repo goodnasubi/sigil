@@ -7,6 +7,9 @@
 //!   無い環境では読み飛ばす（`SIGIL_REQUIRE_BROWSERS` が設定されていれば失敗する）。Node.js の成功を、他のブラウザの対応の根拠にしない。
 #![cfg(unix)]
 
+#[path = "common/playwright.rs"]
+mod playwright;
+
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::os::unix::fs::{symlink, PermissionsExt};
@@ -465,14 +468,6 @@ const { chromium } = require('playwright');
 })().catch((e) => { console.error(e); process.exit(1); });
 "#;
 
-fn have_playwright() -> bool {
-    Command::new("node")
-        .args(["-e", "require('playwright')"])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
-}
-
 fn build_client(emit: &str, out: &Path) -> PathBuf {
     let o = Command::new(SIGIL)
         .current_dir(env!("CARGO_MANIFEST_DIR"))
@@ -506,11 +501,10 @@ fn build_client(emit: &str, out: &Path) -> PathBuf {
 
 fn run_driver(script: &Path, port: u16, paths: &[&str]) -> String {
     eprintln!("driver: port={port} paths={paths:?}");
-    let o = Command::new("node")
+    let o = playwright::node()
         .arg(script)
         .arg(port.to_string())
         .args(paths)
-        .env("NODE_PATH", node_path())
         .output()
         .unwrap();
     assert!(
@@ -522,17 +516,9 @@ fn run_driver(script: &Path, port: u16, paths: &[&str]) -> String {
     String::from_utf8_lossy(&o.stdout).trim().to_string()
 }
 
-fn node_path() -> String {
-    let o = Command::new("npm").args(["root", "-g"]).output();
-    match o {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
-        _ => std::env::var("NODE_PATH").unwrap_or_default(),
-    }
-}
-
 #[test]
 fn client_shows_the_same_spec_view_for_js_and_wasm() {
-    if !have_playwright() {
+    if !playwright::available() {
         assert!(
             std::env::var_os("SIGIL_REQUIRE_BROWSERS").is_none(),
             "Node.js と Playwright が必須だが見つからない"

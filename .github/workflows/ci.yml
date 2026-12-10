@@ -192,6 +192,19 @@ jobs:
           SIGIL_REQUIRE_BROWSERS=chromium,firefox,webkit \
             cargo test --test js_browser_879 --test ui_browser_892 --test ui_browser_894 --test ui_browser_896 --test wasm_browser_943 --test fullstack_browser_949 --test fullstack_bearer_browser_1001 --test wasm_conformance_browser_953 -- --nocapture
 
+      # IDE の js／wasm 同一表示を Playwright の Chromium で確認する（Issue #1058）。
+      - name: IDE の実ブラウザ比較試験（Chromium）
+        env:
+          SIGIL_REQUIRE_BROWSERS: chromium
+        run: |
+          set -eu
+          export NODE_PATH="$RUNNER_TEMP/playwright-pkg/node_modules"
+          node -p "require.resolve('playwright')"
+          cargo test \
+            --test ide_client_1011 --test ide_diff_1020 --test ide_verify_1022 \
+            --test ide_workspace_1038 --test ide_cli_1024 --test ide_contracts_1049 \
+            -- --nocapture
+
       # Bearer 認証経路の実ブラウザ操作（ホスト）は上の一括実行に含む（fullstack_bearer_browser_1001）。ここは、同じ操作を
       # P1 コンテナ（FROM scratch、非 root）で起動したサーバーに対して行う（Issue #1001）。docker が要るため #[ignore] で、
       # ランナーの docker と上で導入した 3 ブラウザを使うので browser ジョブに置く（container ジョブにはブラウザが無い）。

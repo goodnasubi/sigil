@@ -1,4 +1,4 @@
-// H4b・H4c・H4d: Sigil 製 IDE のクライアント（画面 1: 仕様表示、画面 2: 仕様差分、画面 3: 検証結果。ADR 0085 決定 4、Issue #1011・#1020・#1022）。--client js と --client wasm の両方で同じ表示・操作になる。
+// H4b・H4c・H4d・#1038: Sigil 製 IDE のクライアント（画面 1: ワークスペースの階層表示と仕様表示、画面 2: 仕様差分、画面 3: 検証結果。ADR 0085 決定 4、Issue #1011・#1020・#1022）。--client js と --client wasm の両方で同じ表示・操作になる。
 // 表示するのはサーバーの型付き応答（GET /api/spec_view・GET /api/spec_diff・GET /api/verification）だけで、契約は実行時に検査されるだけで証明済みではない（Unverified をそのまま出す）。
 
 module ide.client
@@ -15,12 +15,15 @@ use ide.client_dto.SpecDiff;
 use ide.client_dto.SpecItem;
 use ide.client_dto.SpecView;
 use ide.client_dto.Verification;
+use ide.client_dto.WorkspaceView;
 use ide.client_dto.diff_endpoint;
 use ide.client_dto.diff_req;
 use ide.client_dto.spec_endpoint;
 use ide.client_dto.spec_req;
 use ide.client_dto.verification_endpoint;
 use ide.client_dto.verify_req;
+use ide.client_dto.workspace_endpoint;
+use ide.client_dto.workspace_req;
 
 struct Model {
   path: String,
@@ -34,6 +37,8 @@ struct Model {
   ver_status: String,
   ver: Option<Verification>,
   ver_stale: Bool,
+  ws_status: String,
+  ws: Option<WorkspaceView>,
 }
 
 enum Event {
@@ -47,6 +52,9 @@ enum Event {
   VText(String),
   Verify,
   VerifyDone(Result<Verification, ClientError>),
+  Tree,
+  TreeDone(Result<WorkspaceView, ClientError>),
+  Pick(String),
 }
 
 fn a_event(s: String) -> Event
@@ -74,6 +82,15 @@ fn diff_done_event(r: Result<SpecDiff, ClientError>) -> Event
   effects none
 {
   return Event.DiffDone(r);
+}
+
+fn tree_done_event(r: Result<WorkspaceView, ClientError>) -> Event
+  intent "ワークスペース取得の結果をイベントにする"
+  requires none
+  ensures none
+  effects none
+{
+  return Event.TreeDone(r);
 }
 
 fn v_event(s: String) -> Event
@@ -679,6 +696,148 @@ fn verify_summary(v: &Verification, stale: Bool) -> String
   return b.to_string_utf8().unwrap_or("");
 }
 
+fn ends_with_sigil(p: &String) -> Bool
+  intent "パスが .sigil で終わるか（モジュールのファイルだけを階層に出す）"
+  requires none
+  ensures none
+  effects none
+{
+  let b = p.as_bytes();
+  let n = b.byte_len();
+  if n < 7 {
+    return false;
+  }
+  return b.get(n - 6).unwrap_or(0) == 46 && b.get(n - 5).unwrap_or(0) == 115 && b.get(n - 4).unwrap_or(0) == 105 && b.get(n - 3).unwrap_or(0) == 103 && b.get(n - 2).unwrap_or(0) == 105 && b.get(n - 1).unwrap_or(0) == 108;
+}
+
+fn same_prefix(a: Bytes, b: Bytes, n: Int) -> Bool
+  intent "a と b の先頭 n バイトが同じか（どちらも n バイト以上のときだけ true）"
+  requires none
+  ensures none
+  effects none
+{
+  if a.byte_len() < n || b.byte_len() < n {
+    return false;
+  }
+  let mut i = 0;
+  while i < n {
+    if a.get(i).unwrap_or(0) != b.get(i).unwrap_or(0) {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn indent_text(depth: Int, text: String) -> String
+  intent "階層の深さぶんの全角空白を前に付ける（表示の字下げ。文字列としても深さが読める）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut b = "".as_bytes();
+  let mut i = 0;
+  while i < depth {
+    b.extend(&"\u{3000}".as_bytes());
+    i = i + 1;
+  }
+  b.extend(&text.as_bytes());
+  return b.to_string_utf8().unwrap_or("");
+}
+
+fn tree_nodes(v: &WorkspaceView) -> List<UiNode<Event>>
+  intent "ワークスペースの .sigil ファイルを、ディレクトリの入れ子として並べた行にする（ディレクトリは文字だけの行、ファイルは押すとその仕様を表示するボタン。パスは相対パスの辞書順で、同じディレクトリのファイルは続く）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut rows = List.new();
+  let mut prev = "".as_bytes();
+  let mut i = 0;
+  while i < v.files.len() {
+    match v.files.get(i) {
+      Some(f) => {
+        // 一覧の要素は複製してから読む（Wasm 出力で、借用した要素の欄が読めない。ADR 0090 の「見つけた問題」）
+        let own = f.clone();
+        let path = own.path.clone();
+        if ends_with_sigil(&path) {
+          let pb = path.as_bytes();
+          let n = pb.byte_len();
+          let mut depth = 0;
+          let mut seg = 0;
+          let mut k = 0;
+          while k < n {
+            if pb.get(k).unwrap_or(0) == 47 {
+              // pb[0..=k] がディレクトリの接頭辞。直前のファイルと同じ接頭辞なら出力済み
+              if !same_prefix(pb.clone(), prev.clone(), k + 1) {
+                let name = match pb.slice(seg, k) {
+                  Ok(nm) => nm.to_string_utf8().unwrap_or(""),
+                  Err(_) => "",
+                };
+                let mut label = name.as_bytes();
+                label.push(47);
+                let mut da = List.new();
+                da.push(ui.class_name("tree-dir"));
+                let mut dk = List.new();
+                dk.push(ui.text(indent_text(depth, label.to_string_utf8().unwrap_or(""))));
+                rows.push(ui.element(UiTag.Li, da, dk));
+              }
+              depth = depth + 1;
+              seg = k + 1;
+            }
+            k = k + 1;
+          }
+          let fname = match pb.slice(seg, n) {
+            Ok(nm) => nm.to_string_utf8().unwrap_or(""),
+            Err(_) => "",
+          };
+          let mut ba = List.new();
+          ba.push(ui.class_name("tree-file"));
+          ba.push(ui.title(path.clone()));
+          ba.push(ui.on_click(Event.Pick(path.clone())));
+          let mut bk = List.new();
+          bk.push(ui.text(indent_text(depth, fname)));
+          let mut lk = List.new();
+          lk.push(ui.element(UiTag.Button, ba, bk));
+          rows.push(ui.element(UiTag.Li, List.new(), lk));
+          prev = pb;
+        }
+      }
+      None => {}
+    }
+    i = i + 1;
+  }
+  return rows;
+}
+
+fn tree_summary(v: &WorkspaceView) -> String
+  intent "階層の見出し（.sigil のモジュール数と、走査したファイルの総数）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut mods = 0;
+  let mut i = 0;
+  while i < v.files.len() {
+    match v.files.get(i) {
+      Some(f) => {
+        let own = f.clone();
+        if ends_with_sigil(&own.path) {
+          mods = mods + 1;
+        }
+      }
+      None => {}
+    }
+    i = i + 1;
+  }
+  let mut b = "モジュール ".as_bytes();
+  b.extend(&ui.display(&mods).as_bytes());
+  b.extend(&" 件 / 走査したファイル ".as_bytes());
+  b.extend(&ui.display(&v.total_files).as_bytes());
+  b.extend(&" 件".as_bytes());
+  return b.to_string_utf8().unwrap_or("");
+}
+
 fn li(text: String) -> UiNode<Event>
   intent "行を作る"
   requires none
@@ -696,8 +855,34 @@ fn view(m: &Model) -> UiNode<Event>
   ensures none
   effects none
 {
+  let mut twa = List.new();
+  twa.push(ui.id("tree-load"));
+  twa.push(ui.on_click(Event.Tree));
+  let mut twk = List.new();
+  twk.push(ui.text("ワークスペース"));
+  let mut tsa = List.new();
+  tsa.push(ui.id("tree-status"));
+  let mut tsk = List.new();
+  tsk.push(ui.text(m.ws_status.clone()));
+  let mut tree_rows = List.new();
+  let mut tsum = "";
+  match m.ws {
+    Some(w) => {
+      let own = w.clone();
+      tsum = tree_summary(&own);
+      tree_rows = tree_nodes(&own);
+    }
+    None => {}
+  }
+  let mut tsma = List.new();
+  tsma.push(ui.id("tree-summary"));
+  let mut tsmk = List.new();
+  tsmk.push(ui.text(tsum));
+  let mut tla = List.new();
+  tla.push(ui.id("tree"));
   let mut ia = List.new();
   ia.push(ui.id("path"));
+  ia.push(ui.value(m.path.clone()));
   ia.push(ui.on_input(UiInputMap { event: path_event }));
   let mut ba = List.new();
   ba.push(ui.id("show"));
@@ -836,6 +1021,10 @@ fn view(m: &Model) -> UiNode<Event>
   let mut dla = List.new();
   dla.push(ui.id("diff-lines"));
   let mut top = List.new();
+  top.push(ui.element(UiTag.Button, twa, twk));
+  top.push(ui.element(UiTag.Span, tsa, tsk));
+  top.push(ui.element(UiTag.Span, tsma, tsmk));
+  top.push(ui.element(UiTag.Ul, tla, tree_rows));
   top.push(ui.element(UiTag.Input, ia, List.new()));
   top.push(ui.element(UiTag.Button, ba, bk));
   top.push(ui.element(UiTag.Span, sa, sk));
@@ -869,6 +1058,38 @@ fn update(m: &mut Model, e: Event)
     }
     Event.Show => {
       m.status = "読み込み中";
+    }
+    Event.Pick(p) => {
+      // 階層から選んだパスを入力欄の値にして、同じ仕様表示へつなぐ
+      m.path = p;
+      m.status = "読み込み中";
+    }
+    Event.Tree => {
+      m.ws_status = "読み込み中";
+    }
+    Event.TreeDone(r) => {
+      match r {
+        Ok(w) => {
+          m.ws_status = "ok";
+          m.ws = Some(w);
+        }
+        Err(ClientError.NetworkError) => {
+          m.ws_status = "通信に失敗しました";
+          m.ws = None;
+        }
+        Err(ClientError.StatusError(c)) => {
+          m.ws_status = status_text(c);
+          m.ws = None;
+        }
+        Err(ClientError.DecodeError) => {
+          m.ws_status = "応答の形が想定と違います（上限超過を含む）";
+          m.ws = None;
+        }
+        Err(ClientError.InvalidToken) => {
+          m.ws_status = "認証に失敗しました";
+          m.ws = None;
+        }
+      }
     }
     Event.AText(t) => {
       m.snap_a = t;
@@ -969,7 +1190,7 @@ fn update(m: &mut Model, e: Event)
 }
 
 fn effect(m: &Model, e: Event)
-  intent "表示・差分・検証結果イベントで型付き要求（GET /api/spec_view・GET /api/spec_diff・GET /api/verification）を発行する"
+  intent "表示・階層選択・ワークスペース取得・差分・検証結果イベントで型付き要求（GET /api/spec_view・GET /api/workspace_view・GET /api/spec_diff・GET /api/verification）を発行する"
   requires none
   ensures none
   effects net.client
@@ -978,6 +1199,12 @@ fn effect(m: &Model, e: Event)
   match e {
     Event.Show => {
       client.fetch(&ep, spec_req(0, m.path.clone()), done_event);
+    }
+    Event.Pick(p) => {
+      client.fetch(&ep, spec_req(0, p), done_event);
+    }
+    Event.Tree => {
+      client.fetch(&workspace_endpoint(), workspace_req(0), tree_done_event);
     }
     Event.Verify => {
       client.fetch(&verification_endpoint(), verify_req(0, m.ver_snap.clone()), verify_done_event);
@@ -995,5 +1222,5 @@ fn start(root: UiRoot) -> Result<UiMount, UiError>
   ensures none
   effects dom
 {
-  return client.mount(root, Model { path: "", status: "", view: None, snap_a: "", snap_b: "", diff_status: "", diff: None, ver_snap: "", ver_status: "", ver: None, ver_stale: false }, ClientProgram { program: UiProgram { view: view, update: update }, effect: effect });
+  return client.mount(root, Model { path: "", status: "", view: None, snap_a: "", snap_b: "", diff_status: "", diff: None, ver_snap: "", ver_status: "", ver: None, ver_stale: false, ws_status: "", ws: None }, ClientProgram { program: UiProgram { view: view, update: update }, effect: effect });
 }

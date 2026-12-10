@@ -3196,8 +3196,50 @@ fn handle(r: &HttpRequest, snapshots: &List<Bytes>) -> HttpResponse
   return response;
 }
 
+fn workspace_view_entry(cfg: &Config, snapshots: &List<Bytes>, q: &Bytes) -> HttpResponse
+  intent "GET /api/workspace_view?req={\"dir\":<番号>}（Issue #1038）: 起動時のスナップショットを型付きで返す（応答は GET /api/workspace と同じ。通常ファイルだけで、リンクは含まない）。欄の過不足・型の違い・JSON でないものは 400（BAD_REQUEST）、dir の範囲外は 403（FORBIDDEN）"
+  requires none
+  ensures none
+  effects none
+{
+  match req_value(&q) {
+    None => {
+      return error_response(400, &"BAD_REQUEST");
+    }
+    Some(rb) => {
+      match json.parse(&rb) {
+        Err(_) => {
+          return error_response(400, &"BAD_REQUEST");
+        }
+        Ok(v) => {
+          let nodes = v.nodes();
+          let root = v.root();
+          if obj_len(&nodes, root) != 1 {
+            return error_response(400, &"BAD_REQUEST");
+          }
+          let di = field_idx(&nodes, root, &"dir");
+          if di < 0 {
+            return error_response(400, &"BAD_REQUEST");
+          }
+          match int_node(&nodes, di) {
+            Some(idx) => {
+              if idx < 0 || idx >= cfg.dirs.len() {
+                return error_response(403, &"FORBIDDEN");
+              }
+              return json_response(200, bytes_at(&snapshots, idx));
+            }
+            None => {
+              return error_response(400, &"BAD_REQUEST");
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 fn handle_request(r: &HttpRequest, snapshots: &List<Bytes>, deadline: Int) -> HttpResponse
-  intent "GET /api/spec?dir=<番号>&path=<相対パス>: {dir,path,spec}。GET /api/spec_view?req={dir,path}: 型付き表示用 SpecView（H4b）。GET /api/spec_diff?req={dir,a,b}: 2 つのスナップショットの仕様差分 SpecDiff（H4c）。GET /api/workspace?dir=<番号>: 起動時のスナップショット。--client-dir があれば、それ以外の GET はビルド済みクライアントの静的配信。それ以外は 404、GET 以外は 405、範囲外・安全でないパスは 403"
+  intent "GET /api/spec?dir=<番号>&path=<相対パス>: {dir,path,spec}。GET /api/spec_view?req={dir,path}: 型付き表示用 SpecView（H4b）。GET /api/spec_diff?req={dir,a,b}: 2 つのスナップショットの仕様差分 SpecDiff（H4c）。GET /api/workspace?dir=<番号>: 起動時のスナップショット。GET /api/workspace_view?req={dir}: 同じスナップショットの型付き版（#1038）。--client-dir があれば、それ以外の GET はビルド済みクライアントの静的配信。それ以外は 404、GET 以外は 405、範囲外・安全でないパスは 403"
   requires none
   ensures none
   effects clock, env, fs, process
@@ -3207,12 +3249,13 @@ fn handle_request(r: &HttpRequest, snapshots: &List<Bytes>, deadline: Int) -> Ht
   let is_workspace = r.path() == "/api/workspace".as_bytes();
   let is_diff = r.path() == "/api/spec_diff".as_bytes();
   let is_verify = r.path() == "/api/verification".as_bytes();
+  let is_wsview = r.path() == "/api/workspace_view".as_bytes();
   match parse_config(&env.args()) {
     None => {
       return error_response(500, &"INTERNAL_ERROR");
     }
     Some(cfg) => {
-      if !is_spec && !is_view && !is_workspace && !is_diff && !is_verify {
+      if !is_spec && !is_view && !is_workspace && !is_diff && !is_verify && !is_wsview {
         return static_response(&cfg, &r);
       }
       if r.method() != "GET" {
@@ -3224,6 +3267,9 @@ fn handle_request(r: &HttpRequest, snapshots: &List<Bytes>, deadline: Int) -> Ht
       }
       if is_verify {
         return verification_entry(&cfg, deadline, &q);
+      }
+      if is_wsview {
+        return workspace_view_entry(&cfg, &snapshots, &q);
       }
       let mut idx = 0;
       let mut view_path = "";

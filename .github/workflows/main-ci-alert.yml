@@ -1,0 +1,63 @@
+# main の CI の失敗を Issue で知らせる（Issue #1033）。
+#
+# Pull Request の CI は全量 test を実行しない（所要約 1.5 時間）ので、全量はマージ後の main の CI でだけ走る。
+# main が赤くなっても見に行かなければ気づけないため、失敗したら ci:main-red の Issue を作る（復旧したら閉じる）。
+# 本体は scripts/main-ci-alert.sh（--dry-run で書き込まずに確かめられる）。
+#
+#   - workflow_run: CI ワークフローが main で完了したとき。
+#   - schedule: 取りこぼし（イベントの欠落・実行できなかった run）の備え。最新の完了済みの main の run を見直す。
+#   - workflow_dispatch: 手動。run_id を指定すると、その run を対象にする（過去の失敗 run での動作確認に使う）。
+#
+# workflow_run は既定ブランチのこのファイルで動き、Pull Request のコードを取り出さない（秘密は使わず、書くのは Issue だけ）。
+name: main CI alert
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "対象の CI の run ID（空なら main の最新の完了済みの run）"
+        required: false
+        default: ""
+      dry_run:
+        description: "true なら書き込まず、することを表示する"
+        required: false
+        default: "false"
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: main-ci-alert
+  cancel-in-progress: false
+
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: main の CI の結果を見て、Issue を作る・追記する・閉じる
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          EVENT_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_RUN_ID: ${{ github.event.inputs.run_id }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          set -eu
+          args=""
+          run_id="${EVENT_RUN_ID:-$INPUT_RUN_ID}"
+          case "$run_id" in ''|*[!0-9]*) run_id="" ;; esac
+          [ -n "$run_id" ] && args="--run $run_id"
+          [ "${INPUT_DRY_RUN:-false}" = "true" ] && args="$args --dry-run"
+          # shellcheck disable=SC2086
+          scripts/main-ci-alert.sh $args

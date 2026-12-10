@@ -203,6 +203,7 @@ jobs:
           cargo test \
             --test ide_client_1011 --test ide_diff_1020 --test ide_verify_1022 \
             --test ide_workspace_1038 --test ide_cli_1024 --test ide_contracts_1049 \
+            --test ide_screen1_limits_1060 \
             -- --nocapture
 
       # Bearer 認証経路の実ブラウザ操作（ホスト）は上の一括実行に含む（fullstack_bearer_browser_1001）。ここは、同じ操作を

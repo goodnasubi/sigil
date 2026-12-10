@@ -730,6 +730,9 @@ fn error_message(code: &String) -> String
   if code == "TOO_MANY_ITEMS" {
     return "モジュールの項目が上限の 500 個を超えています";
   }
+  if code == "VERIFICATION_TOO_LARGE" {
+    return "検証結果が 1 MiB の上限を超えるため、省略せずに中止しました";
+  }
   if code == "WORKSPACE_TOO_LARGE" {
     return "スナップショットが走査の上限（1,000 件・50 MiB・深さ 32）を超えています";
   }
@@ -2607,22 +2610,508 @@ fn spec_diff_entry(cfg: &Config, q: &Bytes) -> HttpResponse
   }
 }
 
+fn opt_int_json(o: &Option<Int>) -> Bytes
+  intent "Option<Int> のワイヤ形式（None は \"None\"、Some は {\"Some\":[整数]}。ADR 0041 決定 2）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut b = "\"None\"".as_bytes();
+  match o {
+    Some(n) => {
+      b = "{\"Some\":[".as_bytes();
+      b.extend(&int_text(n));
+      b.extend(&"]}".as_bytes());
+    }
+    None => {}
+  }
+  return b;
+}
+
+fn status_known(s: &String) -> Bool
+  intent "検査の状態の語彙（ADR 0043 決定 3: Passed・Failed・CounterExample・Unverified・Stale）か"
+  requires none
+  ensures none
+  effects none
+{
+  return s == "Passed" || s == "Failed" || s == "CounterExample" || s == "Unverified" || s == "Stale";
+}
+
+fn kind_known(s: &String) -> Bool
+  intent "検査の種類の語彙（ADR 0043 決定 3: TypeCheck・EffectCheck・ContractVerification）か"
+  requires none
+  ensures none
+  effects none
+{
+  return s == "TypeCheck" || s == "EffectCheck" || s == "ContractVerification";
+}
+
+fn is_null_node(nodes: &List<JsonNode>, idx: Int) -> Bool
+  intent "JSON の null ノードか"
+  requires none
+  ensures none
+  effects none
+{
+  return match nodes.get(idx) {
+    Some(n) => match n {
+      JsonNode.Null => true,
+      _ => false,
+    },
+    None => false,
+  };
+}
+
+fn null_or_str_ok(nodes: &List<JsonNode>, obj: Int, name: &String, required: Bool) -> Bool
+  intent "オブジェクトの欄 name が null か文字列か（欄が無いのは required でなければ可）。他の型は不可（黙って落とさない）"
+  requires none
+  ensures none
+  effects none
+{
+  let i = field_idx(&nodes, obj, &name);
+  if i < 0 {
+    return !required;
+  }
+  return is_null_node(&nodes, i) || str_at_node(&nodes, i).is_some();
+}
+
+fn null_or_int_ok(nodes: &List<JsonNode>, obj: Int, name: &String, required: Bool) -> Bool
+  intent "オブジェクトの欄 name が null か整数か（欄が無いのは required でなければ可）。他の型は不可（黙って落とさない）"
+  requires none
+  ensures none
+  effects none
+{
+  let i = field_idx(&nodes, obj, &name);
+  if i < 0 {
+    return !required;
+  }
+  return is_null_node(&nodes, i) || int_node(&nodes, i).is_some();
+}
+
+fn verify_shape_ok(check: &JsonValue) -> Bool
+  intent "sigil check --json の出力の、検証結果表示のための形の検査: check_shape_ok に加え、checks が 3 件で TypeCheck・EffectCheck・ContractVerification が 1 件ずつであること、各検査の kind・status が ADR 0043 決定 3 の語彙であること、reason・counter_example が null か文字列、diagnostic が null か diagnostics の範囲内の整数であること、diagnostics が配列で各要素の kind・phase・message が文字列・line・col が null か整数であること。想定と違えば詰め替えず 502 にする（値を黙って落とさない）"
+  requires none
+  ensures none
+  effects none
+{
+  if !check_shape_ok(&check) {
+    return false;
+  }
+  let cn = check.nodes();
+  let cr = check.root();
+  let di = field_idx(&cn, cr, &"diagnostics");
+  if di < 0 {
+    return false;
+  }
+  match cn.get(di) {
+    Some(n) => {
+      match n {
+        JsonNode.Array(_) => {}
+        _ => {
+          return false;
+        }
+      }
+    }
+    None => {
+      return false;
+    }
+  }
+  let ds = items_at_node(&cn, di);
+  let mut i = 0;
+  while i < ds.len() {
+    let d = int_at(&ds, i);
+    if !has_str(&cn, d, &"kind") || !has_str(&cn, d, &"phase") || !has_str(&cn, d, &"message") {
+      return false;
+    }
+    if !null_or_int_ok(&cn, d, &"line", true) || !null_or_int_ok(&cn, d, &"col", true) {
+      return false;
+    }
+    i = i + 1;
+  }
+  let cs = field_items(&cn, cr, &"checks");
+  if cs.len() != 3 {
+    return false;
+  }
+  let mut seen_type = 0;
+  let mut seen_effect = 0;
+  let mut seen_contract = 0;
+  let mut k = 0;
+  while k < cs.len() {
+    let c = int_at(&cs, k);
+    if !kind_known(&or_empty(field_str(&cn, c, &"kind"))) || !status_known(&or_empty(field_str(&cn, c, &"status"))) {
+      return false;
+    }
+    let kd = or_empty(field_str(&cn, c, &"kind"));
+    if kd == "TypeCheck" {
+      seen_type = seen_type + 1;
+    }
+    if kd == "EffectCheck" {
+      seen_effect = seen_effect + 1;
+    }
+    if kd == "ContractVerification" {
+      seen_contract = seen_contract + 1;
+    }
+    if !null_or_str_ok(&cn, c, &"reason", true) || !null_or_str_ok(&cn, c, &"counter_example", false) || !null_or_int_ok(&cn, c, &"diagnostic", true) {
+      return false;
+    }
+    let dx = field_idx(&cn, c, &"diagnostic");
+    match int_node(&cn, dx) {
+      Some(n) => {
+        if n < 0 || n >= ds.len() {
+          return false;
+        }
+      }
+      None => {}
+    }
+    k = k + 1;
+  }
+  if seen_type != 1 || seen_effect != 1 || seen_contract != 1 {
+    return false;
+  }
+  return true;
+}
+
+fn verify_side(cfg: &Config, root: &String, rel: &String) -> Result<JsonValue, HttpResponse>
+  intent "スナップショット root の中のモジュール rel の sigil check --json を実行して JSON にする。終了値 0（通過）と 1（診断あり）を結果として扱い、それ以外は 422（SPEC_FAILED）、JSON でない・形が違う・語彙が違うは 502（INVALID_SPEC_JSON）"
+  requires none
+  ensures none
+  effects process
+{
+  match run_compiler(&cfg, &root, &rel, &"check") {
+    Err(resp) => {
+      return Err(resp);
+    }
+    Ok(o) => {
+      if o.code != 0 && o.code != 1 {
+        return Err(json_response(422, error_body(&"SPEC_FAILED", &detail_text(&o), true)));
+      }
+      match json.parse(&o.stdout) {
+        Err(_) => {
+          return Err(error_response(502, &"INVALID_SPEC_JSON"));
+        }
+        Ok(v) => {
+          if !verify_shape_ok(&v) {
+            return Err(error_response(502, &"INVALID_SPEC_JSON"));
+          }
+          return Ok(v);
+        }
+      }
+    }
+  }
+}
+
+fn item_for_line(sn: &List<JsonNode>, items: &List<Int>, line: Int) -> Int
+  intent "診断の行 line を含む項目の位置（項目の始まりの行が line 以下で最後のもの。項目が無い・行が不明（0 以下）なら -1）。状態を導き直さず、場所の対応づけだけに使う"
+  requires none
+  ensures none
+  effects none
+{
+  let mut best = 0 - 1;
+  if line <= 0 {
+    return best;
+  }
+  let mut i = 0;
+  while i < items.len() {
+    let it = int_at(&items, i);
+    let sp = field_idx(&sn, it, &"span");
+    let mut at = 0;
+    if sp >= 0 {
+      match int_node(&sn, field_idx(&sn, sp, &"line")) {
+        Some(n) => {
+          at = n;
+        }
+        None => {}
+      }
+    }
+    if at > 0 && at <= line {
+      best = i;
+    }
+    i = i + 1;
+  }
+  return best;
+}
+
+fn diag_line(cn: &List<JsonNode>, d: Int) -> Int
+  intent "診断の行（無い・整数でないなら 0。0 は位置なし）"
+  requires none
+  ensures none
+  effects none
+{
+  let li = field_idx(&cn, d, &"line");
+  if li < 0 {
+    return 0;
+  }
+  return int_node(&cn, li).unwrap_or(0);
+}
+
+fn diag_col(cn: &List<JsonNode>, d: Int) -> Int
+  intent "診断の桁（無い・整数でないなら 0）"
+  requires none
+  ensures none
+  effects none
+{
+  let ci = field_idx(&cn, d, &"col");
+  if ci < 0 {
+    return 0;
+  }
+  return int_node(&cn, ci).unwrap_or(0);
+}
+
+fn module_verification(cfg: &Config, root: &String, rel: &String, ts: &Option<Int>) -> Result<Bytes, HttpResponse>
+  intent "1 つのモジュール（スナップショットからの相対パス rel）の検証結果 ModuleVerification {path,results,diagnostics,items} の JSON。results は sigil check --json の checks を、状態・理由・診断の添字をコンパイラの出力のまま CheckResult にする（検査の単位はモジュール。コンパイラは項目単位の状態を持たない）。diagnostics は診断（行・桁・メッセージ）と、その行を含む項目の名前（場所の対応づけだけ）。items は sigil spec --json の項目と、その項目に当たる診断の添字。spec が通らなければ items は空で、診断はそのまま出す"
+  requires none
+  ensures none
+  effects process
+{
+  match verify_side(&cfg, &root, &rel) {
+    Err(resp) => {
+      return Err(resp);
+    }
+    Ok(cv) => {
+      let cn = cv.nodes();
+      let cr = cv.root();
+      let ds = field_items(&cn, cr, &"diagnostics");
+      let cs = field_items(&cn, cr, &"checks");
+      let mut sn = List.new();
+      let mut items = List.new();
+      match run_compiler(&cfg, &root, &rel, &"spec") {
+        Err(_) => {}
+        Ok(o) => {
+          if o.code == 0 {
+            match json.parse(&o.stdout) {
+              Err(_) => {}
+              Ok(sv) => {
+                if spec_shape_ok(&sv) {
+                  sn = sv.nodes();
+                  items = field_items(&sn, sv.root(), &"items");
+                }
+              }
+            }
+          }
+        }
+      }
+      if items.len() > 500 {
+        return Err(json_response(422, error_body(&"TOO_MANY_ITEMS", &Bytes.new(), false)));
+      }
+      let mut b = "{\"path\":".as_bytes();
+      b.extend(&web.json_quote(&rel));
+      b.extend(&",\"results\":[".as_bytes());
+      let mut k = 0;
+      while k < cs.len() {
+        let c = int_at(&cs, k);
+        if k > 0 {
+          b.push(44);
+        }
+        b.extend(&"{\"kind\":".as_bytes());
+        b.extend(&web.json_quote(&or_empty(field_str(&cn, c, &"kind"))));
+        b.extend(&",\"status\":".as_bytes());
+        b.extend(&web.json_quote(&or_empty(field_str(&cn, c, &"status"))));
+        b.extend(&",\"reason\":".as_bytes());
+        b.extend(&opt_json(&field_str(&cn, c, &"reason")));
+        b.extend(&",\"diagnostic\":".as_bytes());
+        let dx = field_idx(&cn, c, &"diagnostic");
+        let mut dopt = None;
+        if dx >= 0 {
+          dopt = int_node(&cn, dx);
+        }
+        b.extend(&opt_int_json(&dopt));
+        b.extend(&",\"counter_example\":".as_bytes());
+        b.extend(&opt_json(&field_str(&cn, c, &"counter_example")));
+        b.extend(&",\"timestamp\":".as_bytes());
+        b.extend(&opt_int_json(&ts));
+        b.push(125);
+        k = k + 1;
+      }
+      b.extend(&"],\"diagnostics\":[".as_bytes());
+      let mut owner = List.new();
+      let mut j = 0;
+      while j < ds.len() {
+        let d = int_at(&ds, j);
+        if j > 0 {
+          b.push(44);
+        }
+        let line = diag_line(&cn, d);
+        let at = item_for_line(&sn, &items, line);
+        owner.push(at);
+        b.extend(&"{\"kind\":".as_bytes());
+        b.extend(&web.json_quote(&or_empty(field_str(&cn, d, &"kind"))));
+        b.extend(&",\"phase\":".as_bytes());
+        b.extend(&web.json_quote(&or_empty(field_str(&cn, d, &"phase"))));
+        b.extend(&",\"line\":".as_bytes());
+        b.extend(&int_text(line));
+        b.extend(&",\"col\":".as_bytes());
+        b.extend(&int_text(diag_col(&cn, d)));
+        b.extend(&",\"message\":".as_bytes());
+        b.extend(&web.json_quote(&or_empty(field_str(&cn, d, &"message"))));
+        b.extend(&",\"item\":".as_bytes());
+        let mut name = None;
+        if at >= 0 {
+          name = field_str(&sn, int_at(&items, at), &"name");
+        }
+        b.extend(&opt_json(&name));
+        b.push(125);
+        j = j + 1;
+      }
+      b.extend(&"],\"items\":[".as_bytes());
+      let mut i = 0;
+      while i < items.len() {
+        let it = int_at(&items, i);
+        if i > 0 {
+          b.push(44);
+        }
+        b.extend(&"{\"kind\":".as_bytes());
+        b.extend(&web.json_quote(&or_empty(field_str(&sn, it, &"kind"))));
+        b.extend(&",\"name\":".as_bytes());
+        b.extend(&web.json_quote(&or_empty(field_str(&sn, it, &"name"))));
+        b.extend(&",\"diagnostics\":[".as_bytes());
+        let mut first = true;
+        let mut q = 0;
+        while q < owner.len() {
+          if int_at(&owner, q) == i {
+            if !first {
+              b.push(44);
+            }
+            first = false;
+            b.extend(&int_text(q));
+          }
+          q = q + 1;
+        }
+        b.extend(&"]}".as_bytes());
+        i = i + 1;
+      }
+      b.extend(&"]}".as_bytes());
+      return Ok(b);
+    }
+  }
+}
+
+fn verification_response(cfg: &Config, dir: &String, snap: &String) -> HttpResponse
+  intent "スナップショット（許可ディレクトリの相対パス snap）の各モジュール（.sigil ファイル。スナップショットからの相対パスの辞書順、16 個まで）の検証結果 Verification {snapshot,modules} を返す（GET /api/verification。ADR 0092）。検査はモジュール単位でコンパイラの状態をそのまま渡し、証明済みを作らない。解析の失敗は 422・形違いは 502・本文が 1 MiB 未満に収まらなければ切り捨てず 502（VERIFICATION_TOO_LARGE）"
+  requires none
+  ensures none
+  effects clock, fs, process
+{
+  match module_files(&dir, &snap) {
+    Err(resp) => {
+      return resp;
+    }
+    Ok(files) => {
+      let root = snap_dir(&dir, &snap);
+      let ts = clock.unix_seconds();
+      let mut body = "{\"snapshot\":".as_bytes();
+      body.extend(&web.json_quote(&snap));
+      body.extend(&",\"modules\":[".as_bytes());
+      let mut k = 0;
+      while k < files.len() {
+        match module_verification(&cfg, &root, &str_at(&files, k), &ts) {
+          Err(resp) => {
+            return resp;
+          }
+          Ok(mb) => {
+            if k > 0 {
+              body.push(44);
+            }
+            body.extend(&mb);
+          }
+        }
+        if body.byte_len() > 1048575 {
+          return error_response(502, &"VERIFICATION_TOO_LARGE");
+        }
+        k = k + 1;
+      }
+      body.extend(&"]}".as_bytes());
+      if body.byte_len() > 1048575 {
+        return error_response(502, &"VERIFICATION_TOO_LARGE");
+      }
+      return json_response(200, body);
+    }
+  }
+}
+
+fn verification_entry(cfg: &Config, q: &Bytes) -> HttpResponse
+  intent "GET /api/verification?req={\"dir\":<番号>,\"snapshot\":\"<相対パス>\"} の入口。欄の過不足・型の違い・JSON でないものは 400（BAD_REQUEST）、dir の範囲外・安全でないパス・リンク・ディレクトリでないものは 403、無いものは 404。それ以外は verification_response"
+  requires none
+  ensures none
+  effects clock, fs, process
+{
+  match req_value(&q) {
+    None => {
+      return error_response(400, &"BAD_REQUEST");
+    }
+    Some(rb) => {
+      match json.parse(&rb) {
+        Err(_) => {
+          return error_response(400, &"BAD_REQUEST");
+        }
+        Ok(v) => {
+          let nodes = v.nodes();
+          let root = v.root();
+          if obj_len(&nodes, root) != 2 {
+            return error_response(400, &"BAD_REQUEST");
+          }
+          let di = field_idx(&nodes, root, &"dir");
+          let si = field_idx(&nodes, root, &"snapshot");
+          if di < 0 || si < 0 {
+            return error_response(400, &"BAD_REQUEST");
+          }
+          let mut idx = 0;
+          match int_node(&nodes, di) {
+            Some(n) => {
+              idx = n;
+            }
+            None => {
+              return error_response(400, &"BAD_REQUEST");
+            }
+          }
+          let mut snap = "";
+          match str_at_node(&nodes, si) {
+            Some(t) => {
+              snap = t;
+            }
+            None => {
+              return error_response(400, &"BAD_REQUEST");
+            }
+          }
+          if idx < 0 || idx >= cfg.dirs.len() {
+            return error_response(403, &"FORBIDDEN");
+          }
+          match cfg.dirs.get(idx) {
+            None => {
+              return error_response(403, &"FORBIDDEN");
+            }
+            Some(dir) => {
+              let st = dir_status(&dir, &snap);
+              if st == 403 {
+                return error_response(403, &"FORBIDDEN");
+              }
+              if st == 404 {
+                return error_response(404, &"NOT_FOUND");
+              }
+              return verification_response(&cfg, &dir, &snap);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 fn handle(r: &HttpRequest, snapshots: &List<Bytes>) -> HttpResponse
   intent "GET /api/spec?dir=<番号>&path=<相対パス>: {dir,path,spec}。GET /api/spec_view?req={dir,path}: 型付き表示用 SpecView（H4b）。GET /api/spec_diff?req={dir,a,b}: 2 つのスナップショットの仕様差分 SpecDiff（H4c）。GET /api/workspace?dir=<番号>: 起動時のスナップショット。--client-dir があれば、それ以外の GET はビルド済みクライアントの静的配信。それ以外は 404、GET 以外は 405、範囲外・安全でないパスは 403"
   requires none
   ensures none
-  effects env, fs, process
+  effects clock, env, fs, process
 {
   let is_spec = r.path() == "/api/spec".as_bytes();
   let is_view = r.path() == "/api/spec_view".as_bytes();
   let is_workspace = r.path() == "/api/workspace".as_bytes();
   let is_diff = r.path() == "/api/spec_diff".as_bytes();
+  let is_verify = r.path() == "/api/verification".as_bytes();
   match parse_config(&env.args()) {
     None => {
       return error_response(500, &"INTERNAL_ERROR");
     }
     Some(cfg) => {
-      if !is_spec && !is_view && !is_workspace && !is_diff {
+      if !is_spec && !is_view && !is_workspace && !is_diff && !is_verify {
         return static_response(&cfg, &r);
       }
       if r.method() != "GET" {
@@ -2631,6 +3120,9 @@ fn handle(r: &HttpRequest, snapshots: &List<Bytes>) -> HttpResponse
       let q = r.query();
       if is_diff {
         return spec_diff_entry(&cfg, &q);
+      }
+      if is_verify {
+        return verification_entry(&cfg, &q);
       }
       let mut idx = 0;
       let mut view_path = "";

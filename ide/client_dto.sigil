@@ -1,5 +1,5 @@
-// H4b・H4c: クライアントの仕様表示・仕様差分が使う型（ADR 0041 決定 2、ADR 0085 決定 4、Issue #1011・#1020）。
-// サーバー（ide/server.sigil）の GET /api/spec_view・GET /api/spec_diff の応答と欄の名前・型を一致させる（過不足は DecodeError になる）。
+// H4b・H4c・H4d: クライアントの仕様表示・仕様差分・検証結果が使う型（ADR 0041 決定 2、ADR 0085 決定 4、Issue #1011・#1020・#1022）。
+// サーバー（ide/server.sigil）の GET /api/spec_view・GET /api/spec_diff・GET /api/verification の応答と欄の名前・型を一致させる（過不足は DecodeError になる）。
 
 module ide.client_dto
   targets bare, browser, server
@@ -128,4 +128,72 @@ pub fn empty_spec_diff() -> SpecDiff
   effects none
 {
   return SpecDiff { added_modules: List.new(), removed_modules: List.new(), modified_modules: List.new(), unchanged_modules: 0 };
+}
+
+pub struct VerifyReq {
+  dir: Int,
+  snapshot: String,
+}
+
+pub struct CheckResultView {
+  kind: String,
+  status: String,
+  reason: Option<String>,
+  diagnostic: Option<Int>,
+  counter_example: Option<String>,
+  timestamp: Option<Int>,
+}
+
+pub struct DiagnosticView {
+  kind: String,
+  phase: String,
+  line: Int,
+  col: Int,
+  message: String,
+  item: Option<String>,
+}
+
+pub struct ItemVerification {
+  kind: String,
+  name: String,
+  diagnostics: List<Int>,
+}
+
+pub struct ModuleVerification {
+  path: String,
+  results: List<CheckResultView>,
+  diagnostics: List<DiagnosticView>,
+  items: List<ItemVerification>,
+}
+
+pub struct Verification {
+  snapshot: String,
+  modules: List<ModuleVerification>,
+}
+
+pub fn verification_endpoint() -> Endpoint<VerifyReq, Verification>
+  intent "検証結果のエンドポイント（GET。要求は req クエリの JSON）"
+  requires none
+  ensures none
+  effects none
+{
+  return client.endpoint("/api/verification", HttpMethod.Get);
+}
+
+pub fn verify_req(dir: Int, snapshot: String) -> VerifyReq
+  intent "検証結果の要求を作る（スナップショットは許可ディレクトリからの相対パス）"
+  requires none
+  ensures none
+  effects none
+{
+  return VerifyReq { dir: dir, snapshot: snapshot };
+}
+
+pub fn empty_verification() -> Verification
+  intent "空の検証結果（生成専用の入口が使う）"
+  requires none
+  ensures none
+  effects none
+{
+  return Verification { snapshot: "", modules: List.new() };
 }

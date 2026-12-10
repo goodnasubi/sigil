@@ -223,6 +223,18 @@ jobs:
           SIGIL_REQUIRE_BROWSERS=chromium,firefox,webkit \
             cargo test --test fullstack_bearer_browser_1001 -- --ignored --nocapture
 
+      # 実ブラウザ（Chromium）がコンテナの公開ポートへ直接接続して操作する（Issue #1066）。試験の中継サーバーを挟まない:
+      # IDE の 3 画面（docker/ide/Dockerfile のイメージ。js・wasm）とフルスタック（通常・Bearer。js・wasm）。docker が要るため
+      # #[ignore]。Playwright が無ければ試験が失敗する（読み飛ばさない）。ログに「[1066] ... 直接接続」の行と、ブラウザが出した
+      # 全要求のオリジン（コンテナの公開ポートだけ）が残る。
+      - name: コンテナへ直接接続する実ブラウザ試験（Chromium）
+        run: |
+          set -eu
+          export NODE_PATH="$RUNNER_TEMP/playwright-pkg/node_modules"
+          node -p "require.resolve('playwright')"
+          docker --version
+          cargo test --test container_direct_browser_1066 -- --ignored --nocapture
+
   # フルスタック成果物のコンテナ内確認ジョブ（ADR 0041 決定 7 の 4、Issue #947）。
   # `sigil build --target fullstack` の成果物を P1 コンテナ（FROM scratch、非 root）で起動し、同一オリジンの
   # 静的配信と型付き API（正常系と境界拒否）を自動化クライアントで確かめる。docker が要る試験は通常 #[ignore] のため、

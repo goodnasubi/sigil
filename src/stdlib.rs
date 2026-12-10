@@ -435,11 +435,11 @@ pub const PROCESS_ERROR_ARMS: &[&str] = &[
 ];
 /// `ProcessError` のうち `Int`・`Bool` を持つ腕。
 pub const PROCESS_ERROR_PAYLOAD_ARM: &str = "Signaled";
-/// `ProcessOutput` のフィールド（`code: Int`・`stdout: Bytes`・`stderr: Bytes`・`descendants_killed: Bool`。ADR 0088 決定 1）。
 /// `RunOptions` のフィールド（`cwd: String`・`env: List<EnvPair>`・`timeout_ms: Int`・`max_output: Int`。ADR 0088 決定 1）。
 pub const RUN_OPTIONS_FIELDS: &[&str] = &["cwd", "env", "timeout_ms", "max_output"];
 /// `EnvPair` のフィールド（`name: String`・`value: String`）。
 pub const ENV_PAIR_FIELDS: &[&str] = &["name", "value"];
+/// `ProcessOutput` のフィールド（`code: Int`・`stdout: Bytes`・`stderr: Bytes`・`descendants_killed: Bool`。ADR 0088 決定 1）。
 pub const PROCESS_OUTPUT_FIELDS: &[&str] = &["code", "stdout", "stderr", "descendants_killed"];
 /// `ClockSlewStatus` のフィールド（すべて `Int`。ADR 0075 決定 2）。並びは `std.os.clock` の宣言と同じ。
 pub const CLOCK_SLEW_STATUS_FIELDS: &[&str] = &["clock_state", "applied_rate_ppb"];

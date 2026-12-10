@@ -127,7 +127,7 @@ fn byte_at(base: Int, i: Int) -> Int
 }
 
 fn abs_ok(base: Int, len: Int) -> Bool
-  intent "base..base+len が絶対パス（先頭 '/'、NUL・'..' の成分・空の成分なし、4096 バイト以下）か"
+  intent "base..base+len が絶対パス（先頭 '/'、NUL・'.'・'..' の成分・空の成分なし、4096 バイト以下）か"
   requires none
   ensures none
   effects none
@@ -152,6 +152,9 @@ fn abs_ok(base: Int, len: Int) -> Bool
     if c == 47 {
       let seg = i - start;
       if seg == 0 && len != 1 {
+        return false;
+      }
+      if seg == 1 && byte_at(base, start) == 46 {
         return false;
       }
       if seg == 2 && byte_at(base, start) == 46 && byte_at(base, start + 1) == 46 {
@@ -255,7 +258,7 @@ fn same(a: Int, b: Int, n: Int) -> Bool
 }
 
 fn init_state() -> Int
-  intent "状態の塊を一度だけ作って大域に置く。許可リストと同時起動の上限を、環境変数から読む"
+  intent "状態の塊を一度だけ作って大域に置く。許可リストと同時起動の上限を、環境変数から読む。前提: 最初の呼び出しはサーバーの待ち受け前に 1 回、単独で行う（STATE の公開は原子的でなく、同時の初回呼び出しの競合は未対策。ADR 0089 決定 6）"
   requires none
   ensures none
   effects none

@@ -19,13 +19,42 @@ fn body_after<'a>(src: &'a str, head: &str) -> &'a str {
         .unwrap()
 }
 
-fn field_names(body: &str) -> Vec<&str> {
+fn fields(body: &str) -> Vec<(&str, &str)> {
     body.split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(|f| f.split(':').next().unwrap().trim())
+        .map(|f| {
+            let (n, t) = f.split_once(':').unwrap();
+            (n.trim(), t.trim())
+        })
         .collect()
 }
+
+/// 宣言の欄の型（ADR 0088 決定 1）。登録側（`check/register.rs`）も同じ型を持つことは、下の `registered_types_*` が使い方で確かめる。
+const TYPES: &[(&str, &[(&str, &str)])] = &[
+    (
+        "pub struct ProcessOutput {",
+        &[
+            ("code", "Int"),
+            ("stdout", "Bytes"),
+            ("stderr", "Bytes"),
+            ("descendants_killed", "Bool"),
+        ],
+    ),
+    (
+        "pub struct RunOptions {",
+        &[
+            ("cwd", "String"),
+            ("env", "List<EnvPair>"),
+            ("timeout_ms", "Int"),
+            ("max_output", "Int"),
+        ],
+    ),
+    (
+        "pub struct EnvPair {",
+        &[("name", "String"), ("value", "String")],
+    ),
+];
 
 #[test]
 fn process_error_arms_match_the_declaration() {
@@ -44,13 +73,17 @@ fn process_error_arms_match_the_declaration() {
 #[test]
 fn struct_fields_match_the_declaration() {
     let src = source();
-    for (head, want) in [
-        ("pub struct ProcessOutput {", PROCESS_OUTPUT_FIELDS),
-        ("pub struct RunOptions {", RUN_OPTIONS_FIELDS),
-        ("pub struct EnvPair {", ENV_PAIR_FIELDS),
-    ] {
-        assert_eq!(field_names(body_after(&src, head)), want, "{head}");
+    let consts: [&[&str]; 3] = [PROCESS_OUTPUT_FIELDS, RUN_OPTIONS_FIELDS, ENV_PAIR_FIELDS];
+    for ((head, want), names) in TYPES.iter().zip(consts) {
+        let got = fields(body_after(&src, head));
+        assert_eq!(&got[..], *want, "{head}（名前と型）");
+        let got_names: Vec<&str> = got.iter().map(|(n, _)| *n).collect();
+        assert_eq!(got_names, names, "{head}（定数）");
     }
+    assert!(
+        src.contains("Signaled(Int, Bool),"),
+        "Signaled のペイロード"
+    );
 }
 
 #[test]
@@ -63,4 +96,34 @@ fn process_run_takes_run_options() {
         row.2,
         "run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<ProcessOutput, ProcessError>"
     );
+}
+
+fn check_msg(src: &str) -> String {
+    match sigil::check::check(src) {
+        Ok(_) => String::new(),
+        Err(e) => format!("{:?} {}", e.kind, e.message),
+    }
+}
+
+fn app(body: &str) -> String {
+    format!(
+        "module app.main\n  targets server\n  trust none\n\npub fn main(p: String) -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects process\n{{\n{body}\n}}\n"
+    )
+}
+
+/// 検査器の登録は、宣言と同じ欄の型を持つ（構造体の組み立てと欄の読み出し、`Signaled` のペイロード）。
+#[test]
+fn registered_types_have_the_declared_field_types() {
+    let ok = app(
+        "  let args = List.new();\n  let pair = EnvPair { name: \"A\", value: \"b\" };\n  let opts = RunOptions { cwd: \"/\", env: List.new(), timeout_ms: 1000, max_output: 4096 };\n  match process.run(&p, &args, &opts) {\n    Ok(o) => {\n      let n = o.code;\n      let k = o.descendants_killed;\n      if k { return 1; }\n      return n;\n    }\n    Err(ProcessError.Signaled(sig, killed)) => { return sig; }\n    Err(e) => { return 0; }\n  }",
+    );
+    assert_eq!(check_msg(&ok), "", "{ok}");
+    // 型の違う欄・ペイロードは受け付けない。
+    for bad in [
+        "  let opts = RunOptions { cwd: 1, env: List.new(), timeout_ms: 1000, max_output: 4096 };\n  return 0;",
+        "  let opts = RunOptions { cwd: \"/\", env: List.new(), timeout_ms: \"x\", max_output: 4096 };\n  return 0;",
+        "  let pair = EnvPair { name: 1, value: \"b\" };\n  return 0;",
+    ] {
+        assert_ne!(check_msg(&app(bad)), "", "{bad}");
+    }
 }

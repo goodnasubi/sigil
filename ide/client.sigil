@@ -909,6 +909,15 @@ fn tree_summary(v: &WorkspaceView) -> String
   return b.to_string_utf8().unwrap_or("");
 }
 
+fn tree_limits_note() -> String
+  intent "画面 1 の運用上の限界の表示（Issue #1060）: 表示は許可ディレクトリ 0 番だけ・起動時のスナップショット（起動後のファイルの増減は反映しない。反映するにはサーバーを再起動する）・.sigil ファイルだけ（走査の上限 1,000 件・50 MiB・深さ 32 を超えるとサーバーは起動しない）"
+  requires none
+  ensures none
+  effects none
+{
+  return "表示するのは許可ディレクトリ 0 番だけです。階層は起動時のスナップショットで、起動後のファイルの増減は反映しません（反映するにはサーバーを再起動してください）。階層に出すのは .sigil ファイルだけで、走査の上限（1,000 件・50 MiB・深さ 32）を超えるとサーバーは起動しません。";
+}
+
 fn li(text: String) -> UiNode<Event>
   intent "行を作る"
   requires none
@@ -949,6 +958,11 @@ fn view(m: &Model) -> UiNode<Event>
   tsma.push(ui.id("tree-summary"));
   let mut tsmk = List.new();
   tsmk.push(ui.text(tsum));
+  // 画面 1 の運用上の限界（Issue #1060）。仕様として残す 3 点を、常に画面で分かるようにする（隠さない）
+  let mut tna = List.new();
+  tna.push(ui.id("tree-note"));
+  let mut tnk = List.new();
+  tnk.push(ui.text(tree_limits_note()));
   let mut tla = List.new();
   tla.push(ui.id("tree"));
   let mut ia = List.new();
@@ -1095,6 +1109,7 @@ fn view(m: &Model) -> UiNode<Event>
   top.push(ui.element(UiTag.Button, twa, twk));
   top.push(ui.element(UiTag.Span, tsa, tsk));
   top.push(ui.element(UiTag.Span, tsma, tsmk));
+  top.push(ui.element(UiTag.Div, tna, tnk));
   top.push(ui.element(UiTag.Ul, tla, tree_rows));
   top.push(ui.element(UiTag.Input, ia, List.new()));
   top.push(ui.element(UiTag.Button, ba, bk));

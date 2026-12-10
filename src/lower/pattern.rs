@@ -90,6 +90,16 @@ impl<'a> L<'a> {
         Ok(())
     }
 
+    /// 入れ子のパターンが参照型の値（例: `Some(Node.Obj(fl))` の `Some` の中身 `&Node`）を覗くとき、中の束縛は
+    /// 参照の先から**移動せず**参照として束縛する（#1016）。外側で借用と決まっていればそのまま引き継ぐ。
+    fn ref_through(ty: &ir::Ty, by_ref: Option<bool>) -> Option<bool> {
+        match ty {
+            ir::Ty::MutRef(_) => Some(true),
+            ir::Ty::Ref(_) => by_ref.or(Some(false)),
+            _ => by_ref,
+        }
+    }
+
     pub(super) fn pat_bind(
         &mut self,
         p: &a::Pattern,
@@ -129,6 +139,7 @@ impl<'a> L<'a> {
                     ir::Ty::Tuple(ts) => ts.clone(),
                     _ => return bail("組のパターンの型"),
                 };
+                let by_ref = Self::ref_through(ty, by_ref);
                 for (i, sp) in ps.iter().enumerate() {
                     let t = ts.get(i).cloned().unwrap_or(ir::Ty::Unit);
                     self.pat_bind(sp, &place.field(i), &t, by_ref)?;
@@ -137,6 +148,7 @@ impl<'a> L<'a> {
             a::Pattern::Variant { path, args } => {
                 let name = path.last().map(|s| s.as_str()).unwrap_or("");
                 let (_, idx, fields) = self.variant_of(ty, name)?;
+                let by_ref = Self::ref_through(ty, by_ref);
                 for (i, sp) in args.iter().enumerate() {
                     let t = fields.get(i).cloned().unwrap_or(ir::Ty::Unit);
                     self.pat_bind(sp, &place.downcast(idx).field(i), &t, by_ref)?;

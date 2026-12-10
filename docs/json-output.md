@@ -77,6 +77,7 @@
 | `ok` | 真偽値 | 全てのファイルが通ったとき真 |
 | `diagnostics` | 配列 | 診断。ファイルごとに最大 1 件（最初の誤りで止まる）。通れば空 |
 | `checks` | 配列 | 検査の種類ごとの状態（Issue #995 で追加。`format` は 1 のまま） |
+| `contracts` | 配列 | 契約を持つ項目（関数）ごとの結果（Issue #1044・ADR 0094 段 2 で追加。**`format` は 1 のまま**。欄の追加なので上げない） |
 
 ### 診断（`diagnostics` の要素）
 
@@ -96,12 +97,28 @@
 |---|---|---|
 | `file` | 文字列 | 入力として渡したパス |
 | `kind` | 文字列 | `TypeCheck`・`EffectCheck`・`ContractVerification`（ADR 0043 決定 3 の `CheckKind`） |
-| `status` | 文字列 | `Passed`・`Failed`・`Unverified`（ADR 0043 決定 3 の語彙の一部。証明済みを表す値は無い） |
+| `status` | 文字列 | `Passed`・`Failed`・`Unverified`、`ContractVerification` だけは `CounterExample` も（ADR 0043 決定 3 の語彙。`ContractVerification` の `Passed` が「証明済み」） |
 | `reason` | 文字列／null | `Unverified` のとき必須の理由。それ以外は null |
 | `diagnostic` | 整数／null | 結び付く診断の `diagnostics` の添字。無ければ null |
 
 - `TypeCheck`・`EffectCheck` は**ファイルが通ったときだけ `Passed`**。失敗時は誤りの種類で分かる側だけが `Failed`、もう一方は完了していないので `Unverified`（理由付き）。字句・構文の失敗と読めないファイルは両方 `Unverified`。
-- `ContractVerification` は静的証明器が無い間、**常に `Unverified`**（理由は `CONTRACT_REASON` の文面。要旨は「契約の静的証明器が無いため未検証。契約は実行時に検査される」。文面そのものは固定しない）。
+- `ContractVerification` は `contracts`（下）の**集約**（ADR 0094 決定 3）。ファイルが通ったときだけ証明器にかける。全項目が `Passed` なら `Passed`、1 件でも `CounterExample` なら `CounterExample`、それ以外は `Unverified`（理由は件数の内訳。例: `契約を持つ項目 3 件: Passed 1・CounterExample 0・Unverified 2（未検証の内訳: OutOfScope 2）`）。**契約を持つ項目が 1 件も無い**ファイルは `Passed` にせず `Unverified`（理由は `NoContracts:` で始まる）。ファイルが型検査・効果検査を通らなかったときは証明器にかけず `Unverified`。文面は固定しない（分類は `contracts` の理由の先頭で読む）。
+
+### 契約の項目別の結果（`contracts` の要素）
+
+通ったファイルの、`requires` か `ensures` を持つ関数ごとに 1 件（宣言の順。`impl` の関数は `型.関数`）。通らなかったファイルの項目は出さない。型検査・効果検査の項目別の状態は持たない（ADR 0092 決定 1）。
+
+| 欄 | 型 | 意味 |
+|---|---|---|
+| `file` | 文字列 | 入力として渡したパス |
+| `item` | 文字列 | 関数名 |
+| `status` | 文字列 | `Passed`（証明済み）・`CounterExample`・`Unverified` |
+| `reason` | 文字列／null | `Unverified` のとき必須。`分類: 説明` の形で、分類は `NoContracts`・`OutOfScope`・`Timeout`・`ResourceLimit`・`Incomplete`・`MayOverflow`・`VacuousRequires`・`ProverError`・`UnreproducedCandidate`・`CounterExampleTooLarge`。それ以外は null |
+| `counter_example` | 文字列／null | `CounterExample` のとき `引数名=値, ...`（256 バイトまで。超えたら `Unverified`）。それ以外は null |
+
+- `Passed` は証明器が `Proved` と判定した項目だけ（ADR 0094 決定 2 の 5 条件。意味は `docs/contract-prover-subset.md`）。対象外・時間切れ・示せない等はすべて `Unverified` で、契約の誤りを意味しない。契約は実行時にも検査され続け、静的証明で省かない。
+- `CounterExample` は、証明核の反例を**評価器で実行して `ensures` 違反を再現できた**ものだけ（決定 4）。再現できない候補は `Unverified`（`UnreproducedCandidate`）。
+- 証明の時間の上限は 1 項目あたり 5 秒（既定）。版への結び付け（ダイジェスト・時刻・`Stale`）は段 3。
 
 ## 変更の手順
 

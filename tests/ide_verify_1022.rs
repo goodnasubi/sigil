@@ -249,7 +249,7 @@ fn verification_reports_check_states_and_never_makes_proved() {
     let bad_effect = &b[p1..p2];
     let bad_type = &b[p2..p3];
     let good = &b[p3..];
-    // 通るモジュール: 型検査・効果検査は Passed、契約検証は Unverified（理由つき）で、証明済みにならない
+    // 通るモジュール: 型検査・効果検査は Passed、契約検証は Unverified（契約を持つ項目が無いので NoContracts）で、証明済みにならない
     assert!(
         good.contains("\"kind\":\"TypeCheck\",\"status\":\"Passed\"")
             && good.contains("\"kind\":\"EffectCheck\",\"status\":\"Passed\""),
@@ -257,7 +257,7 @@ fn verification_reports_check_states_and_never_makes_proved() {
     );
     assert!(
         good.contains("\"kind\":\"ContractVerification\",\"status\":\"Unverified\"")
-            && good.contains("静的証明器が無い"),
+            && good.contains("NoContracts"),
         "{good}"
     );
     assert!(

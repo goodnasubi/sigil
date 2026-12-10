@@ -169,6 +169,8 @@ fn main() -> ExitCode {
             let mut diagnostics = vec![];
             // 入力ファイルごとの検査の結果（`checks`。Issue #995）。
             let mut outcomes: Vec<(String, sigil::check_status::Outcome)> = vec![];
+            // 通ったファイルの契約の項目別の結果（`contracts`。ADR 0094 決定 3）。
+            let mut contract_items: Vec<(String, Vec<sigil::check_status::ContractItem>)> = vec![];
             for path in &args[i..] {
                 let src = match read_text(path) {
                     Ok(s) => s,
@@ -197,7 +199,6 @@ fn main() -> ExitCode {
                         continue;
                     }
                 };
-                let _ = src;
                 let (file_path, checked) = match sigil::project::check_project(
                     &root_dir,
                     std::path::Path::new(path),
@@ -233,7 +234,26 @@ fn main() -> ExitCode {
                 };
                 match checked {
                     Ok(()) if !json => println!("{path}: ok"),
-                    Ok(()) => outcomes.push((path.clone(), sigil::check_status::Outcome::Passed)),
+                    Ok(()) => {
+                        outcomes.push((path.clone(), sigil::check_status::Outcome::Passed));
+                        // 通ったファイルだけを証明器にかける。構文は検査を通っているので読める。
+                        let items = match sigil::parser::parse(&src) {
+                            Ok(file) => sigil::check_status::contract_items(
+                                &file,
+                                &sigil::prove::Options::default(),
+                                &mut |name, inputs| {
+                                    sigil::check_status::reproduces_in_project(
+                                        &root_dir,
+                                        std::path::Path::new(path),
+                                        name,
+                                        inputs,
+                                    )
+                                },
+                            ),
+                            Err(_) => vec![],
+                        };
+                        contract_items.push((path.clone(), items));
+                    }
                     Err(e) if json => {
                         diagnostics.push(e.to_json(&file_path));
                         outcomes.push((
@@ -254,7 +274,17 @@ fn main() -> ExitCode {
             if json {
                 let checks: Vec<sigil::json::Value> = outcomes
                     .iter()
-                    .flat_map(|(f, o)| sigil::check_status::checks_for(f, o))
+                    .flat_map(|(f, o)| {
+                        let items = contract_items
+                            .iter()
+                            .find(|(cf, _)| cf == f)
+                            .map_or(&[][..], |(_, v)| v.as_slice());
+                        sigil::check_status::checks_for_with(f, o, items)
+                    })
+                    .collect();
+                let contracts: Vec<sigil::json::Value> = contract_items
+                    .iter()
+                    .flat_map(|(f, v)| sigil::check_status::contract_entries(f, v))
                     .collect();
                 let out = sigil::json::obj(vec![
                     ("format", 1i64.into()),
@@ -262,6 +292,8 @@ fn main() -> ExitCode {
                     ("diagnostics", sigil::json::Value::Arr(diagnostics)),
                     // 欄の追加（ADR 0019 決定 1: 欄を足すときは `format` を上げない）。
                     ("checks", sigil::json::Value::Arr(checks)),
+                    // 契約を持つ項目ごとの結果（ADR 0094 決定 3 / 段 2。欄の追加なので `format` は 1 のまま）。
+                    ("contracts", sigil::json::Value::Arr(contracts)),
                 ]);
                 let _ = writeln!(std::io::stdout(), "{out}");
             }

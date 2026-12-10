@@ -593,9 +593,10 @@ fn client_shows_the_same_spec_view_for_js_and_wasm() {
             out.contains("\"status\":\"ok\"") && out.contains("\"module\":\"m\""),
             "{out}"
         );
-        // Unverified を理由つきでそのまま出し、契約の「証明済み」は出さない
-        assert!(out.contains("ContractVerification: Unverified（"), "{out}");
-        assert!(!out.contains("ContractVerification: Passed"), "{out}");
+        // 実のコンパイラの出力をそのまま出す。この例の `f`（requires a >= 0、ensures result >= 0）は証明器が
+        // 証明できる（ADR 0094 段 2）ので、集約の ContractVerification は Passed。「証明済み」の表示は段 4。
+        assert!(out.contains("ContractVerification: Passed"), "{out}");
+        assert!(!out.contains("ContractVerification: Unverified"), "{out}");
         assert!(out.contains("fn f [pub] | 意図: 例の関数"), "{out}");
         assert!(out.contains("事前条件: a >= 0"), "{out}");
         assert!(

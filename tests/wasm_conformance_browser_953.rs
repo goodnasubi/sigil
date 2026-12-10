@@ -10,7 +10,7 @@
 //! JS 出力の `host.log` と同じく、評価器の出力と **出力の列（回数・順序・文字列）** の完全一致を実ブラウザで比べる。
 //! `console.log` の引数は `Displayable`（Int・Float・Bool・Unit・String）だけで、集成値は検査器が実行前に拒否する（Wasm 固有の制限ではない）。
 //! Unit の `console.log`（Issue #961。`&Unit` の借用を含む）も、評価器・JS 出力と同じ `()` で実行できる。
-//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find`／`max_by`／`min_by`／`sum`（Float）（Issue #975）も Wasm でも実行でき、事例に含める。`Option`／`Result` の `unwrap_or`／`map`／`ok_or`／`ok`／`map_err`（Issue #978）も Wasm でも実行でき、事例に含める。`Int` の回転・`ashr`（Issue #980）も Wasm でも実行でき、事例に含める。`ct_eq`・`Shared<Cell<T>>`（`T` は Int・Float・Bool・String。Issue #983）も Wasm でも実行でき、事例に含める。`Float.to_bits`／`from_bits` は JS 出力が未対応なので、`wasm_only_` の事例として評価器と Wasm だけで比べる（JS が生成を拒否することも確かめる）。まだ Wasm で未対応の操作を使う事例は含めない。
+//! UI／フルスタックでは言語規則上 `console.log` を実行できないため対象外（ライブラリ直呼びの防御的な拒否は `tests/wasm_ui_919.rs` で確認。Issue #963）。`String.trim`／`lines`（Issue #965）は Wasm でも実行でき、事例に含める。`Bytes` の操作（Issue #969）は Wasm でも実行でき、事例に含める。`List.map`／クロージャ（Issue #971）も Wasm でも実行でき、事例に含める。`List.min`／`max`／`find`／`max_by`／`min_by`／`sum`（Float）（Issue #975）も Wasm でも実行でき、事例に含める。`Option`／`Result` の `unwrap_or`／`map`／`ok_or`／`ok`／`map_err`（Issue #978）も Wasm でも実行でき、事例に含める。`Int` の回転・`ashr`（Issue #980）も Wasm でも実行でき、事例に含める。`ct_eq`・`Shared<Cell<T>>`（`T` は Int・Float・Bool・String。Issue #983）も Wasm でも実行でき、事例に含める。`Float.to_bits`／`from_bits` も評価器・JS・Wasm の三者で比べる（Issue #1070）。まだ Wasm で未対応の操作を使う事例は含めない。
 //!
 //! 根拠にするのは実ブラウザで観測した結果だけ。Node.js の成功（`tests/wasm_boundary_925.rs` 等）はブラウザ対応の根拠にしない。
 //! ブラウザの発見・起動・必須指定は `tests/js_browser_879.rs` と同じ（`SIGIL_BROWSER_*`、`SIGIL_REQUIRE_BROWSERS`。
@@ -77,12 +77,12 @@ pub fn main(n: Int, k: Int) -> Int
                 vec![i(5), i(0)],
             ],
         },
-        // Float・String（char_count・parse_int）。NaN・負のゼロ・補助平面の文字・結合文字。失敗値: parse_int の Err。
+        // Float・String（char_count・byte_len・parse_int）。NaN・負のゼロ・補助平面の文字・結合文字。失敗値: parse_int の Err。
         CaseModule {
             tag: "float_string",
-            spec: "T(F,S,I)",
+            spec: "T(F,S,I,I)",
             src: r#"
-pub fn main(x: Float, t: String) -> (Float, String, Int)
+pub fn main(x: Float, t: String) -> (Float, String, Int, Int)
   intent "Float と String の操作"
   requires none
   ensures none
@@ -93,7 +93,8 @@ pub fn main(x: Float, t: String) -> (Float, String, Int)
     Err(_) => -1,
   };
   let n = t.char_count();
-  return (x * 2.0 + 0.5, t, n + parsed);
+  let bytes = t.byte_len();
+  return (x * 2.0 + 0.5, t, n + parsed, bytes);
 }
 "#,
             cases: vec![
@@ -1311,12 +1312,26 @@ pub fn main(x: Int, n: Int) -> Int
                 vec![i(7), i(0)],
             ],
         },
-        // `Float.to_bits`／`from_bits`（ADR 0025 補足 C-3）。JS 出力は未対応なので、評価器と Wasm だけで比べる
-        // （NaN・±inf・-0.0・非正規化数・最大／最小・符号ビットを含む）。
+        // `Float.to_bits`／`from_bits`（ADR 0025 補足 C-3）。±0.0・±inf・非正規化数・最大／最小・NaN を比べる。
+        // NaN のビット列だけ比較用に正規化し、NaN 以外の Int はビット単位で照合する（ADR 0039／0042）。
         CaseModule {
-            tag: "wasm_only_float_bits",
+            tag: "float_bits",
             spec: "T(I,F,I)",
             src: r#"
+fn comparable_bits(bits: Int) -> Int
+  intent "NaN のビット列だけ比較用にそろえる"
+  requires none
+  ensures none
+  effects none
+{
+  let exponent = bits & 9218868437227405312;
+  let fraction = bits & 4503599627370495;
+  if exponent == 9218868437227405312 && fraction != 0 {
+    return 9221120237041090560;
+  }
+  return bits;
+}
+
 pub fn main(x: Float, b: Int) -> (Int, Float, Int)
   intent "Float のビット列変換"
   requires none
@@ -1324,7 +1339,7 @@ pub fn main(x: Float, b: Int) -> (Int, Float, Int)
   effects none
 {
   let from = Float.from_bits(b);
-  return (Float.to_bits(x), from, Float.to_bits(from));
+  return (comparable_bits(Float.to_bits(x)), from, comparable_bits(Float.to_bits(from)));
 }
 "#,
             cases: vec![
@@ -1337,7 +1352,9 @@ pub fn main(x: Float, b: Int) -> (Int, Float, Int)
                 vec![Arg::Float(f64::MIN_POSITIVE), i(1)],
                 vec![Arg::Float(5e-324), i(0x000fffffffffffff)],
                 vec![Arg::Float(f64::MAX), i(0x7fefffffffffffff)],
-                vec![Arg::Float(f64::MIN), i(-1)],
+                vec![Arg::Float(f64::MIN), i(0xffefffffffffffffu64 as i64)],
+                vec![Arg::Float(-5e-324), i(i64::MIN + 1)],
+                vec![Arg::Float(f64::NAN), i(-1)],
                 vec![Arg::Float(0.1), i(0x7ff0000000000001)],
                 vec![Arg::Float(-123.456), i(0x4000000000000000)],
             ],
@@ -2163,29 +2180,24 @@ const show = (spec, r) => {
 const out = ["ua=" + navigator.userAgent];
 try {
   for (const m of manifest) {
-    const jmod = m.js ? await import("./js" + m.i + ".mjs") : null;
+    const jmod = await import("./js" + m.i + ".mjs");
     const spec = eval(m.spec);
     let cur = { logs: [], drops: [] };
     const jhost = { log: (t) => { cur.logs.push(t); }, traceDrop: (t) => { cur.drops.push(t); } };
-    let w = null;
-    if (m.wasm) {
-      const wmod = await import("./wasm" + m.i + ".mjs");
-      w = await wmod.load({ log: (t) => { cur.logs.push(t); }, traceDrop: (t) => { cur.drops.push(t); } });
-    }
+    const wmod = await import("./wasm" + m.i + ".mjs");
+    const w = await wmod.load({ log: (t) => { cur.logs.push(t); }, traceDrop: (t) => { cur.drops.push(t); } });
     for (const c of m.cases) {
       const args = () => c.map(decode);
       cur = { logs: [], drops: [] };
-      const jr = jmod === null ? "" : show(spec, jmod.invoke(args(), jhost));
+      const jr = show(spec, jmod.invoke(args(), jhost));
       out.push("jl=" + cur.logs.map(hex).join(","));
       out.push("jd=" + cur.drops.map(hex).join(","));
       out.push("jr=" + jr);
       cur = { logs: [], drops: [] };
-      if (w !== null) {
-        const wr = show(spec, w.invoke(args()));
-        out.push("wl=" + cur.logs.map(hex).join(","));
-        out.push("wd=" + cur.drops.map(hex).join(","));
-        out.push("wr=" + wr);
-      }
+      const wr = show(spec, w.invoke(args()));
+      out.push("wl=" + cur.logs.map(hex).join(","));
+      out.push("wd=" + cur.drops.map(hex).join(","));
+      out.push("wr=" + wr);
     }
   }
   // ホスト境界の失敗（型不正な引数は実行前の検査で entry）。JS 版と Wasm 版で比べる。
@@ -2260,68 +2272,51 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
     let mut files: HashMap<String, (String, Vec<u8>)> = HashMap::new();
     let mut manifest = String::from("[");
     let mut expected: Vec<(String, String, Vec<String>)> = vec![];
-    let mut js_off: Vec<bool> = vec![];
     for (mi, m) in modules.iter().enumerate() {
         let dir = work.join(m.tag);
         std::fs::create_dir_all(dir.join("app")).unwrap();
         write_main(&dir, m.src);
         let jsout = dir.join(format!("js{mi}.mjs"));
         let b = build(&dir, "js", "app/main.sigil", "main", &jsout);
-        // `wasm_only_` の事例は JS 出力が未対応の操作（`Float.to_bits`／`from_bits`）を使う。JS が生成を拒否することを確かめ、
-        // 評価器と Wasm だけで比べる。JS が対応したら、この印を外して JS も比べる。
-        let js_on = !m.tag.starts_with("wasm_only_");
-        if js_on {
-            assert!(
-                b.status.success(),
-                "{}: JS の生成に失敗: {}",
-                m.tag,
-                String::from_utf8_lossy(&b.stderr)
+        assert!(
+            b.status.success(),
+            "{}: JS の生成に失敗: {}",
+            m.tag,
+            String::from_utf8_lossy(&b.stderr)
+        );
+        files.insert(
+            format!("/js{mi}.mjs"),
+            ("text/javascript".into(), std::fs::read(&jsout).unwrap()),
+        );
+        let wout = dir.join(format!("wasm{mi}.mjs"));
+        let b = build(&dir, "wasm", "app/main.sigil", "main", &wout);
+        assert!(
+            b.status.success(),
+            "{}: Wasm の生成に失敗: {}",
+            m.tag,
+            String::from_utf8_lossy(&b.stderr)
+        );
+        let mjs = std::fs::read(&wout).unwrap();
+        let wasm = std::fs::read(dir.join(format!("wasm{mi}.wasm"))).unwrap();
+        files.insert(
+            format!("/wasm{mi}.mjs"),
+            ("text/javascript".into(), mjs.clone()),
+        );
+        files.insert(
+            format!("/wasm{mi}.wasm"),
+            ("application/wasm".into(), wasm.clone()),
+        );
+        if mi == 0 {
+            let mut bad = wasm;
+            bad.push(0);
+            files.insert(
+                format!("/tamper/wasm{mi}.mjs"),
+                ("text/javascript".into(), mjs),
             );
             files.insert(
-                format!("/js{mi}.mjs"),
-                ("text/javascript".into(), std::fs::read(&jsout).unwrap()),
+                format!("/tamper/wasm{mi}.wasm"),
+                ("application/wasm".into(), bad),
             );
-        } else {
-            assert_eq!(
-                b.status.code(),
-                Some(1),
-                "{}: JS は未対応のはず（対応したら wasm_only_ の印を外す）",
-                m.tag
-            );
-        }
-        js_off.extend(m.cases.iter().map(|_| !js_on));
-        let wasm_ok = true;
-        if wasm_ok {
-            let wout = dir.join(format!("wasm{mi}.mjs"));
-            let b = build(&dir, "wasm", "app/main.sigil", "main", &wout);
-            assert!(
-                b.status.success(),
-                "{}: Wasm の生成に失敗: {}",
-                m.tag,
-                String::from_utf8_lossy(&b.stderr)
-            );
-            let mjs = std::fs::read(&wout).unwrap();
-            let wasm = std::fs::read(dir.join(format!("wasm{mi}.wasm"))).unwrap();
-            files.insert(
-                format!("/wasm{mi}.mjs"),
-                ("text/javascript".into(), mjs.clone()),
-            );
-            files.insert(
-                format!("/wasm{mi}.wasm"),
-                ("application/wasm".into(), wasm.clone()),
-            );
-            if mi == 0 {
-                let mut bad = wasm;
-                bad.push(0);
-                files.insert(
-                    format!("/tamper/wasm{mi}.mjs"),
-                    ("text/javascript".into(), mjs),
-                );
-                files.insert(
-                    format!("/tamper/wasm{mi}.wasm"),
-                    ("application/wasm".into(), bad),
-                );
-            }
         }
         if mi > 0 {
             manifest.push(',');
@@ -2335,7 +2330,7 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
             })
             .collect();
         manifest.push_str(&format!(
-            "{{\"i\":{mi},\"js\":{js_on},\"wasm\":{wasm_ok},\"console\":{},\"spec\":{:?},\"cases\":[{}]}}",
+            "{{\"i\":{mi},\"console\":{},\"spec\":{:?},\"cases\":[{}]}}",
             m.tag == "console",
             m.spec,
             cases_json.join(",")
@@ -2416,16 +2411,10 @@ fn common_conformance_cases_match_evaluator_in_js_and_wasm_in_real_browsers() {
             let join = |ls: &[String]| -> String { ls.iter().map(|l| format!("{l}\n")).collect() };
             let jl = parse(case_lines[k], "jl=");
             let jd = parse(case_lines[k + 1], "jd=");
-            let jr = if js_off[idx] {
-                String::new()
-            } else {
-                js_norm(case_lines[k + 2].strip_prefix("jr=").unwrap())
-            };
-            if !js_off[idx] {
-                assert_eq!(join(&jl), *el, "{}: 事例 {idx} の JS の出力", kind.name());
-                assert_eq!(jr, *ev, "{}: 事例 {idx} の JS の値・停止", kind.name());
-                assert_eq!(jd, *ed, "{}: 事例 {idx} の JS の破棄の列", kind.name());
-            }
+            let jr = js_norm(case_lines[k + 2].strip_prefix("jr=").unwrap());
+            assert_eq!(join(&jl), *el, "{}: 事例 {idx} の JS の出力", kind.name());
+            assert_eq!(jr, *ev, "{}: 事例 {idx} の JS の値・停止", kind.name());
+            assert_eq!(jd, *ed, "{}: 事例 {idx} の JS の破棄の列", kind.name());
             let wl = parse(case_lines[k + 3], "wl=");
             let wd = parse(case_lines[k + 4], "wd=");
             let wr = js_norm(case_lines[k + 5].strip_prefix("wr=").unwrap());

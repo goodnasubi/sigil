@@ -1965,6 +1965,11 @@ fn root_abort_locked(code: Int) -> Int
   st(t, T_STATE, ST_DONE);
   st(t, T_FRAME, 0);
   st(t, T_BREAK, 1);
+  // 止めたタスクは ST_DONE だが結果が無い。取り消しの印（T_CANCEL）も同じ排他の中で立てる（Issue #1031）。これを待つ親
+  // （task.timeout の timeout_wait_locked・task.join の join_locked）は「完了かつ取り消しでない」なら結果を取って進むので、
+  // 印が無いと、子の異常停止と親の待ちが別のワーカーで競ったとき、親が結果の無い完了を正常な結果（Some）として読んで落ちる。
+  // 巻き戻しの枠（root_cancel_next_locked の mark_root）は排他を一度離したあとに始まるので、そちらの印では間に合わない。
+  st(t, T_CANCEL, 1);
   bump(s);
   // 同じルートの停止を別のワーカーがすでに引き受けている: このタスクは止めた扱いにして、そのワーカーに任せる（-1）。
   if ld(r, R_OWNER) != 0 { return 0 - 1; }

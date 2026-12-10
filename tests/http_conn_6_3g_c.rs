@@ -547,6 +547,25 @@ fn handler_abort_answers_500_and_does_not_stop_other_connections() {
     }
 }
 
+/// 異常停止するハンドラの接続を繰り返しても、サーバーが落ちない（ネイティブ・ワーカー 4）。
+///
+/// Issue #1031: ハンドラ（`task.timeout` の子）の異常停止と、それを待つ親の実行が別のワーカーで競ると、親が結果の無い完了を
+/// 正常な結果として読んでサーバーが SIGSEGV で落ち、次の接続が接続拒否（OS error 111）になった（約 3%。修正前は 150 回の
+/// 繰り返しでほぼ必ず再現した）。1 回の試験では見落とすので、繰り返して確かめる。
+#[test]
+fn handler_abort_does_not_crash_the_server_when_repeated() {
+    for round in 0..150 {
+        let (got, d) = prog().serve(Mode::Native(4), 2, 4, fast(), |port, _| {
+            let first = exchange(port, req("GET", "/abort", "", "").as_bytes(), 0);
+            let second = exchange(port, req("GET", "/s200", "", "").as_bytes(), 0);
+            (first, second)
+        });
+        clean(Mode::Native(4), &d, "2");
+        assert_eq!(text(&got.0), E500, "round {round}");
+        assert_eq!(statuses(&got.1), vec![200], "round {round}");
+    }
+}
+
 /// 多数の接続の後に fd が増えない（ネイティブだけ）。
 #[test]
 fn many_connections_do_not_leak_fds() {

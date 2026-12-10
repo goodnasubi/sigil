@@ -192,7 +192,7 @@ pub fn main(n: Int, limit: Int, head_ms: Int, body_ms: Int, handler_ms: Int, sen
             Ok(st) => {
               slot.start(http.conn(st), move |c| { http.serve_conn(&c, &limits(head_ms, body_ms, handler_ms, send_ms, idle_ms, requests, resp_body), handle); }, move |c| { http.abort_conn(c, &limits(head_ms, body_ms, handler_ms, send_ms, idle_ms, requests, resp_body)); });
             }
-            Err(e) => {}
+            Err(e) => { console.log(&"accept-error"); }
           }
           i = i + 1;
         }
@@ -275,7 +275,31 @@ impl Prog {
             let _ = g.0.stderr.take().unwrap().read_to_string(&mut e);
             panic!("{mode:?}: 待ち受けの番号が出なかった: {first:?}\n{e}");
         };
-        let got = client(port, g.0.id());
+        let pid = g.0.id();
+        // クライアントが失敗したら、サーバーの状態（生きているか・終了の仕方）と標準出力・標準エラーを添えて報告する
+        // （接続拒否の原因が「サーバーの異常終了」か「待ち受けの終了」か「その他」かを、失敗の記録から区別できるようにする。Issue #1031）。
+        let got = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| client(port, pid)))
+        {
+            Ok(v) => v,
+            Err(payload) => {
+                let msg = payload
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_default();
+                let state = g.0.try_wait();
+                let _ = g.0.kill();
+                let _ = g.0.wait();
+                let (mut so, mut se) = (String::new(), String::new());
+                let _ = out.read_to_string(&mut so);
+                if let Some(mut e) = g.0.stderr.take() {
+                    let _ = e.read_to_string(&mut se);
+                }
+                panic!(
+                    "{mode:?}: クライアントが失敗した: {msg}\nサーバー（pid {pid}）の状態（kill の前に見たもの。None は動作中）: {state:?}\nサーバーの標準出力: {so:?}\nサーバーの標準エラー: {se}"
+                );
+            }
+        };
         (got, finish(mode, g, out))
     }
 }

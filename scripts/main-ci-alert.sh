@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# main の CI（全量 test を含む）の失敗を、Issue で知らせる（Issue #1033）。
+#
+# 背景: Pull Request の CI は全量 test を実行しない（所要約 1.5 時間のため。gate は速いテストだけ）。全量はマージ後の main
+# の CI でだけ走るので、main が赤くなっても誰も見に行かなければ気づけない（2026-12-08 の件は約 2 日気づかれなかった）。
+#
+# 動き（Issue 1 件で追う。ラベル ci:main-red）:
+#   - 対象の run が failure / timed_out で、開いている ci:main-red の Issue が無い → Issue を作る。
+#   - あれば、その run が未記録のときだけコメントを足す（同じ run は 1 回だけ）。
+#   - 対象の run が success で、開いている Issue がある → 復旧のコメントを足して閉じる。
+#   - cancelled / skipped などは何もしない（結論が出ていない）。
+#
+# 使い方:
+#   scripts/main-ci-alert.sh [--run <run id>] [--dry-run]
+#   --run を省くと main の最新の完了済みの push の run（cancelled / skipped を除く）を使う。--dry-run は書き込まず、することを表示する。
+# 環境変数: GH_TOKEN（gh 用）、GITHUB_REPOSITORY（owner/repo。既定 goodnasubi/sigil）。
+# Issue には run の ID・URL・コミットの SHA・失敗したジョブ名だけを書く（コミットメッセージや作者の文字列は書かない）。
+set -euo pipefail
+
+repo="${GITHUB_REPOSITORY:-goodnasubi/sigil}"
+label="ci:main-red"
+run_id=""
+dry=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --run) run_id="${2:?--run には run ID が要る}"; shift 2 ;;
+    --dry-run) dry=1; shift ;;
+    *) echo "未知の引数: $1" >&2; exit 2 ;;
+  esac
+done
+case "$run_id" in ''|*[!0-9]*) [ -z "$run_id" ] || { echo "run ID は数字" >&2; exit 2; } ;; esac
+
+api() { gh api "$@"; }
+
+if [ -z "$run_id" ]; then
+  run_id="$(api "repos/$repo/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=20" \
+    --jq '[.workflow_runs[] | select(.conclusion=="success" or .conclusion=="failure" or .conclusion=="timed_out")][0].id // empty')"
+  if [ -z "$run_id" ]; then
+    echo "対象の完了済みの run が無い"
+    exit 0
+  fi
+fi
+
+read -r conclusion branch sha url < <(api "repos/$repo/actions/runs/$run_id" \
+  --jq '[.conclusion // "none", .head_branch, .head_sha, .html_url] | @tsv')
+if [ "$branch" != "main" ]; then
+  echo "run $run_id は main ではない（$branch）。何もしない"
+  exit 0
+fi
+echo "run $run_id: 結論 $conclusion（$sha）"
+
+failed_jobs="$(api "repos/$repo/actions/runs/$run_id/jobs?per_page=100" \
+  --jq '[.jobs[] | select(.conclusion=="failure" or .conclusion=="timed_out") | .name] | join(", ")')"
+
+open_issue="$(api "repos/$repo/issues?state=open&labels=$label&per_page=1" --jq '.[0].number // empty')"
+
+do_write() {
+  if [ "$dry" -eq 1 ]; then echo "[dry-run] $*"; else "$@"; fi
+}
+
+case "$conclusion" in
+  failure|timed_out)
+    body="main の CI が失敗しました。
+
+- run: $url
+- コミット: $sha
+- 失敗したジョブ: ${failed_jobs:-（ジョブの結論を取得できなかった）}
+
+全量 test は Pull Request では走らず、マージ後の main の CI でだけ走ります。原因の PR を切り分け、修正する Issue または PR を立ててください。この Issue は、main の CI が success になると自動で閉じます（scripts/main-ci-alert.sh、Issue #1033）。"
+    if [ -z "$open_issue" ]; then
+      echo "開いている $label の Issue が無い: 作る"
+      if [ "$dry" -eq 1 ]; then
+        echo "[dry-run] ラベル $label を用意し、Issue「main の CI が失敗している」を作る"
+        printf '%s\n' "$body" | sed 's/^/[dry-run] | /'
+      else
+        api -X POST "repos/$repo/labels" -f name="$label" -f color="d73a4a" \
+          -f description="main の CI が赤い（自動）" >/dev/null 2>&1 || true
+        printf '%s' "$body" > "${TMPDIR:-/tmp}/main-ci-alert-body.$$"
+        api -X POST "repos/$repo/issues" -f title="main の CI が失敗している" \
+          -F body=@"${TMPDIR:-/tmp}/main-ci-alert-body.$$" -f "labels[]=$label" --jq '.html_url'
+        rm -f "${TMPDIR:-/tmp}/main-ci-alert-body.$$"
+      fi
+    else
+      # 同じ run は 1 回だけ記録する（本文・コメントに run の URL があれば済み）
+      seen="$(api "repos/$repo/issues/$open_issue" --jq '.body // ""' | grep -cF "$url" || true)"
+      seen_c="$(api "repos/$repo/issues/$open_issue/comments?per_page=100" --jq '.[].body' | grep -cF "$url" || true)"
+      if [ "$seen" -gt 0 ] || [ "$seen_c" -gt 0 ]; then
+        echo "Issue #$open_issue に run $run_id は記録済み: 何もしない"
+      else
+        echo "Issue #$open_issue へ run $run_id を追記する"
+        if [ "$dry" -eq 1 ]; then
+          printf '%s\n' "$body" | sed 's/^/[dry-run] | /'
+        else
+          printf '%s' "$body" > "${TMPDIR:-/tmp}/main-ci-alert-body.$$"
+          api -X POST "repos/$repo/issues/$open_issue/comments" -F body=@"${TMPDIR:-/tmp}/main-ci-alert-body.$$" --jq '.html_url'
+          rm -f "${TMPDIR:-/tmp}/main-ci-alert-body.$$"
+        fi
+      fi
+    fi
+    ;;
+  success)
+    if [ -n "$open_issue" ]; then
+      echo "main の CI が復旧: Issue #$open_issue を閉じる"
+      do_write api -X POST "repos/$repo/issues/$open_issue/comments" \
+        -f body="main の CI が success になりました（$url、コミット $sha）。この Issue を閉じます。"
+      do_write api -X PATCH "repos/$repo/issues/$open_issue" -f state=closed -f state_reason=completed
+    else
+      echo "success で、開いている $label の Issue も無い: 何もしない"
+    fi
+    ;;
+  *)
+    echo "結論が $conclusion: 何もしない"
+    ;;
+esac

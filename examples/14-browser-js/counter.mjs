@@ -111,6 +111,20 @@ function f0(fr) {
 
 const FUNCS = [f0];
 
+const floatBitsView = new DataView(new ArrayBuffer(8));
+
+// Float の binary64 と Int の符号付き i64 の間でビットを再解釈する。
+// NaN の符号・ペイロードは JS エンジンに依存する（ADR 0039／0042）。
+function floatToBits(x) {
+  floatBitsView.setFloat64(0, x);
+  return floatBitsView.getBigInt64(0);
+}
+
+function floatFromBits(x) {
+  floatBitsView.setBigInt64(0, x);
+  return floatBitsView.getFloat64(0);
+}
+
 function fmtFloat(x) {
   if (x !== x) return "NaN";
   if (x === Infinity) return "inf";

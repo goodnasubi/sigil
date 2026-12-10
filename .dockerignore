@@ -1,0 +1,5 @@
+# Docker のビルドコンテキストから外す（docker/ide/Dockerfile。Issue #1024）
+.git
+target
+**/target
+node_modules

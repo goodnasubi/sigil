@@ -14,6 +14,7 @@ pub mod exec;
 pub mod exhaustive;
 pub mod fmt;
 pub mod fullstack;
+pub mod ide;
 pub mod ir;
 pub mod ir_eval;
 pub mod json;

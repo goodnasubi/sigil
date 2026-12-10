@@ -461,10 +461,11 @@ pub struct Config {
   compiler: String,
   port: Int,
   client_dir: String,
+  host: String,
 }
 
 pub fn parse_config(argv: &List<String>) -> Option<Config>
-  intent "起動引数を読む（重複する --allow-dir・--compiler・--port は拒否）。許可するのは --allow-dir <絶対パス>（複数可）・--compiler <絶対パス>・--port <0..65535>・--client-dir <絶対パス>（H4b。ビルド済みクライアントの配信元。1 回だけ）だけで、それ以外（--trust-base を含む）は拒否する（起動構成で固定。ADR 0043 決定 4）"
+  intent "起動引数を読む（重複する --allow-dir・--compiler・--port は拒否）。許可するのは --allow-dir <絶対パス>（複数可）・--compiler <絶対パス>・--port <0..65535>・--client-dir <絶対パス>（H4b。ビルド済みクライアントの配信元。1 回だけ）・--host <IPv4/IPv6 の数値表記>（H4e。待ち受けるアドレス。既定は 127.0.0.1。1 回だけ）だけで、それ以外（--trust-base を含む）は拒否する（起動構成で固定。ADR 0043 決定 4）"
   requires none
   ensures none
   effects none
@@ -476,6 +477,8 @@ pub fn parse_config(argv: &List<String>) -> Option<Config>
   let mut seen_port = false;
   let mut client_dir = "";
   let mut seen_client = false;
+  let mut host = "127.0.0.1";
+  let mut seen_host = false;
   let mut i = 0;
   while i < argv.len() {
     if i + 1 >= argv.len() {
@@ -526,6 +529,12 @@ pub fn parse_config(argv: &List<String>) -> Option<Config>
           }
           seen_client = true;
           client_dir = value.clone();
+        } else if flag == "--host" {
+          if !host_ok(&value) || seen_host {
+            return None;
+          }
+          seen_host = true;
+          host = value.clone();
         } else if flag == "--port" {
           if seen_port {
             return None;
@@ -552,7 +561,37 @@ pub fn parse_config(argv: &List<String>) -> Option<Config>
   if dirs.len() == 0 || compiler == "" {
     return None;
   }
-  return Some(Config { dirs: dirs, compiler: compiler, port: port, client_dir: client_dir });
+  return Some(Config { dirs: dirs, compiler: compiler, port: port, client_dir: client_dir, host: host });
+}
+
+fn host_ok(h: &String) -> Bool
+  intent "--host が IPv4/IPv6 の数値表記に使う文字（16 進数字・'.'・':'。'.' と ':' の併用＝IPv4 写像は net.listen が受け付けないので拒否）だけの 2〜45 バイトか（名前解決や空白・NUL を受け付けない。net.listen が最終の構文検査をする）"
+  requires none
+  ensures none
+  effects none
+{
+  let b = h.as_bytes();
+  let n = b.byte_len();
+  if n < 2 || n > 45 {
+    return false;
+  }
+  let mut dot = false;
+  let mut colon = false;
+  let mut i = 0;
+  while i < n {
+    let c = b.get(i).unwrap_or(0);
+    let digit = c >= 48 && c <= 57;
+    let hex = (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
+    if c == 46 {
+      dot = true;
+    } else if c == 58 {
+      colon = true;
+    } else if !(digit || hex) {
+      return false;
+    }
+    i = i + 1;
+  }
+  return !(dot && colon);
 }
 
 fn trim_slash(p: &String) -> String
@@ -3287,6 +3326,20 @@ fn limits() -> HttpLimits
 }
 
 pub fn main() -> Int
+  intent "入口。serve が 0 以外（起動の失敗）で終わったら、その値を標準出力へ 1 行出して、同じ値の終了コードで終わる（H4e。従来は値を出して終了コード 0 で終わり、起動の失敗を呼び出し側が終了コードで見分けられなかった。標準出力の内容は従来と同じ）。待ち受けに入れば戻らない"
+  requires none
+  ensures none
+  effects clock, console, env, fs, net.server, process, task
+{
+  let r = serve();
+  if r != 0 {
+    console.log(&r);
+    process.exit(r);
+  }
+  return r;
+}
+
+fn serve() -> Int
   intent "起動引数を検査し、許可ディレクトリを走査して上限を確かめ、コンパイラを確かめてから待ち受ける（どれかが失敗したら待ち受けず 0 以外で終わる）。最初の標準出力の行は待ち受けのポート"
   requires none
   ensures none
@@ -3326,7 +3379,7 @@ pub fn main() -> Int
       if w != 0 {
         return w;
       }
-      match net.listen(&"127.0.0.1", cfg.port, limits().backlog()) {
+      match net.listen(&cfg.host, cfg.port, limits().backlog()) {
         Err(_) => {
           return 6;
         }

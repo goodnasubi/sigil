@@ -112,3 +112,4 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0090](0090-ide-client-spec-view.md) | クライアントの仕様表示（H4b）— 型付き表示用 API・静的配信・`--client js`／`--client wasm`（ADR 0085 決定 4 補足） | 提案（Issue #1011） |
 | [0091](0091-ide-spec-diff.md) | 仕様差分（H4c）— 差分用 API・スナップショットの突き合わせ・画面 2（ADR 0085 決定 4 補足） | 提案（Issue #1020） |
 | [0092](0092-ide-verification-view.md) | 検証結果（H4d）— 検証結果 API・状態の見せ方・検査の単位（ADR 0085 決定 4 補足） | 提案（Issue #1022） |
+| [0093](0093-ide-cli-docker.md) | `sigil ide`・IDE 用 Docker（H4e）— 起動の入口・`--host`・クライアントのキャッシュ・最小の Docker 構成（ADR 0043 決定 6・7、ADR 0085 決定 4 補足） | 提案（Issue #1024、typesafe-ai 正式判定済み: adopt_all 0.99） |

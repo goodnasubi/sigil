@@ -249,6 +249,40 @@ jobs:
           docker --version
           cargo test --test fullstack_container_947 -- --ignored --nocapture
 
+  # IDE 用 Docker イメージ（docker/ide/Dockerfile。Issue #1024、ADR 0093 決定 4）を単体でビルド・起動し、3 画面の API・クライアントの配信と、
+  # コンテナ内でも安全境界が弱まらないことを確かめる。docker が要る試験は通常 #[ignore] のため、ここで明示実行する。
+  # イメージのビルドは Rust 公式イメージの中で musl の sigil を作るので、ホスト側の Rust・Node.js は要らない（試験の起動に cargo を使う）。
+  ide-container:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Rust stable
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustc --version
+          echo "rustc=$(rustc --version | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.rustc }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.rustc }}-
+
+      - name: IDE イメージのビルドと起動の確認（scratch コンテナ）
+        run: |
+          docker --version
+          cargo test --test ide_container_1024 -- --ignored --nocapture
+
   # 全量ジョブ。マージキューと main への push で実行する（Pull Request ではスキップ＝必須チェックでは成功扱い）。
   # ジョブ名 test は、必須チェック名を変えずに済むよう現行のまま維持する。
   # マージキューではグループ全体の差分にコードの変更が無ければスキップする（検出に失敗したら実行する）。

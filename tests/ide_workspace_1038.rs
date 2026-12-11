@@ -258,10 +258,12 @@ fn workspace_view_of_empty_and_non_module_workspaces() {
 // ---- ブラウザ: 階層表示と、階層から選んだ仕様表示（js と wasm の同一表示） ----
 
 const TREE_DRIVER: &str = r#"
-const { chromium } = require('playwright');
+const pw = require('playwright');
+const BROWSER = process.env.SIGIL_IDE_BROWSER || 'chromium';
+const engine = pw[BROWSER];
 (async () => {
   const [port, pick] = process.argv.slice(2);
-  const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const browser = await engine.launch(BROWSER === 'chromium' ? { args: ['--no-sandbox', '--disable-dev-shm-usage'] } : {});
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));

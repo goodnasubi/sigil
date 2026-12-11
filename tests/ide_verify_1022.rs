@@ -560,10 +560,12 @@ fn verification_is_closed_and_fails_closed() {
 }
 
 const DRIVER: &str = r#"
-const { chromium } = require('playwright');
+const pw = require('playwright');
+const BROWSER = process.env.SIGIL_IDE_BROWSER || 'chromium';
+const engine = pw[BROWSER];
 (async () => {
   const [port, ...snaps] = process.argv.slice(2);
-  const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const browser = await engine.launch(BROWSER === 'chromium' ? { args: ['--no-sandbox', '--disable-dev-shm-usage'] } : {});
   const out = [];
   for (const snap of snaps) {
     const page = await browser.newPage();

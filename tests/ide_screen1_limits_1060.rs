@@ -212,10 +212,12 @@ fn build_client(emit: &str, out: &Path) -> PathBuf {
 }
 
 const NOTE_DRIVER: &str = r#"
-const { chromium } = require('playwright');
+const pw = require('playwright');
+const BROWSER = process.env.SIGIL_IDE_BROWSER || 'chromium';
+const engine = pw[BROWSER];
 (async () => {
   const port = process.argv[2];
-  const browser = await chromium.launch();
+  const browser = await engine.launch();
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));

@@ -536,6 +536,7 @@ fn check_impl(
             trace_drops: opts.trace_drops,
             fs_files: opts.fs_files.clone(),
             fs_bytes: opts.fs_bytes.clone(),
+            stdin_bytes: opts.stdin_bytes.clone(),
             env_vars: opts.env_vars.clone(),
             argv: opts.argv.clone(),
             raw_argv: opts.raw_argv,

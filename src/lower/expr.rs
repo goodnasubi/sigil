@@ -907,12 +907,16 @@ impl<'a> L<'a> {
                         return self.user_call(decl, &r.targs, ops, ret);
                     }
                 }
-                // 診断出力は評価器・ネイティブで std.os.console の実装を共用する。
-                if r.name == "console.err" {
+                // 診断出力と行入力は評価器・ネイティブで std.os.console の実装を共用する。
+                if matches!(r.name.as_str(), "console.err" | "console.read_line") {
                     self.core_only = false;
-                    let full = format!("{}.err", crate::stdlib::embedded::CONSOLE_MODULE);
+                    let f = &r.name["console.".len()..];
+                    let full = format!("{}.{f}", crate::stdlib::embedded::CONSOLE_MODULE);
                     let Some(&decl) = self.fns.get(full.as_str()) else {
-                        return bail("console.err の実体（std.os.console）が結ばれていない");
+                        return bail(format!(
+                            "{} の実体（std.os.console）が結ばれていない",
+                            r.name
+                        ));
                     };
                     return self.user_call(decl, &r.targs, ops, ret);
                 }

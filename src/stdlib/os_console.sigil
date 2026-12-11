@@ -72,3 +72,85 @@ pub fn err(message: &String)
   write_all(2, buf, n + 1);
   raw.free(buf, n + 1, 1);
 }
+
+fn require_stdin_read_succeeded(status: Int)
+  intent "標準入力の読み取りが失敗したら異常停止する"
+  requires status >= 0
+  ensures none
+  effects none
+{
+}
+
+fn require_stdin_line_within_limit(len: Int, limit: Int)
+  intent "標準入力の行がバイト数の上限を超えたら異常停止する"
+  requires len <= limit
+  ensures none
+  effects none
+{
+}
+
+fn decode_stdin_line(bytes: &Bytes) -> Result<String, String>
+  intent "UTF-8 の行を文字列にし、妥当でなければ異常停止する"
+  requires none
+  ensures result.is_ok()
+  effects none
+{
+  return bytes.to_string_utf8();
+}
+
+pub fn read_line() -> Option<String>
+  intent "標準入力から改行を除いた UTF-8 の1行を返す。EOF は None、読み取り失敗・不正 UTF-8・上限超過は異常停止"
+  requires none
+  ensures none
+  effects console
+  unchecked "read(0, buf, 1) へ独占の1バイトを渡し、1を返したときだけ読む。EINTR は再試行する。EBADF のときだけ fstat(0, statbuf) で fd が閉じているか調べる。statbuf は Linux x86-64 の stat に必要な144バイト・8バイト境界の独占領域。両方の生バッファは停止を検査する前に解放する"
+{
+  // 改行を除いた UTF-8 のバイト数。末尾の CR を除けるよう、最後の1バイトは別に持つ。
+  let limit = 65536;
+  let buf = raw.alloc(1, 1);
+  let mut bytes = Bytes.new();
+  let mut last = -1;
+  let mut len = 0;
+  let mut status = 1;
+  let mut lf = false;
+  // 上限を超えたら打ち切る。上限の直後が CR のときは LF かどうかを確認する。
+  while (status == 1 || status == -4) && !lf && (len <= limit || (len == limit + 1 && last == 13)) {
+    status = raw.syscall(0, 0, raw.addr_to_int(buf), 1, 0, 0, 0);
+    if status == 1 {
+      let byte = raw.load_u8(buf);
+      lf = byte == 10;
+      if !lf {
+        if len > 0 && len <= limit {
+          bytes.push(last);
+        }
+        last = byte;
+        len = len + 1;
+      }
+    }
+  }
+  raw.free(buf, 1, 1);
+  if status == -9 {
+    let statbuf = raw.alloc(144, 8);
+    let mut fd_status = -4;
+    while fd_status == -4 {
+      fd_status = raw.syscall(5, 0, raw.addr_to_int(statbuf), 0, 0, 0, 0);
+    }
+    raw.free(statbuf, 144, 8);
+    if fd_status == -9 {
+      status = 0;
+    }
+  }
+  require_stdin_read_succeeded(status);
+  let trim_cr = lf && last == 13;
+  if trim_cr {
+    len = len - 1;
+  }
+  require_stdin_line_within_limit(len, limit);
+  if !lf && len == 0 {
+    return None;
+  }
+  if last >= 0 && !trim_cr {
+    bytes.push(last);
+  }
+  return decode_stdin_line(&bytes).ok();
+}

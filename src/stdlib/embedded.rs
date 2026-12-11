@@ -27,6 +27,7 @@ pub const LIVE_FN: &str = "std.os.alloc.live_blocks";
 /// lowering は入口から辿れなくても SIR に入れ、ネイティブは `sigil_rt_console_log` のシムから呼ぶ。
 pub const CONSOLE_MODULE: &str = "std.os.console";
 pub const CONSOLE_LOG_FN: &str = "std.os.console.log";
+pub(crate) const CONSOLE_READ_LINE_FN: &str = "std.os.console.read_line";
 
 /// `fs.read`/`fs.write` の Sigil 実装のモジュール名と入口の関数（結合後の名前。ADR 0025 補足 C-7、PR 3-6b）。
 /// `std.os.console` と同じく、暗黙に結ぶプラットフォーム層で、入口の `targets` との照合は免除する（補足 J・K）。

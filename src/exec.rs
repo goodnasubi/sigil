@@ -138,6 +138,9 @@ pub struct Options {
     /// バイナリ API 専用の差替え表。Some なら実 OS へフォールバックしない。
     /// fs_files と同じパスでも別状態（実 OS では同じファイルを指す）。
     pub fs_bytes: Option<std::collections::BTreeMap<String, Vec<u8>>>,
+    /// 標準入力の差し替え。Some のときは渡されたバイト列を使い切ると EOF にする。
+    /// None（既定）のときは本物の標準入力を読む。
+    pub stdin_bytes: Option<Vec<u8>>,
     /// `env.get` の差し替え。`Some` ならこの表だけを読み、`None` なら実行環境を読む。
     pub env_vars: Option<std::collections::BTreeMap<String, String>>,
     /// 実行ファイル名を除いた、型付き入口へ合わせ込む前の起動引数。
@@ -182,6 +185,7 @@ impl Default for Options {
             trace_drops: false,
             fs_files: None,
             fs_bytes: None,
+            stdin_bytes: None,
             env_vars: None,
             argv: Vec::new(),
             raw_argv: false,

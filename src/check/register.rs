@@ -515,13 +515,13 @@ impl Ck {
         }
     }
 
-    /// `server.*` は `targets server` を持つモジュールからだけ使える（ADR 0041 決定 1・5）。
-    pub(super) fn server_only(&self, name: &str) -> R<()> {
+    /// サーバー専用の操作は `targets server` だけを持つモジュールから使える。
+    pub(super) fn server_only(&self, name: &str, operation: &str) -> R<()> {
         if self.ui_gate && !(!self.targets.is_empty() && self.targets.iter().all(|t| t == "server"))
         {
             return self.err(
                 ErrorKind::TargetMismatch,
-                format!("`{name}` は ADR 0041 決定 5 のサーバー側の標準操作で、`targets server` だけのモジュールからだけ使える（browser・bare の出力先を持つモジュールでは使えない）"),
+                format!("`{name}` は {operation}で、`targets server` だけのモジュールからだけ使える（browser・bare の出力先を持つモジュールでは使えない）"),
             );
         }
         Ok(())

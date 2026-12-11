@@ -762,7 +762,7 @@
           desc: "Sigil で作る汎用OSです（製品名は Machi、正式表記は Sigil Machi。polis＝古代ギリシャの都市で、『アプリたちが暮らす街』という汎用OS の姿を表します）。広い機器対応、アプリケーションの互換性、GUI など、sigil-os が設計文書 ADR 0054 で明示的に対象外とした要求をこちらが担います。sigil-os と別リポジトリにしたのは、sigil-os の核である『信頼基盤の小ささ』が、要求が正反対の汎用OS と混ざると崩れるためです。土台は再利用し、起動契約（UEFI ローダーと boot-info）と最小カーネルは sigil-os の成果を使い、その上に汎用OS としての層を積みます。詳細な設計は今後 ADR で定めます。",
           links: "土台は <span class='mono'>sigil-os</span>（起動契約と最小カーネル）を再利用します。リポジトリ：<span class='mono'>goodnasubi/sigil-polis-os</span>（計画下書き §21）。" },
         udp: { name: "UDP ソケットの追加", chip: "使える状態", chipClass: "done", kind: "言語側の追加（第2層）",
-          desc: "言語 sigil の標準ライブラリへ追加した UDP ソケットです。UDP を使う sigil-atlas-dns と sigil-hourglass-time の前提になります。設計文書 ADR 0057 の実装は、許可表の追加（PR #684）と共通 UDP API の追加（PR #697）がいずれも2026-11-22にマージ済みで、使える状態になりました。" },
+          desc: "言語 sigil の標準ライブラリへ追加した UDP ソケットです。UDP を使う sigil-atlas-dns と sigil-hourglass-time の前提になります。設計文書 ADR 0057 の実装は、許可表の追加（PR #684）と共通 UDP API の追加（PR #697）がいずれも2026-11-23にマージ済みで、使える状態になりました。" },
         crypto: { name: "TLS 1.3 向け暗号部品の追加", chip: "使える状態", chipClass: "done", kind: "言語側の追加（第2層）",
           desc: "TLS 1.3 の実装に要る暗号部品（X25519・AES-GCM など）です。sigil-shield-tls の前提として設計文書 ADR 0058 で追加が決まり、shield-tls の Sigil 実装の中で使える状態になりました。今後: この設計文書で計画した部品は揃いました。楕円曲線 P-256 など残りの部品は、使う側の設計文書で扱う決まりになっています。" },
         internet: { name: "インターネット／クライアント", chip: "外部", chipClass: "ext", kind: "Sigil 一族の外側",

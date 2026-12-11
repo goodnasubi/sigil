@@ -654,12 +654,12 @@ fn server_only_effects_are_rejected_before_writing() {
 #[test]
 fn unsupported_diagnostic_names_function_chain_and_target() {
     let src = r#"pub fn helper(n: Int) -> Int
-  intent "文字列を使う補助"
+  intent "未対応の標準操作を使う補助"
   requires none
   ensures none
-  effects console
+  effects task.suspend
 {
-  console.log(&"abc".byte_len());
+  task.yield();
   return n;
 }
 
@@ -667,7 +667,7 @@ pub fn main(n: Int) -> Int
   intent "入口"
   requires none
   ensures none
-  effects console
+  effects task.suspend
 {
   if n == 99 {
     return helper(n);

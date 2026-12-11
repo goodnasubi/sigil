@@ -698,16 +698,13 @@ fn reject(tag: &str, src: &str, func: &str) -> String {
 /// 実行時には通らない分岐にある未対応でも、閉包内にあれば拒否する。
 fn dead_branch(body: &str, extra_fn: &str) -> String {
     format!(
-        "{extra_fn}pub fn main(n: Int) -> Int\n  intent \"未対応を含む\"\n  requires none\n  ensures none\n  effects console\n{{\n  if n == 123456 {{\n{body}\n  }}\n  return n;\n}}\n"
+        "{extra_fn}pub fn main(n: Int) -> Int\n  intent \"未対応を含む\"\n  requires none\n  ensures none\n  effects task.suspend\n{{\n  if n == 123456 {{\n{body}\n  }}\n  return n;\n}}\n"
     )
 }
 
 #[test]
 fn operations_outside_stage2_are_rejected_before_writing() {
-    let cases: Vec<(&str, String)> = vec![(
-        "byte_len",
-        dead_branch("    console.log(&\"abc\".byte_len());", ""),
-    )];
+    let cases: Vec<(&str, String)> = vec![("task_yield", dead_branch("    task.yield();", ""))];
     let mut bad = vec![];
     for (tag, src) in cases {
         let msg = reject(&format!("rej_{tag}"), &src, "main");
@@ -720,24 +717,24 @@ fn operations_outside_stage2_are_rejected_before_writing() {
 
 #[test]
 fn unsupported_helper_is_reported_with_the_call_chain() {
-    let src = r#"pub fn helper(s: String) -> Int
+    let src = r#"pub fn helper(n: Int) -> Int
   intent "未対応の標準操作を使う補助"
   requires none
   ensures none
-  effects console
+  effects task.suspend
 {
-  console.log(&s.byte_len());
-  return 1;
+  task.yield();
+  return n;
 }
 
 pub fn main(n: Int) -> Int
   intent "入口"
   requires none
   ensures none
-  effects console
+  effects task.suspend
 {
   if n == 99 {
-    return helper("a");
+    return helper(n);
   }
   return n;
 }

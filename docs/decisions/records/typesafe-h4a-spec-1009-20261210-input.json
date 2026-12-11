@@ -1,0 +1,53 @@
+{
+  "state": "Sigil H4a (Issue #1006, PR #1009 draft・要承認) の仕様判断6件を決める。判断手順: Sigil理念→typesafe-ai正式判定。理念・制約: (1) AIがコードを書き人間は仕様だけをレビューする。IDEは仕様表示・差分・検証結果の場で、型検査成功を証明済みと偽装せず未検証は未検証と正直に示す (ADR 0001/0043)。(2) 安全境界: 起動時 --allow-dir 配下のみ、..・絶対パス・シンボリックリンク脱出は403、ブラウザから任意コマンド実行・--trust-base変更は不可、コンパイラは起動構成で固定 (ADR 0043決定4/0085)。守れない層は無くす方向 (ADR 0027) だが、信頼基盤の変更は要承認で範囲を勝手に広げない。(3) 上限: 並行解析4(超過429)、30秒(504)、応答16MiB、走査1000件・50MiB・深さ32。無制限の保持・走査を作らない。(4) 既存 sigil spec --json / check --json の出力の意味を変えない。spec --json は {format:1,module,items}。失敗時は主にstderrへ診断文、stdoutは空のことが多い。(5) H4a範囲: サーバー側ワークスペース読込と仕様JSON APIのみ。画面H4b・差分H4c・検証表示H4d・sigil ide/Docker H4eは範囲外。Atelierリポジトリ変更も範囲外。マージは要承認で所有者判断。\n現状実装 ide/server.sigil: GET /api/spec?dir=<番号>&path=<相対> が sigil spec --json のstdoutをそのまま200で返す。非0終了でstdout非空なら422でstdoutそのまま、空なら {error:\"SpecFailed\"}。他エラーも {error:\"Forbidden\"} 等の固定文字列。GET /api/workspace は無い。起動時走査は件数・容量確認のみで一覧を保持しない。handleは要求ごとにenvから設定を読み直す無状態形だが、serve_connはクロージャを受けられるため起動時スナップショットの保持は可能。TOCTOU: file_statusが親をO_NOFOLLOWで開き最終成分を一覧で確認した後、コンパイラがパスで開き直すため、その間にリンクへ差し替えられると範囲外を読める余地がある。import(use)先の到達範囲も未確認。--compiler必須＋環境変数SIGIL_PROCESS_ALLOWの二重設定。std.webハンドラは効果の天井にfs・processが無いためstd.http直接使用をADR0089に逸脱として記録済み。\nAtelier実物 (sigil-atelier-desk最新src/server.mjs, sigil-runner.mjs, check-result.mjs) のDTO: GET /api/spec?workspace=&path= 成功は {provisional:true, stage:\"stage-1-prototype\", workspace:{id,name}, path, spec:<sigil spec --jsonを解析した値>}。エラーは全て {error:{code:\"UPPER_SNAKE\", message:日本語文}} (例 ANALYSIS_TIMEOUT 504, RESPONSE_TOO_LARGE 413, SIGIL_EXEC_FAILED 502でstderr詳細をmessageに含む)。GET /api/spec-tree は {provisional,stage,workspace:{id,name},truncated,truncateReason,totalFiles,totalBytes,modules:[{path,ok,spec|error}]}。check DTOは {kind,status,diagnostics,timestamp} 等でH4d範囲。provisional/stageは試作マーカー、workspace id/nameはAtelier側レジストリの識別子で、Sigilサーバーが持つ識別子は--allow-dirの番号(dir)のみ。Issue #1006完了条件: DTOはAtelier側DTOとの差を解消する形で定める。",
+  "questions": {
+    "dto": {
+      "type": "choice",
+      "criteria": {
+        "A_raw": "現状維持: 成功は sigil spec --json のstdoutそのまま、エラーは {error:\"固定語\"}。Atelierとの差は残る",
+        "B_wrap_generic": "Sigil側で {ok,spec,diagnostics} 等に包む。Atelierの形とは別物で、diagnosticsはspec実行からは得られない",
+        "C_atelier_aligned": "Atelierに合わせた包み: 成功 {dir,path,spec:<spec --jsonの値そのまま>}、エラー {error:{code:UPPER_SNAKE,message:固定日本語文}}。provisional/stageは試作マーカーのため落とし、workspace{id,name}はサーバーが持つ識別子dir番号に置き換える差として明記。spec内部の意味は不変"
+      }
+    },
+    "workspace_api": {
+      "type": "choice",
+      "criteria": {
+        "A_startup_snapshot": "GET /api/workspace?dir=<n> は起動時走査のスナップショット {dir,total_files,total_bytes,files:[{path,bytes}]} を返す(相対パス順)。起動後の増減は反映されず、その旨を契約に明記。走査は起動時1回で上限内",
+        "B_rescan_each_request": "要求ごとに上限(1000件・50MiB・深さ32)付きで再走査して最新一覧を返す。鮮度は高いが要求ごとに走査コストがかかり、上限超過時はエラー応答になる",
+        "C_no_endpoint": "H4aでは /api/workspace を作らない(ワークスペース読込は/api/specのみで満たすとみなす)"
+      }
+    },
+    "body_422": {
+      "type": "choice",
+      "criteria": {
+        "A_stdout_raw": "現状: 非0終了時はstdoutをそのまま422本文にする(JSONでない診断だと型と食い違う。stderr診断は捨てる)",
+        "B_fixed_envelope_detail": "固定の誤りJSON {error:{code:\"SPEC_FAILED\",message:固定文,detail:<stderr優先・無ければstdoutの先頭最大4KiBをJSONエスケープ>}} で422。DTOのエラー形と統一し、診断は上限付きで残す",
+        "C_fixed_no_detail": "固定の誤りJSONのみで診断詳細は一切含めない(情報漏れは最小だが人間が失敗理由を見られない)"
+      }
+    },
+    "toctou": {
+      "type": "choice",
+      "criteria": {
+        "A_compiler_boundary": "コンパイラ側でもO_NOFOLLOW相当の境界検査を入れる(コンパイラ変更を伴いH4a範囲外のため、H4aでは残存リスクとしてADRに明記し別Issue化。import到達範囲の確認も含める)",
+        "B_fd_passing": "検査済みfdを /proc/self/fd 経由でコンパイラへ渡す(評価器・ネイティブ双方のspawn契約とimport解決に影響する大きな変更)",
+        "C_snapshot_copy": "対象ファイルのスナップショットを一時領域に作って渡す(import先は複製されず意味が変わりうる。一時領域の後始末・上限も必要)",
+        "D_accept_silently": "現状のまま何も記録せず受け入れる"
+      }
+    },
+    "compiler_flag": {
+      "type": "choice",
+      "criteria": {
+        "A_keep_h4a": "H4aでは --compiler必須＋SIGIL_PROCESS_ALLOW の現状維持。二重設定の畳み込みはH4e (sigil ide) で行うとADRに明記",
+        "B_default_self_now": "今すぐ既定を自バイナリにして --compiler省略可にする(自実行ファイルの特定方法と許可リストの扱いが未確定)"
+      }
+    },
+    "std_http": {
+      "type": "choice",
+      "criteria": {
+        "A_approve_reinterpret_h4a": "H4aに限り std.http直接使用を正式な読み替えとして承認しADR0089に記録。std.web効果の天井変更は別の大きな判断として切り分ける",
+        "B_change_ceiling_now": "今すぐ std.web の効果の天井にfs・processを足す(信頼基盤の大きな変更)",
+        "C_stop_until_web": "std.webで書けるようになるまでH4aを止める"
+      }
+    }
+  }
+}

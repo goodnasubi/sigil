@@ -1,0 +1,30 @@
+{
+  "model": "jev-1.13.0",
+  "answers": {
+    "fork_safety": {
+      "type": "choice",
+      "choice": "dedicated_spawn_primitive",
+      "confidence": 0.89,
+      "probabilities": {
+        "dedicated_spawn_primitive": 0.92,
+        "constrain_child_path_alloc_free": 0.05,
+        "single_thread_helper_process": 0.01,
+        "defer_owner_gate": 0.02
+      }
+    },
+    "process_run_args": {
+      "type": "choice",
+      "choice": "restore_opts_record",
+      "confidence": 0.98,
+      "probabilities": {
+        "restore_opts_record": 0.99,
+        "amend_adr_flat_args": 0.01,
+        "hybrid_flat_core_opts_rest": 0.0
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 1614,
+    "output_tokens": 122
+  }
+}

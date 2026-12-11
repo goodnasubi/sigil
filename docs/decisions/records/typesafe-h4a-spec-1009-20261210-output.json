@@ -1,0 +1,69 @@
+{
+  "model": "jev-1.13.0",
+  "answers": {
+    "dto": {
+      "type": "choice",
+      "choice": "C_atelier_aligned",
+      "confidence": 0.98,
+      "probabilities": {
+        "A_raw": 0.01,
+        "B_wrap_generic": 0.0,
+        "C_atelier_aligned": 0.99
+      }
+    },
+    "workspace_api": {
+      "type": "choice",
+      "choice": "A_startup_snapshot",
+      "confidence": 0.14,
+      "probabilities": {
+        "A_startup_snapshot": 0.43,
+        "B_rescan_each_request": 0.17,
+        "C_no_endpoint": 0.4
+      }
+    },
+    "body_422": {
+      "type": "choice",
+      "choice": "B_fixed_envelope_detail",
+      "confidence": 0.89,
+      "probabilities": {
+        "A_stdout_raw": 0.06,
+        "B_fixed_envelope_detail": 0.93,
+        "C_fixed_no_detail": 0.01
+      }
+    },
+    "toctou": {
+      "type": "choice",
+      "choice": "A_compiler_boundary",
+      "confidence": 0.91,
+      "probabilities": {
+        "A_compiler_boundary": 0.93,
+        "B_fd_passing": 0.01,
+        "C_snapshot_copy": 0.01,
+        "D_accept_silently": 0.05
+      }
+    },
+    "compiler_flag": {
+      "type": "choice",
+      "choice": "A_keep_h4a",
+      "confidence": 0.96,
+      "probabilities": {
+        "A_keep_h4a": 0.98,
+        "B_default_self_now": 0.02
+      }
+    },
+    "std_http": {
+      "type": "choice",
+      "choice": "A_approve_reinterpret_h4a",
+      "confidence": 0.89,
+      "probabilities": {
+        "A_approve_reinterpret_h4a": 0.93,
+        "B_change_ceiling_now": 0.01,
+        "C_stop_until_web": 0.06
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 2825,
+    "output_tokens": 311
+  }
+}

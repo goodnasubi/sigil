@@ -112,6 +112,8 @@
 - **空虚な証明**。段 1 の [対象部分集合の定義](../contract-prover-subset.md) で暫定案を確定した。[証明核の試験](../../tests/prove_1042.rs)は充足不能な `requires` に対して証明核が `Unverified(VacuousRequires)` を返すことを確かめ、[`check_status` の試験](../../tests/check_contracts_1044.rs)は CLI が使う項目別結果の状態が `Unverified`、理由が `VacuousRequires` になることを確かめる。[段 1 の承認（PR #1043）](https://github.com/goodnasubi/sigil/pull/1043#issuecomment-7587437341)・[段 2 の承認（PR #1045）](https://github.com/goodnasubi/sigil/pull/1045#issuecomment-7588233415)
 - **決定 5**。段 4 で CLI と LSP が同じ契約状態の導出を使い、IDE サーバーが CLI の `contracts` を渡す構成を採用した。[`cli_lsp_and_ide_agree_on_every_contract_item`](../../tests/ide_contracts_1049.rs) が同じ入力で CLI・LSP hover・IDE API の項目別の状態を比較する。[段 4 の承認（PR #1050）](https://github.com/goodnasubi/sigil/pull/1050#issuecomment-7590012469)
 
+なお、決定 5 の見出しの「段 5 で採用」は、実際の採用が段 4 だったため「段 4 で採用」に直した（本文の決定の内容は変えていない）。
+
 段 5 では既存の試験記録を使って [完了条件を照合](../p2-completion-check.md) した。[段 5 の承認（PR #1053）](https://github.com/goodnasubi/sigil/pull/1053#issuecomment-7590901582)
 
 ### 判定結果（2026-12-10、`jev-1.13.0`）

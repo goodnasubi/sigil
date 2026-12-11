@@ -841,6 +841,11 @@ impl<'p> M<'p> {
                     .collect(),
             ),
             ProcessExit => {
+                if matches!(&self.perms, Some(p) if !p.process_exit) {
+                    return Err(self
+                        .denied_stop(loc, "process.exit（--allow process.exit が必要）")
+                        .into());
+                }
                 let code = self.read_int(locals, &args[0]) as u8;
                 // 以降は Rust の管理領域の回収だけを行う。終了前に記録した破棄は残す。
                 self.exit_drops = DROP_LOG
@@ -1368,6 +1373,26 @@ impl<'p> M<'p> {
                     super::process::after(n, [a0, a1, a2, a3, a4, a5], r);
                     r
                 };
+                if self.perms.is_some() {
+                    if n == SYS_CLOSE {
+                        self.fd_paths.borrow_mut().remove(&a0);
+                    } else if n == SYS_OPENAT && ret >= 0 {
+                        // 開いた対象の実体のパスを覚え、そのハンドルからの相対 open の対象を求められるようにする。
+                        let rel = self.path_string(a1 as usize);
+                        let base = if a0 != -100 && !rel.starts_with('/') {
+                            self.fd_paths.borrow().get(&a0).cloned()
+                        } else {
+                            None
+                        };
+                        let full = match base {
+                            Some(b) => b.join(&rel).to_string_lossy().into_owned(),
+                            None => rel,
+                        };
+                        if let Some(real) = crate::exec::Permissions::resolve_path(&full) {
+                            self.fd_paths.borrow_mut().insert(ret, real);
+                        }
+                    }
+                }
                 if n == SYS_MMAP && !(-4095..0).contains(&ret) {
                     let len = (a1 as usize).div_ceil(PAGE) * PAGE;
                     self.chunks.insert(
@@ -1529,47 +1554,59 @@ impl<'p> M<'p> {
         let Some(perms) = &self.perms else {
             return Ok(());
         };
-        // 相対パスは `dirfd` が AT_FDCWD のときだけ作業ディレクトリ基準で解決する。それ以外（ディレクトリの
-        // ハンドルからの相対）は、許可したディレクトリを開いて得たハンドルの配下に限るため、`..` を含むものを拒否する。
-        let fs_path = |this: &Self, dirfd: i64, addr: i64, write: bool| -> Result<(), E> {
-            let path = this.path_string(addr as usize);
-            if dirfd != -100 && !path.starts_with('/') {
-                if std::path::Path::new(&path)
-                    .components()
-                    .any(|c| matches!(c, std::path::Component::ParentDir))
-                {
-                    return Err(this.denied_stop(
-                        loc,
-                        &format!("{path}（ディレクトリのハンドルの外へ出る相対パス）"),
-                    ));
+        // 対象の完全なパスを求めて検査する。相対パスで `dirfd` が AT_FDCWD でないときは、そのハンドルを開いた
+        // 時点の実体のパス（`fd_paths`）に続ける。知らないハンドルは拒否する。読み書きの両方が要るなら両方の許可を見る。
+        // `trav` が真（`O_PATH`）なら、許可したパスの祖先を開くことだけは許す（絶対パスの走査用。データには触れない）。
+        let fs_path = |this: &Self,
+                       dirfd: i64,
+                       addr: i64,
+                       read: bool,
+                       write: bool,
+                       trav: bool|
+         -> Result<(), E> {
+            let rel = this.path_string(addr as usize);
+            let full = if dirfd != -100 && !rel.starts_with('/') {
+                match this.fd_paths.borrow().get(&dirfd) {
+                    Some(base) => base.join(&rel).to_string_lossy().into_owned(),
+                    None => {
+                        return Err(this.denied_stop(
+                            loc,
+                            &format!("{rel}（許可を確認できないハンドルからの相対パス）"),
+                        ))
+                    }
                 }
+            } else {
+                rel
+            };
+            if trav && perms.is_ancestor_of_allowed(&full) {
                 return Ok(());
             }
-            if perms.allows_fs(&path, write) {
-                Ok(())
-            } else {
-                let (kind, flag) = if write {
-                    ("書く", "fs.write")
-                } else {
-                    ("読む", "fs.read")
-                };
-                Err(this.denied_stop(
-                    loc,
-                    &format!("{path} を{kind}（--allow {flag}=<パス> が必要）"),
-                ))
+            for (need, w, flag, kind) in [
+                (read, false, "fs.read", "読む"),
+                (write, true, "fs.write", "書く"),
+            ] {
+                if need && !perms.allows_fs(&full, w) {
+                    return Err(this.denied_stop(
+                        loc,
+                        &format!("{full} を{kind}（--allow {flag}=<パス> が必要）"),
+                    ));
+                }
             }
+            Ok(())
         };
         match n {
             SYS_OPENAT => {
                 // O_ACCMODE（下位 2 ビット）が読み出し専用でない・O_CREAT・O_TRUNC・O_APPEND は書く扱い。
+                // O_RDONLY・O_RDWR は読む扱いでもある（O_WRONLY だけが読まない）。O_PATH はデータに触れない。
                 let write = a[2] & 3 != 0 || a[2] & (0o100 | 0o1000 | 0o2000) != 0;
-                fs_path(self, a[0], a[1], write)
+                let read = a[2] & 3 != 1;
+                fs_path(self, a[0], a[1], read, write, a[2] & 0o10000000 != 0)
             }
-            SYS_MKDIRAT | SYS_UNLINKAT => fs_path(self, a[0], a[1], true),
-            SYS_NEWFSTATAT | SYS_READLINKAT => fs_path(self, a[0], a[1], false),
+            SYS_MKDIRAT | SYS_UNLINKAT => fs_path(self, a[0], a[1], false, true, false),
+            SYS_NEWFSTATAT | SYS_READLINKAT => fs_path(self, a[0], a[1], true, false, false),
             SYS_RENAMEAT => {
-                fs_path(self, a[0], a[1], true)?;
-                fs_path(self, a[2], a[3], true)
+                fs_path(self, a[0], a[1], false, true, false)?;
+                fs_path(self, a[2], a[3], false, true, false)
             }
             SYS_CONNECT | SYS_BIND | SYS_SENDTO => {
                 let (addr, len, server) = match n {

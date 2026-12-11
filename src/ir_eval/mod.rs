@@ -81,6 +81,8 @@ struct M<'p> {
     env: Option<BTreeMap<String, String>>,
     /// 効果の許可（ADR 0096 決定 3）。`Some` のときだけ検査する。
     perms: Option<crate::exec::Permissions>,
+    /// 許可の検査用: 開いたディレクトリ等の fd → 実体のパス（ハンドルからの相対 open の対象を求める）。
+    fd_paths: RefCell<std::collections::HashMap<i64, std::path::PathBuf>>,
     argv: &'p [String],
     exit_drops: Vec<String>,
     canon: Vec<usize>,
@@ -503,6 +505,7 @@ fn execute_roots(
         fs_shadow: shadow::Shadow::default(),
         env: opts.env_vars.clone(),
         perms: opts.permissions.clone(),
+        fd_paths: RefCell::new(std::collections::HashMap::new()),
         argv: &opts.argv,
         exit_drops: Vec::new(),
         wall_clock: opts.wall_clock,

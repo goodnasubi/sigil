@@ -134,6 +134,17 @@ impl Permissions {
         allowed.iter().any(|a| target.starts_with(a))
     }
 
+    /// `path` が許可したパスのどれかの祖先（か同じ）か。走査用の `O_PATH` ハンドルを開くためだけに使う。
+    pub(super) fn is_ancestor_of_allowed(&self, path: &str) -> bool {
+        let Some(target) = resolve(path) else {
+            return false;
+        };
+        self.fs_read
+            .iter()
+            .chain(self.fs_write.iter())
+            .any(|a| a.starts_with(&target))
+    }
+
     pub(super) fn allows_env_name(&self, name: &str) -> bool {
         self.env_names.iter().any(|n| n == name)
     }

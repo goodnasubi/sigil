@@ -292,3 +292,52 @@ fn every_run_path_goes_through_run_project_with() {
         "検査は main.rs ではなく評価器の中で行う"
     );
 }
+
+const OPEN: &str = "let opts = match mode {\n    \"w\" => OpenOptions.new().write(true),\n    \"rw\" => OpenOptions.new().read(true).write(true),\n    _ => OpenOptions.new().read(true),\n  };\n  match opts.open(&Path.new(&p)) {\n    Ok(f) => { let _ = f.close(); return 0; }\n    Err(_) => { return 3; }\n  }";
+
+#[test]
+fn handle_based_opens_are_checked_against_the_target_path() {
+    let s = Script::new(
+        "open",
+        &program("p: String, mode: String", "Int", "fs", OPEN),
+    );
+    fs::create_dir_all(s.root.join("data")).unwrap();
+    fs::create_dir_all(s.root.join("output")).unwrap();
+    fs::write(s.root.join("data/secret"), "x").unwrap();
+    fs::write(s.root.join("secret"), "x").unwrap();
+    let rd = format!("fs.read={}", s.root.join("data").display());
+    let wr = format!("fs.write={}", s.root.join("output").display());
+    let secret = s.root.join("data/secret");
+    let secret = secret.to_str().unwrap();
+    // 絶対パスの走査（`/` を `O_PATH` で開く）は、許可したパスの配下なら通る。
+    let o = s.sigil(&["--allow", &rd, "--allow", &wr, ENTRY, secret, "r"]);
+    assert_eq!(code(&o), Some(0), "{}", err(&o));
+    // 読む許可だけの領域は、ハンドル経由でも書けない。
+    assert_denied(&s.sigil(&["--allow", &rd, "--allow", &wr, ENTRY, secret, "w"]));
+    // 読み書きで開くには両方の許可が要る。
+    let rw = format!("fs.write={}", s.root.join("data").display());
+    let o = s.sigil(&["--allow", &rd, "--allow", &rw, ENTRY, secret, "rw"]);
+    assert_eq!(code(&o), Some(0), "{}", err(&o));
+    let ro = format!("fs.read={}", s.root.join("output").display());
+    assert_denied(&s.sigil(&["--allow", &rw, "--allow", &ro, ENTRY, secret, "rw"]));
+    // 許可の外は、ハンドル経由でも開けない。
+    let outside = s.root.join("secret");
+    assert_denied(&s.sigil(&[
+        "--allow",
+        &rd,
+        "--allow",
+        &wr,
+        ENTRY,
+        outside.to_str().unwrap(),
+        "r",
+    ]));
+}
+
+#[test]
+fn process_exit_is_checked_when_used() {
+    let s = Script::new("pexit", &program("", "Int", "process", PROC_EXIT));
+    // 実行ファイルの許可だけでは `process.exit` は動かない。
+    assert_denied(&s.sigil(&["--allow", "process=/usr/bin/true", ENTRY]));
+}
+
+const PROC_EXIT: &str = "if false {\n    process.exit(4);\n  }\n  process.exit(4);\n  return 0;";

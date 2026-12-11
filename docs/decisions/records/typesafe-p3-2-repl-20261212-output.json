@@ -1,0 +1,76 @@
+{
+  "model": "jev-1.13.0",
+  "answers": {
+    "InputUnit": {
+      "type": "choice",
+      "choice": "complete_item_or_expr",
+      "confidence": 0.97,
+      "probabilities": {
+        "complete_item_or_expr": 0.98,
+        "one_line": 0.02,
+        "blank_line_end": 0.0
+      }
+    },
+    "Redefinition": {
+      "type": "choice",
+      "choice": "allow_with_recheck",
+      "confidence": 0.49,
+      "probabilities": {
+        "allow_with_recheck": 0.66,
+        "forbid": 0.27,
+        "let_only": 0.07
+      }
+    },
+    "StopPolicy": {
+      "type": "choice",
+      "choice": "continue_dropping_moved",
+      "confidence": 0.8,
+      "probabilities": {
+        "continue_dropping_moved": 0.87,
+        "end_session": 0.01,
+        "rollback_all": 0.12
+      }
+    },
+    "PermissionPath": {
+      "type": "choice",
+      "choice": "launch_flags_only",
+      "confidence": 1.0,
+      "probabilities": {
+        "launch_flags_only": 1.0,
+        "meta_command": 0.0,
+        "prompt_each_time": 0.0
+      }
+    },
+    "ValuePrint": {
+      "type": "choice",
+      "choice": "print_value",
+      "confidence": 0.86,
+      "probabilities": {
+        "print_value": 0.93,
+        "no_print": 0.07
+      }
+    },
+    "ExitCode": {
+      "type": "choice",
+      "choice": "always_zero",
+      "confidence": 0.38,
+      "probabilities": {
+        "first_failure_code": 0.31,
+        "always_zero": 0.69
+      }
+    },
+    "CheckPolicy": {
+      "type": "choice",
+      "choice": "full_recheck",
+      "confidence": 1.0,
+      "probabilities": {
+        "full_recheck": 1.0,
+        "incremental_cache": 0.0
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 2272,
+    "output_tokens": 303
+  }
+}

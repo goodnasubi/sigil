@@ -108,12 +108,8 @@ fn resolve(path: &str) -> Option<PathBuf> {
             }
             return Some(out);
         }
-        let name = existing.file_name().map(|n| n.to_os_string());
-        match name {
-            Some(n) => rest.push(n),
-            // `..` で終わる実在しない経路など、名前を取れないものは解決できない。
-            None => return None,
-        }
+        // `..` で終わる実在しない経路など、名前を取れないものは解決できない。
+        rest.push(existing.file_name()?.to_os_string());
         if !existing.pop() {
             return None;
         }

@@ -114,9 +114,9 @@ function ldNormalize(tys, di0, v0) {
 
 class LdEntryError extends Error {}
 
-function ldNew(x, mem) {
+function ldNew(x, mem, allocation) {
   const dv = () => new DataView(mem.buffer);
-  const alloc = (n) => x.bd_alloc(n);
+  const alloc = (n) => allocation.alloc(x.bd_alloc, n);
   // スロット（8 バイト）への格納。所有ブロックは新しく作り、子の格納は待ち行列に積む。
   const store = (tys, di, v, addr, q) => {
     const d = tys[di];
@@ -134,7 +134,7 @@ function ldNew(x, mem) {
     switch (d.k) {
       case "str": {
         const u = new TextEncoder().encode(v);
-        const b = x.bd_str_alloc(u.length);
+        const b = allocation.alloc(x.bd_str_alloc, u.length);
         new Uint8Array(mem.buffer, x.bd_str_data(b), u.length).set(u);
         return b;
       }
@@ -181,9 +181,9 @@ function ldNew(x, mem) {
 }
 
 // 引数 1 つを Wasm の引数の値へ書く（スカラーはそのまま、所有ブロックは線形メモリへ作る）。
-function ldPut(x, mem, tys, di, v, out) {
+function ldPut(x, mem, tys, di, v, out, allocation) {
   const d = tys[di];
-  const w = ldNew(x, mem);
+  const w = ldNew(x, mem, allocation);
   switch (d.k) {
     case "int": case "float": out.push(v); return;
     case "bool": out.push(v ? 1 : 0); return;
@@ -272,7 +272,7 @@ function ldStopFailure(module, x) {
 // 入口の引数の篩型の条件を、入口を実行する前に検査する（Issue #926。ADR 0039 決定 4。JS 出力の `checkEntryRefined` と同じ順序）。
 // 篩型の値ごとに、基底型の値の新しい複製を線形メモリへ書き、`bd_check_N` を呼ぶ（検査の関数が値を消費する）。
 // 戻りは null（合格）、または失敗の応答。条件式の中の停止は言語上の停止として返す。
-function ldCheckEntry(module, x, mem, tys, chk, nargs) {
+function ldCheckEntry(module, x, mem, tys, chk, nargs, dropCheckResult) {
   const st = [];
   for (let i = chk.params.length - 1; i >= 0; i--) {
     if (chk.params[i] >= 0) st.push([chk.params[i], nargs[i], 0]);
@@ -283,10 +283,18 @@ function ldCheckEntry(module, x, mem, tys, chk, nargs) {
     const v = t[1];
     if (t[2] === 1) {
       const a = [];
-      ldPut(x, mem, tys, d.d, v, a);
-      const arm = x[d.f](...a);
+      const allocation = wasmBoundaryAlloc(x.bd_free);
+      try {
+        ldPut(x, mem, tys, d.d, v, a, allocation);
+        allocation.transfer();
+      } finally {
+        allocation.release();
+      }
+      const raw = x[d.f](...a);
       const sf = ldStopFailure(module, x);
       if (sf !== null) return sf;
+      const arm = new DataView(mem.buffer).getInt32(raw, true);
+      dropCheckResult(d.rt, raw);
       if (arm !== 0) return ldEntryFail("篩型 " + d.n + " の条件を満たしていない");
       continue;
     }
@@ -360,6 +368,7 @@ function invokeWasm(module, args, host) {
   // （JS 出力の `hostLog` と同じ）。`host.traceDrop` の失敗は以後の記録だけ止め、cleanup の破棄は続ける（言語上の停止を保つ）。
   let logFailed = false;
   let traceDead = false;
+  let traceMuted = false;
   try {
     const mm = ldCustom(module, "sigil.memory");
     const mem = new WebAssembly.Memory({ initial: mm.initial, maximum: mm.maximum });
@@ -367,8 +376,9 @@ function invokeWasm(module, args, host) {
     const imports = { sigil_host: { memory: mem } };
     if (TRACE_DROPS) {
       imports.sigil_debug = {
-        trace_byte: (b) => { bytes.push(b); },
+        trace_byte: (b) => { if (!traceMuted) bytes.push(b); },
         trace_end: () => {
+          if (traceMuted) return;
           const s = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(bytes));
           bytes.length = 0;
           if (traceDead) return;
@@ -423,11 +433,25 @@ function invokeWasm(module, args, host) {
     }
     const x = new WebAssembly.Instance(module, imports).exports;
     const wargs = [];
-    for (let i = 0; i < ent.params.length; i++) ldPut(x, mem, tys, ent.params[i], nargs[i], wargs);
-    if (ent.chk !== undefined) {
-      const bad = ldCheckEntry(module, x, mem, tys, ent.chk, nargs);
-      if (bad !== null) return bad;
-      if (hostErr !== null) return ldHostFail(hostErr);
+    const allocation = wasmBoundaryAlloc(x.bd_free);
+    try {
+      for (let i = 0; i < ent.params.length; i++) ldPut(x, mem, tys, ent.params[i], nargs[i], wargs, allocation);
+      if (ent.chk !== undefined) {
+        const bad = ldCheckEntry(module, x, mem, tys, ent.chk, nargs, (tid, raw) => {
+          // JS 出力は入口の検査結果を記録せず捨てる。Wasm では一時値を解放し、破棄の記録は揃える。
+          traceMuted = true;
+          try {
+            x.bd_drop(tid, raw);
+          } finally {
+            traceMuted = false;
+          }
+        });
+        if (bad !== null) return bad;
+        if (hostErr !== null) return ldHostFail(hostErr);
+      }
+      allocation.transfer();
+    } finally {
+      allocation.release();
     }
     const raw = x.entry(...wargs);
     if (logFailed) return ldHostFail(hostErr);
@@ -439,6 +463,9 @@ function invokeWasm(module, args, host) {
     if (hostErr !== null) return ldHostFail(hostErr);
     return { ok: true, value };
   } catch (e) {
+    if (e instanceof WasmBoundaryExhausted) {
+      return { ok: false, failure: { kind: "stop", stop: wasmBoundaryStop("<entry>") } };
+    }
     return { ok: false, failure: { kind: "internal", message: String(e) } };
   } finally {
     ldBusy = false;

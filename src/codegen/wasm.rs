@@ -308,7 +308,8 @@ fn collect_strings(p: &Program, order: &[(FuncId, Option<FuncId>)]) -> Vec<usize
 /// CLI 段の `.mjs` ローダー（`load(host)`／`mount(rootElement, host)`）は、これを包む形で後続段が作る。
 pub fn ui_host_module() -> String {
     format!(
-        "{}\n{}\n{}",
+        "{}\n{}\n{}\n{}",
+        include_str!("wasm/alloc.js"),
         include_str!("ui_dom.js"),
         include_str!("ui_client.js"),
         include_str!("wasm_host.js")
@@ -903,57 +904,38 @@ pub(crate) fn generate_report_checked(
         let mut ex: Vec<(&str, helpers::Fx)> = vec![
             ("ui_call", ui::ui_call(&pg)),
             ("ui_clone", ui::ui_clone(&pg)),
-            ("ui_str_alloc", ui::str_alloc(&pg)),
+            ("ui_str_alloc", ui::host_alloc(&pg, true)),
             ("ui_str_data", ui::str_data()),
+            ("ui_free", ui::host_free(&pg)),
         ];
         if let Some(r) = ui::ui_result(&pg, &entry_ret) {
             ex.push(("ui_result", r));
+        }
+        if pg.has_host("fetch") {
+            // host が応答の値を線形メモリへ作るための割り当て（ブロックの大きさ → 番地）。
+            ex.push(("ui_alloc", ui::host_alloc(&pg, false)));
         }
         for (n, fx) in ex {
             fns.push(mk(fx));
             exports.push((n.into(), 0, ib + fns.len() as u32 - 1));
         }
         exports.push(("ui_drop".into(), 0, pg.f_drop()));
-        if pg.has_host("fetch") {
-            // host が応答の値を線形メモリへ作るための割り当て（ブロックの大きさ → 番地）。
-            exports.push(("ui_alloc".into(), 0, ib + rt::F_ALLOC));
-        }
     }
     if opts.boundary {
         for (n, fx) in [
-            ("bd_str_alloc", ui::str_alloc(&pg)),
+            ("bd_str_alloc", ui::host_alloc(&pg, true)),
             ("bd_str_data", ui::str_data()),
+            ("bd_alloc", ui::host_alloc(&pg, false)),
+            ("bd_free", ui::host_free(&pg)),
         ] {
             fns.push(mk(fx));
             exports.push((n.into(), 0, ib + fns.len() as u32 - 1));
         }
-        exports.push(("bd_alloc".into(), 0, ib + rt::F_ALLOC));
         exports.push(("bd_drop".into(), 0, pg.f_drop()));
-        // 篩型の検査: `check` を呼んで腕番号（Some=0 が合格）を返す。停止は `stop` に残る。
-        for (tname, fid) in check_fns.iter() {
-            let params = fns[(pg.fidx[fid] - ib) as usize].params.clone();
-            let n = params.len() as u32;
-            let mut w = Asm::new();
-            w.i32c(0).gset(rt::G_STOP);
-            w.i32c(0).gset(rt::G_PRESSURE);
-            for k in 0..n {
-                w.lget(k);
-            }
-            w.call(pg.fidx[fid]).lset(n);
-            w.gget(rt::G_STOP).if_(VOID).i32c(0).ret().end();
-            w.lget(n).i32_load(0);
-            fns.push(mk(helpers::Fx {
-                params,
-                results: vec![I32],
-                locals: vec![I32],
-                body: w,
-            }));
-            exports.push((check_exports[tname].0.clone(), 0, ib + fns.len() as u32 - 1));
-        }
     }
-    // 応答の篩型の検査（UI 出力。Issue #937）: `check` を呼んで戻り値 `Option<基底型>` のブロックを返す（host が腕を読み、ブロックを破棄する）。
+    // 入口の引数と UI の応答の篩型を検査する。`check` の `Option<基底型>` は host が腕を読み、破棄する。
     // 停止は `stop` に残り、戻り値は 0。
-    if !opts.boundary && !pg.client.sites.is_empty() {
+    if opts.boundary || !pg.client.sites.is_empty() {
         for (tname, fid) in check_fns.iter() {
             let params = fns[(pg.fidx[fid] - ib) as usize].params.clone();
             let n = params.len() as u32;

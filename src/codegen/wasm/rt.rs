@@ -19,7 +19,14 @@ pub const G_STACK_LO: u32 = 7;
 pub const G_PRESSURE: u32 = 8;
 /// 1 のあいだ（列の伸長）、割り当てが `memory.grow` の失敗で満たせないとき、trap せず 0 を返す（呼び出し側が失敗を扱う）。
 /// 2 のあいだ（破棄の作業スタックの伸長）は、`memory.grow` の失敗のあとも予備の全体から取れる（cleanup が進められるように）。
+/// 3 のあいだ（host の境界変換）は、列の伸長と同じく満たせない割り当てで 0 を返す。
 pub const G_SOFT: u32 = 9;
+pub const SOFT_BOUNDARY: i32 = 3;
+/// 割り当て器が扱える最大のブロックの大きさ（頭の 8 バイトを含む）。
+pub const MAX_BLOCK_BYTES: i32 = 1 << 30;
+/// 破棄の作業スタックの初回割り当て（256 件 × 8 バイトと割り当てヘッダー）を収めるサイズ階級。
+const INITIAL_DROP_CAP: i32 = 256;
+const INITIAL_DROP_BLOCK: i32 = (INITIAL_DROP_CAP as u32 * 8 + 8).next_power_of_two() as i32;
 /// 文字列化の出力先（`show.rs` の `sink`）の番地。0 のあいだは出力先なし（検証用の記録 `trace_byte` へ流す）。
 pub const G_SINK: u32 = 10;
 /// `show` が今たどっている `Shared`／`Cell` の入れ子の深さ（Issue #990）。上限は `SHOW_BOX_MAX`。
@@ -164,8 +171,12 @@ pub fn build(ib: u32) -> Vec<RtFn> {
         .lset(7);
     a.lget(7).memory_grow().i32c(-1).i32_eq().if_(VOID);
     // `memory.grow` が失敗した: 資源枯渇を立てる。小さな割り当ては予備から取れる。それ以外は、列の伸長なら 0（呼び出し側が
-    // 停止として扱う）、そうでなければ内部 trap（従来どおり）。
+    // 停止として扱う）、host の境界変換も 0（host が確保済み分を解放する）。それ以外は内部 trap。
     a.i32c(1).gset(G_PRESSURE);
+    // 境界変換が予備を使う場合も、最初の破棄に必要な作業域は残す。
+    a.gget(G_SOFT).i32c(SOFT_BOUNDARY).i32_eq().if_(VOID);
+    a.lget(6).i32c(INITIAL_DROP_BLOCK).i32_sub().lset(6);
+    a.end();
     a.lget(5)
         .i32c(RESERVE_SMALL as i32)
         .i32_le_u()
@@ -184,6 +195,10 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     a.gget(G_SOFT)
         .i32c(1)
         .i32_eq()
+        .gget(G_SOFT)
+        .i32c(SOFT_BOUNDARY)
+        .i32_eq()
+        .i32_or()
         .if_(VOID)
         .i32c(0)
         .ret()
@@ -228,7 +243,7 @@ pub fn build(ib: u32) -> Vec<RtFn> {
     a.gget(G_WS_CAP)
         .i32_eqz()
         .if_(I32)
-        .i32c(256)
+        .i32c(INITIAL_DROP_CAP)
         .else_()
         .gget(G_WS_CAP)
         .i32c(1)

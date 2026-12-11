@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-const USAGE: &str = "使い方:\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil ide [--allow-dir <ディレクトリ>]... [--port <ポート>] [--host <アドレス>] [--client js|wasm]        IDE（仕様表示・仕様差分・検証結果）を起動する（既定は 127.0.0.1:8080・js・現在のディレクトリだけ許可。境界と上限は H4a のサーバーが持つ）\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build --target fullstack [--emit js|wasm] [--root <根>] --client <ファイル> <関数> --server <ファイル> <関数> -o <出力ディレクトリ>  クライアント（`--emit js --ui` 相当）とサーバー（ネイティブ）を作り、生成後に秘密の混入を走査する（<出力>/client/app.mjs・boot.mjs・index.html と <出力>/server/app。全部成功したときだけ置き換える）\n  sigil build [--emit js|wasm|native] [--ui] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops・--ui 以外の指定は不可。`--emit js --ui` は入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 dom）から `mount(rootElement, host)` を export する module を作る）。`--emit wasm [--ui]` は <出力>.mjs（`load(host)` を export する ES module。.wasm の SHA-256 を持つ）と同じ名前の .wasm を作る（-o は .mjs。--root・--trace-drops・--ui 以外の指定は不可。非 UI の入口の引数・戻り値は、スカラー・String・Bytes・List・組・構造体・列挙型（Option・Result を含む）で、JS 出力と同じ値の表現。引数の篩型は入口の実行前に条件を検査する。関数値などの対応外は生成前に拒否し JS へは切り替えない。Node.js での成功はブラウザ対応を意味しない）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
+const USAGE: &str = "使い方:\n  sigil [run と同じオプション] <ファイル> [引数...]  検査のあと main を実行する\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil ide [--allow-dir <ディレクトリ>]... [--port <ポート>] [--host <アドレス>] [--client js|wasm]        IDE（仕様表示・仕様差分・検証結果）を起動する（既定は 127.0.0.1:8080・js・現在のディレクトリだけ許可。境界と上限は H4a のサーバーが持つ）\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build --target fullstack [--emit js|wasm] [--root <根>] --client <ファイル> <関数> --server <ファイル> <関数> -o <出力ディレクトリ>  クライアント（`--emit js --ui` 相当）とサーバー（ネイティブ）を作り、生成後に秘密の混入を走査する（<出力>/client/app.mjs・boot.mjs・index.html と <出力>/server/app。全部成功したときだけ置き換える）\n  sigil build [--emit js|wasm|native] [--ui] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops・--ui 以外の指定は不可。`--emit js --ui` は入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 dom）から `mount(rootElement, host)` を export する module を作る）。`--emit wasm [--ui]` は <出力>.mjs（`load(host)` を export する ES module。.wasm の SHA-256 を持つ）と同じ名前の .wasm を作る（-o は .mjs。--root・--trace-drops・--ui 以外の指定は不可。非 UI の入口の引数・戻り値は、スカラー・String・Bytes・List・組・構造体・列挙型（Option・Result を含む）で、JS 出力と同じ値の表現。引数の篩型は入口の実行前に条件を検査する。関数値などの対応外は生成前に拒否し JS へは切り替えない。Node.js での成功はブラウザ対応を意味しない）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
 
 fn read_text(path: &str) -> Result<String, String> {
     sigil::modpath::read_source(std::path::Path::new(path))
@@ -423,148 +423,7 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Some("run") if args.len() >= 3 => {
-            // テスト用の差し替え（ADR 0004 の規則 7）。`--fs-double 仮のパス=実ファイル` で、
-            // `fs.read(&仮のパス)` が実ファイルの内容を返す。指定がなければ実ファイルを読み書きする。同じ仮のパスの重複指定は使い方の誤り（終了コード 2）。
-            let mut doubles: Vec<(String, String)> = vec![];
-            let mut trace = false;
-            let mut raw_argv = false;
-            let mut trust_base: Vec<String> = vec![];
-            let mut root: Option<String> = None;
-            let mut i = 1;
-            while matches!(
-                args.get(i).map(String::as_str),
-                Some("--fs-double" | "--trace-drops" | "--trust-base" | "--root" | "--raw-argv")
-            ) {
-                if args[i] == "--raw-argv" {
-                    raw_argv = true;
-                    i += 1;
-                    continue;
-                }
-                if args[i] == "--root" {
-                    let Some(r) = args.get(i + 1) else {
-                        eprintln!("--root にはディレクトリが要る");
-                        return ExitCode::from(2);
-                    };
-                    root = Some(r.clone());
-                    i += 2;
-                    continue;
-                }
-                if args[i] == "--trace-drops" {
-                    trace = true;
-                    i += 1;
-                    continue;
-                }
-                if args[i] == "--trust-base" {
-                    let Some(m) = args.get(i + 1) else {
-                        eprintln!("--trust-base にはモジュール名が要る");
-                        return ExitCode::from(2);
-                    };
-                    trust_base.push(m.clone());
-                    i += 2;
-                    continue;
-                }
-                let Some((k, v)) = args.get(i + 1).and_then(|a| a.split_once('=')) else {
-                    eprintln!("--fs-double には 仮のパス=実ファイル が要る");
-                    return ExitCode::from(2);
-                };
-                if doubles.iter().any(|(d, _)| d == k) {
-                    eprintln!("--fs-double の仮のパス {k} が重複している");
-                    return ExitCode::from(2);
-                }
-                doubles.push((k.to_string(), v.to_string()));
-                i += 2;
-            }
-            let [path, func, argv @ ..] = &args[i..] else {
-                eprintln!("{USAGE}");
-                return ExitCode::from(2);
-            };
-            let root_dir = root_dir(root.as_deref());
-            match sigil::project::load_trust_base_file(&root_dir) {
-                Ok(modules) => {
-                    for m in modules {
-                        if !trust_base.contains(&m) {
-                            trust_base.push(m);
-                        }
-                    }
-                }
-                Err(e) => {
-                    eprintln!("{e}");
-                    return ExitCode::FAILURE;
-                }
-            }
-            let mut opts = sigil::exec::Options {
-                trace_drops: trace,
-                trust_base,
-                argv: argv.to_vec(),
-                raw_argv,
-                ..Default::default()
-            };
-            if !doubles.is_empty() {
-                let mut m = std::collections::BTreeMap::new();
-                for (k, v) in doubles {
-                    let Some(text) = read(&v) else {
-                        return ExitCode::FAILURE;
-                    };
-                    m.insert(k, text);
-                }
-                opts.fs_files = Some(m);
-            }
-            let call = if raw_argv {
-                vec![]
-            } else {
-                match argv
-                    .iter()
-                    .map(|a| parse_arg(a))
-                    .collect::<Result<Vec<_>, _>>()
-                {
-                    Ok(c) => c,
-                    Err(m) => {
-                        eprintln!("{path}: 入口の指定が誤り: {m}");
-                        return ExitCode::FAILURE;
-                    }
-                }
-            };
-            // 実行は SIR の評価器で行う（ADR 0017）。`sigil build` の実行ファイルと同じ lowering を通る。
-            let show_drops = |drops: &[String]| {
-                for d in drops {
-                    eprintln!("drop: {d}");
-                }
-            };
-            match sigil::ir_eval::run_project_with(
-                &root_dir,
-                std::path::Path::new(path),
-                func,
-                &call,
-                &opts,
-            ) {
-                Ok(out) => {
-                    show_drops(&out.drops);
-                    // 標準出力が閉じていても（Broken pipe など）パニックせず、黙って終える。
-                    let _ = writeln!(std::io::stdout(), "{}", out.value);
-                    ExitCode::SUCCESS
-                }
-                Err(f) => match f.error {
-                    sigil::exec::RunError::Exit(code) => {
-                        show_drops(&f.drops);
-                        ExitCode::from(code)
-                    }
-                    sigil::exec::RunError::Stop(s) => {
-                        show_drops(&f.drops);
-                        eprintln!("{path}: {s}");
-                        ExitCode::from(EXIT_ABNORMAL_STOP)
-                    }
-                    e @ sigil::exec::RunError::Module { .. } => {
-                        eprintln!("{e}");
-                        ExitCode::FAILURE
-                    }
-                    e => {
-                        eprintln!("{path}:{e}");
-                        ExitCode::FAILURE
-                    }
-                },
-            }
-        }
+        Some("run") if args.len() >= 3 => run(&args[1..], None),
         // 定数時間の検査（ADR 0061 決定 3）。`verify --ct` は別名。
         Some("test" | "verify") if args[1..].iter().any(|a| a == "--ct") => {
             ExitCode::from(sigil::ct::run::cli(&args[1..]))
@@ -848,10 +707,159 @@ fn main() -> ExitCode {
                 }
             }
         }
-        _ => {
+        // 引数が足りないサブコマンドにも従来どおり使い方を表示する。
+        None | Some("parse" | "check" | "spec" | "run" | "test" | "verify") => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
         }
+        Some(_) => run(&args, Some("main")),
+    }
+}
+
+fn run(args: &[String], default_func: Option<&str>) -> ExitCode {
+    // テスト用の差し替え（ADR 0004 の規則 7）。`--fs-double 仮のパス=実ファイル` で、
+    // `fs.read(&仮のパス)` が実ファイルの内容を返す。指定がなければ実ファイルを読み書きする。同じ仮のパスの重複指定は使い方の誤り（終了コード 2）。
+    let mut doubles: Vec<(String, String)> = vec![];
+    let mut trace = false;
+    let mut raw_argv = false;
+    let mut trust_base: Vec<String> = vec![];
+    let mut root: Option<String> = None;
+    let mut i = 0;
+    while matches!(
+        args.get(i).map(String::as_str),
+        Some("--fs-double" | "--trace-drops" | "--trust-base" | "--root" | "--raw-argv")
+    ) {
+        if args[i] == "--raw-argv" {
+            raw_argv = true;
+            i += 1;
+            continue;
+        }
+        if args[i] == "--root" {
+            let Some(r) = args.get(i + 1) else {
+                eprintln!("--root にはディレクトリが要る");
+                return ExitCode::from(2);
+            };
+            root = Some(r.clone());
+            i += 2;
+            continue;
+        }
+        if args[i] == "--trace-drops" {
+            trace = true;
+            i += 1;
+            continue;
+        }
+        if args[i] == "--trust-base" {
+            let Some(m) = args.get(i + 1) else {
+                eprintln!("--trust-base にはモジュール名が要る");
+                return ExitCode::from(2);
+            };
+            trust_base.push(m.clone());
+            i += 2;
+            continue;
+        }
+        let Some((k, v)) = args.get(i + 1).and_then(|a| a.split_once('=')) else {
+            eprintln!("--fs-double には 仮のパス=実ファイル が要る");
+            return ExitCode::from(2);
+        };
+        if doubles.iter().any(|(d, _)| d == k) {
+            eprintln!("--fs-double の仮のパス {k} が重複している");
+            return ExitCode::from(2);
+        }
+        doubles.push((k.to_string(), v.to_string()));
+        i += 2;
+    }
+    let (path, func, argv) = match (&args[i..], default_func) {
+        ([path, argv @ ..], Some(func)) => (path, func, argv),
+        ([path, func, argv @ ..], None) => (path, func.as_str(), argv),
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let root_dir = root_dir(root.as_deref());
+    match sigil::project::load_trust_base_file(&root_dir) {
+        Ok(modules) => {
+            for m in modules {
+                if !trust_base.contains(&m) {
+                    trust_base.push(m);
+                }
+            }
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    }
+    let mut opts = sigil::exec::Options {
+        trace_drops: trace,
+        trust_base,
+        argv: argv.to_vec(),
+        raw_argv,
+        ..Default::default()
+    };
+    if !doubles.is_empty() {
+        let mut m = std::collections::BTreeMap::new();
+        for (k, v) in doubles {
+            let Some(text) = read(&v) else {
+                return ExitCode::FAILURE;
+            };
+            m.insert(k, text);
+        }
+        opts.fs_files = Some(m);
+    }
+    let call = if raw_argv {
+        vec![]
+    } else {
+        match argv
+            .iter()
+            .map(|a| parse_arg(a))
+            .collect::<Result<Vec<_>, _>>()
+        {
+            Ok(c) => c,
+            Err(m) => {
+                eprintln!("{path}: 入口の指定が誤り: {m}");
+                return ExitCode::FAILURE;
+            }
+        }
+    };
+    // 実行は SIR の評価器で行う（ADR 0017）。`sigil build` の実行ファイルと同じ lowering を通る。
+    let show_drops = |drops: &[String]| {
+        for d in drops {
+            eprintln!("drop: {d}");
+        }
+    };
+    match sigil::ir_eval::run_project_with(
+        &root_dir,
+        std::path::Path::new(path),
+        func,
+        &call,
+        &opts,
+    ) {
+        Ok(out) => {
+            show_drops(&out.drops);
+            // 標準出力が閉じていても（Broken pipe など）パニックせず、黙って終える。
+            let _ = writeln!(std::io::stdout(), "{}", out.value);
+            ExitCode::SUCCESS
+        }
+        Err(f) => match f.error {
+            sigil::exec::RunError::Exit(code) => {
+                show_drops(&f.drops);
+                ExitCode::from(code)
+            }
+            sigil::exec::RunError::Stop(s) => {
+                show_drops(&f.drops);
+                eprintln!("{path}: {s}");
+                ExitCode::from(EXIT_ABNORMAL_STOP)
+            }
+            e @ sigil::exec::RunError::Module { .. } => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+            e => {
+                eprintln!("{path}:{e}");
+                ExitCode::FAILURE
+            }
+        },
     }
 }
 

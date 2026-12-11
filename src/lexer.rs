@@ -178,6 +178,12 @@ impl Lexer {
         if self.peek() == Some('\u{feff}') {
             return Err(err(ErrorKind::Bom, self.span(), "BOM は書けない"));
         }
+        // ADR 0096 決定 1。実行指定行はファイルの先頭でだけ読み飛ばす。
+        if self.peek() == Some('#') && self.peek_at(1) == Some('!') {
+            while self.peek().is_some_and(|c| c != '\n') {
+                self.bump();
+            }
+        }
         while let Some(c) = self.peek() {
             let span = self.span();
             match c {

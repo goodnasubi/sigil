@@ -1,0 +1,141 @@
+//! Issue #1102（ADR 0096 決定 1・5）。スクリプトの既定入口を CLI から実行する。
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+const SIGIL: &str = env!("CARGO_BIN_EXE_sigil");
+const ENTRY: &str = "app/main.sigil";
+const PROGRAM: &str = r#"#!/usr/bin/env sigil
+module app.main
+targets server
+trust none
+
+pub fn main(n: Int) -> Int
+  intent "受け取った数に 1 を足す"
+  requires none
+  ensures none
+  effects console
+{
+  console.log(&n);
+  return n + 1;
+}
+"#;
+
+struct Script {
+    root: PathBuf,
+}
+
+impl Script {
+    fn new(tag: &str, source: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("sigil_1102_{tag}_{}", std::process::id()));
+        fs::create_dir_all(root.join("app")).unwrap();
+        fs::write(root.join(ENTRY), source).unwrap();
+        Self { root }
+    }
+
+    fn sigil(&self, args: &[&str]) -> Output {
+        Command::new(SIGIL)
+            .current_dir(&self.root)
+            .args(args)
+            .output()
+            .unwrap()
+    }
+}
+
+impl Drop for Script {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn assert_same_output(actual: &Output, expected: &Output) {
+    assert_eq!(actual.status, expected.status);
+    assert_eq!(actual.stdout, expected.stdout);
+    assert_eq!(actual.stderr, expected.stderr);
+}
+
+#[test]
+fn default_entry_matches_run_with_the_same_flags_and_arguments() {
+    let script = Script::new("default", PROGRAM);
+    let actual = script.sigil(&["--root", ".", "--trace-drops", ENTRY, "41"]);
+    let expected = script.sigil(&["run", "--root", ".", "--trace-drops", ENTRY, "main", "41"]);
+    assert_eq!(
+        expected.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&expected.stderr)
+    );
+    assert_eq!(expected.stdout, b"41\n42\n");
+    assert_same_output(&actual, &expected);
+}
+
+#[cfg(unix)]
+#[test]
+fn executable_script_uses_the_shebang() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
+
+    let script = Script::new("shebang", PROGRAM);
+    let entry = script.root.join(ENTRY);
+    fs::set_permissions(&entry, fs::Permissions::from_mode(0o755)).unwrap();
+    let output = Command::new(entry)
+        .current_dir(&script.root)
+        .env("PATH", Path::new(SIGIL).parent().unwrap())
+        .arg("41")
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, b"41\n42\n");
+}
+
+#[test]
+fn hash_on_the_second_line_is_still_a_lexical_error() {
+    let source = PROGRAM.replacen("module app.main", "#! second line\nmodule app.main", 1);
+    let script = Script::new("hash", &source);
+    let output = script.sigil(&[ENTRY, "41"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.contains("2:1: 字句エラー: 使えない文字 `#`"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn missing_main_fails_without_running_another_function() {
+    let script = Script::new("missing", &PROGRAM.replace("fn main(", "fn other("));
+    let output = script.sigil(&[ENTRY, "41"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("関数 main がない"), "{stderr}");
+    assert_same_output(&output, &script.sigil(&["run", ENTRY, "main", "41"]));
+}
+
+#[test]
+fn script_still_checks_the_program_before_running_it() {
+    let script = Script::new("check", &PROGRAM.replace("return n + 1;", "return false;"));
+    let output = script.sigil(&[ENTRY, "41"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("型エラー"), "{stderr}");
+    assert_same_output(&output, &script.sigil(&["run", ENTRY, "main", "41"]));
+}
+
+#[test]
+fn subcommand_names_keep_their_meaning() {
+    let script = Script::new("command", PROGRAM);
+    fs::write(script.root.join("run"), PROGRAM).unwrap();
+    let output = script.sigil(&["run"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("使い方"));
+}

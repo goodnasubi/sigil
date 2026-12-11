@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-const USAGE: &str = "使い方:\n  sigil [run と同じオプション] <ファイル> [引数...]  検査のあと main を実行する（戻り値は標準出力へ出さず、Int なら下位 8 ビットを終了コードにし、Unit などは 0。異常停止は 70、検査・読み込みの失敗は 1、使い方の誤りは 2）\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil ide [--allow-dir <ディレクトリ>]... [--port <ポート>] [--host <アドレス>] [--client js|wasm]        IDE（仕様表示・仕様差分・検証結果）を起動する（既定は 127.0.0.1:8080・js・現在のディレクトリだけ許可。境界と上限は H4a のサーバーが持つ）\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build --target fullstack [--emit js|wasm] [--root <根>] --client <ファイル> <関数> --server <ファイル> <関数> -o <出力ディレクトリ>  クライアント（`--emit js --ui` 相当）とサーバー（ネイティブ）を作り、生成後に秘密の混入を走査する（<出力>/client/app.mjs・boot.mjs・index.html と <出力>/server/app。全部成功したときだけ置き換える）\n  sigil build [--emit js|wasm|native] [--ui] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops・--ui 以外の指定は不可。`--emit js --ui` は入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 dom）から `mount(rootElement, host)` を export する module を作る）。`--emit wasm [--ui]` は <出力>.mjs（`load(host)` を export する ES module。.wasm の SHA-256 を持つ）と同じ名前の .wasm を作る（-o は .mjs。--root・--trace-drops・--ui 以外の指定は不可。非 UI の入口の引数・戻り値は、スカラー・String・Bytes・List・組・構造体・列挙型（Option・Result を含む）で、JS 出力と同じ値の表現。引数の篩型は入口の実行前に条件を検査する。関数値などの対応外は生成前に拒否し JS へは切り替えない。Node.js での成功はブラウザ対応を意味しない）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
+const USAGE: &str = "使い方:\n  sigil [run と同じオプション] [--allow <効果>[=<値>]]... <ファイル> [引数...]  検査のあと main を実行する（効果は既定で全拒否。--allow は console・env.args・env.get=<名前>・fs.read=<パス>・fs.write=<パス>・net.client=<宛先:ポート>・net.server=<宛先:ポート>・process.exit・process=<絶対パス>・clock・random。process は SIGIL_PROCESS_ALLOW も許すときだけ動く。許可を与えるのは --allow だけ）（戻り値は標準出力へ出さず、Int なら下位 8 ビットを終了コードにし、Unit などは 0。異常停止は 70、検査・読み込みの失敗は 1、使い方の誤りは 2）\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil ide [--allow-dir <ディレクトリ>]... [--port <ポート>] [--host <アドレス>] [--client js|wasm]        IDE（仕様表示・仕様差分・検証結果）を起動する（既定は 127.0.0.1:8080・js・現在のディレクトリだけ許可。境界と上限は H4a のサーバーが持つ）\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build --target fullstack [--emit js|wasm] [--root <根>] --client <ファイル> <関数> --server <ファイル> <関数> -o <出力ディレクトリ>  クライアント（`--emit js --ui` 相当）とサーバー（ネイティブ）を作り、生成後に秘密の混入を走査する（<出力>/client/app.mjs・boot.mjs・index.html と <出力>/server/app。全部成功したときだけ置き換える）\n  sigil build [--emit js|wasm|native] [--ui] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops・--ui 以外の指定は不可。`--emit js --ui` は入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 dom）から `mount(rootElement, host)` を export する module を作る）。`--emit wasm [--ui]` は <出力>.mjs（`load(host)` を export する ES module。.wasm の SHA-256 を持つ）と同じ名前の .wasm を作る（-o は .mjs。--root・--trace-drops・--ui 以外の指定は不可。非 UI の入口の引数・戻り値は、スカラー・String・Bytes・List・組・構造体・列挙型（Option・Result を含む）で、JS 出力と同じ値の表現。引数の篩型は入口の実行前に条件を検査する。関数値などの対応外は生成前に拒否し JS へは切り替えない。Node.js での成功はブラウザ対応を意味しない）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
 
 fn read_text(path: &str) -> Result<String, String> {
     sigil::modpath::read_source(std::path::Path::new(path))
@@ -716,6 +716,80 @@ fn main() -> ExitCode {
     }
 }
 
+/// `--allow 種類[=値]` を許可に足す（ADR 0096 決定 3）。種類は次のとおり。
+/// `console`・`env.args`・`env.get=<名前>`・`fs.read=<パス>`・`fs.write=<パス>`・`net.client=<宛先:ポート>`・
+/// `net.server=<宛先:ポート>`（宛先は IP アドレスか `localhost`、ポートは数または `*`）・`process.exit`・
+/// `process=<絶対パス>`・`clock`・`random`。
+fn parse_allow(p: &mut sigil::exec::Permissions, spec: &str) -> Result<(), String> {
+    let (kind, value) = match spec.split_once('=') {
+        Some((k, v)) => (k, Some(v)),
+        None => (spec, None),
+    };
+    let flag = |b: &mut bool| match value {
+        None => {
+            *b = true;
+            Ok(())
+        }
+        Some(_) => Err(format!("{kind} は値を取らない")),
+    };
+    let need = || match value {
+        Some(v) if !v.is_empty() => Ok(v),
+        _ => Err(format!("{kind}=<値> の形で値が要る")),
+    };
+    let path = || -> Result<std::path::PathBuf, String> {
+        let v = need()?;
+        sigil::exec::Permissions::resolve_path(v).ok_or_else(|| format!("パス {v} を解決できない"))
+    };
+    let net = || -> Result<String, String> {
+        let v = need()?;
+        let (host, port) = v.rsplit_once(':').ok_or("宛先:ポート の形が要る")?;
+        let host = host.trim_start_matches('[').trim_end_matches(']');
+        if host != "localhost" && host.parse::<std::net::IpAddr>().is_err() {
+            return Err(format!("宛先 {host} は IP アドレスか localhost"));
+        }
+        if port != "*" && port.parse::<u16>().is_err() {
+            return Err(format!("ポート {port} は数か *"));
+        }
+        Ok(v.to_string())
+    };
+    match kind {
+        "console" => flag(&mut p.console),
+        "env.args" => flag(&mut p.env_args),
+        "env.get" => {
+            p.env_names.push(need()?.to_string());
+            Ok(())
+        }
+        "fs.read" => {
+            p.fs_read.push(path()?);
+            Ok(())
+        }
+        "fs.write" => {
+            p.fs_write.push(path()?);
+            Ok(())
+        }
+        "net.client" => {
+            p.net_client.push(net()?);
+            Ok(())
+        }
+        "net.server" => {
+            p.net_server.push(net()?);
+            Ok(())
+        }
+        "process.exit" => flag(&mut p.process_exit),
+        "process" => {
+            let v = need()?;
+            if !v.starts_with('/') {
+                return Err("process は絶対パス".into());
+            }
+            p.process.push(v.to_string());
+            Ok(())
+        }
+        "clock" => flag(&mut p.clock),
+        "random" => flag(&mut p.random),
+        _ => Err("知らない種類（console・env.args・env.get・fs.read・fs.write・net.client・net.server・process.exit・process・clock・random）".into()),
+    }
+}
+
 /// スクリプトの形の終了コード（ADR 0096 決定 2）。入口の宣言の戻り値の型が `Int` そのものなら、
 /// 戻り値の下位 8 ビット。`&Int`・別名・`String`・`Unit` などそれ以外は 0。
 /// 判定は戻り値の表示ではなく宣言の型で行う（参照は参照先をそのまま表示するので、表示では `Int` と区別できない）。
@@ -746,11 +820,31 @@ fn run(args: &[String], default_func: Option<&str>) -> ExitCode {
     let mut raw_argv = false;
     let mut trust_base: Vec<String> = vec![];
     let mut root: Option<String> = None;
+    let mut permissions = sigil::exec::Permissions::default();
     let mut i = 0;
     while matches!(
         args.get(i).map(String::as_str),
-        Some("--fs-double" | "--trace-drops" | "--trust-base" | "--root" | "--raw-argv")
+        Some(
+            "--fs-double" | "--trace-drops" | "--trust-base" | "--root" | "--raw-argv" | "--allow"
+        )
     ) {
+        if args[i] == "--allow" {
+            // 効果の許可（ADR 0096 決定 3）はスクリプトの形だけ。`sigil run` は許可の検査をしない従来の実行のまま。
+            if default_func.is_none() {
+                eprintln!("--allow はスクリプトの形（sigil [--allow ...] <ファイル> [引数...]）だけで使える");
+                return ExitCode::from(2);
+            }
+            let Some(spec) = args.get(i + 1) else {
+                eprintln!("--allow には 種類[=値] が要る");
+                return ExitCode::from(2);
+            };
+            if let Err(m) = parse_allow(&mut permissions, spec) {
+                eprintln!("--allow {spec}: {m}");
+                return ExitCode::from(2);
+            }
+            i += 2;
+            continue;
+        }
         if args[i] == "--raw-argv" {
             raw_argv = true;
             i += 1;
@@ -817,6 +911,8 @@ fn run(args: &[String], default_func: Option<&str>) -> ExitCode {
         trust_base,
         argv: argv.to_vec(),
         raw_argv,
+        // スクリプトの形は必ず許可を検査する（指定が無ければ全拒否）。許可はこの旗だけで広がる。
+        permissions: default_func.map(|_| permissions),
         ..Default::default()
     };
     if !doubles.is_empty() {
@@ -876,6 +972,11 @@ fn run(args: &[String], default_func: Option<&str>) -> ExitCode {
             sigil::exec::RunError::Stop(s) => {
                 show_drops(&f.drops);
                 eprintln!("{path}: {s}");
+                ExitCode::from(EXIT_ABNORMAL_STOP)
+            }
+            // 効果の許可がない拒否は、停止として報告する（ADR 0096 決定 3）。実行は始まっていない。
+            sigil::exec::RunError::Denied(m) => {
+                eprintln!("{path}: 効果の許可がない:\n{m}");
                 ExitCode::from(EXIT_ABNORMAL_STOP)
             }
             e @ sigil::exec::RunError::Module { .. } => {

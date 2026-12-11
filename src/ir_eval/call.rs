@@ -803,6 +803,18 @@ impl<'p> M<'p> {
             }
             EnvGet => {
                 let name = self.text_of(locals, &args[0]);
+                if self
+                    .perms
+                    .as_ref()
+                    .is_some_and(|p| !p.allows_env_name(&name))
+                {
+                    return Err(self
+                        .denied_stop(
+                            loc,
+                            &format!("環境変数 {name} を読む（--allow env.get={name} が必要）"),
+                        )
+                        .into());
+                }
                 // ネイティブの getenv と同じ名前の制限。差し替え表でも外部環境へフォールバックしない。
                 let value = if name.is_empty() || name.contains(['\0', '=']) {
                     None
@@ -816,6 +828,11 @@ impl<'p> M<'p> {
                     Some(s) => self.some(Val::Str(s.into())),
                     None => self.none(),
                 }
+            }
+            EnvArgs if self.perms.as_ref().is_some_and(|p| !p.env_args) => {
+                return Err(self
+                    .denied_stop(loc, "起動引数を読む（--allow env.args が必要）")
+                    .into());
             }
             EnvArgs => list_of(
                 self.argv
@@ -848,6 +865,7 @@ impl<'p> M<'p> {
             FsReadBytes => {
                 use super::binary_io as bio;
                 let path = self.text_of(locals, &args[0]);
+                self.check_fs_perm(&path, false, loc)?;
                 let max = self.read_int(locals, &args[1]);
                 let shadowed = self.fs_shadow.path_of(&path);
                 let result = bio::validate(&path, max).and_then(|cap| match &self.fs_bytes {
@@ -887,6 +905,7 @@ impl<'p> M<'p> {
             FsWriteBytes => {
                 use super::binary_io as bio;
                 let path = self.text_of(locals, &args[0]);
+                self.check_fs_perm(&path, true, loc)?;
                 let max = self.read_int(locals, &args[2]);
                 let (slot, field) = self.view(locals, &args[1]);
                 let shadowed = self.fs_shadow.path_of(&path);
@@ -924,6 +943,7 @@ impl<'p> M<'p> {
             }
             FsRead => {
                 let path = self.text_of(locals, &args[0]);
+                self.check_fs_perm(&path, false, loc)?;
                 if let Some(sp) = self.fs_shadow.path_of(&path) {
                     return match read_file_bounded(&sp.to_string_lossy()) {
                         Ok(text) => Ok(self.ok(Val::Str(text.into()))),
@@ -943,6 +963,7 @@ impl<'p> M<'p> {
             }
             FsWrite => {
                 let path = self.text_of(locals, &args[0]);
+                self.check_fs_perm(&path, true, loc)?;
                 let text = self.text_of(locals, &args[1]);
                 if let Some(sp) = self.fs_shadow.path_of(&path) {
                     return match std::fs::write(&sp, text.as_bytes()) {
@@ -1240,6 +1261,7 @@ impl<'p> M<'p> {
                 let a4 = self.read_int(locals, &args[5]);
                 let a5 = self.read_int(locals, &args[6]);
                 self.check_syscall(n, [a0, a1, a2, a3, a4, a5], loc)?;
+                self.check_syscall_perms(n, [a0, a1, a2, a3, a4, a5], loc)?;
                 let clock = match (n, a0) {
                     (SYS_CLOCK_GETTIME, CLOCK_REALTIME) => {
                         self.wall_clock.map(|t| t.map(|sec| (sec, 0)))
@@ -1472,6 +1494,141 @@ impl<'p> M<'p> {
             Some(StopKind::StdRequiresViolated),
             Some("未確保または範囲外の番地アクセス"),
         ))
+    }
+
+    /// 効果の許可が無いための停止（ADR 0096 決定 3）。`sigil run` と同じ形で報告される。
+    fn denied_stop(&self, loc: StopId, what: &str) -> E {
+        self.stop_at(
+            loc,
+            Some(StopKind::StdRequiresViolated),
+            Some(&format!("効果の許可がない: {what}")),
+        )
+    }
+
+    fn check_fs_perm(&self, path: &str, write: bool, loc: StopId) -> Result<(), Escape> {
+        match &self.perms {
+            Some(p) if !p.allows_fs(path, write) => {
+                let (kind, flag) = if write {
+                    ("書く", "fs.write")
+                } else {
+                    ("読む", "fs.read")
+                };
+                Err(self
+                    .denied_stop(
+                        loc,
+                        &format!("{path} を{kind}（--allow {flag}=<パス> が必要）"),
+                    )
+                    .into())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// `raw.syscall` の対象（パス・宛先・実行ファイル）の許可。`check_syscall` が引数の範囲を検査したあとに呼ぶ。
+    fn check_syscall_perms(&self, n: i64, a: [i64; 6], loc: StopId) -> Result<(), E> {
+        let Some(perms) = &self.perms else {
+            return Ok(());
+        };
+        // 相対パスは `dirfd` が AT_FDCWD のときだけ作業ディレクトリ基準で解決する。それ以外（ディレクトリの
+        // ハンドルからの相対）は、許可したディレクトリを開いて得たハンドルの配下に限るため、`..` を含むものを拒否する。
+        let fs_path = |this: &Self, dirfd: i64, addr: i64, write: bool| -> Result<(), E> {
+            let path = this.path_string(addr as usize);
+            if dirfd != -100 && !path.starts_with('/') {
+                if std::path::Path::new(&path)
+                    .components()
+                    .any(|c| matches!(c, std::path::Component::ParentDir))
+                {
+                    return Err(this.denied_stop(
+                        loc,
+                        &format!("{path}（ディレクトリのハンドルの外へ出る相対パス）"),
+                    ));
+                }
+                return Ok(());
+            }
+            if perms.allows_fs(&path, write) {
+                Ok(())
+            } else {
+                let (kind, flag) = if write {
+                    ("書く", "fs.write")
+                } else {
+                    ("読む", "fs.read")
+                };
+                Err(this.denied_stop(
+                    loc,
+                    &format!("{path} を{kind}（--allow {flag}=<パス> が必要）"),
+                ))
+            }
+        };
+        match n {
+            SYS_OPENAT => {
+                // O_ACCMODE（下位 2 ビット）が読み出し専用でない・O_CREAT・O_TRUNC・O_APPEND は書く扱い。
+                let write = a[2] & 3 != 0 || a[2] & (0o100 | 0o1000 | 0o2000) != 0;
+                fs_path(self, a[0], a[1], write)
+            }
+            SYS_MKDIRAT | SYS_UNLINKAT => fs_path(self, a[0], a[1], true),
+            SYS_NEWFSTATAT | SYS_READLINKAT => fs_path(self, a[0], a[1], false),
+            SYS_RENAMEAT => {
+                fs_path(self, a[0], a[1], true)?;
+                fs_path(self, a[2], a[3], true)
+            }
+            SYS_CONNECT | SYS_BIND | SYS_SENDTO => {
+                let (addr, len, server) = match n {
+                    SYS_CONNECT => (a[1], a[2], false),
+                    SYS_BIND => (a[1], a[2], true),
+                    // sendto の宛先（0 は接続済みの相手へ送る）。
+                    _ => {
+                        if a[4] == 0 {
+                            return Ok(());
+                        }
+                        (a[4], a[5], false)
+                    }
+                };
+                let sa = usize::try_from(addr)
+                    .map_err(|_| self.syscall_stop(loc, "raw.syscall: addr が負の番地"))?;
+                let byte = |i: usize| self.peek_u8(sa + i, loc);
+                let family = i64::from(u16::from_le_bytes([byte(0)?, byte(1)?]));
+                let port = u16::from_be_bytes([byte(2)?, byte(3)?]);
+                let ip = if family == AF_INET && len >= 8 {
+                    std::net::IpAddr::V4(std::net::Ipv4Addr::new(
+                        byte(4)?,
+                        byte(5)?,
+                        byte(6)?,
+                        byte(7)?,
+                    ))
+                } else if family == AF_INET6 && len >= 24 {
+                    let mut o = [0u8; 16];
+                    for (i, b) in o.iter_mut().enumerate() {
+                        *b = byte(8 + i)?;
+                    }
+                    std::net::IpAddr::V6(std::net::Ipv6Addr::from(o))
+                } else {
+                    return Err(self.denied_stop(loc, "宛先の形が分からない"));
+                };
+                if perms.allows_net(ip, port, server) {
+                    Ok(())
+                } else {
+                    let flag = if server { "net.server" } else { "net.client" };
+                    Err(self.denied_stop(
+                        loc,
+                        &format!("{ip}:{port}（--allow {flag}={ip}:{port} が必要）"),
+                    ))
+                }
+            }
+            n if n == super::process::SYS_SIGIL_SPAWN => {
+                // 子の起動。許可は `SIGIL_PROCESS_ALLOW`（標準ライブラリ側）と `--allow process=` の両方が要る。
+                let program = unsafe { *(a[0] as usize as *const usize) };
+                let program = self.path_string(program);
+                if perms.allows_process(&program) {
+                    Ok(())
+                } else {
+                    Err(self.denied_stop(
+                        loc,
+                        &format!("{program} を起動する（--allow process={program} が必要）"),
+                    ))
+                }
+            }
+            _ => Ok(()),
+        }
     }
 
     fn syscall_stop(&self, loc: StopId, msg: &str) -> E {

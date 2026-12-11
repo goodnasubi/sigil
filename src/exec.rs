@@ -87,6 +87,8 @@ pub enum RunError {
     Unsupported(String),
     /// 入口の指定の誤り（関数がない・引数の数が違う）。
     Entry(String),
+    /// 効果の許可がない（ADR 0096 決定 3）。実行の前に分かる拒否。実行は始まっていない。
+    Denied(String),
 }
 
 impl fmt::Display for RunError {
@@ -98,6 +100,7 @@ impl fmt::Display for RunError {
             RunError::Exit(code) => write!(f, " 終了コード {code}"),
             RunError::Unsupported(m) => write!(f, " 未対応: {m}"),
             RunError::Entry(m) => write!(f, " 入口の指定が誤り: {m}"),
+            RunError::Denied(m) => write!(f, " 効果の許可がない: {m}"),
         }
     }
 }
@@ -166,6 +169,37 @@ pub struct Options {
     /// `Some(Ok(nanos))` なら固定のナノ秒、`Some(Err(errno))` なら時計取得の失敗を注入する。
     /// `None`（既定）のときは実 OS の CLOCK_MONOTONIC を読む。
     pub monotonic_clock: Option<Result<i64, i64>>,
+    /// 効果の許可（ADR 0096 決定 3）。`Some` のとき、許可の無い効果は実行の前、または使った時点で拒否される
+    /// （既定全拒否）。`None` は許可の検査をしない従来の実行（`sigil run`・試験・ビルドの確認）。
+    /// スクリプトの形（`sigil <ファイル>`）は必ず `Some` にする。
+    pub permissions: Option<Permissions>,
+}
+
+/// 実行の開始時に明示する効果の許可（ADR 0096 決定 3）。空は全拒否。許可はプログラムの中には書けない。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Permissions {
+    /// 標準出力・標準エラー出力・標準入力（`console`）。
+    pub console: bool,
+    /// 起動引数を読む（`env.args`）。
+    pub env_args: bool,
+    /// 読んでよい環境変数の名前（`env.get`）。
+    pub env_names: Vec<String>,
+    /// 読んでよいファイル・ディレクトリ（`fs.read`。ディレクトリは配下を含む）。
+    pub fs_read: Vec<std::path::PathBuf>,
+    /// 書いてよいファイル・ディレクトリ（`fs.write`。ディレクトリは配下を含む）。
+    pub fs_write: Vec<std::path::PathBuf>,
+    /// 接続してよい相手（`net.client`。`IP:ポート`・`localhost:ポート`）。
+    pub net_client: Vec<String>,
+    /// 待ち受けてよい宛先（`net.server`。`IP:ポート`・`localhost:ポート`）。
+    pub net_server: Vec<String>,
+    /// 自分を終了する（`process.exit`。他のプロセスの起動は許さない）。
+    pub process_exit: bool,
+    /// 起動してよい実行ファイル（`process`。絶対パスの完全一致。`SIGIL_PROCESS_ALLOW` も許す場合だけ通る）。
+    pub process: Vec<String>,
+    /// 時刻を読む・待つ（`clock`）。
+    pub clock: bool,
+    /// 乱数を得る（`random`）。
+    pub random: bool,
 }
 
 impl Options {
@@ -196,6 +230,7 @@ impl Default for Options {
             embedded_roots: Vec::new(),
             wall_clock: None,
             monotonic_clock: None,
+            permissions: None,
         }
     }
 }

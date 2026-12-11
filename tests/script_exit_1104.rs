@@ -33,8 +33,23 @@ impl Script {
     }
 
     fn sigil(&self, args: &[&str]) -> Output {
+        // スクリプトの形は既定で効果が全拒否（#1110）。この試験は出力・終了コードを確かめるので、
+        // 使う効果をまとめて許可する（許可そのものの試験は script_allow_1110.rs）。
+        let allow: &[&str] = if args.first() == Some(&"run") {
+            &[]
+        } else {
+            &[
+                "--allow",
+                "console",
+                "--allow",
+                "env.args",
+                "--allow",
+                "process.exit",
+            ]
+        };
         Command::new(SIGIL)
             .current_dir(&self.root)
+            .args(allow)
             .args(args)
             .output()
             .unwrap()

@@ -35,8 +35,23 @@ impl Script {
     }
 
     fn sigil(&self, args: &[&str]) -> Output {
+        // スクリプトの形は既定で効果が全拒否（#1110）。この試験は出力・終了コードを確かめるので、
+        // 使う効果をまとめて許可する（許可そのものの試験は script_allow_1110.rs）。
+        let allow: &[&str] = if args.first() == Some(&"run") {
+            &[]
+        } else {
+            &[
+                "--allow",
+                "console",
+                "--allow",
+                "env.args",
+                "--allow",
+                "process.exit",
+            ]
+        };
         Command::new(SIGIL)
             .current_dir(&self.root)
+            .args(allow)
             .args(args)
             .output()
             .unwrap()
@@ -89,14 +104,10 @@ fn executable_script_uses_the_shebang() {
         .arg("41")
         .output()
         .unwrap();
-    // 戻り値 42 は終了コードになり、標準出力へは出ない（ADR 0096 決定 2、P3-1b）。
-    assert_eq!(
-        output.status.code(),
-        Some(42),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(output.stdout, b"41\n");
+    // 先頭行（`#!`）は許可を与えない。`console` の許可がないので、実行前に止まる（ADR 0096 決定 3、P3-1c）。
+    assert_eq!(output.status.code(), Some(70));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("効果の許可がない"));
+    assert!(output.stdout.is_empty());
 }
 
 #[test]

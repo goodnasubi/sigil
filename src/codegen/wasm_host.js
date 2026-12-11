@@ -184,9 +184,20 @@ function wcall(tid, clos, a, b) {
   return { value: v };
 }
 
-function strNew(s) {
+function uiBuildValue(write) {
+  const allocation = wasmBoundaryAlloc((ptr) => inWasm(() => H.ex.ui_free(ptr)));
+  try {
+    const ptr = write(allocation);
+    allocation.transfer();
+    return ptr;
+  } finally {
+    allocation.release();
+  }
+}
+
+function strNew(s, allocation) {
   const bytes = new TextEncoder().encode(s);
-  const blk = inWasm(() => H.ex.ui_str_alloc(bytes.length));
+  const blk = allocation.alloc((size) => inWasm(() => H.ex.ui_str_alloc(size)), bytes.length);
   const addr = H.ex.ui_str_data(blk);
   new Uint8Array(H.mem.buffer, addr, bytes.length).set(bytes);
   return blk;
@@ -197,6 +208,9 @@ function readStr(addr, len) {
 }
 
 function failOf(e) {
+  if (e instanceof WasmBoundaryExhausted) {
+    return { kind: "stop", message: "ResourceExhausted（<ui>）", stop: wasmBoundaryStop("<ui>") };
+  }
   if (e instanceof HostFailure) return { kind: "host", message: e.message };
   return { kind: "internal", message: e instanceof InternalError ? e.message : String(e) };
 }
@@ -210,7 +224,7 @@ function uiStep(m, h) {
     if (h.kind === "input" || h.kind === "check") {
       const got = uiReadInput(h);
       if (got.fail) return got.fail;
-      const arg = h.kind === "check" ? (got.v ? 1 : 0) : strNew(got.v);
+      const arg = h.kind === "check" ? (got.v ? 1 : 0) : uiBuildValue((a) => strNew(got.v, a));
       const r = wcall(h.a.tid, h.a.v, arg, 0);
       if (r.fail) return r.fail;
       ev = r.value;
@@ -370,12 +384,12 @@ function blockRead(di, p, depth) {
   }
 }
 
-function walloc(n) {
-  return inWasm(() => H.ex.ui_alloc(n));
+function walloc(n, allocation) {
+  return allocation.alloc((size) => inWasm(() => H.ex.ui_alloc(size)), n);
 }
 
 // 値 `x` を番地 `addr` の欄へ書く（所有ブロックは新しく作る）。
-function slotWrite(di, addr, x) {
+function slotWrite(di, addr, x, allocation) {
   const d = TYS[di];
   switch (d.k) {
     case "int": mview().setBigInt64(addr, x, true); return;
@@ -383,39 +397,39 @@ function slotWrite(di, addr, x) {
     case "bool": mview().setInt32(addr, x ? 1 : 0, true); return;
     case "unit": return;
     default: {
-      const p = blockWrite(di, x);
+      const p = blockWrite(di, x, allocation);
       mview().setInt32(addr, p, true);
     }
   }
 }
 
-function blockWrite(di, x) {
+function blockWrite(di, x, allocation) {
   const d = TYS[di];
   switch (d.k) {
-    case "str": return strNew(x);
+    case "str": return strNew(x, allocation);
     case "list": {
       const n = x.length;
-      const hdr = walloc(16);
-      const buf = n > 0 ? walloc(8 * n) : 0;
+      const hdr = walloc(16, allocation);
+      const buf = n > 0 ? walloc(8 * n, allocation) : 0;
       const v = mview();
       v.setInt32(hdr, n, true);
       v.setInt32(hdr + 4, n, true);
       v.setInt32(hdr + 8, buf, true);
-      for (let i = 0; i < n; i++) slotWrite(d.e, buf + 8 * i, x[i]);
+      for (let i = 0; i < n; i++) slotWrite(d.e, buf + 8 * i, x[i], allocation);
       return hdr;
     }
     case "tuple":
     case "struct": {
-      const p = walloc(8 + 8 * d.e.length);
+      const p = walloc(8 + 8 * d.e.length, allocation);
       mview().setInt32(p, 0, true);
-      d.e.forEach((e, i) => slotWrite(e, p + 8 + 8 * i, x[i]));
+      d.e.forEach((e, i) => slotWrite(e, p + 8 + 8 * i, x[i], allocation));
       return p;
     }
     case "enum": {
       const arm = d.v[x.a];
-      const p = walloc(8 + 8 * arm.e.length);
+      const p = walloc(8 + 8 * arm.e.length, allocation);
       mview().setInt32(p, x.a, true);
-      arm.e.forEach((e, i) => slotWrite(e, p + 8 + 8 * i, x.f[i]));
+      arm.e.forEach((e, i) => slotWrite(e, p + 8 + 8 * i, x.f[i], allocation));
       return p;
     }
     default:
@@ -440,7 +454,7 @@ function clientRefineW(hh, ci, v0) {
         case "float": arg = v; break;
         case "bool": arg = v ? 1 : 0; break;
         case "unit": arg = 0; break; // 検査の関数は `Unit` の引数を持たない（値は使われない）
-        default: arg = blockWrite(d.d, v);
+        default: arg = uiBuildValue((a) => blockWrite(d.d, v, a));
       }
       H.stopG.value = 0;
       const p = inWasm(() => hh.ex[d.f](arg));
@@ -481,14 +495,14 @@ function clientRefineW(hh, ci, v0) {
 }
 
 // `Result<Resp, ClientError>` のブロック（`Ok` は腕 0、`Err` は腕 1。`ClientError` の腕は共有の `CLIENT_ERR`）。
-function resultBlock(site, res) {
-  const p = walloc(16);
+function resultBlock(site, res, allocation) {
+  const p = walloc(16, allocation);
   mview().setInt32(p, res.a, true);
   if (res.a === 0) {
-    slotWrite(site.resp, p + 8, res.f[0]);
+    slotWrite(site.resp, p + 8, res.f[0], allocation);
   } else {
     const e = res.f[0];
-    const q = walloc(e.f.length > 0 ? 16 : 8);
+    const q = walloc(e.f.length > 0 ? 16 : 8, allocation);
     const v = mview();
     v.setInt32(q, e.a, true);
     if (e.f.length > 0) v.setBigInt64(q + 8, e.f[0], true);
@@ -529,7 +543,7 @@ function clientCompleteW(m, fid, site, res) {
       let rc = 0;
       if (res.a === 0 && site.chk >= 0) rc = clientRefineW(hh, site.chk, res.f[0]);
       if (rc === 1) res = { a: 1, f: [{ a: CLIENT_ERR.decode, f: [] }] };
-      const r = rc.fail ? rc : wcall(f.tid, f.ptr, resultBlock(site, res), 0);
+      const r = rc.fail ? rc : wcall(f.tid, f.ptr, uiBuildValue((a) => resultBlock(site, res, a)), 0);
       fnDropped = true;
       dropVal(hh, f.tid, f.ptr);
       if (r.fail) fail = r.fail;

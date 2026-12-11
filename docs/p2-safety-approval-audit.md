@@ -11,10 +11,10 @@
 
 **P2 の完了宣言の可否は、本書では判定しない。** 照合の結果は次のとおり。
 
-- Issue #1081 の照合時点では、要求項目 62 件のうち確認済み 42・未確認 13・該当なし 7。Issue #1083 の追補後は確認済み 46・未確認 9・該当なし 7。Issue #1085 の追補後は確認済み 49・未確認 6・該当なし 7。Issue #1087 の追補（U-1・U-9）後は **確認済み 54**・**未確認 1**・**該当なし 7**。
+- Issue #1081 の照合時点では、要求項目 62 件のうち確認済み 42・未確認 13・該当なし 7。Issue #1083 の追補後は確認済み 46・未確認 9・該当なし 7。Issue #1085 の追補後は確認済み 49・未確認 6・該当なし 7。Issue #1087 の追補（U-1・U-9）後は確認済み 54・未確認 1・該当なし 7。Issue #1089 の追補（U-8）後は **確認済み 55**・**未確認 0**・**該当なし 7**。
 - マージ済みの関連 PR **117 件**（ADR 起草 6 件、各段の実装・試験・文書 111 件）の全件に、**作者と別系統のレビュー承認の記録があり**、記録が指す head と最終 head が一致する（4 件は §5 の注記）。head の check-run は全件が成功またはスキップ（§5）。
 - 所有者の明示承認が要る 3 つのマージ・開始（H4 の開始、ADR 0088 のマージ、PR #1009 のマージ）は、いずれも PR・Issue のコメントに承認の記録がある（§2.5）。
-- 追補後の**未確認 1 件**（U-8）の内訳と次に必要な確認は §3 に記録した。U-1 は解消済み（CODEOWNERS 対象の PR 6 件に関する要求 4 件。所有者の追認）。
+- U-1〜U-10 の追補結果と、確認済みの項目に残る限界を §3 に記録した。P2 の完了宣言の再判定は別段で行う。
 
 ## 1. 照合の方法と限界
 
@@ -90,7 +90,7 @@
 | P4-3 | 実装の全 PR が別系統の承認と CI 緑 | 確認済み | #916・#918・#920・#922・#924・#928・#931〜#934・#936・#938・#940 と、その後の Wasm・JS 出力の関連 PR（§5。承認記録なし 0 件） |
 | P4-4 | `'wasm-unsafe-eval'` は `.wasm` がある場合の `text/html` 応答だけで、`'unsafe-eval'`・`'unsafe-inline'`・外部オリジンを許さない（ADR 0041 補足の規則 2〜4） | 確認済み | 実装の PR [#924](https://github.com/goodnasubi/sigil/pull/924) が Muse 系統の承認でマージ（§5）。補足 ADR 自身の判定は P3-2 のとおり未実施 |
 | P4-5 | Wasm の生成物の検証・改ざん拒否・黙って JS へ切り替えない（ADR 0042 決定 7） | 確認済み | 上位の記録 §2 P2-4 の行（`tests/wasm_cli_923.rs`、`.wasm` を 1 バイト足すと SHA-256 不一致で `mount` が失敗することを実ブラウザで確認） |
-| P4-6 | 停止（スタック枯渇・`memory.grow` 失敗・`internal`）の区別 | 未確認 | 上位の記録 §2 P2-4 が「一部」とし、既知の限界を記録している（ホスト側の割り当てだけで予備域を使い切る経路は、停止の種類より先に `unreachable`（`internal`）に当たる。PR #940 と Issue #1070 の測定）。限界の解消は未了 |
+| P4-6 | 停止（スタック枯渇・`memory.grow` 失敗・`internal`）の区別 | 確認済み | `wasm_exhaust_935`・`wasm_ui_entry_reset_939` に加え、Issue #1089 の `wasm_boundary_exhaust_1089` で入口引数の割り当て枯渇を `ResourceExhausted` として返し、全解放と同一インスタンスの再利用を確認する。残る内部 trap の範囲は [ADR 0042](decisions/0042-p2-4-wasm-output.md) と上位の記録 §2 P2-4 に記録 |
 
 ### 2.5 P2-5 仕様レビュー IDE（ADR 0043・0085〜0094）
 
@@ -130,7 +130,7 @@
 
 ## 3. 未確認の一覧と、次に必要な確認
 
-Issue #1081 で挙げた U-1〜U-10 に Issue #1083 の追補結果を反映した。件数は §2 の要求 ID 単位で数える。
+Issue #1081 で挙げた U-1〜U-10 に Issue #1083・#1085・#1087・#1089 の追補結果を反映した。件数は §2 の要求 ID 単位で数える。
 
 | ID | 内容 | 追補結果と次に必要な確認 |
 |---|---|---|
@@ -141,7 +141,7 @@ Issue #1081 で挙げた U-1〜U-10 に Issue #1083 の追補結果を反映し�
 | U-5（P5-6） | ADR 0089 の判定の入出力原本が `records/` に無い | **解消**（Issue #1085）。見張り側 `hidden_files` に原本があり、`records/` に収録した。[ADR 0089](decisions/0089-process-run-spawn-primitive.md#判定入出力の所在u-5) の採用案・確率との一致を確認した。`workspace_api` は 0.43 対 0.40 の接戦で `confidence` 0.14 と低い点を ADR に注記した |
 | U-6（P5-14） | ADR 0094 の当初の判定対象外 2 点（決定 5、空虚な証明） | **解消**。[段 1 #1043](https://github.com/goodnasubi/sigil/pull/1043#issuecomment-7587437341) と [段 2 #1045](https://github.com/goodnasubi/sigil/pull/1045#issuecomment-7588233415) の空虚な証明の扱い、および [段 4 #1050](https://github.com/goodnasubi/sigil/pull/1050#issuecomment-7590012469) の CLI・LSP・IDE 間の一致試験から、暫定案の採用を確認した。[ADR 0094](decisions/0094-contract-prover-adoption.md#当初の判定対象外-2-点の採用確認)への追記に根拠を示した |
 | U-7（P1-4） | P2-1 の許可一覧の網羅性の逐項確認が未実施（上位の記録 §2 P2-1 の行にも既出） | **解消**（Issue #1085）。[許可一覧と試験事例の対応表](p2-js-allowlist-correspondence.md)で全項目に正常例、失敗のある操作に失敗例を対応づけた。分岐ごとの網羅度は限界として残す |
-| U-8（P4-6） | Wasm の停止の区別の限界（ホスト側の割り当てで予備域を使い切る経路は `internal` の `unreachable`） | 境界側の回復処理の設計を含む別 Issue（上位の記録 §4 候補 6） |
+| U-8（P4-6） | Wasm の停止の区別の限界（ホスト側の割り当てで予備域を使い切る経路は `internal` の `unreachable`） | **解消**（Issue #1089）。境界側の回復を実装し、34 ページ固定で 60,000 ASCII バイトの文字列 20 個を入口に渡す測定ケースを `tests/wasm_boundary_exhaust_1089.rs` に固定した。境界での `ResourceExhausted`、`live_blocks = 0`、同じインスタンス・入口での後続呼び出しの成功を確認する。設計の根拠は [Issue #1089 の決定記録](https://github.com/goodnasubi/sigil/issues/1089#issuecomment-7610290025) |
 | U-9（P5-21） | Firefox・WebKit での IDE 表示 | **解消**（Issue #1087）。判断の手順（理念 → typesafe-ai jev-1.13.0）を見張りが代行し、A「必要。`ide_*` 試験を Firefox・WebKit でも実行できるよう拡張し、CI `browser` ジョブで緑を確認」が確率 0.72・confidence 0.58 だった（B 不要 0.02、C 保留 0.26。[記録](https://github.com/goodnasubi/sigil/issues/1087#issuecomment-7609184843)、入出力は見張り側 `hidden_files` の `typesafe-u9-necessity-20261211-{input,output}.json`）。`ide_*` 試験のドライバーが `SIGIL_IDE_BROWSER` でエンジンを選べるようにし、CI `browser` ジョブに Firefox・WebKit の実行を足した。[run 48709181472](https://github.com/goodnasubi/sigil/actions/runs/48709181472)・[job 149727951575](https://github.com/goodnasubi/sigil/actions/runs/48709181472/job/149727951575)、head `7a997ee`で緑（Firefox・WebKit とも `ide_*` 7 ファイル全件成功） |
 | U-10（P5-7） | `process.run` の 3 者の差分試験（許可表との突き合わせ）が `tests/` に見つからない | **解消**（Issue #1085）。`tests/process_syscall_table_1085.rs` を追加した（4 件）。ネイティブ側の擬似番号の `-ENOSYS` は `PARITY` を通じた間接の確認 |
 

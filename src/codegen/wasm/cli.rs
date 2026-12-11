@@ -399,7 +399,12 @@ fn loader_text(wasm_name: &str, bytes: &[u8], trace_drops: bool, ui: bool) -> St
         let ex = "export async function mount(rootElement, host) {\n  const l = await load(host);\n  return l.mount(rootElement, host);\n}\n";
         (host, body, ex)
     } else {
-        let body = include_str!("../wasm_boundary.js").to_string();
+        let body = concat!(
+            include_str!("alloc.js"),
+            "\n",
+            include_str!("../wasm_boundary.js")
+        )
+        .to_string();
         (String::new(), body, "")
     };
     let sha = sha256_hex(bytes);

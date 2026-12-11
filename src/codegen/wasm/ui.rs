@@ -330,13 +330,54 @@ pub fn ui_clone(pg: &Prog) -> Fx {
     fx(&[I32, I32], &[I32], &[], a)
 }
 
-/// export `ui_str_alloc(len) -> block`: 長さ `len` バイトの `String` のブロック（中身は host が `ui_str_data` の番地へ書く）。
-pub fn str_alloc(pg: &Prog) -> Fx {
+/// 境界からの割り当て（`bd_alloc`・`ui_alloc`、または文字列の `*_str_alloc`）。
+/// 確保できなければ 0 を返す。文字列では確保できたときだけ長さを置く。
+pub fn host_alloc(pg: &Prog, string: bool) -> Fx {
     let mut a = Asm::new();
-    a.lget(0).i32c(8).i32_add().call(pg.ib + F_ALLOC).lset(1);
-    a.lget(1).lget(0).i32_store(0);
+    let header = if string { 8 } else { 0 };
+    // サイズ階級の上限を先に確かめ、ヘッダーを加えるときの i32 の折り返しも防ぐ。
+    a.lget(0)
+        .i32c(MAX_BLOCK_BYTES - 8 - header)
+        .i32_gt_u()
+        .if_(VOID)
+        .i32c(0)
+        .ret()
+        .end();
+    a.i32c(SOFT_BOUNDARY).gset(G_SOFT);
+    a.lget(0)
+        .i32c(header)
+        .i32_add()
+        .call(pg.ib + F_ALLOC)
+        .lset(1);
+    a.i32c(0).gset(G_SOFT);
+    if string {
+        a.lget(1).if_(VOID);
+        a.lget(1).lget(0).i32_store(0);
+        a.end();
+    }
     a.lget(1);
     fx(&[I32], &[I32], &[I32], a)
+}
+
+/// 未受け渡しの境界ブロックを逆順で解放する。割り当て領域の末尾なら、サイズ階級に固定せず巻き戻す。
+pub fn host_free(pg: &Prog) -> Fx {
+    let mut a = Asm::new();
+    a.lget(0).i32c(8).i32_sub().lset(1);
+    a.lget(1)
+        .i32c(1)
+        .lget(1)
+        .i32_load(0)
+        .i32_shl()
+        .i32_add()
+        .gget(G_BUMP)
+        .i32_eq()
+        .if_(VOID);
+    a.lget(1).gset(G_BUMP);
+    a.gget(G_LIVE).i32c(1).i32_sub().gset(G_LIVE);
+    a.else_();
+    a.lget(0).call(pg.ib + F_FREE);
+    a.end();
+    fx(&[I32], &[], &[I32], a)
 }
 
 /// export `ui_str_data(block) -> addr`: `String` のブロックの中身の番地。

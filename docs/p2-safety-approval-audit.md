@@ -5,21 +5,16 @@
 - **作成日**: 2026-12-11（JST）
 - **作成環境**: Claude Code（クラウドコンテナ）。GitHub は `gh api`（REST）で照会した
 - **上位の記録**: [P2 完了条件の検証記録](p2-completion-check.md)（§3 項目 5・§4 から本書を参照する）
-- **この記録がしないこと**: P2 の完了宣言の再判定。不足の修正。試験・CI の再実行（試験の通過は上位の記録 §1 の CI 実績に拠る）
+- **追補**: [Issue #1083](https://github.com/goodnasubi/sigil/issues/1083)（2026-12-11 JST、Codex Cloud）。U-2〜U-6 の記録・判定を更新した。試験・CI の通過は上位の記録 §1 の実績に拠る。
 
 ## 0. 結論
 
 **P2 の完了宣言の可否は、本書では判定しない。** 照合の結果は次のとおり。
 
-- 要求項目 **62 件**のうち、**確認済み 42**・**未確認 13**・**該当なし 7**。
+- Issue #1081 の照合時点では、要求項目 62 件のうち確認済み 42・未確認 13・該当なし 7。Issue #1083 の追補後は **確認済み 46**・**未確認 9**・**該当なし 7**。
 - マージ済みの関連 PR **117 件**（ADR 起草 6 件、各段の実装・試験・文書 111 件）の全件に、**作者と別系統のレビュー承認の記録があり**、記録が指す head と最終 head が一致する（4 件は §5 の注記）。head の check-run は全件が成功またはスキップ（§5）。
 - 所有者の明示承認が要る 3 つのマージ・開始（H4 の開始、ADR 0088 のマージ、PR #1009 のマージ）は、いずれも PR・Issue のコメントに承認の記録がある（§2.5）。
-- **未確認 13 件**は §3 に 10 群にまとめ、次に必要な確認を付けた。主なものは次の 3 群。
-  1. **CODEOWNERS 対象のファイルを変えた PR 6 件**（#886・#900・#908・#910・#1012・#1036）に、所有者の承認記録が見つからなかった（AGENTS.md「セキュリティ関連」は CODEOWNERS の承認を必須とする）。
-  2. **typesafe-ai の正式判定が記録上「未実施」のまま**の ADR（ADR 0041 の CSP 補足、ADR 0092）と、入出力が `records/` にない ADR（0089）。
-  3. **ADR の状態表記が実態と食い違う**もの（0038〜0043 の「別系統のレビュー前」、索引の 0042・0043「正式判定は未実施」）。
-
-見つかった不足は、この Issue の範囲では修正していない（§4）。
+- 追補後の**未確認 9 件**の内訳と次に必要な確認は §3 に記録した。U-1 は CODEOWNERS 対象の PR 6 件に関する要求 4 件をまとめたもの。
 
 ## 1. 照合の方法と限界
 
@@ -39,14 +34,14 @@
 
 ## 2. 要求項目と照合の結果
 
-判定は 確認済み／未確認／該当なし。`§5` は末尾の PR 台帳、`§1`〜`§2`（コロン付きでない）は上位の記録 [p2-completion-check.md](p2-completion-check.md) の節。
+判定は確認済み／未確認／該当なし。U-2〜U-6 は Issue #1083 の追補を反映した。`§5` は末尾の PR 台帳、`§1`〜`§2`（コロン付きでない）は上位の記録 [p2-completion-check.md](p2-completion-check.md) の節。
 
 ### 2.1 全段共通
 
 | ID | 要求（出どころ） | 判定 | 根拠 |
 |---|---|---|---|
 | C-1 | 各段の個別 ADR 6 本（0038〜0043）の起草 PR が、作者と別系統のレビュー承認でマージされた（AGENTS.md「ADR の追加・変更」） | 確認済み | [#554](https://github.com/goodnasubi/sigil/pull/554)（0038）・[#556](https://github.com/goodnasubi/sigil/pull/556)（0039）・[#558](https://github.com/goodnasubi/sigil/pull/558)（0040）は Claude 系統の承認、[#563](https://github.com/goodnasubi/sigil/pull/563)（0041）・[#566](https://github.com/goodnasubi/sigil/pull/566)（0042）・[#568](https://github.com/goodnasubi/sigil/pull/568)（0043）は Codex Cloud の「重大な指摘なし」。いずれも最終 head と一致（§5） |
-| C-2 | 各 ADR の本文が、レビュー・判定の実績と食い違わない状態表記である（ADR 0042「状態」: 別系統のレビュー未了のため「提案」のまま、承認へ進めない） | 未確認 | 0038〜0042 の「状態」行は「別系統のレビュー前」のまま。ADR 0042 の本文は、レビュー（Codex、[#566](https://github.com/goodnasubi/sigil/pull/566) の記録）が済んだ後も「別系統のレビューは未了」と読める。索引の 0042・0043 の行は「正式判定は未実施」だが、本文には実施済みの記録がある（上位の記録 §5 にも既出）。レビューの承認自体は C-1 で確認済みで、食い違うのは状態の表記 |
+| C-2 | 各 ADR の本文・索引がレビューと判定の実績に合う状態表記である | 確認済み | ADR 0038〜0043 に起草 PR の承認根拠（C-1・§5）を明記し、[索引](decisions/README.md)の 0042・0043 行を本文の正式判定の記録とそろえた（§3 U-2） |
 | C-3 | AST／SIR の契約変更は、変更だけの小さい PR を単独で出し、`contract-change` ラベルを付ける（AGENTS.md「触ってはいけないファイル」） | 確認済み | 2026-11-16 以降の `src/ir.rs` の P2 関連の変更は [#890](https://github.com/goodnasubi/sigil/pull/890)（P2-2、2 コミット）と [#907](https://github.com/goodnasubi/sigil/pull/907)（P2-3）だけ。どちらも `contract-change` ラベル付きで、Muse 系統の承認がある（§5）。`src/ast.rs` の変更は無い。2026-11-21・11-23 の `src/ir.rs` の変更（ADR 0055 第 1 段、起動引数）は P2 の段の PR ではない |
 | C-4 | 依存を足さない。`Cargo.toml`・`Cargo.lock` を変えない（AGENTS.md。ADR 0039〜0043 の「影響」: 新しい依存・信頼基盤の包括承認ではない） | 確認済み | 2026-11-16 以降、両ファイルを変えたコミットは無い（GitHub のコミット履歴、パス指定） |
 | C-5 | `src/limits.rs` を変えない（人間のみ） | 確認済み | 2026-11-16 以降、変更したコミットは無い（同上）。ADR 0088 決定 4 も「上限は既定の変更で緩められない」とし、実装 Issue（[#898](https://github.com/goodnasubi/sigil/issues/898)・[#901](https://github.com/goodnasubi/sigil/issues/901)・[#909](https://github.com/goodnasubi/sigil/issues/909)）は範囲外と明記している |
@@ -55,7 +50,7 @@
 | C-8 | P1 の外部公開前の残課題（#547〜#552）を、P2 の開始によって解決済みと扱わない（ADR 0038 決定 4・本文 4） | 確認済み | #547〜#552 は 2026-11-21〜22 にそれぞれの Issue の作業（上限表の改訂、ファジング、定数時間の計測、CODEOWNERS、運用判断の記録）でクローズ済み。追跡の [#659](https://github.com/goodnasubi/sigil/issues/659) は照会時もオープン。P2 の開始を理由にしたクローズは無い |
 | C-9 | 本 ADR 群は外部公開・新しい認証方式・新しい信頼基盤の承認ではない（ADR 0038 決定 4、0039〜0041 の「影響」） | 確認済み | 上記 C-4・C-5・C-8 と、外部公開の対策（レート制限・公開版からの除去）が [#659](https://github.com/goodnasubi/sigil/issues/659) でオープンのままであること。P2 の PR に外部公開の承認を主張するものは見つからなかった |
 | C-10 | 関連 PR の全件に、作者と別系統のレビュー承認と CI 緑（AGENTS.md「レビューとマージ」） | 確認済み | §5 の台帳 117 件。承認記録なしが 0 件、作者と同系統の承認が 0 件、head の check-run が失敗のものが 0 件。注記 4 件（承認後の docs のみの追加コミット 2 件、head の記載なし 1 件、条件付き承認の確定 1 件） |
-| C-11 | 判断が要る場面は、判断の手順（理念 → typesafe-ai 正式判定 → 判断がつかない場合だけ人間）で決める（AGENTS.md「判断の手順」） | 確認済み | 各 ADR の「正式判定の記録」と、各 Issue・PR の決定記録（個別は各段の項目）。判定が「未実施」のままの例外は §3 の U-3・U-4・U-5 |
+| C-11 | 判断が要る場面は、判断の手順（理念 → typesafe-ai 正式判定 → 判断がつかない場合だけ人間）で決める（AGENTS.md「判断の手順」） | 確認済み | 各 ADR の「正式判定の記録」と、各 Issue・PR の決定記録（個別は各段の項目）。記録・判定の追補と残る確認は §3 U-2〜U-6 |
 
 ### 2.2 P2-1 JavaScript 出力（ADR 0039）
 
@@ -84,7 +79,7 @@
 | ID | 要求（出どころ） | 判定 | 根拠 |
 |---|---|---|---|
 | P3-1 | ADR 0041 の起草の別系統レビューと typesafe-ai 正式判定の記録 | 確認済み | C-1（[#563](https://github.com/goodnasubi/sigil/pull/563)、Codex Cloud）。ADR 0041 の「正式判定の記録」 |
-| P3-2 | ADR 0041 の補足（静的配信の CSP `'wasm-unsafe-eval'`・`.wasm` の MIME、[#914](https://github.com/goodnasubi/sigil/pull/914)）の判断の手順 | 未確認 | 補足の本文が「typesafe-ai による正式判定は…**未実施**。判定を経ていない起草者の案」と書き（問いは Q1・Q2 の 2 つ）、判定結果を追記した記録を見つけられなかった。[#913 の決定記録](https://github.com/goodnasubi/sigil/issues/913#issuecomment-7511545544)の判定は担当決めのもの。別系統の承認は [#914](https://github.com/goodnasubi/sigil/pull/914) にある（§5） |
+| P3-2 | ADR 0041 の補足（静的配信の CSP と .wasm の MIME）の判断の手順 | 確認済み | 別系統承認は [#914](https://github.com/goodnasubi/sigil/pull/914)（§5）。Issue #1083 で CSP の Q1・Q2 の正式判定を行い、暫定案と一致した。判定の入出力は [ADR 0041 の判定記録](decisions/0041-p2-3-fullstack.md#判断の手順の記録) から参照できる（§3 U-3） |
 | P3-3 | SIR の契約変更を単独 PR で出した | 確認済み | C-3（[#907](https://github.com/goodnasubi/sigil/pull/907)） |
 | P3-4 | 受信データを信頼せず、不正・認証失敗・上限超過を固定エラーで拒否し、秘密を配信物に含めない（ADR 0041 決定 3・7） | 確認済み | 上位の記録 §2 P2-3 の行 2・3（`tests/fullstack_911.rs`、PR #910・#912）。生成物の秘密混入走査あり |
 | P3-5 | ブラウザに署名鍵を渡さない（ADR 0038 決定 4） | 確認済み | `tests/fullstack_bearer_browser_1001.rs` の冒頭に「鍵もトークンも入らない（入力欄から受け取る）」とあり、署名はテスト側（ホスト）。[#1002](https://github.com/goodnasubi/sigil/pull/1002) が Muse 系統の承認でマージ。直接接続の再確認は [#1067](https://github.com/goodnasubi/sigil/pull/1067) |
@@ -106,15 +101,15 @@
 | P5-3 | **段 4（Sigil 製 IDE への移行）の開始は、客観条件 4 つが揃い、かつ所有者が明示承認した場合だけ**（ADR 0085 決定 3） | 確認済み | 所有者の明示承認: [Issue #1003 のコメント](https://github.com/goodnasubi/sigil/issues/1003#issuecomment-7563766203)（2026-12-10 04:49 JST の「H4 承認します。」を見張り側が転記）。条件 2（ADR 0087、[#1004](https://github.com/goodnasubi/sigil/pull/1004)）と条件 3 の照合記録（[#1005](https://github.com/goodnasubi/sigil/pull/1005)）は Muse 系統の承認でマージ。**条件 3（DTO が連続 2 段以上の工房段で破壊的変更なし）は未成立のまま、所有者が照合報告を受けたうえで承認した**（同コメントに明記）。条件 4 のうち P2-3 の未確認（Bearer のブラウザ操作、コンテナ内ブラウザ）は [#1002](https://github.com/goodnasubi/sigil/pull/1002) で確認済みに変わった。P2-4 の「一部」2 行と、ブラウザからコンテナへの直接接続は所有者が留保として受け入れた（その後の直接接続は [#1067](https://github.com/goodnasubi/sigil/pull/1067)） |
 | P5-4 | **ADR 0088（`process.run`）のマージは「要承認」**（ADR 0088 決定 6） | 確認済み | [#1008](https://github.com/goodnasubi/sigil/pull/1008) に所有者承認の記録（[コメント](https://github.com/goodnasubi/sigil/pull/1008#issuecomment-7571071236)、2026-12-10 09:54 JST、head `409effdd`）と、Muse 系統の別系統承認（[コメント](https://github.com/goodnasubi/sigil/pull/1008#issuecomment-7571039092)）。[Issue #1007](https://github.com/goodnasubi/sigil/issues/1007#issuecomment-7571078547) にも同じ記録 |
 | P5-5 | **spawn プリミティブ・許可表（`raw.syscall`）を変える実装のマージは「要承認」。H4 の承認は代わりにならない**（ADR 0088 決定 6、ADR 0089 決定 7） | 確認済み | [#1009](https://github.com/goodnasubi/sigil/pull/1009) に所有者承認の記録（[コメント](https://github.com/goodnasubi/sigil/pull/1009#issuecomment-7574209039)、2026-12-10 12:42 JST、head `fcf8b07`）。Muse 系統の承認（[コメント](https://github.com/goodnasubi/sigil/pull/1009#issuecomment-7574020230)、P1・新規 P2 なし）と CI 緑を、同じ記録が確認している |
-| P5-6 | ADR 0089 の判断の手順の記録 | 未確認 | ADR 0089 は「判定の入出力ファイルは…手元には無く、`docs/decisions/records/` には置いていない」と書く（確率 0.92・0.99 は本文にある）。入出力の原本は見つからなかった。`records/` に 0089 のファイルは無い |
+| P5-6 | ADR 0089 の判断の手順の記録 | 未確認 | [ADR 0089](decisions/0089-process-run-spawn-primitive.md) に採用結果と確率 0.92・0.99 がある。入出力原本は照会した範囲で見つからず、元の評価軸・質問・選択肢の全文や応答の詳細は照合できない（§3 U-5） |
 | P5-7 | `process.run` の評価器・ネイティブ・`raw.syscall` の許可表の 3 者を、`tests/` の差分試験で突き合わせる（ADR 0088 決定 7・8） | 未確認 | `tests/process_run_1006.rs` は評価器で `process.run` を動かし、「評価器とネイティブの一致」の場面（`PARITY`）を持つ。しかし `tests/` に、許可表（`raw.syscall`）の行と評価器・ネイティブを突き合わせる試験（`execve`・`check_syscall` などを含むもの）は見つからなかった。ネイティブ側の一致の試験が別の場所にあるかも、本照合では確かめていない（試験名の検索の範囲） |
 | P5-8 | `src/project/trust_base.rs`（信頼基盤の読み取り）を変えた [#1012](https://github.com/goodnasubi/sigil/pull/1012) と、`src/stdlib/os_sched.sigil` を変えた [#1036](https://github.com/goodnasubi/sigil/pull/1036) の所有者承認 | 未確認 | C-7。#1012 は ADR 0089 の既知の限界（TOCTOU、Issue #1010）への対処で、`trust-base.list` のリンク読み拒否を足す。#1036 は ADR 0031 決定 4-2 の実装の最小の修正と PR 本文が説明する。どちらも所有者の承認の記録が見つからなかった |
 | P5-9 | ADR 0090（H4b）の判断の手順 | 確認済み | ADR 0090 が出どころとして [Issue #1011 のコメント](https://github.com/goodnasubi/sigil/issues/1011#issuecomment-7574577924)（理念 → typesafe-ai 正式判定。確率 1.0・1.0・0.99）を挙げ、そのコメントが決定を記録する。実装は [#1013](https://github.com/goodnasubi/sigil/pull/1013)（Muse 系統の承認） |
 | P5-10 | ADR 0091（H4c）の判断の手順 | 該当なし | ADR 0091 は「ADR 0043 決定 2 の既存の決定の細目」を足すだけと明記し、新しい仕様判断を置いていない。実装は [#1021](https://github.com/goodnasubi/sigil/pull/1021)（Muse 系統の承認、P1 の指摘が出て修正後に承認） |
-| P5-11 | ADR 0092（H4d）の判断の手順 | 未確認 | ADR 0092 の「状態」が「typesafe-ai の正式判定は実行環境から API に届かず**未実施**。レビューで判定が必要と判断されたら、結果をここへ反映する」と書く。実装 PR [#1023](https://github.com/goodnasubi/sigil/pull/1023) の承認記録は Muse 系統だが、判定の要否と結果の記録は見つからなかった |
+| P5-11 | ADR 0092（H4d）の判断の手順 | 確認済み | [#1023](https://github.com/goodnasubi/sigil/pull/1023) の別系統承認に加え、Issue #1083 で起草時の設計判断 5 問の正式判定を実施し、すべて当初案と一致した。判定の入出力は [ADR 0092 の判定記録](decisions/0092-ide-verification-view.md#正式判定の記録) から参照できる（§3 U-4） |
 | P5-12 | ADR 0093（H4e: `sigil ide`・Docker）の typesafe-ai 正式判定 | 確認済み | [#1025](https://github.com/goodnasubi/sigil/pull/1025) の[判定の記録](https://github.com/goodnasubi/sigil/pull/1025#issuecomment-7579175309)（見張り側が実施、決定 1〜4）。別系統の承認（Muse 系統）は [#1025](https://github.com/goodnasubi/sigil/pull/1025#issuecomment-7579401950) |
 | P5-13 | ADR 0094（契約証明器）の typesafe-ai 正式判定と、段 1〜5 の別系統承認 | 確認済み | 判定の入出力: `docs/decisions/records/typesafe-adr0094-20261210-{input,output}.json`（6 問すべて暫定案と一致）。起草 [#1041](https://github.com/goodnasubi/sigil/pull/1041)、段 1〜4 の [#1043](https://github.com/goodnasubi/sigil/pull/1043)・[#1045](https://github.com/goodnasubi/sigil/pull/1045)・[#1048](https://github.com/goodnasubi/sigil/pull/1048)・[#1050](https://github.com/goodnasubi/sigil/pull/1050)、段 5 の [#1053](https://github.com/goodnasubi/sigil/pull/1053) は Muse 系統の承認でマージ（§5） |
-| P5-14 | ADR 0094 の判定の対象外（決定 5: CLI・LSP・IDE の共有、「空虚な証明」の扱い）は、判定を経ない暫定案で、所有者が後から覆せる | 未確認 | ADR 0094 が「正式判定を経ていない暫定案」と書く。この 2 点は実装済み（段 2〜4）だが、所有者の確認や、判定を経た記録は見つからなかった |
+| P5-14 | ADR 0094 の当初の判定対象外 2 点（決定 5 と空虚な証明）の採用を確認する | 確認済み | [ADR 0094 の採用確認](decisions/0094-contract-prover-adoption.md#当初の判定対象外-2-点の採用確認) に別系統承認を得てマージされた実装と試験を記録した（§3 U-6） |
 | P5-15 | 証明核は信頼基盤に入るため、評価器との差分試験を必須にする（ADR 0094 決定 1） | 確認済み | `tests/prove_1042.rs`（13 件、上位の記録 §1 の通過記録）。[#1043](https://github.com/goodnasubi/sigil/pull/1043) の承認は §5。信頼基盤の変更に所有者の承認を求める条文は、ADR 0094 には無い |
 | P5-16 | 許可されたワークスペースだけを読み、ブラウザからの任意のパス・コマンド・`--trust-base` の追加を拒否する。読み取り専用（ADR 0043 決定 4・7） | 確認済み | 上位の記録 §2 P2-5「安全境界の防御」の行（`tests/ide_server_1006.rs` ほか。コンテナでは `/workspace` の明示的な読み取り専用マウントで照合） |
 | P5-17 | 同時実行と上限の遮断（ADR 0043 決定 4） | 確認済み | 上位の記録 §2 P2-5「並行・上限の遮断」の行（`tests/ide_request_limit_1028.rs` ほか） |
@@ -135,14 +130,16 @@
 
 ## 3. 未確認の一覧と、次に必要な確認
 
-| ID | 内容 | 次に必要な確認（本書では実施しない） |
+Issue #1081 で挙げた U-1〜U-10 に Issue #1083 の追補結果を反映した。件数は §2 の要求 ID 単位で数える。
+
+| ID | 内容 | 追補結果と次に必要な確認 |
 |---|---|---|
 | U-1（C-7、P2-7、P3-7、P5-8） | CODEOWNERS 対象のファイルを変えた PR 6 件に所有者承認の記録が見つからない: [#886](https://github.com/goodnasubi/sigil/pull/886)・[#900](https://github.com/goodnasubi/sigil/pull/900)・[#908](https://github.com/goodnasubi/sigil/pull/908)・[#910](https://github.com/goodnasubi/sigil/pull/910)（`src/stdlib.rs`）、[#1012](https://github.com/goodnasubi/sigil/pull/1012)（`src/project/trust_base.rs`）、[#1036](https://github.com/goodnasubi/sigil/pull/1036)（`src/stdlib/os_sched.sigil`） | 所有者に、6 件それぞれの承認（または「承認不要」の判断）を確認し、PR か Issue のコメントに記録する。#886・#900・#908・#910 は標準ライブラリの型・標準操作の登録だけの変更か、差分で確かめたうえで承認範囲を示す |
-| U-2（C-2） | ADR 0038〜0043 の状態表記（「別系統のレビュー前」「提案」）と、索引の 0042・0043 の「正式判定は未実施」が、実績と食い違う | ADR だけの別 PR で、状態と索引を実績に合わせる（AGENTS.md「ADR」。実装を混ぜない）。状態を「承認」に進めるかは所有者または見張りの判断 |
-| U-3（P3-2） | ADR 0041 の CSP 補足の typesafe-ai 正式判定が「未実施」のまま | 見張り側が Q1・Q2 を判定し、結果を ADR 0041 に追記する別 PR。判定が暫定案と異なれば、実装済みの CSP の再検討になる |
-| U-4（P5-11） | ADR 0092 の typesafe-ai 正式判定が「未実施」のまま | 判定が必要かを見張りが決め、必要なら判定して ADR 0092 に反映する |
-| U-5（P5-6） | ADR 0089 の判定の入出力原本が `records/` に無い | 判定した側が `records/` に置く（ADR 0089 自身が「必要なら判定した側が置く」と書く） |
-| U-6（P5-14） | ADR 0094 の判定対象外の 2 点（決定 5、空虚な証明）は暫定案のまま | 所有者または見張りが、暫定案の採用を確認するか、判定を経る |
+| U-2（C-2） | ADR 0038〜0043 の状態表記と索引の 0042・0043 行の食い違い | **解消**。起草 PR 6 件の別系統承認を根拠に状態を更新した（C-1・§5）。0041 の承認は起草時の決定の範囲とし、CSP 補足の判定は U-3 に記録した。[0042](decisions/0042-p2-4-wasm-output.md)・[0043](decisions/0043-p2-5-ide.md) の判定結果を[索引](decisions/README.md)にも反映した |
+| U-3（P3-2） | ADR 0041 の CSP 補足の正式判定が未実施だった | **解消**。typesafe-ai の Q1（Wasm 出力での `wasm-unsafe-eval`）と Q2（CSP を付ける範囲）はどちらも暫定案と一致した。結果と入出力のリンクは [ADR 0041 の判定記録](decisions/0041-p2-3-fullstack.md#判断の手順の記録) |
+| U-4（P5-11） | ADR 0092 の設計判断の正式判定が未実施だった | **解消**。起草時の設計判断を洗い出し、typesafe-ai の 5 問すべてで当初案との一致を確認した。評価対象と結果、入出力のリンクは [ADR 0092 の判定記録](decisions/0092-ide-verification-view.md#正式判定の記録) |
+| U-5（P5-6） | ADR 0089 の判定の入出力原本が `records/` に無い | **未確認**。作業ツリー・取得できた履歴・関連 Issue と PR を照会した範囲で原本を特定できなかった。[ADR 0089](decisions/0089-process-run-spawn-primitive.md) に捜索範囲と照合できない範囲を記録した。[起草者の報告](https://github.com/goodnasubi/sigil/pull/1009#issuecomment-7571533972)を手がかりに、判定を実施した側で当時の入出力を照会し、見つかれば原本を保存する |
+| U-6（P5-14） | ADR 0094 の当初の判定対象外 2 点（決定 5、空虚な証明） | **解消**。[段 1 #1043](https://github.com/goodnasubi/sigil/pull/1043#issuecomment-7587437341) と [段 2 #1045](https://github.com/goodnasubi/sigil/pull/1045#issuecomment-7588233415) の空虚な証明の扱い、および [段 4 #1050](https://github.com/goodnasubi/sigil/pull/1050#issuecomment-7590012469) の CLI・LSP・IDE 間の一致試験から、暫定案の採用を確認した。[ADR 0094](decisions/0094-contract-prover-adoption.md#当初の判定対象外-2-点の採用確認)への追記に根拠を示した |
 | U-7（P1-4） | P2-1 の許可一覧の網羅性の逐項確認が未実施（上位の記録 §2 P2-1 の行にも既出） | 許可一覧の各項目と正常例・失敗例の対応表を作る別 Issue |
 | U-8（P4-6） | Wasm の停止の区別の限界（ホスト側の割り当てで予備域を使い切る経路は `internal` の `unreachable`） | 境界側の回復処理の設計を含む別 Issue（上位の記録 §4 候補 6） |
 | U-9（P5-21） | Firefox・WebKit での IDE 表示 | 必要性の判断（ADR 0043 決定 7 は種類を指定しない）。必要なら別 Issue |
@@ -153,9 +150,9 @@
 - 承認記録は、同じアカウントを共有するコメントで、書き手の系統は文面に拠る（C-10）。AGENTS.md の規定どおりの形で、運用上の限界である。
 - ADR 0042・0043 の判定は、結果の要約表だけが記録で、入出力の JSON の全文は ADR にも `records/` にも無い（P4-1・P5-1）。見張りが保管していると本文が明記する。
 
-## 4. 範囲外として記録する不足（修正していない）
+## 4. Issue #1081 の照合時点で範囲外だった不足
 
-Issue #1081 は、照合で見つかった不足をこの範囲では修正しないとしている。次を PR 本文にも列挙する。
+以下は初回照合の記録。Issue #1083 の追補結果と残る確認は §3 を参照。
 
 1. U-1: CODEOWNERS 対象の変更 6 件の所有者承認の記録が無い（[#886](https://github.com/goodnasubi/sigil/pull/886)・[#900](https://github.com/goodnasubi/sigil/pull/900)・[#908](https://github.com/goodnasubi/sigil/pull/908)・[#910](https://github.com/goodnasubi/sigil/pull/910)・[#1012](https://github.com/goodnasubi/sigil/pull/1012)・[#1036](https://github.com/goodnasubi/sigil/pull/1036)）。
 2. U-2: ADR 0038〜0043 の状態表記と索引の食い違い。

@@ -1,6 +1,6 @@
 # 0040: P2-2 UI の記述モデル
 
-- **状態**: 提案（typesafe-ai の正式判定を末尾に記録。別系統のレビュー前）
+- **状態**: 承認（[PR #558](https://github.com/goodnasubi/sigil/pull/558#issuecomment-6924094074) は別系統の Claude によるレビュー承認を経てマージ。typesafe-ai の正式判定を本文に記録）
 - **日付**: 2026-11-17（JST）
 - **対象**: [Issue #557](https://github.com/goodnasubi/sigil/issues/557)、レーン E
 

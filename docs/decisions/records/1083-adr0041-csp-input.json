@@ -1,0 +1,22 @@
+{
+  "state": "評価軸（固定）: ADR 0001 に従い、Sigil は AI がコードを書き、人間は仕様をレビューする言語である。レビューする人に検査や権限の意味を正確に伝え、実装と文書で同じ境界を保つ。ADR 0027 の最小信頼基盤・明示的権限・既定拒否と、所有者の依存クレートを足さない方針を守る。 ADR 0041 決定 4 の静的配信は同一オリジン・nosniff・外部オリジンや unsafe-eval の禁止を維持する。ADR 0042 のフルスタック出力では、Wasm を選んだ場合に .wasm が静的資産へ入る。利用者が手動で静的資産に .wasm を置く場合もある。サーバーは起動時に静的資産を読み込み、その集合は決定論的に決まる。HTML の CSP がページ内の Wasm コンパイルとインスタンス化を制御し、Worker は初版の範囲外。.wasm の MIME は application/wasm とし、どの候補も unsafe-eval 等は追加しない。以下は ADR 0041 CSP 補足の Q1 と Q2。Q2 は wasm-unsafe-eval を加えた CSP の適用範囲を問う。各応答には既存の基準 CSP を維持する。",
+  "questions": {
+    "Q1": {
+      "type": "choice",
+      "criteria": {
+        "asset_presence": "起動時に読み込んだ静的資産に .wasm が存在するときだけ wasm-unsafe-eval を許す。",
+        "build_marker": "ビルドが専用の印のファイルを書き、サーバーがその印を確認したときだけ許す。",
+        "always_allow": "Wasm 資産やビルド設定にかかわらず常に許す。",
+        "user_setting": "利用者が設定または環境変数で明示的に有効にしたときだけ許す。"
+      }
+    },
+    "Q2": {
+      "type": "choice",
+      "criteria": {
+        "html_only": "条件を満たしたとき、wasm-unsafe-eval を追加した CSP は text/html の応答だけに付け、他は基準 CSP を付ける。",
+        "all_static": "条件を満たしたとき、wasm-unsafe-eval を追加した CSP をすべての静的応答に付ける。"
+      }
+    }
+  },
+  "model": "jev-1.13.0"
+}

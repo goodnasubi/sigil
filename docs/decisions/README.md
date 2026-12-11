@@ -57,12 +57,12 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0035](0035-p1-container-image-tool.md) | P1 のコンテナイメージの道具（段階 6-2） | 提案（判断点 A〜C 決定済み。Issue #447） |
 | [0036](0036-bounded-binary-io.md) | 上限付きバイナリ I/O（段階 6-2a） | 提案（予約: Issue #453、所有者レビュー待ち） |
 | [0037](0037-p1-authentication.md) | HMAC ベアラートークンによる認証（段階 6-6） | 提案（予約: Issue #501、細目は正式判定済み） |
-| [0038](0038-p2-scope.md) | P2 の範囲（Web フルスタックと仕様レビュー IDE） | 提案（予約: Issue #553、範囲は正式判定済み） |
-| [0039](0039-p2-1-javascript-output.md) | P2-1 JavaScript 出力 | 提案（予約: Issue #555、正式判定を ADR 内に記録） |
-| [0040](0040-p2-2-ui-model.md) | P2-2 UI の記述モデル | 提案（予約: Issue #557、正式判定を ADR 内に記録） |
-| [0041](0041-p2-3-fullstack.md) | P2-3 フルスタック（ブラウザ／サーバー分離・型付き通信・静的配信） | 提案（予約: Issue #561、正式判定を ADR 内に記録） |
-| [0042](0042-p2-4-wasm-output.md) | P2-4 WebAssembly 出力 | 提案（予約: Issue #565、正式判定は未実施・ADR 内に理由を記録） |
-| [0043](0043-p2-5-ide.md) | P2-5 仕様レビュー IDE | 提案（予約: Issue #567、正式判定は未実施・ADR 内に理由を記録） |
+| [0038](0038-p2-scope.md) | P2 の範囲（Web フルスタックと仕様レビュー IDE） | 承認（Issue #553、[PR #554](https://github.com/goodnasubi/sigil/pull/554)、範囲は正式判定済み） |
+| [0039](0039-p2-1-javascript-output.md) | P2-1 JavaScript 出力 | 承認（Issue #555、[PR #556](https://github.com/goodnasubi/sigil/pull/556)、正式判定を ADR 内に記録） |
+| [0040](0040-p2-2-ui-model.md) | P2-2 UI の記述モデル | 承認（Issue #557、[PR #558](https://github.com/goodnasubi/sigil/pull/558)、正式判定を ADR 内に記録） |
+| [0041](0041-p2-3-fullstack.md) | P2-3 フルスタック（ブラウザ／サーバー分離・型付き通信・静的配信） | 承認（Issue #561、[PR #563](https://github.com/goodnasubi/sigil/pull/563)、正式判定を ADR 内に記録） |
+| [0042](0042-p2-4-wasm-output.md) | P2-4 WebAssembly 出力 | 承認（Issue #565、[PR #566](https://github.com/goodnasubi/sigil/pull/566)、正式判定を ADR 内に記録） |
+| [0043](0043-p2-5-ide.md) | P2-5 仕様レビュー IDE | 承認（Issue #567、[PR #568](https://github.com/goodnasubi/sigil/pull/568)、正式判定を ADR 内に記録） |
 | [0044](0044-p4-scope.md) | P4 の範囲（データベースとリポジトリ管理） | 提案（予約: Issue #571、正式判定を ADR 内に記録） |
 | [0045](0045-p4-1-database-core.md) | P4-1 データベースの核 | 提案（予約: Issue #573、正式判定を ADR 内に記録） |
 | [0046](0046-p4-2-database-server.md) | P4-2 データベースサーバー | 提案（予約: Issue #578） |
@@ -111,6 +111,6 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0089](0089-process-run-spawn-primitive.md) | `process.run` の起動経路（評価器専用 spawn プリミティブ）・署名・許可表の確定（ADR 0088 補足） | 提案（Issue #1006 / PR #1009） |
 | [0090](0090-ide-client-spec-view.md) | クライアントの仕様表示（H4b）— 型付き表示用 API・静的配信・`--client js`／`--client wasm`（ADR 0085 決定 4 補足） | 提案（Issue #1011） |
 | [0091](0091-ide-spec-diff.md) | 仕様差分（H4c）— 差分用 API・スナップショットの突き合わせ・画面 2（ADR 0085 決定 4 補足） | 提案（Issue #1020） |
-| [0092](0092-ide-verification-view.md) | 検証結果（H4d）— 検証結果 API・状態の見せ方・検査の単位（ADR 0085 決定 4 補足） | 提案（Issue #1022） |
+| [0092](0092-ide-verification-view.md) | 検証結果（H4d）— 検証結果 API・状態の見せ方・検査の単位（ADR 0085 決定 4 補足） | 提案（Issue #1022 / PR #1023。H4d 初版の typesafe-ai 正式判定は Issue #1083 で実施済み） |
 | [0093](0093-ide-cli-docker.md) | `sigil ide`・IDE 用 Docker（H4e）— 起動の入口・`--host`・クライアントのキャッシュ・最小の Docker 構成（ADR 0043 決定 6・7、ADR 0085 決定 4 補足） | 提案（Issue #1024、typesafe-ai 正式判定済み: adopt_all 0.99） |
-| [0094](0094-contract-prover-adoption.md) | 契約証明器の採用方針（証明済み・反例の扱い・項目別の契約結果・実装段の分割。ADR 0006 決定 5・ADR 0043 決定 1・3、ADR 0085 補足） | 提案（予約: Issue #1040、typesafe-ai 正式判定は 2026-12-10 に実施済み・6 問すべて暫定案と一致。決定 5 は判定対象外。結果を ADR 内と records/ に記録） |
+| [0094](0094-contract-prover-adoption.md) | 契約証明器の採用方針（証明済み・反例の扱い・項目別の契約結果・実装段の分割。ADR 0006 決定 5・ADR 0043 決定 1・3、ADR 0085 補足） | 提案（Issue #1040。typesafe-ai 正式判定の 6 問は暫定案と一致。判定対象外だった決定 5 と空虚な証明の扱いは実装で採用を確認） |

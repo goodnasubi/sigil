@@ -1,6 +1,6 @@
 # 0038: P2 の範囲（Web フルスタックと仕様レビュー IDE）
 
-- **状態**: 提案（範囲は typesafe-ai で正式判定済み。別系統のレビュー前）
+- **状態**: 承認（[PR #554](https://github.com/goodnasubi/sigil/pull/554#issuecomment-6918865645) は別系統の Claude によるレビュー承認を経てマージ。範囲の typesafe-ai 正式判定を本文に記録）
 - **日付**: 2026-11-16（JST）
 - **対象**: [Issue #553](https://github.com/goodnasubi/sigil/issues/553)
 

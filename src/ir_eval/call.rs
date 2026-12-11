@@ -1578,7 +1578,13 @@ impl<'p> M<'p> {
             } else {
                 rel
             };
-            if trav && perms.is_ancestor_of_allowed(&full) {
+            // `O_PATH` はデータに触れない走査用のハンドル。許可したパスの祖先と、読む・書く許可の配下は開ける。
+            // 最終の対象に必要な許可は、その open で別に検査される。
+            if trav
+                && (perms.is_ancestor_of_allowed(&full)
+                    || perms.allows_fs(&full, false)
+                    || perms.allows_fs(&full, true))
+            {
                 return Ok(());
             }
             for (need, w, flag, kind) in [
@@ -1602,8 +1608,21 @@ impl<'p> M<'p> {
                 let read = a[2] & 3 != 1;
                 fs_path(self, a[0], a[1], read, write, a[2] & 0o10000000 != 0)
             }
+            // fd の対象の権限ビットを変える。読み取り専用で開いた fd からでも成功するので、対象に書く許可を要る。
+            SYS_FCHMOD => {
+                let path = self.fd_paths.borrow().get(&a[0]).cloned();
+                match path {
+                    Some(p) if perms.allows_fs(&p.to_string_lossy(), true) => Ok(()),
+                    _ => {
+                        Err(self
+                            .denied_stop(loc, "fchmod（対象に --allow fs.write=<パス> が必要）"))
+                    }
+                }
+            }
             SYS_MKDIRAT | SYS_UNLINKAT => fs_path(self, a[0], a[1], false, true, false),
-            SYS_NEWFSTATAT | SYS_READLINKAT => fs_path(self, a[0], a[1], true, false, false),
+            // 属性・リンク先の参照は、読む許可か書く許可のどちらかがあれば足りる（書く先の種類を調べるため）。
+            SYS_NEWFSTATAT | SYS_READLINKAT => fs_path(self, a[0], a[1], true, false, false)
+                .or_else(|_| fs_path(self, a[0], a[1], false, true, false)),
             SYS_RENAMEAT => {
                 fs_path(self, a[0], a[1], false, true, false)?;
                 fs_path(self, a[2], a[3], false, true, false)

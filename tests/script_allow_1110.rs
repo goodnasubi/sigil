@@ -293,7 +293,7 @@ fn every_run_path_goes_through_run_project_with() {
     );
 }
 
-const OPEN: &str = "let opts = match mode {\n    \"w\" => OpenOptions.new().write(true),\n    \"rw\" => OpenOptions.new().read(true).write(true),\n    _ => OpenOptions.new().read(true),\n  };\n  match opts.open(&Path.new(&p)) {\n    Ok(f) => { let _ = f.close(); return 0; }\n    Err(_) => { return 3; }\n  }";
+const OPEN: &str = "let opts = match mode {\n    \"w\" => OpenOptions.new().read(false).write(true),\n    \"rw\" => OpenOptions.new().read(true).write(true),\n    _ => OpenOptions.new().read(true),\n  };\n  match opts.open(&Path.new(&p)) {\n    Ok(f) => { let _ = f.close(); return 0; }\n    Err(_) => { return 3; }\n  }";
 
 #[test]
 fn handle_based_opens_are_checked_against_the_target_path() {
@@ -341,3 +341,45 @@ fn process_exit_is_checked_when_used() {
 }
 
 const PROC_EXIT: &str = "if false {\n    process.exit(4);\n  }\n  process.exit(4);\n  return 0;";
+
+#[test]
+fn traversal_handles_and_fchmod_follow_the_target_permissions() {
+    let s = Script::new(
+        "trav",
+        &program("p: String, mode: String", "Int", "fs", OPEN),
+    );
+    fs::create_dir_all(s.root.join("output/sub")).unwrap();
+    fs::create_dir_all(s.root.join("unrelated")).unwrap();
+    fs::write(s.root.join("output/sub/file"), "x").unwrap();
+    let wr = format!("fs.write={}", s.root.join("output").display());
+    let rd = format!("fs.read={}", s.root.join("unrelated").display());
+    let target = s.root.join("output/sub/file");
+    // 書く許可の配下は、途中のディレクトリを走査しても読む許可を要らない。
+    let o = s.sigil(&[
+        "--allow",
+        &wr,
+        "--allow",
+        &rd,
+        ENTRY,
+        target.to_str().unwrap(),
+        "w",
+    ]);
+    assert_eq!(code(&o), Some(0), "{}", err(&o));
+}
+
+#[test]
+fn fchmod_needs_the_write_permission_of_the_target() {
+    let body = "match OpenOptions.new().read(true).open(&Path.new(&p)) {\n    Ok(f) => {\n      let r = f.set_mode(384);\n      let _ = f.close();\n      match r { Ok(_) => { return 0; } Err(_) => { return 3; } }\n    }\n    Err(_) => { return 4; }\n  }";
+    let s = Script::new("chmod", &program("p: String", "Int", "fs", body));
+    fs::create_dir_all(s.root.join("data")).unwrap();
+    fs::create_dir_all(s.root.join("output")).unwrap();
+    fs::write(s.root.join("data/file"), "x").unwrap();
+    let f = s.root.join("data/file");
+    let rd = format!("fs.read={}", s.root.join("data").display());
+    let wr = format!("fs.write={}", s.root.join("output").display());
+    // 読む許可だけで開いた fd の権限ビットは変えられない。
+    assert_denied(&s.sigil(&["--allow", &rd, "--allow", &wr, ENTRY, f.to_str().unwrap()]));
+    let wd = format!("fs.write={}", s.root.join("data").display());
+    let o = s.sigil(&["--allow", &rd, "--allow", &wd, ENTRY, f.to_str().unwrap()]);
+    assert_eq!(code(&o), Some(0), "{}", err(&o));
+}

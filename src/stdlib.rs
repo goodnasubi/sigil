@@ -826,6 +826,7 @@ pub const NAMESPACED_FNS: &[(Layer, &str, &str, &str)] = &[
         "console",
     ),
     (Layer::Os, "console", "err(message: &String)", "console"),
+    (Layer::Os, "console", "read_line() -> Option<String>", "console"),
     (
         Layer::Os,
         "env",
@@ -1903,6 +1904,7 @@ mod tests {
         let want: BTreeSet<String> = [
             "console.err",
             "console.log",
+            "console.read_line",
             "env.get",
             "env.args",
             "process.exit",

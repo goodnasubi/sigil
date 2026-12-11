@@ -1254,6 +1254,14 @@ impl<'p> M<'p> {
                     }),
                     _ => None,
                 };
+                let console_stdin = a0 == 0
+                    && self.p.stop_sites[loc].func == crate::stdlib::embedded::CONSOLE_READ_LINE_FN;
+                let stdin = self
+                    .stdin
+                    .as_mut()
+                    .filter(|_| n == SYS_READ && console_stdin);
+                // 標準入力の fd が閉じているかは fs の差し替えと独立に調べる。
+                let stdin_stat = n == SYS_FSTAT && console_stdin;
                 let ret = if let Some(injected) = clock {
                     match injected {
                         Ok((sec, nanos)) => {
@@ -1266,7 +1274,22 @@ impl<'p> M<'p> {
                         }
                         Err(err) => -err.saturating_abs().max(1),
                     }
+                } else if let Some(input) = stdin {
+                    let count = input.len().min(a2 as usize);
+                    if count != 0 {
+                        // check_syscall が書き込み先の範囲を検査済み。
+                        unsafe {
+                            std::ptr::copy_nonoverlapping(
+                                input.as_ptr(),
+                                a1 as usize as *mut u8,
+                                count,
+                            );
+                        }
+                        *input = &input[count..];
+                    }
+                    count as i64
                 } else if (self.fs.is_some() || self.fs_bytes.is_some())
+                    && !stdin_stat
                     && matches!(
                         n,
                         SYS_OPENAT

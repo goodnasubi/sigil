@@ -128,7 +128,10 @@ impl Ck {
                             self.ui_browser_only(&key)?;
                         }
                         if ns == "server" {
-                            self.server_only(&key)?;
+                            self.server_only(&key, "ADR 0041 決定 5 のサーバー側の標準操作")?;
+                        }
+                        if key == "console.read_line" {
+                            self.server_only(&key, "標準入力を読む操作")?;
                         }
                         if ns == "client" {
                             if key != "client.endpoint" {

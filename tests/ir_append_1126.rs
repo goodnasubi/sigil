@@ -1,0 +1,104 @@
+//! Issue #1124（PR #1126、契約変更）。`Program::append` は、同じ型と大域を前の番号へ寄せ、追記後も SIR 検証を通る。
+
+use sigil::ir::*;
+use sigil::verify::verify;
+
+/// 構造体 `P { x: Int }` と、その型の大域 `G` を持ち、`G` を読んで局所へ写すだけの入口 `main`。
+fn program() -> Program {
+    let ty = Ty::Adt(0);
+    let func = Func {
+        name: "main".into(),
+        params: vec![],
+        ret: Ty::Unit,
+        locals: vec![
+            Local {
+                name: "_ret".into(),
+                ty: Ty::Unit,
+            },
+            Local {
+                name: "g".into(),
+                ty: Ty::Ref(Box::new(ty.clone())),
+            },
+            Local {
+                name: "v".into(),
+                ty: ty.clone(),
+            },
+        ],
+        blocks: vec![Block {
+            stmts: vec![
+                Stmt::Assign(Place::local(0), Rvalue::Use(Operand::Const(Const::Unit))),
+                Stmt::Assign(Place::local(1), Rvalue::GlobalRef(0)),
+                Stmt::Assign(
+                    Place::local(2),
+                    Rvalue::Use(Operand::Copy(Place::local(1).deref())),
+                ),
+                Stmt::Drop(Place::local(2)),
+            ],
+            term: Term::Return,
+        }],
+    };
+    Program {
+        funcs: vec![func],
+        types: vec![TypeDef {
+            name: "P".into(),
+            kind: TypeKind::Struct {
+                fields: vec![("x".into(), Ty::Int)],
+            },
+            secret: false,
+        }],
+        strings: vec![],
+        stop_sites: vec![],
+        globals: vec![Global {
+            name: "G".into(),
+            ty,
+            mutable: false,
+            init: GlobalInit::Struct(vec![GlobalInit::Int(0)]),
+        }],
+        entry: 0,
+        core_only: true,
+        exit_line: 1,
+    }
+}
+
+#[test]
+fn the_sample_program_is_valid() {
+    verify(&program()).unwrap_or_else(|e| panic!("{e:?}"));
+}
+
+#[test]
+fn appending_the_same_program_keeps_types_and_globals_consistent() {
+    let mut p = program();
+    let before = p.clone();
+    let ap = p.append(program());
+    // 同じ型・同じ大域は前の番号へ寄せる（新しい番号を作らない）。
+    assert_eq!(p.types.len(), 1);
+    assert_eq!(p.globals.len(), 1);
+    assert_eq!(ap.globals, vec![0]);
+    // 関数だけが追記され、前の関数は変わらない。入口は追記した側の関数。
+    assert_eq!(p.funcs.len(), 2);
+    assert_eq!(ap.entry, 1);
+    assert_eq!(
+        format!("{:?}", p.funcs[0]),
+        format!("{:?}", before.funcs[0])
+    );
+    // 追記した関数の局所の型は前の型の番号を指し、大域の型と一致する（検証が通る）。
+    assert_eq!(p.funcs[1].locals[2].ty, Ty::Adt(0));
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+}
+
+#[test]
+fn a_different_type_with_the_same_name_gets_a_new_number() {
+    let mut p = program();
+    let mut other = program();
+    // 欄の形が違う `P` は別の型（新しい番号）。大域も型が違うので別の大域になる。
+    other.types[0].kind = TypeKind::Struct {
+        fields: vec![("x".into(), Ty::Bool)],
+    };
+    other.globals[0].init = GlobalInit::Struct(vec![GlobalInit::Bool(false)]);
+    let ap = p.append(other);
+    assert_eq!(p.types.len(), 2);
+    assert_eq!(p.globals.len(), 2);
+    assert_eq!(ap.globals, vec![1]);
+    assert_eq!(p.funcs[1].locals[2].ty, Ty::Adt(1));
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+}

@@ -188,10 +188,43 @@ pub fn ty_shape(t: &Ty, types: &[TypeDef]) -> String {
     }
 }
 
+/// 型定義の形（名前・種類・欄の形）。別々に作ったプログラムの間で型定義が同じかを比べる。
+fn type_shape(t: &TypeDef, types: &[TypeDef]) -> String {
+    let body = match &t.kind {
+        TypeKind::Struct { fields } => format!(
+            "struct {}",
+            fields
+                .iter()
+                .map(|(n, t)| format!("{n}:{}", ty_shape(t, types)))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        TypeKind::Enum { variants } => format!(
+            "enum {}",
+            variants
+                .iter()
+                .map(|v| format!(
+                    "{}{}({})",
+                    v.name,
+                    if v.indirect { "*" } else { "" },
+                    v.fields
+                        .iter()
+                        .map(|t| ty_shape(t, types))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                ))
+                .collect::<Vec<_>>()
+                .join("|")
+        ),
+    };
+    format!("{} {} {body}", t.name, t.secret)
+}
+
 /// 番号の付け替え（`Program::append`）。
 struct Shift<'a> {
     f: usize,
-    t: usize,
+    /// 追記した側の型の番号 -> 結合後の番号（同じ型は前の番号へ寄せる）。
+    types: &'a [TypeId],
     s: usize,
     stop: usize,
     globals: &'a [GlobalId],
@@ -200,7 +233,7 @@ struct Shift<'a> {
 impl Shift<'_> {
     fn ty(&self, t: &Ty) -> Ty {
         match t {
-            Ty::Adt(i) => Ty::Adt(i + self.t),
+            Ty::Adt(i) => Ty::Adt(self.types[*i]),
             Ty::List(x) => Ty::List(Box::new(self.ty(x))),
             Ty::Ref(x) => Ty::Ref(Box::new(self.ty(x))),
             Ty::MutRef(x) => Ty::MutRef(Box::new(self.ty(x))),
@@ -231,8 +264,8 @@ impl Shift<'_> {
     fn agg(&self, k: &AggKind) -> AggKind {
         match k {
             AggKind::Tuple => AggKind::Tuple,
-            AggKind::Struct(t) => AggKind::Struct(t + self.t),
-            AggKind::Variant(t, v) => AggKind::Variant(t + self.t, *v),
+            AggKind::Struct(t) => AggKind::Struct(self.types[*t]),
+            AggKind::Variant(t, v) => AggKind::Variant(self.types[*t], *v),
         }
     }
 
@@ -343,14 +376,28 @@ impl Program {
     /// 別に作ったプログラムを、このプログラムの末尾へ追記する（再開できる実行。ADR 0097 決定 7）。
     ///
     /// 追記するのは関数・型・文字列・停止の地点で、**このプログラムの既存の番号は変えない**（追記した側の番号だけを
-    /// 末尾の続きへ付け替える）。大域は、名前・可変か・型の形・初期値が同じものを前の番号へ寄せる（状態を引き継ぐため）。
+    /// 末尾の続きへ付け替える）。型（名前と欄の形が同じもの）と大域（名前・可変か・型の形・初期値が同じもの）は、
+    /// 新しい番号を作らず前の番号へ寄せる（大域の状態を引き継ぎ、型の番号を食い違わせないため）。
     pub fn append(&mut self, other: Program) -> Appended {
-        let (f0, t0, s0, st0) = (
-            self.funcs.len(),
-            self.types.len(),
-            self.strings.len(),
-            self.stop_sites.len(),
-        );
+        let (f0, s0, st0) = (self.funcs.len(), self.strings.len(), self.stop_sites.len());
+        // 型: 名前と、各欄の形（型の名前で表す）が同じ型は、新しい番号を作らず前の番号へ寄せる。
+        // 大域が持つ型の番号と、追記した側の局所・集約の型の番号を食い違わせないため。
+        let old_types = self.types.len();
+        let mut types: Vec<TypeId> = Vec::with_capacity(other.types.len());
+        let mut fresh_types: Vec<usize> = vec![];
+        for (i, t) in other.types.iter().enumerate() {
+            let want = type_shape(t, &other.types);
+            let same = self.types[..old_types]
+                .iter()
+                .position(|x| type_shape(x, &self.types) == want);
+            match same {
+                Some(k) => types.push(k),
+                None => {
+                    types.push(old_types + fresh_types.len());
+                    fresh_types.push(i);
+                }
+            }
+        }
         // 大域: 同じものは前の番号へ。型の番号は結合の前後で違うので、形（型の名前）で比べる。
         let mut globals = Vec::with_capacity(other.globals.len());
         let mut fresh: Vec<Global> = vec![];
@@ -372,7 +419,7 @@ impl Program {
         }
         let shift = Shift {
             f: f0,
-            t: t0,
+            types: &types,
             s: s0,
             stop: st0,
             globals: &globals,
@@ -381,7 +428,8 @@ impl Program {
             g.ty = shift.ty(&g.ty);
             self.globals.push(g);
         }
-        for t in &other.types {
+        for &i in &fresh_types {
+            let t = &other.types[i];
             self.types.push(TypeDef {
                 name: t.name.clone(),
                 kind: match &t.kind {

@@ -84,8 +84,9 @@ pub(super) fn check_entry(
     }
 }
 
-/// パスを絶対にして、`.`・`..` を字句で畳み、実在する最も深い祖先は実体（シンボリックリンクの先）にする。
-/// 実在しない部分に `..` が残るときは `None`（畳めない）。
+/// パスを絶対にし、実在する最も深い祖先を OS の解決どおり実体（シンボリックリンクの先、`..` はリンク先の親）にする。
+/// `..` を字句で先に畳むと、リンクを含む経路で OS の解決先とずれる（`data/link/../x`）ので、畳まずに OS へ渡す。
+/// 実在しない部分に `..` が残るときは `None`（解決できない）。
 fn resolve(path: &str) -> Option<PathBuf> {
     let p = Path::new(path);
     let abs = if p.is_absolute() {
@@ -93,35 +94,26 @@ fn resolve(path: &str) -> Option<PathBuf> {
     } else {
         std::env::current_dir().ok()?.join(p)
     };
-    let mut parts: Vec<std::ffi::OsString> = vec![];
-    let mut root = PathBuf::new();
-    for c in abs.components() {
-        match c {
-            Component::Prefix(_) | Component::RootDir => root.push(c.as_os_str()),
-            Component::CurDir => {}
-            Component::ParentDir => {
-                parts.pop();
-            }
-            Component::Normal(s) => parts.push(s.to_os_string()),
-        }
-    }
-    let mut full = root;
-    for s in &parts {
-        full.push(s);
-    }
-    // 実在する最も深い祖先を実体にし、残りを後ろに足す。
-    let mut existing = full.clone();
+    let mut existing = abs;
     let mut rest: Vec<std::ffi::OsString> = vec![];
     loop {
         if let Ok(real) = std::fs::canonicalize(&existing) {
             let mut out = real;
             for s in rest.iter().rev() {
-                out.push(s);
+                match Path::new(s).components().next() {
+                    Some(Component::ParentDir) => return None,
+                    Some(Component::CurDir) | None => {}
+                    _ => out.push(s),
+                }
             }
             return Some(out);
         }
-        let name = existing.file_name()?.to_os_string();
-        rest.push(name);
+        let name = existing.file_name().map(|n| n.to_os_string());
+        match name {
+            Some(n) => rest.push(n),
+            // `..` で終わる実在しない経路など、名前を取れないものは解決できない。
+            None => return None,
+        }
         if !existing.pop() {
             return None;
         }

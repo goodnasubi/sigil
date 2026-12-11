@@ -159,6 +159,21 @@ fn symlink_cannot_escape_the_allowed_directory() {
 }
 
 #[test]
+fn dotdot_after_a_symlink_is_resolved_like_the_os() {
+    // `data/link` は許可の外の `outside/sub` を指す。OS は `data/link/../secret.txt` を `outside/secret.txt` と読む。
+    let body = "match fs.read(&Path.new(&p)) {\n    Ok(_) => { return 0; }\n    Err(_) => { return 3; }\n  }";
+    let s = Script::new("dd", &program("p: String", "Int", "fs.read", body));
+    fs::create_dir_all(s.root.join("data")).unwrap();
+    fs::create_dir_all(s.root.join("outside/sub")).unwrap();
+    fs::write(s.root.join("outside/secret.txt"), "x").unwrap();
+    fs::write(s.root.join("data/secret.txt"), "x").unwrap();
+    std::os::unix::fs::symlink(s.root.join("outside/sub"), s.root.join("data/link")).unwrap();
+    let allow = format!("fs.read={}", s.root.join("data").display());
+    let p = format!("{}/data/link/../secret.txt", s.root.display());
+    assert_denied(&s.sigil(&["--allow", &allow, ENTRY, &p]));
+}
+
+#[test]
 fn unlisted_categories_are_always_denied() {
     let s = Script::new(
         "clk",

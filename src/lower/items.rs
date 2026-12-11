@@ -81,7 +81,11 @@ impl<'a> L<'a> {
         }
         self.fb.body_base = self.fb.reg.len();
         self.fb.line = decl.body.open_line;
-        self.block(&decl.body)?;
+        if self.session.is_some() && decl as *const a::FnDecl as usize == self.session_decl {
+            self.session_block(&decl.body)?;
+        } else {
+            self.block(&decl.body)?;
+        }
         let epi = self.fb.epilogue;
         self.goto(epi);
         self.fb.cur = epi;

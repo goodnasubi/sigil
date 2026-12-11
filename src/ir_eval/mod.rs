@@ -13,6 +13,7 @@ mod expr;
 mod permission;
 mod process;
 mod sched;
+mod session;
 mod shadow;
 #[cfg(test)]
 mod try_cond;
@@ -25,6 +26,8 @@ use crate::shared_args::arg_name;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+
+pub use session::{FinishOutcome, Session, StepOutcome};
 
 use value::{
     list_of, locate, new_slot, show_val, stack_addr, types, with_val_mut, Agg, Ptr, Tag, Val, DEEP,
@@ -101,9 +104,115 @@ struct M<'p> {
     /// 確保済みチャンクの境界情報（番地 -> 塊。由来タグ付き。ADR 0025 補足 A-3）。
     /// スケジューラ内の全ハンドル（Lock 等）や大域変数が破棄された後に解放されるよう末尾に置く。
     chunks: BTreeMap<usize, Chunk>,
+    /// 再開できる実行（`session`）: 枠が戻る・巻き戻るときに取り出す局所の番号と、取り出した枠の局所。
+    session_keep: Vec<usize>,
+    session_out: Vec<(usize, Slot)>,
+}
+
+/// 再開できる実行が、評価器を作り直しても引き継ぐ評価器の状態（ADR 0097 決定 7）。
+struct Carry {
+    fs: Option<BTreeMap<String, String>>,
+    fs_bytes_written: BTreeMap<String, Vec<u8>>,
+    fs_bytes_deleted: BTreeSet<String>,
+    fs_dirs: BTreeSet<String>,
+    fs_shadow: shadow::Shadow,
+    fd_paths: RefCell<std::collections::HashMap<i64, std::path::PathBuf>>,
+    exit_drops: Vec<String>,
+    chunks: BTreeMap<usize, Chunk>,
+    sch: sched::Sched,
+    globals: Vec<Slot>,
 }
 
 impl<'p> M<'p> {
+    /// プログラムと設定から評価器を作る。`carry` があれば、前の評価器の状態（ファイル層・確保した塊・
+    /// スケジューラ・大域）を引き継ぐ。大域の初期化は呼び出し側が行う。
+    fn build(program: &'p Program, opts: &'p Options, carry: Option<Carry>) -> M<'p> {
+        let mut canon = Vec::with_capacity(program.types.len());
+        for (i, t) in program.types.iter().enumerate() {
+            canon.push(
+                program
+                    .types
+                    .iter()
+                    .position(|u| u.name == t.name)
+                    .unwrap_or(i),
+            );
+        }
+        let find = |n: &str| program.types.iter().position(|t| t.name == n).unwrap_or(0);
+        let fresh = carry.is_none();
+        let c = carry.unwrap_or_else(|| Carry {
+            fs: opts.fs_files.clone(),
+            fs_bytes_written: BTreeMap::new(),
+            fs_bytes_deleted: BTreeSet::new(),
+            fs_dirs: BTreeSet::new(),
+            fs_shadow: shadow::Shadow::default(),
+            fd_paths: RefCell::new(std::collections::HashMap::new()),
+            exit_drops: Vec::new(),
+            chunks: BTreeMap::new(),
+            sch: sched::Sched::new(opts.stack_bytes, opts.schedule_seed),
+            globals: vec![],
+        });
+        let mut m = M {
+            p: program,
+            strs: program.strings.iter().map(|s| s.as_str().into()).collect(),
+            out: String::new(),
+            capture: opts.capture_console,
+            stdin: opts.stdin_bytes.as_deref(),
+            fs: c.fs,
+            fs_bytes: opts.fs_bytes.as_ref(),
+            fs_bytes_written: c.fs_bytes_written,
+            fs_bytes_deleted: c.fs_bytes_deleted,
+            fs_dirs: c.fs_dirs,
+            fs_shadow: c.fs_shadow,
+            env: opts.env_vars.clone(),
+            perms: opts.permissions.clone(),
+            fd_paths: c.fd_paths,
+            argv: &opts.argv,
+            exit_drops: c.exit_drops,
+            wall_clock: opts.wall_clock,
+            monotonic_clock: opts.monotonic_clock,
+            opt: find("Option"),
+            res: find("Result"),
+            io: find("IoError"),
+            binary_io: find("BinaryIoError"),
+            canon,
+            chunks: c.chunks,
+            sch: c.sch,
+            pending_scope: None,
+            globals: c.globals,
+            session_keep: vec![],
+            session_out: vec![],
+        };
+        if fresh {
+            if let Some(files) = &opts.fs_files {
+                for k in files.keys() {
+                    m.record_fs_parent_dirs(k);
+                }
+            }
+            if let Some(files) = &opts.fs_bytes {
+                for k in files.keys() {
+                    m.record_fs_parent_dirs(k);
+                }
+            }
+        }
+        m
+    }
+
+    /// 評価器の状態を、次の評価器へ引き継ぐ形で取り出す。
+    fn into_carry(self) -> Carry {
+        Carry {
+            fs: self.fs,
+            fs_bytes_written: self.fs_bytes_written,
+            fs_bytes_deleted: self.fs_bytes_deleted,
+            fs_dirs: self.fs_dirs,
+            fs_shadow: self.fs_shadow,
+            fd_paths: self.fd_paths,
+            exit_drops: self.exit_drops,
+            chunks: self.chunks,
+            sch: self.sch,
+            globals: self.globals,
+        }
+    }
+
     fn stop_at(&self, id: StopId, kind: Option<StopKind>, detail: Option<&str>) -> E {
         let s = &self.p.stop_sites[id];
         Box::new(Stop {
@@ -480,56 +589,7 @@ fn execute_roots(
     TYPES.with(|t| *t.borrow_mut() = Rc::new(program.types.clone()));
     value::set_fd_types(&program.types);
 
-    let mut canon = Vec::with_capacity(program.types.len());
-    for (i, t) in program.types.iter().enumerate() {
-        canon.push(
-            program
-                .types
-                .iter()
-                .position(|u| u.name == t.name)
-                .unwrap_or(i),
-        );
-    }
-    let find = |n: &str| program.types.iter().position(|t| t.name == n).unwrap_or(0);
-    let mut m = M {
-        p: &program,
-        strs: program.strings.iter().map(|s| s.as_str().into()).collect(),
-        out: String::new(),
-        capture: opts.capture_console,
-        stdin: opts.stdin_bytes.as_deref(),
-        fs: opts.fs_files.clone(),
-        fs_bytes: opts.fs_bytes.as_ref(),
-        fs_bytes_written: BTreeMap::new(),
-        fs_bytes_deleted: BTreeSet::new(),
-        fs_dirs: BTreeSet::new(),
-        fs_shadow: shadow::Shadow::default(),
-        env: opts.env_vars.clone(),
-        perms: opts.permissions.clone(),
-        fd_paths: RefCell::new(std::collections::HashMap::new()),
-        argv: &opts.argv,
-        exit_drops: Vec::new(),
-        wall_clock: opts.wall_clock,
-        monotonic_clock: opts.monotonic_clock,
-        opt: find("Option"),
-        res: find("Result"),
-        io: find("IoError"),
-        binary_io: find("BinaryIoError"),
-        canon,
-        chunks: BTreeMap::new(),
-        sch: sched::Sched::new(opts.stack_bytes, opts.schedule_seed),
-        pending_scope: None,
-        globals: vec![],
-    };
-    if let Some(files) = &opts.fs_files {
-        for k in files.keys() {
-            m.record_fs_parent_dirs(k);
-        }
-    }
-    if let Some(files) = &opts.fs_bytes {
-        for k in files.keys() {
-            m.record_fs_parent_dirs(k);
-        }
-    }
+    let mut m = M::build(&program, opts, None);
     let _chunks_scope = call::ChunksScope::enter(&mut m.chunks);
     m.globals = program
         .globals
@@ -573,7 +633,7 @@ fn execute_roots(
             };
         }
     }
-    let result = m.run_roots(program.entry, argvs);
+    let result = m.run_roots(program.entry, argvs, None);
     let output = std::mem::take(&mut m.out);
     let res = match result {
         Ok(rs) => {

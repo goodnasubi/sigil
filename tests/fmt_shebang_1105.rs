@@ -8,8 +8,8 @@ const SIGIL: &str = env!("CARGO_BIN_EXE_sigil");
 const ENTRY: &str = "app/main.sigil";
 const PROGRAM: &str = r#"#!/usr/bin/env sigil
 module app.main
-targets server
-trust none
+  targets server
+  trust none
 
 pub fn main(n: Int) -> Int
   intent "受け取った数に 1 を足す"

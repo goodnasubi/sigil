@@ -15,7 +15,7 @@
 | P2-5 画面 1 仕様表示 | 一部 | **満たす**（Issue #1060） | 運用上の限界 3 点（番号 0 固定・起動時スナップショット・走査上限）を「仕様として残す」と決め、画面に常時表示し、試験で固定した（`tests/ide_screen1_limits_1060.rs`）。§2・§3 |
 | P2-5 その他 5 行 | 満たす | 満たす | 再実行で通過（§1）。IDE のブラウザ試験は PR #1059 以後 CI の `browser` ジョブで実行される（§1） |
 | コンテナへ直接接続するブラウザ操作（§4 候補 5） | 未検証 | 試験を追加（Issue #1066） | `tests/container_direct_browser_1066.rs`。中継を挟まず、Chromium が公開ポートへ直接接続（IDE 3 画面・フルスタック通常・Bearer、js・wasm）。手元実行は 3 件成功。CI の `browser` ジョブでも、PR #1067 の head `d1c7ad9` で 3 件とも成功（§1 の job 149419120767） |
-| main の全量 `test`（§4 候補 7、Issue #1068・#1091） | 段 1 の `7650599` だけ成功を確認。段 2〜4 を含む main は未確認 | 段 2〜4 を含む `30fd9e0` で成功（2434 件）。Issue #1087 までを含む main `f403dfc` でも**成功**（2441 件成功・40 件スキップ）。最新 main `28cb5a4` の確定状況は §1 | run 48591697519・job 149346535516、run 48706416565・job 149726881893（§1） |
+| main の全量 `test`（§4 候補 7、Issue #1068・#1091） | 段 1 の `7650599` だけ成功を確認。段 2〜4 を含む main は未確認 | 段 2〜4 を含む `30fd9e0` で成功（2434 件）。Issue #1087 までを含む main `f403dfc` でも**成功**（2441 件成功・40 件スキップ）。最新の基準 main `28cb5a4` も成功（2444 件成功・40 件スキップ。run 48722563908、§1・4.4） | run 48591697519・job 149346535516、run 48706416565・job 149726881893（§1） |
 | 安全確認・承認の全件照合（Issue #1081、追補 #1083〜#1089） | 未検証 | Issue #1081 の照合時点は確認済み 42・未確認 13・該当なし 7。Issue #1083 の追補後は確認済み 46・未確認 9・該当なし 7。Issue #1085 の追補後は確認済み 49・未確認 6・該当なし 7（U-5・U-7・U-10 を解消）。Issue #1087 の追補（U-1 の所有者追認、U-9 の Firefox・WebKit の IDE 試験）後は確認済み 54・未確認 1・該当なし 7。Issue #1089 の追補（U-8）後は確認済み 55・未確認 0・該当なし 7 | [安全確認・承認の照合記録](p2-safety-approval-audit.md) §3 に追補結果を記録 |
 | P2 全体 6 項 | 未達 1／一部 4／満たす 1 | **満たす 4／一部 2／未達 0**（Issue #1091 で再判定） | §3。一部の 2 項と項 4 の直接照合は §4 の既知の限界として明示 |
 | P2 完了宣言 | 宣言不可 | **宣言する**（Issue #1091） | 冒頭の結論、§4 |
@@ -34,7 +34,7 @@ CI の結果は次のとおり。ジョブ結果と、各試験がどの条件�
 - 取り消された run（後続の push による取り消しで、成否は**確認できていない**。成功には数えない）: `f3c3116`（[run 48575027353](https://github.com/goodnasubi/sigil/actions/runs/48575027353)）、`d2e2a5e`（[run 48579409535](https://github.com/goodnasubi/sigil/actions/runs/48579409535)）、`edd6698`（[run 48603042194](https://github.com/goodnasubi/sigil/actions/runs/48603042194)）、`8a80653`（[run 48615253672](https://github.com/goodnasubi/sigil/actions/runs/48615253672)）、`693f108`（[run 48619110806](https://github.com/goodnasubi/sigil/actions/runs/48619110806)）。`f3c3116`（段 4）の変更は、上の `2cb31e1`・`30fd9e0` の全量 `test` に含まれる。
 - main `942c7b2`（PR #1067 のマージ）の run 48627141179 は、2026-12-11 04:24 JST の照会時点で待機中だった。後続の main の run で上書きされる位置づけのため、成功には数えず、確定した結果は次の 2 つで確かめる。
 - main `f403dfc`（PR #1086 のマージ。Issue #1085 まで）の [run 48706416565](https://github.com/goodnasubi/sigil/actions/runs/48706416565): `browser`・`container`・`ide-container` と全量 `test`（[job 149726881893](https://github.com/goodnasubi/sigil/actions/runs/48706416565/job/149726881893)、nextest **2441 件実行・2441 件成功**・40 件スキップ、2942.1 秒）がすべて**成功**。
-- 最新の基準コミット main `28cb5a4`（PR #1090 のマージ。Issue #1089＝U-8 を含む）の [run 48722563908](https://github.com/goodnasubi/sigil/actions/runs/48722563908): 本記録の作成時点では**未確定**（待機中）。結果は成功と書かない。確認すべき run はこれ（全量 `test` の job を含む）。確定結果は下の「確定結果の確認」に記録する。
+- 最新の基準コミット main `28cb5a4`（PR #1090 のマージ。Issue #1089＝U-8 を含む）の [run 48722563908](https://github.com/goodnasubi/sigil/actions/runs/48722563908): 2026-12-11 07:19 UTC（16:19 JST）に確定し、**全ジョブが成功**（`test` の job [149774427724](https://github.com/goodnasubi/sigil/actions/runs/48722563908/job/149774427724) は nextest 2444 件成功・40 件スキップ・5036.4 秒、`browser`・`ide-container`・`container` も成功、`changes`・`gate` は skipped）。詳細は 4.4。
 - main の全量 CI が失敗した run は、§5 に原因を記録した。
 
 IDE の Chromium 試験は、基準コミット（`f3c3116`）の時点では CI の `browser` ジョブの対象ではなく、全量 `test` ジョブのランナーには Playwright が無いため読み飛ばされる設計だった（`SIGIL_REQUIRE_BROWSERS` を設定しない限り失敗しない）。その後、PR #1059（Issue #1058）で `ide_client_1011`・`ide_diff_1020`・`ide_verify_1022`・`ide_workspace_1038`・`ide_cli_1024`・`ide_contracts_1049` が、PR #1063（Issue #1062）で `ide_screen1_limits_1060` が `browser` ジョブの Chromium ステップ（`SIGIL_REQUIRE_BROWSERS=chromium`）の対象になった。PR #1067 の head `d1c7ad9` の `browser` ジョブ（[job 149419120767](https://github.com/goodnasubi/sigil/actions/runs/48620990873/job/149419120767)）で、これらと `container_direct_browser_1066`（3 件）が実行され成功したことをログで確認した。ただし、全量 `test` ジョブでは今も読み飛ばされる。IDE の Firefox・WebKit の表示は、PR #1088（Issue #1087）で `browser` ジョブの対象に加わり、`ide_*` の 7 試験ファイルが両エンジンで成功した（[run 48709181472](https://github.com/goodnasubi/sigil/actions/runs/48709181472)・[job 149727951575](https://github.com/goodnasubi/sigil/actions/runs/48709181472/job/149727951575)、head `7a997ee`）。
@@ -161,9 +161,10 @@ ADR 本文の 4 項を、従来の記録と同じ 6 つの観点で判定する�
 
 ### 4.4 最新 main の全量 CI の確定結果の確認
 
-確認時点（2026-12-11、UTC 05:4x）で、`test` を含む全ジョブの成功が確定している最新の main は `f403dfc`（§1。run 48706416565・job 149726881893）。`28cb5a4`（PR #1090 のマージ）の run 48722563908 は、2026-12-11 の再確認時点（UTC 06:2x）で `browser`・`ide-container`・`container` が成功、`test`（job 149774427724）が実行中で、確定していない。その後の main `d41115d` は PR #1093（ADR 0038 完了条件 3 の改訂、ADR だけの変更）のマージで、`28cb5a4` との差は文書のみ。**確定結果は、この run の `test` ジョブで確かめる**。確定していれば下に追記する。
+確認時点（2026-12-11、UTC 05:4x）で、`test` を含む全ジョブの成功が確定している最新の main は `f403dfc`（§1。run 48706416565・job 149726881893）。`28cb5a4`（PR #1090 のマージ）の run 48722563908 は確定し、成功した（下の確定結果）。その後の main は、`d41115d`（PR #1093、ADR 0038 完了条件 3 の改訂。ADR だけの変更）と `4c1e6cb`（PR #1095、Issue #1094 の直接照合の試験 `tests/ide_cli_direct_1094.rs` の追加）で、`28cb5a4` との差は文書と試験の追加だけ。
 
-- 確定結果: （追記欄）
+- 確定結果: main `28cb5a4` の [run 48722563908](https://github.com/goodnasubi/sigil/actions/runs/48722563908) は `completed`／`success`（`test`［job 149774427724］成功 = 2444 件成功・40 件スキップ・5036.4 秒、`browser`・`ide-container`・`container` 成功、`changes`・`gate` は skipped）。run のログと job の結論で確認した。
+- 未確認: `4c1e6cb`（PR #1095 のマージ）の全量 `test`。`ide_cli_direct_1094` の 5 件は PR の CI では `test` が skipped のため、全量 `test` での成功はこの run には含まれない。main の該当 run の確定後に確かめる。
 
 ### 4.5 これまでの経過
 

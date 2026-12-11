@@ -103,15 +103,17 @@ pub fn parse_std(src: &str) -> Result<File, Error> {
 pub enum ReplParse {
     /// 構文として完結した式。
     Complete(Expr),
-    /// 式の途中で入力が終わっている（継続行を読む）。空・コメントだけの入力もここ。
+    /// 構文として完結した関数の定義（`fn`・`pub fn`）。
+    Fn(Box<FnDecl>),
+    /// 入力の途中で終わっている（継続行を読む）。空・コメントだけの入力もここ。
     Incomplete,
     /// 誤り（継続行を読んでも直らない）。
     Error(Error),
 }
 
-/// 入力が式として完結しているかを調べて解析する。ファイルの終わりで解析が行き詰まったら `Incomplete`、
-/// それ以外の誤りは `Error`。式のあとに余りがあれば `Error`。
-pub fn parse_repl_expr(src: &str) -> ReplParse {
+/// 入力が完結しているかを調べて解析する。入力は定義（`fn`）か式。ファイルの終わりで解析が行き詰まったら
+/// `Incomplete`、それ以外の誤りは `Error`。定義・式のあとに余りがあれば `Error`。
+pub fn parse_repl_input(src: &str) -> ReplParse {
     let lexed = match lex(src) {
         Ok(l) => l,
         Err(e) => return ReplParse::Error(e),
@@ -131,6 +133,35 @@ pub fn parse_repl_expr(src: &str) -> ReplParse {
         in_trait: false,
         depth: 0,
     };
+    // `pub` だけの行は、次の語（`fn`）を読むまで未完結（`pub` と `fn` の間で改行した定義）。
+    if matches!(p.tok(), Tok::Kw("pub")) && matches!(p.toks.get(1).map(|t| &t.tok), Some(Tok::Eof))
+    {
+        return ReplParse::Incomplete;
+    }
+    let is_fn = matches!(p.tok(), Tok::Kw("fn"))
+        || (matches!(p.tok(), Tok::Kw("pub"))
+            && matches!(p.toks.get(1).map(|t| &t.tok), Some(Tok::Kw("fn"))));
+    if is_fn {
+        if matches!(p.tok(), Tok::Kw("pub")) {
+            p.bump();
+        }
+        return match p.fn_decl(FnKind::Free) {
+            Ok(f) if matches!(p.tok(), Tok::Eof) => ReplParse::Fn(Box::new(f)),
+            Ok(_) => ReplParse::Error(p.err(
+                ErrorKind::Unexpected,
+                format!("定義のあとに {} がある", describe(p.tok())),
+            )),
+            // ファイルの終わりで「次の語が無い」だけの行き詰まり（`Unexpected`）は未完結（節がまだ足りない `MissingClause` を含む）。予約名の定義・空の `intent` のように、
+            // 続きを読んでも直らない誤りは、ここで返す（次の入力を巻き込まない）。
+            Err(e)
+                if matches!(e.kind, ErrorKind::Unexpected | ErrorKind::MissingClause)
+                    && matches!(p.tok(), Tok::Eof) =>
+            {
+                ReplParse::Incomplete
+            }
+            Err(e) => ReplParse::Error(e),
+        };
+    }
     match p.expr() {
         Ok(e) if matches!(p.tok(), Tok::Eof) => ReplParse::Complete(e),
         Ok(_) => ReplParse::Error(p.err(

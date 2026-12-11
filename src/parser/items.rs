@@ -568,7 +568,7 @@ impl Parser {
         Ok(fns)
     }
 
-    fn fn_decl(&mut self, kind: FnKind) -> R<FnDecl> {
+    pub(super) fn fn_decl(&mut self, kind: FnKind) -> R<FnDecl> {
         let span = self.span();
         self.bump();
         let name_span = self.span();

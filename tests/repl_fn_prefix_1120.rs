@@ -69,3 +69,17 @@ fn unrecoverable_definition_errors_do_not_swallow_the_next_input() {
         assert!(err.contains("構文エラー"), "{err}");
     }
 }
+
+#[test]
+fn pub_alone_on_a_line_waits_for_the_fn() {
+    assert!(matches!(parse_repl_input("pub\n"), ReplParse::Incomplete));
+    // `pub` の次が `fn` 以外なら、読んだ時点で誤り。
+    assert!(matches!(
+        parse_repl_input("pub struct\n"),
+        ReplParse::Error(_)
+    ));
+    // `pub` と `fn` の間で改行した定義が 1 つの定義として受け付けられ、後続の式が評価される。
+    let input = "pub\nfn f(x: Int) -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{\n  return x + 1;\n}\nf(1)\n";
+    let (code, out, err) = repl(input);
+    assert_eq!((code, out.as_str()), (Some(0), "2\n"), "{err}");
+}

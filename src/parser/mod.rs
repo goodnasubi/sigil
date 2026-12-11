@@ -133,6 +133,11 @@ pub fn parse_repl_input(src: &str) -> ReplParse {
         in_trait: false,
         depth: 0,
     };
+    // `pub` だけの行は、次の語（`fn`）を読むまで未完結（`pub` と `fn` の間で改行した定義）。
+    if matches!(p.tok(), Tok::Kw("pub")) && matches!(p.toks.get(1).map(|t| &t.tok), Some(Tok::Eof))
+    {
+        return ReplParse::Incomplete;
+    }
     let is_fn = matches!(p.tok(), Tok::Kw("fn"))
         || (matches!(p.tok(), Tok::Kw("pub"))
             && matches!(p.toks.get(1).map(|t| &t.tok), Some(Tok::Kw("fn"))));

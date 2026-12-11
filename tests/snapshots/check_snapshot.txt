@@ -913,6 +913,51 @@ spec:
   事後条件: result >= 0
   効果: コンソールに出力する
 
+=== examples/15-script-bench/args.sigil
+check: ok
+spec:
+モジュール args
+  出力先: サーバー
+  信頼基盤: いいえ
+
+関数 main（公開）
+  意図: 起動引数の個数を数えて出力する（起動・読み込み・検査の時間を測る、空に近い基準）
+  引数: なし
+  戻り値: Int
+  事前条件: なし
+  事後条件: なし
+  効果: コンソールに出力する、環境変数・起動引数を読む
+
+=== examples/15-script-bench/int_loop.sigil
+check: ok
+spec:
+モジュール int_loop
+  出力先: サーバー
+  信頼基盤: いいえ
+
+関数 main（公開）
+  意図: n 回の整数の反復で和を取り、結果を出力する（実行器の計算の速さを測る基準）
+  引数: n を受け取る（Int）
+  戻り値: Int
+  事前条件: n >= 0
+  事後条件: なし
+  効果: コンソールに出力する
+
+=== examples/15-script-bench/stdin_count.sigil
+check: ok
+spec:
+モジュール stdin_count
+  出力先: サーバー
+  信頼基盤: いいえ
+
+関数 main（公開）
+  意図: 標準入力を行ごとに読み、行数とバイト数を数えて出力する（入出力の速さを測る基準）
+  引数: なし
+  戻り値: Int
+  事前条件: なし
+  事後条件: なし
+  効果: コンソールに出力する
+
 === tests/data/bearer_fuzz_512.sigil
 check: ok
 spec:

@@ -115,7 +115,7 @@ ADR 本文の 4 項を、従来の記録と同じ 6 つの観点で判定する�
 | 1 | 各段の成果物と完了条件（本文 1） | **満たす（本体）**。P2-1〜P2-5 の成果物は存在する。P2-1〜P2-4 は §2 の各行を満たし、P2-5 は §2 の 8 行がすべて満たす（画面 1 は Issue #1060、停止の区別は Issue #1089 で満たすに変わった）。主張範囲の限定は §2 P2-4 の停止の行と §4 の既知の限界。 |
 | 2 | 同じ UI／フルスタック適合例と共通の検査・意味論（本文 1） | **一部（既知の限界として宣言に含める）**。`wasm_browser_943`・`fullstack_browser_949`・`fullstack_bearer_browser_1001` が同じソースの両出力を実ブラウザで比較。`wasm_conformance_browser_953` が SIR 評価器と値・停止・破棄・出力を比較する（[基準直前の browser ジョブ](https://github.com/goodnasubi/sigil/actions/runs/48499396539/job/148989876398)）。`float_bits` は JS／Wasm 共通の適合例に移行した（Issue #1070）。許可一覧の照合結果は §4 項目 6。ブラウザからコンテナの公開ポートへの直接接続は、Issue #1066 の `tests/container_direct_browser_1066.rs` で IDE・フルスタック（通常・Bearer）の js・wasm を確認した（Chromium だけ）。残る差: `ui.display` は JS が Float・Unit も扱い Wasm は Int・Bool・String に限る。`UiNode<Int>`（整数イベント）は Wasm が明示的に拒否する（§4 項目 6）。 |
 | 3 | P1 配布形態の IDE、3 画面の一連の操作、両出力の選択（本文 2） | **一部（既知の限界として宣言に含める）**。`docker/ide/Dockerfile` の起動と 3 API の疎通は [PR #1025 の ide-container](https://github.com/goodnasubi/sigil/actions/runs/48499396539/job/148989876366) で確認し、以後の main でも `ide-container` は成功している。両出力の同一表示は `ide_cli_1024` ほかが CI の `browser` ジョブで Chromium・Firefox・WebKit の 3 エンジンで通る（Issue #1058・#1087）。コンテナへ直接つないだ両出力のブラウザ操作は Issue #1066 の `tests/container_direct_browser_1066.rs`（Chromium）で確認した。契約証明済み・実際の反例を版に結び付ける経路は ADR 0094 段 1〜4（画面 3 は満たす）。残る限界: コンテナへ直接つなぐブラウザ試験は Chromium だけ。`--read-only` での起動は未検証。 |
-| 4 | LSP 診断・仕様参照を維持し、CLI と IDE の仕様・検査結果の一致を自動確認（本文 3） | **一部（既知の限界として宣言に含める）**。`lsp_consistency_999` が CLI と LSP、`ide_server_1006` が仕様取得 API から `spec --json` に渡す引数と返却形式を確認する。IDE の契約の検査結果と CLI の自動照合は `ide_contracts_1049` で、IDE 稼働中の LSP の診断・hover は `ide_lsp_coexist_1055` で済み。残る限界: IDE の仕様表示・型検査・効果検査の結果と CLI の直接の自動照合は、契約の項目別結果以外は引数・返却形式の確認までで、直接の比較は未了。H3 の照合の内訳は [LSP の検証記録](lsp-consistency.md)。 |
+| 4 | LSP 診断・仕様参照を維持し、CLI と IDE の仕様・検査結果の一致を自動確認（本文 3） | **一部（ADR 0038 条件 3 の未了を含む。既知の限界として宣言に含めるには ADR の改訂が要る。4.2）**。`lsp_consistency_999` が CLI と LSP、`ide_server_1006` が仕様取得 API から `spec --json` に渡す引数と返却形式を確認する。IDE の契約の検査結果と CLI の自動照合は `ide_contracts_1049` で、IDE 稼働中の LSP の診断・hover は `ide_lsp_coexist_1055` で済み。残る限界: IDE の仕様表示・型検査・効果検査の結果と CLI の直接の自動照合は、契約の項目別結果以外は引数・返却形式の確認までで、直接の比較は未了。H3 の照合の内訳は [LSP の検証記録](lsp-consistency.md)。 |
 | 5 | 適合・境界拒否・ブラウザ操作・コンテナ統合の検証記録と必要な安全確認・承認（本文 4） | **満たす**。上記のテストと CI 実績、[ブラウザ実績](browser-verification.md)、[DTO 照合記録](dto-stability-record.md)、[H4e のレビュー承認](https://github.com/goodnasubi/sigil/pull/1025#issuecomment-7579401950) がある。[H4 開始](https://github.com/goodnasubi/sigil/issues/1003#issuecomment-7563766203) と [`process.run` の導入](https://github.com/goodnasubi/sigil/issues/1007#issuecomment-7571078547) について所有者の明示承認を確認した。個別 ADR が求める安全確認・承認を [照合記録](p2-safety-approval-audit.md) で Issue #1081〜#1089 を通じて照合し、要求 62 件のうち **確認済み 55・未確認 0・該当なし 7**（U-1〜U-10 を全て解消。経過は Issue #1081 の時点で確認済み 42・未確認 13、#1083 で 46・9、#1085 で 49・6、#1087 で 54・1、#1089 で 55・0）。関連 PR 117 件には全件に別系統のレビュー承認があり、H4 の開始、ADR 0088 のマージ、PR #1009 のマージには所有者の明示承認の記録もある。CODEOWNERS 対象の PR 6 件は、マージ時点の承認記録が無かったが、所有者が 2026-12-11 に追認した（Issue #1083 コメント 7607858440）。main の全量 `test` は、Issue #1087 までを含む `f403dfc` で成功を確認した（§1）。 |
 | 6 | P1 公開前の #547〜#552 を P2 開始を理由に解決済みと扱わない（本文 4） | **満たす**。[ADR 0038](decisions/0038-p2-scope.md) の別管理に従い、[#547](https://github.com/goodnasubi/sigil/issues/547)〜[#552](https://github.com/goodnasubi/sigil/issues/552) の状態は各 Issue の判断に委ねる。[公開前の追跡 #659](https://github.com/goodnasubi/sigil/issues/659) は照会時もオープン。本宣言は P1 公開前の残課題の解決を意味しない。 |
 
@@ -132,13 +132,15 @@ ADR 本文の 4 項を、従来の記録と同じ 6 つの観点で判定する�
 3. **P2 全体の完了条件 6 項**: 未達 0・一部 3・満たす 3（§3）。「一部」の 3 項は 4.2 の既知の限界として明示する。
 4. **main の全量 CI**: `test` を含む全ジョブが、Issue #1087 までを含む main `f403dfc` で成功した（§1。2441 件成功）。最新の基準コミット `28cb5a4` の run は §1・4.4 のとおり。
 
+**宣言の前提となる未決事項**: §3 項 4（ADR 0038 完了条件 3）は ADR の文面どおりには満たしておらず、条件を免除する ADR の改訂はこの記録では行わない（4.2）。改訂（ADR だけの別 PR）が済むまで、宣言はこの 1 点で ADR の文面と食い違う。
+
 この宣言は、P1 公開前の残課題（[#547](https://github.com/goodnasubi/sigil/issues/547)〜[#552](https://github.com/goodnasubi/sigil/issues/552)、追跡 [#659](https://github.com/goodnasubi/sigil/issues/659)）の解決を意味しない（ADR 0038 の別管理のまま）。ADR 本文の決定は変えない。
 
 ### 4.2 既知の限界（宣言に含めたまま残す）
 
 - **両出力の差**: `ui.display` は JS が Float・Unit も扱い、Wasm は Int・Bool・String に限る。`UiNode<Int>`（整数イベント）は JS で生成できるが、Wasm は所有ヒープ値のイベントだけを受け付け、明示的に拒否する（§4 項目 6）。UI／クライアント境界の値表現に関わる差で、黙って JS へ切り替えない（ADR 0038 決定 2）。
 - **コンテナ直接ブラウザ試験は Chromium だけ**: `tests/container_direct_browser_1066.rs`。IDE の同一表示は 3 エンジンだが、ブラウザがコンテナの公開ポートへ直接つなぐ形は Chromium のみ。`--read-only` での起動は未検証。
-- **CLI と IDE の直接自動照合**: 契約の項目別結果は一致試験（`ide_contracts_1049`）があるが、IDE の仕様表示・型検査・効果検査と CLI の直接の自動照合は未了（引数・返却形式の確認まで）。
+- **CLI と IDE の直接自動照合（ADR 0038 完了条件 3 の未了部分）**: 契約の項目別結果は一致試験（`ide_contracts_1049`）があるが、IDE の仕様表示・型検査・効果検査と CLI の直接の自動照合は未了（`ide_server_1006` は偽コンパイラへの引数等の確認まで）。**ADR 0038 の完了条件 3 は「CLI と IDE の仕様・検査結果が一致することを自動確認する」を必須としており、この部分は ADR の文面どおりには満たしていない**。本記録は ADR を変えない（AGENTS.md「設計判断が要る変更は ADR の PR を先に」）ので、この未了を免除するものではない。宣言は、見張りの判断（typesafe-ai の判定）でこの未了を既知の限界として残して行うものであり、**ADR 0038 の完了条件 3 の改訂（未了部分の免除、または完了後の確認への組み替え）は ADR だけの別 PR で行う必要がある**（4.3 の後続として起票を提案する）。それまで、この項目に限って宣言は ADR の文面と食い違う。
 - **Wasm 内部 trap の残範囲**: 巨大な値の `clone`、`ui_clone`、予備域に収まらない破棄用の作業スタックは内部 trap に残る（[ADR 0042](decisions/0042-p2-4-wasm-output.md)）。入口の割り当て枯渇の回復は通常入口の 3 形だけ試験済み（4.3）。
 - **証明器の対象**: 契約の証明器は小さい部分集合を対象とする（ループ・`old`・再帰・除算・`impl` の関数などは `Unverified`）。「満たす」は表示と識別の条件で、多くの契約が証明されるという意味ではない（§2 画面 3）。
 - **根拠の逐項確認**: P2-4 の「解放の完全性」の根拠の逐項確認は未実施。P2-1 の許可一覧の対応は [対応表](p2-js-allowlist-correspondence.md) で確認したが、分岐ごとの網羅度までは確かめていない。
@@ -155,7 +157,7 @@ ADR 本文の 4 項を、従来の記録と同じ 6 つの観点で判定する�
 | P2-3 | 試験が実行環境のメモリ配置に依存する（`start_refined` の「17 個の大きな要素」）。同一インスタンスでの再実行は差し替えで強制しており、本番の通常入口の再利用の保証ではない | 後続（試験のコメント・配置依存の調整箇所の整理）。宣言の主張は「試験が固定する測定ケース」に限る |
 | P2-4 | 細部（任意）。`host_alloc` 内の `F_ALLOC` が `unreachable` になったとき `G_SOFT` が 3 のまま戻らない件、予備域の消費の定量 | 後続・任意。トラップ後は `internal` で終わる設計で、実害は確認されていない |
 
-後続 Issue の起票は見張り側で行う。これらの実装は本記録の範囲外で、P2 の完了条件には含めない。
+後続 Issue の起票は見張り側で行う。あわせて、ADR 0038 完了条件 3 の改訂（4.2）の ADR だけの PR も後続として必要。これらの実装は本記録の範囲外で、P2 の完了条件には含めない。
 
 ### 4.4 最新 main の全量 CI の確定結果の確認
 

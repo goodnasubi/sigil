@@ -716,12 +716,25 @@ fn main() -> ExitCode {
     }
 }
 
-/// スクリプトの形の終了コード（ADR 0096 決定 2）。入口の戻り値の表示が整数なら、その値の下位 8 ビット。
-/// 文字列は引用符つきで、小数・組・構造体なども整数の表示にならないので、`Unit` を含めそれ以外は 0。
-fn script_exit_code(value: &str) -> ExitCode {
+/// スクリプトの形の終了コード（ADR 0096 決定 2）。入口の宣言の戻り値の型が `Int` そのものなら、
+/// 戻り値の下位 8 ビット。`&Int`・別名・`String`・`Unit` などそれ以外は 0。
+/// 判定は戻り値の表示ではなく宣言の型で行う（参照は参照先をそのまま表示するので、表示では `Int` と区別できない）。
+fn script_exit_code(path: &str, func: &str, value: &str) -> ExitCode {
+    let returns_int = read_text(path)
+        .ok()
+        .and_then(|src| sigil::parse(&src).ok())
+        .is_some_and(|file| {
+            file.items.iter().any(|i| match i {
+                sigil::ast::Item::Fn(d) if d.name == func => matches!(
+                    &d.ret,
+                    Some(sigil::ast::Type::Path { path, args }) if args.is_empty() && path.len() == 1 && path[0] == "Int"
+                ),
+                _ => false,
+            })
+        });
     match value.parse::<i128>() {
-        Ok(n) => ExitCode::from((n & 0xff) as u8),
-        Err(_) => ExitCode::SUCCESS,
+        Ok(n) if returns_int => ExitCode::from((n & 0xff) as u8),
+        _ => ExitCode::SUCCESS,
     }
 }
 
@@ -849,7 +862,7 @@ fn run(args: &[String], default_func: Option<&str>) -> ExitCode {
             if default_func.is_some() {
                 // スクリプトの形（ADR 0096 決定 2）。戻り値は標準出力へ出さず、`Int` なら終了コードにする
                 // （`exit` と同じく下位 8 ビット）。`Unit` などそれ以外は 0。
-                return script_exit_code(&out.value);
+                return script_exit_code(path, func, &out.value);
             }
             // 標準出力が閉じていても（Broken pipe など）パニックせず、黙って終える。
             let _ = writeln!(std::io::stdout(), "{}", out.value);

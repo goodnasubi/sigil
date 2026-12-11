@@ -205,3 +205,16 @@ fn bad_usage_exits_two() {
     let dup = s.sigil(&["--fs-double", "a=b", "--fs-double", "a=c", ENTRY]);
     assert_eq!(code(&dup), Some(2));
 }
+
+#[test]
+fn reference_int_return_is_not_an_exit_code() {
+    // 判定は戻り値の表示ではなく、入口の宣言の戻り値の型（`Int` そのもの）で行う（Codex 指摘）。
+    // `&Int` は参照先の整数をそのまま表示するが、終了コードにはしない。
+    let src = program("n: &Int", "&Int", "none", "return n;");
+    let s = Script::new("refint", &src);
+    let script = s.sigil(&[ENTRY, "7"]);
+    assert_eq!(code(&script), Some(0), "{}", err(&script));
+    assert!(script.stdout.is_empty());
+    // `sigil run` は従来どおり戻り値を出力する。
+    assert_eq!(s.sigil(&["run", ENTRY, "main", "7"]).stdout, b"7\n");
+}

@@ -221,6 +221,31 @@ fn type_shape(t: &TypeDef, types: &[TypeDef]) -> String {
 }
 
 /// 番号の付け替え（`Program::append`）。
+/// 型の中の型番号を `types`（追記した側の番号 -> 結合後の番号）で付け替える。
+fn map_ty(t: &Ty, types: &[TypeId]) -> Ty {
+    let m = |x: &Ty| map_ty(x, types);
+    match t {
+        Ty::Adt(i) => Ty::Adt(types[*i]),
+        Ty::List(x) => Ty::List(Box::new(m(x))),
+        Ty::Ref(x) => Ty::Ref(Box::new(m(x))),
+        Ty::MutRef(x) => Ty::MutRef(Box::new(m(x))),
+        Ty::Shared(x) => Ty::Shared(Box::new(m(x))),
+        Ty::Cell(x) => Ty::Cell(Box::new(m(x))),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(m).collect()),
+        Ty::FnRef(ps, r) => Ty::FnRef(ps.iter().map(m).collect(), Box::new(m(r))),
+        Ty::Ui(k, xs) => Ty::Ui(*k, xs.iter().map(m).collect()),
+        t => t.clone(),
+    }
+}
+
+/// 型定義が持つ欄の型（構造体は欄、列挙は各場合の欄を順に並べたもの）。
+fn field_tys(t: &TypeDef) -> Vec<&Ty> {
+    match &t.kind {
+        TypeKind::Struct { fields } => fields.iter().map(|(_, t)| t).collect(),
+        TypeKind::Enum { variants } => variants.iter().flat_map(|v| v.fields.iter()).collect(),
+    }
+}
+
 struct Shift<'a> {
     f: usize,
     /// 追記した側の型の番号 -> 結合後の番号（同じ型は前の番号へ寄せる）。
@@ -232,21 +257,7 @@ struct Shift<'a> {
 
 impl Shift<'_> {
     fn ty(&self, t: &Ty) -> Ty {
-        match t {
-            Ty::Adt(i) => Ty::Adt(self.types[*i]),
-            Ty::List(x) => Ty::List(Box::new(self.ty(x))),
-            Ty::Ref(x) => Ty::Ref(Box::new(self.ty(x))),
-            Ty::MutRef(x) => Ty::MutRef(Box::new(self.ty(x))),
-            Ty::Shared(x) => Ty::Shared(Box::new(self.ty(x))),
-            Ty::Cell(x) => Ty::Cell(Box::new(self.ty(x))),
-            Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(|x| self.ty(x)).collect()),
-            Ty::FnRef(ps, r) => Ty::FnRef(
-                ps.iter().map(|x| self.ty(x)).collect(),
-                Box::new(self.ty(r)),
-            ),
-            Ty::Ui(k, xs) => Ty::Ui(*k, xs.iter().map(|x| self.ty(x)).collect()),
-            t => t.clone(),
-        }
+        map_ty(t, self.types)
     }
 
     fn operand(&self, o: &Operand) -> Operand {
@@ -383,31 +394,61 @@ impl Program {
         // 型: 名前と、各欄の形（型の名前で表す）が同じ型は、新しい番号を作らず前の番号へ寄せる。
         // 大域が持つ型の番号と、追記した側の局所・集約の型の番号を食い違わせないため。
         let old_types = self.types.len();
+        // 名前と形（欄の型を名前で表したもの）が同じ旧型を候補にし、欄が参照する型の付け替え後の番号まで
+        // 旧型と一致しない型は候補から外す（外した型を欄に持つ外側の型も外れる）。変化がなくなるまで繰り返す。
+        let mut cand: Vec<Option<TypeId>> = other
+            .types
+            .iter()
+            .map(|t| {
+                let want = type_shape(t, &other.types);
+                (0..old_types).find(|&k| {
+                    self.types[k].secret == t.secret
+                        && type_shape(&self.types[k], &self.types) == want
+                })
+            })
+            .collect();
+        loop {
+            // 候補から外れた型には、旧番号と重ならない仮の番号（旧型の数以上）を当てて比べる。
+            let provisional: Vec<TypeId> = cand
+                .iter()
+                .enumerate()
+                .map(|(i, c)| c.unwrap_or(old_types + i))
+                .collect();
+            let mut changed = false;
+            for (i, t) in other.types.iter().enumerate() {
+                let Some(k) = cand[i] else { continue };
+                let mapped: Vec<Ty> = field_tys(t)
+                    .into_iter()
+                    .map(|x| map_ty(x, &provisional))
+                    .collect();
+                let old = field_tys(&self.types[k]);
+                if mapped.iter().ne(old) {
+                    cand[i] = None;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
         let mut types: Vec<TypeId> = Vec::with_capacity(other.types.len());
         let mut fresh_types: Vec<usize> = vec![];
-        for (i, t) in other.types.iter().enumerate() {
-            let want = type_shape(t, &other.types);
-            let same = self.types[..old_types]
-                .iter()
-                .position(|x| type_shape(x, &self.types) == want);
-            match same {
-                Some(k) => types.push(k),
+        for (i, c) in cand.iter().enumerate() {
+            match c {
+                Some(k) => types.push(*k),
                 None => {
                     types.push(old_types + fresh_types.len());
                     fresh_types.push(i);
                 }
             }
         }
-        // 大域: 同じものは前の番号へ。型の番号は結合の前後で違うので、形（型の名前）で比べる。
+        // 大域: 同じものは前の番号へ。型は付け替え後の番号で比べる（名前だけで比べると、同名で形の違う型を同じと見なす）。
         let mut globals = Vec::with_capacity(other.globals.len());
         let mut fresh: Vec<Global> = vec![];
         for g in &other.globals {
-            let shape = ty_shape(&g.ty, &other.types);
+            let want = map_ty(&g.ty, &types);
             let same = self.globals.iter().position(|x| {
-                x.name == g.name
-                    && x.mutable == g.mutable
-                    && x.init == g.init
-                    && ty_shape(&x.ty, &self.types) == shape
+                x.name == g.name && x.mutable == g.mutable && x.init == g.init && x.ty == want
             });
             match same {
                 Some(i) => globals.push(i),

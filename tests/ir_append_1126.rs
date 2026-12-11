@@ -102,3 +102,63 @@ fn a_different_type_with_the_same_name_gets_a_new_number() {
     assert_eq!(p.funcs[1].locals[2].ty, Ty::Adt(1));
     verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
 }
+
+/// Codex 指摘（#1126）: 欄名だけが違う同名の型は別の型で、大域は（名前・初期値が同じでも）再利用しない。
+#[test]
+fn a_global_of_a_renamed_field_type_is_not_reused() {
+    let mut p = program();
+    let mut other = program();
+    other.types[0].kind = TypeKind::Struct {
+        fields: vec![("y".into(), Ty::Int)],
+    };
+    let ap = p.append(other);
+    assert_eq!(p.types.len(), 2);
+    assert_eq!(p.globals.len(), 2);
+    assert_eq!(ap.globals, vec![1]);
+    assert_eq!(p.globals[1].ty, Ty::Adt(1));
+    assert_eq!(p.funcs[1].locals[2].ty, Ty::Adt(1));
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+}
+
+/// Codex 指摘（#1126）: 欄が参照する型が違えば、外側の型（`Wrap { p: P }`）も同じ型とは見なさない。
+#[test]
+fn an_outer_type_over_a_different_inner_type_is_not_shared() {
+    let defs = |p_field: Ty| {
+        vec![
+            TypeDef {
+                name: "P".into(),
+                kind: TypeKind::Struct {
+                    fields: vec![("x".into(), p_field)],
+                },
+                secret: false,
+            },
+            TypeDef {
+                name: "Wrap".into(),
+                kind: TypeKind::Struct {
+                    fields: vec![("p".into(), Ty::Adt(0))],
+                },
+                secret: false,
+            },
+        ]
+    };
+    let mut p = program();
+    p.types = defs(Ty::Int);
+    let mut other = program();
+    other.types = defs(Ty::Bool);
+    other.globals[0].init = GlobalInit::Struct(vec![GlobalInit::Bool(false)]);
+    let mut same = program();
+    same.types = defs(Ty::Int);
+    // 内側が違う: `P` も `Wrap` も新しい番号になり、新しい `Wrap` は新しい `P`（番号 2）を指す。
+    let mut q = p.clone();
+    q.append(other);
+    assert_eq!(q.types.len(), 4);
+    assert_eq!(q.types[3].name, "Wrap");
+    match &q.types[3].kind {
+        TypeKind::Struct { fields } => assert_eq!(fields[0].1, Ty::Adt(2)),
+        k => panic!("{k:?}"),
+    }
+    // 内側も同じ: どちらも前の番号へ寄せる。
+    let mut r = p.clone();
+    r.append(same);
+    assert_eq!(r.types.len(), 2);
+}

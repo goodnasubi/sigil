@@ -1,8 +1,8 @@
 //! 整形器（`sigil fmt`。ADR 0009 の決定 11、ADR 0008 の決定 2・8）。
 //!
-//! 構文木とコメントとソースの行から正規形を出力する。出力は「構文木」「コメントの
-//! 位置と本文」「ブロックの中の空行の有無」から一意に決まる。`fmt --check` は、出力が
-//! 入力と一致するかを見る。
+//! 構文木とコメントとソースの行から正規形を出力する。出力は「先頭の shebang」
+//! 「構文木」「コメントの位置と本文」「ブロックの中の空行の有無」から一意に決まる。
+//! `fmt --check` は、出力が入力と一致するかを見る。
 //!
 //! 出力は行の並び（各行に、対応するソースの行番号を付ける）として作り、行末コメントは
 //! 最後にソースの行番号で行に付ける。単独の行のコメントは、次の要素を出力する前に、
@@ -58,7 +58,16 @@ fn render(src: &str, full: bool) -> Result<String, Error> {
         p.trailing.clear();
     }
     p.file(&parsed.file);
-    Ok(p.finish())
+    let mut out = p.finish();
+    // 字句解析が読み飛ばす先頭行を、改行までそのまま戻す。
+    if let Some(line) = src
+        .split_inclusive('\n')
+        .next()
+        .filter(|line| !full && line.starts_with("#!"))
+    {
+        out.insert_str(0, line);
+    }
+    Ok(out)
 }
 
 /// 腕の本体が `return 式;` だけ、または、すべての腕がそうである `match` だけ。

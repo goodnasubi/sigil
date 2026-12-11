@@ -1,0 +1,15 @@
+#!/usr/bin/env sigil
+module args
+  targets server
+  trust none
+
+pub fn main() -> Int
+  intent "起動引数の個数を数えて出力する（起動・読み込み・検査の時間を測る、空に近い基準）"
+  requires none
+  ensures none
+  effects console, env
+{
+  let args = env.args();
+  console.log(&args.len());
+  return 0;
+}

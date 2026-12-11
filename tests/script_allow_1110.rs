@@ -383,3 +383,36 @@ fn fchmod_needs_the_write_permission_of_the_target() {
     let o = s.sigil(&["--allow", &rd, "--allow", &wd, ENTRY, f.to_str().unwrap()]);
     assert_eq!(code(&o), Some(0), "{}", err(&o));
 }
+
+#[test]
+fn removing_a_link_is_checked_on_the_link_itself() {
+    let body = "match fs.remove_file(&Path.new(&p)) {\n    Ok(_) => { return 0; }\n    Err(_) => { return 3; }\n  }";
+    let s = Script::new("rm", &program("p: String", "Int", "fs", body));
+    fs::create_dir_all(s.root.join("output")).unwrap();
+    fs::create_dir_all(s.root.join("outside")).unwrap();
+    fs::write(s.root.join("output/file"), "x").unwrap();
+    std::os::unix::fs::symlink(s.root.join("output/file"), s.root.join("outside/link")).unwrap();
+    let wr = format!("fs.write={}", s.root.join("output").display());
+    let rd = format!("fs.read={}", s.root.join("output").display());
+    // 許可の外のリンク自体は、指す先が許可の中でも消せない。
+    let link = s.root.join("outside/link");
+    assert_denied(&s.sigil(&[
+        "--allow",
+        &wr,
+        "--allow",
+        &rd,
+        ENTRY,
+        link.to_str().unwrap(),
+    ]));
+    assert!(link.symlink_metadata().is_ok());
+    let inside = s.root.join("output/file");
+    let o = s.sigil(&[
+        "--allow",
+        &wr,
+        "--allow",
+        &rd,
+        ENTRY,
+        inside.to_str().unwrap(),
+    ]);
+    assert_eq!(code(&o), Some(0), "{}", err(&o));
+}

@@ -145,6 +145,28 @@ impl Permissions {
             .any(|a| a.starts_with(&target))
     }
 
+    /// 削除・名前変更・作成のように、パスの最後の構成要素そのもの（リンクなら、その先ではなくリンク自体）を
+    /// 変えるときの許可。親までを解決し、最後の名前は追わずに付ける。
+    pub(super) fn allows_fs_entry(&self, path: &str) -> bool {
+        if self.fs_write.is_empty() {
+            return false;
+        }
+        let p = Path::new(path);
+        let (Some(parent), Some(name)) = (p.parent(), p.file_name()) else {
+            return self.allows_fs(path, true);
+        };
+        let parent = if parent.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            parent
+        };
+        let Some(resolved) = resolve(&parent.to_string_lossy()) else {
+            return false;
+        };
+        let target = resolved.join(name);
+        self.fs_write.iter().any(|a| target.starts_with(a))
+    }
+
     pub(super) fn allows_env_name(&self, name: &str) -> bool {
         self.env_names.iter().any(|n| n == name)
     }

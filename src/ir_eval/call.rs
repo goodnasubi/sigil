@@ -1562,7 +1562,8 @@ impl<'p> M<'p> {
                        addr: i64,
                        read: bool,
                        write: bool,
-                       trav: bool|
+                       trav: bool,
+                       entry: bool|
          -> Result<(), E> {
             let rel = this.path_string(addr as usize);
             let full = if dirfd != -100 && !rel.starts_with('/') {
@@ -1591,7 +1592,12 @@ impl<'p> M<'p> {
                 (read, false, "fs.read", "読む"),
                 (write, true, "fs.write", "書く"),
             ] {
-                if need && !perms.allows_fs(&full, w) {
+                let ok = if entry {
+                    perms.allows_fs_entry(&full)
+                } else {
+                    perms.allows_fs(&full, w)
+                };
+                if need && !ok {
                     return Err(this.denied_stop(
                         loc,
                         &format!("{full} を{kind}（--allow {flag}=<パス> が必要）"),
@@ -1606,7 +1612,7 @@ impl<'p> M<'p> {
                 // O_RDONLY・O_RDWR は読む扱いでもある（O_WRONLY だけが読まない）。O_PATH はデータに触れない。
                 let write = a[2] & 3 != 0 || a[2] & (0o100 | 0o1000 | 0o2000) != 0;
                 let read = a[2] & 3 != 1;
-                fs_path(self, a[0], a[1], read, write, a[2] & 0o10000000 != 0)
+                fs_path(self, a[0], a[1], read, write, a[2] & 0o10000000 != 0, false)
             }
             // fd の対象の権限ビットを変える。読み取り専用で開いた fd からでも成功するので、対象に書く許可を要る。
             SYS_FCHMOD => {
@@ -1619,13 +1625,14 @@ impl<'p> M<'p> {
                     }
                 }
             }
-            SYS_MKDIRAT | SYS_UNLINKAT => fs_path(self, a[0], a[1], false, true, false),
+            // 作成・削除・名前変更は、パスの最後の要素（リンクならリンク自体）を変えるので、その要素で検査する。
+            SYS_MKDIRAT | SYS_UNLINKAT => fs_path(self, a[0], a[1], false, true, false, true),
             // 属性・リンク先の参照は、読む許可か書く許可のどちらかがあれば足りる（書く先の種類を調べるため）。
-            SYS_NEWFSTATAT | SYS_READLINKAT => fs_path(self, a[0], a[1], true, false, false)
-                .or_else(|_| fs_path(self, a[0], a[1], false, true, false)),
+            SYS_NEWFSTATAT | SYS_READLINKAT => fs_path(self, a[0], a[1], true, false, false, false)
+                .or_else(|_| fs_path(self, a[0], a[1], false, true, false, false)),
             SYS_RENAMEAT => {
-                fs_path(self, a[0], a[1], false, true, false)?;
-                fs_path(self, a[2], a[3], false, true, false)
+                fs_path(self, a[0], a[1], false, true, false, true)?;
+                fs_path(self, a[2], a[3], false, true, false, true)
             }
             SYS_CONNECT | SYS_BIND | SYS_SENDTO => {
                 let (addr, len, server) = match n {

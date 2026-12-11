@@ -1,6 +1,6 @@
 # 0094: 契約証明器の採用方針（証明済み・反例の扱い、実装段の分割。ADR 0006 決定 5・ADR 0043 決定 1・3、ADR 0085 補足）
 
-- **状態**: 提案（起草のみ。実装は含まない。typesafe-ai 正式判定は 2026-12-10 に見張り側で実施済み: 6 問すべて暫定案と一致。決定 5 と「空虚な証明」の扱いは判定の対象外で、暫定案のまま。結果は末尾に記録）
+- **状態**: 提案（typesafe-ai 正式判定は 2026-12-10 に実施済みで、6 問すべて暫定案と一致。判定対象外だった決定 5 と「空虚な証明」の扱いは、別系統のレビュー承認を経た実装で採用を確認。根拠は末尾に記録）
 - **日付**: 2026-12-10（JST）
 - **対象**: [Issue #1040](https://github.com/goodnasubi/sigil/issues/1040)、レーン E
 - **補足の対象**: [ADR 0006](0006-p0-scope-and-bootstrap.md) 決定 5（契約は実行時検査。静的検査は後で加える）、[ADR 0011](0011-type-system-scope.md) 決定 8（篩型の静的証明は見送り）、[ADR 0043](0043-p2-5-ide.md) 決定 1・3（画面 3 の状態の語彙）、[ADR 0085](0085-p2-5-ide-alignment.md) 決定 3・H1、[ADR 0092](0092-ide-verification-view.md)（H4d の検査の単位）
@@ -39,7 +39,7 @@
 
 **対象**（暫定。正確な文法は段 1 の PR で確定し、`docs/` に残す）: `effects none` の関数の `requires`・`ensures`。式は `Int`・`Bool` の引数・`result`・リテラル、算術（`+ - *`。桁あふれは次の条件で扱う）、比較、`&& || !`、`if` 式、`let`。関数本体は同じ部分集合の式だけで書かれたもの。呼び出しは、呼び出し先の `ensures` を仮定として使う。仮定してよいのは、呼び出し先が `effects none` で、この部分集合の契約を持つ関数のときだけ（契約は実行時にも常に検査され、違反は停止なので、「戻るなら成り立つ」を仮定してよい。ADR 0006 追記の `ensures` の意味と同じ部分正当性）。呼び出し先の `requires` を呼び出し側で示せなくても部分正当性としては成り立つが、「契約違反で停止しない」ことは主張しない。呼び出し先が効果あり・対象外の式を含むときは、その呼び出しを含む契約は対象外にする。段 1 で確定する。
 
-**空虚な証明**: `requires` が充足不能（常に偽）のときは、`ensures` が空虚に証明できても `Passed` にせず、`Unverified`（理由 `VacuousRequires`）にする（暫定案。判定の対象外。段 1 の定義で確定する）。
+**空虚な証明**: `requires` が充足不能（常に偽）のときは、`ensures` が空虚に証明できても `Passed` にせず、`Unverified`（理由 `VacuousRequires`）にする（段 1 の [対象部分集合の定義](../contract-prover-subset.md)で確定）。
 
 **対象外**（すべて `Unverified`。`Failed` にしない）: ループ・再帰、`List` などの集成値・文字列、`old`（段 1 では持たない）、効果のある関数、契約式が許す範囲外の式。
 
@@ -70,9 +70,9 @@
 - **形**: 引数名→値の文字列（`counter_example` は文字列のまま。構造化は後段）。長さの上限を持ち、超えたら切り捨てず `Unverified`（理由 `CounterExampleTooLarge`）。
 - **版への結び付け**: 各結果に、検査したソースの内容のダイジェスト（版の識別が目的で、暗号強度は要件にしない。アルゴリズムは段 3 で既存の実装から選ぶ）と、検査の実行時刻（Unix 秒。取れなければ null）を付ける。ADR 0043 決定 3 の `(SnapshotId, ModulePath, ItemName, CheckKind)` に、ダイジェストを足す形。画面は、現在のソースのダイジェストと結果のダイジェストが違えば `Stale` と出す（ADR 0092 の入力欄の変更による `Stale` に加え、同じパスのソース変更を検知できる）。サーバーは要求のたびに検査するので結果を保存しない（キャッシュは決めない）。
 
-### 決定 5: CLI・LSP・IDE は同じ契約状態を共有する（暫定。正式判定の対象外）
+### 決定 5: CLI・LSP・IDE は同じ契約状態を共有する（段 4 で採用）
 
-契約状態の導出は `src/check_status.rs`（H1）の 1 か所に置き、CLI（`sigil check --json`）が出す。IDE のサーバーは従来どおりコンパイラを呼んで**そのまま渡す**（自前で導き直さない）。LSP は診断の意味を変えず、hover（ADR 0086）に契約の項目別の状態を足す（`sigil/spec` の名は実装しない）。3 者の一致は、同じ入力で自動比較する試験（段 5）で確かめる。
+契約状態の導出は `src/check_status.rs`（H1）の 1 か所に置き、CLI（`sigil check --json`）が出す。IDE のサーバーは従来どおりコンパイラを呼んで**そのまま渡す**（自前で導き直さない）。LSP は診断の意味を変えず、hover（ADR 0086）に契約の項目別の状態を足す（`sigil/spec` の名は実装しない）。3 者の一致は、同じ入力で自動比較する試験（段 4）で確かめる。
 
 **段 4 での具体化（実装 #1049）**:
 
@@ -103,8 +103,16 @@
 ## 正式判定の記録
 
 - **状態**: **実施済み**（2026-12-10、見張り側、typesafe-ai `jev-1.13.0`）。6 問すべて起草者の暫定案と一致し、決定内容と段表の変更は無い（レーンの欄と条件の文言は、別系統のレビューの指摘で明確化した）。評価軸は下の案のとおりで、判定の途中で変えていない。
-- **判定の対象外**: 決定 5（CLI・LSP・IDE の共有）と、空虚な証明の扱いは、6 問に含まれていない。正式判定を経ていない**暫定案**で、所有者が後から覆せる。
 - **入出力**: 原本は見張り側の `~/workspace/goals/sigil-development/hidden_files/typesafe-adr0094-20261210-{input,output}.json`。`docs/decisions/records/typesafe-adr0094-20261210-{input,output}.json` は、その原本の内容の写しで（`state` 全文・トークン数を含む。当初は判定コメントの結果表から再構成した写しを置いていたが、原本の内容へ差し替えた）、判定の入出力を記録として残す。
+
+### 当初の判定対象外 2 点の採用確認
+
+[Issue #1083](https://github.com/goodnasubi/sigil/issues/1083) で、当初の 6 問に含まれなかった 2 点の採用を、別系統のレビュー承認を経てマージされた実装と試験で確認した。正式判定の結果は当初の 6 問分で、所有者は採用した方針を後から見直せる。
+
+- **空虚な証明**。段 1 の [対象部分集合の定義](../contract-prover-subset.md) で暫定案を確定した。[証明核の試験](../../tests/prove_1042.rs)は充足不能な `requires` に対して証明核が `Unverified(VacuousRequires)` を返すことを確かめ、[`check_status` の試験](../../tests/check_contracts_1044.rs)は CLI が使う項目別結果の状態が `Unverified`、理由が `VacuousRequires` になることを確かめる。[段 1 の承認（PR #1043）](https://github.com/goodnasubi/sigil/pull/1043#issuecomment-7587437341)・[段 2 の承認（PR #1045）](https://github.com/goodnasubi/sigil/pull/1045#issuecomment-7588233415)
+- **決定 5**。段 4 で CLI と LSP が同じ契約状態の導出を使い、IDE サーバーが CLI の `contracts` を渡す構成を採用した。[`cli_lsp_and_ide_agree_on_every_contract_item`](../../tests/ide_contracts_1049.rs) が同じ入力で CLI・LSP hover・IDE API の項目別の状態を比較する。[段 4 の承認（PR #1050）](https://github.com/goodnasubi/sigil/pull/1050#issuecomment-7590012469)
+
+段 5 では既存の試験記録を使って [完了条件を照合](../p2-completion-check.md) した。[段 5 の承認（PR #1053）](https://github.com/goodnasubi/sigil/pull/1053#issuecomment-7590901582)
 
 ### 判定結果（2026-12-10、`jev-1.13.0`）
 

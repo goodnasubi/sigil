@@ -1,6 +1,6 @@
 # 0041: P2-3 フルスタック（ブラウザ／サーバー分離・型付き通信・静的配信）
 
-- **状態**: 提案（typesafe-ai の正式判定を末尾に記録。別系統のレビュー前）
+- **状態**: 承認（[PR #563](https://github.com/goodnasubi/sigil/pull/563#issuecomment-6927299114) は別系統の Codex Cloud によるレビュー承認を経てマージ。起草時の typesafe-ai 正式判定を本文に記録）
 - **日付**: 2026-11-17（JST）
 - **対象**: [Issue #561](https://github.com/goodnasubi/sigil/issues/561)、レーン E
 
@@ -326,10 +326,15 @@ ADR 0042 の実装は、出力器の核→値と破棄→UI のホスト層→�
 ### 判断の手順の記録
 
 - 理念（ADR 0001 の、人間は仕様だけをレビューする原則と、検査保証を弱めないこと）に照らすと、条件は静的に決まり、利用者の設定に依らないことが望ましい。
-- typesafe-ai による正式判定は、本 PR の起草セッションに `TYPESAFE_API_KEY` が無く、`api.typesafe.ai` へ通信できないため**未実施**（AGENTS.md の「キーが無い環境」。ADR 0042 の起草と同じ事情）。上の規則は「判定を経ていない起草者の案」であり、所有者または見張りの判定で覆せる。判定する場合の問い（`choice`）は次のとおり。
+- 起草時（[#914](https://github.com/goodnasubi/sigil/pull/914)）は判定 API に接続できず、次の 2 問を正式判定に持ち越した。
   - Q1 `'wasm-unsafe-eval'` を許す条件: (a) 静的資産の集合に `.wasm` がある、(b) ビルドが書く印のファイル、(c) 常に許す、(d) 利用者の設定。
   - Q2 CSP を付ける範囲: (a) `text/html` の応答だけ、(b) すべての静的応答。
-- 判定の入力・応答の JSON を得たら、他の ADR（0039〜0041）と同じ形で追記する（別 PR でよい）。
+- 2026-12-11（JST）、[#1083](https://github.com/goodnasubi/sigil/issues/1083) で Codex Cloud から typesafe-ai（`jev-1.13.0`）による正式判定を実施した。両問とも上の規則および既存実装と一致した。[入力 JSON](records/1083-adr0041-csp-input.json)・[応答 JSON](records/1083-adr0041-csp-output.json)。
+
+| 問い | 選択 | 確率 | confidence |
+|---|---|---:|---:|
+| Q1 許可条件 | 起動時に読み込んだ静的資産に `.wasm` がある場合だけ（`asset_presence`） | 0.84 | 0.79 |
+| Q2 適用範囲 | 許可を加えた CSP は `text/html` だけ。他は基準 CSP（`html_only`） | 0.96 | 0.92 |
 
 ## 影響
 

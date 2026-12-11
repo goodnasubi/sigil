@@ -4,11 +4,19 @@
 - **日付**: 2026-12-10（JST）
 - **対象**: [Issue #1006](https://github.com/goodnasubi/sigil/issues/1006)（H4a）、[PR #1009](https://github.com/goodnasubi/sigil/pull/1009)、レーン E
 - **補足の対象**: [ADR 0088](0088-process-run-operation.md) 決定 1・3・5・6、ADR 0025 補足 A-3（`raw.syscall` の許可表）、ADR 0018 判断 2
-- **決定の出どころ**: 所有者から受けた判断（理念 → typesafe-ai 正式判定）。判定の確率は (1) 0.92、(2) 0.99。判定の入出力ファイルは、本 ADR の起草者（実装セッション）の手元には無く、`docs/decisions/records/` には置いていない。必要なら判定した側が置く。
+- **決定の出どころ**: 所有者から受けた判断（理念 → typesafe-ai 正式判定）。決定 1・2 の採用案の確率として起草時に記録された値は、それぞれ 0.92・0.99。原本の確認状況は下記参照。
 
 ## 背景
 
 PR #1009 の途中経過で、次の 2 点が未決だった。本 ADR はその決定の記録と、そこから従う確定事項を書く。**本書は決定の記録で、実装は同じ PR #1009 に入っている（`6706d0b` 以降）。**
+
+## 判定入出力の所在（U-5）
+
+[Issue #1083](https://github.com/goodnasubi/sigil/issues/1083) の照合（2026-12-11 JST）では、決定 1・2 の判定入出力の原本を [`records/`](records/) とその取得済み Git 履歴、Codex Cloud の共有領域、[Issue #1006](https://github.com/goodnasubi/sigil/issues/1006)・[Issue #1007](https://github.com/goodnasubi/sigil/issues/1007)・[PR #1009](https://github.com/goodnasubi/sigil/pull/1009) の閲覧可能な記録から探したが、見つからなかった。[起草者の報告](https://github.com/goodnasubi/sigil/pull/1009#issuecomment-7571533972) でも手元に原本がなく、[レビュー](https://github.com/goodnasubi/sigil/pull/1009#issuecomment-7571647301) では確率の根拠が未確認と記録されている。
+
+[`1007-typesafe-input.json`](records/1007-typesafe-input.json) と [`1007-typesafe-2-input.json`](records/1007-typesafe-2-input.json) は ADR 0088 の判定に対応する。[Issue #1006 の案 A/B の判定](https://github.com/goodnasubi/sigil/issues/1006#issuecomment-7570218201) と [PR #1009 の H4a サーバー仕様の判定](https://github.com/goodnasubi/sigil/pull/1009#issuecomment-7573693350) も、それぞれ別の判断を記録している。
+
+採用案と確率は本 ADR から読めるが、当時の評価軸・設問・全選択肢の文言、応答の確率分布・`confidence` は原本なしでは再現・照合できない。判定はやり直していない。次の確認は、当時の判定実施者の保管先に未加工の入出力一組が残っているかを確かめ、見つかれば `records/` に収録すること。
 
 ## 決定 1: 評価器の起動は専用 spawn プリミティブで行う（確率 0.92）
 

@@ -1,6 +1,6 @@
 # 0042: P2-4 WebAssembly 出力
 
-- **状態**: 提案（typesafe-ai の正式判定は実施済み。末尾の「正式判定の記録」を参照。別系統のレビュー前）
+- **状態**: 承認（[PR #566](https://github.com/goodnasubi/sigil/pull/566#issuecomment-6930508632) は別系統の Codex Cloud によるレビュー承認を経てマージ。typesafe-ai の正式判定を本文に記録）
 - **日付**: 2026-11-17（JST）
 - **対象**: [Issue #565](https://github.com/goodnasubi/sigil/issues/565)、レーン E
 
@@ -177,7 +177,7 @@ P1 の外部公開前の残課題（#547〜#552）は本作業で修正・再起
 
 ### 状態
 
-正式判定を経たが、別系統のレビュー（Codex Cloud）は未了のため、状態は「提案」のままとし、承認へ進めない。
+正式判定の結果を追記した最終 head `dbc9d673` は、別系統の Codex Cloud のレビューで重大な指摘がなく、[承認を記録](https://github.com/goodnasubi/sigil/pull/566#issuecomment-6930508632)した後に PR #566 でマージされた。
 
 ## 追記: `memory.grow` 失敗の扱い（段2の確認事項 3、2026-12-08）
 

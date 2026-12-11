@@ -127,6 +127,8 @@ struct Fb {
     body_base: usize,
     self_local: Option<usize>,
     olds: HashMap<usize, usize>,
+    /// 再開できる実行の入口の関数の本体か（`return`・`?` による早期の抜けを拒否する）。
+    session_entry: bool,
 }
 
 impl Fb {
@@ -149,6 +151,7 @@ impl Fb {
             body_base: 0,
             self_local: None,
             olds: HashMap::new(),
+            session_entry: false,
         }
     }
 }
@@ -201,6 +204,8 @@ struct L<'a> {
     session_decl: usize,
     /// いま下ろしているのが、再開できる実行の入口の関数の最上位の文か（入れ子の `block` に入ると偽になる）。
     session_top: bool,
+    /// 再開できる実行の入口の関数で見つけた、対応しない構文の理由（`session_block` の終わりで拒否する）。
+    session_err: Option<String>,
     fb: Fb,
 }
 
@@ -297,6 +302,7 @@ impl<'a> L<'a> {
             session: None,
             session_decl: 0,
             session_top: false,
+            session_err: None,
             fb: Fb::new("", ir::Ty::Unit, HashMap::new(), 0),
         };
         for it in &t.file.items {

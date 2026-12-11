@@ -38,6 +38,9 @@ impl<'a> L<'a> {
         self.term(Term::Return);
         self.fb.cur = nb;
         self.exit_scope(mark);
+        if let Some(m) = self.session_err.take() {
+            return bail(m);
+        }
         Ok(())
     }
 
@@ -150,6 +153,13 @@ impl<'a> L<'a> {
 
     /// `return`・失敗する `?`: 本体の局所を逆順に破棄して終わりの基本ブロックへ。
     pub(super) fn early_return(&mut self) {
+        // 再開できる実行の入口の関数では、早期の抜け（`return`・`?`）が「文の完了」と区別できない。入れ子も含めて拒否する。
+        if self.fb.session_entry {
+            self.session_err.get_or_insert_with(|| {
+                "再開できる実行の入口の関数では `return` と `?` による早期の抜けを使えない（入れ子も含む）"
+                    .to_string()
+            });
+        }
         let base = self.fb.body_base;
         self.drop_from(base);
         let epi = self.fb.epilogue;

@@ -170,6 +170,37 @@ struct State {
     ended: Option<String>,
 }
 
+/// 下ろしたプログラムが、入口の関数を呼ぶ・値として使う（`Callee::Func`・`Const::Fn`・`MakeClosure`）か。
+fn calls_entry(p: &Program) -> Option<String> {
+    use crate::ir::{Callee, Const, Operand, Rvalue, Stmt, Term};
+    let e = p.entry;
+    let op = |o: &Operand| matches!(o, Operand::Const(Const::Fn(f)) if *f == e);
+    for f in &p.funcs {
+        for b in &f.blocks {
+            for s in &b.stmts {
+                let Stmt::Assign(_, rv) = s else { continue };
+                let hit = match rv {
+                    Rvalue::MakeClosure(f, _) if *f == e => true,
+                    Rvalue::Use(o) | Rvalue::Unary(_, o) | Rvalue::Clone(o, _) => op(o),
+                    Rvalue::Binary(_, a, b) => op(a) || op(b),
+                    Rvalue::Aggregate(_, os) | Rvalue::MakeClosure(_, os) => os.iter().any(op),
+                    _ => false,
+                };
+                if hit {
+                    return Some(format!("関数 {} の中で", f.name));
+                }
+            }
+            if let Term::Call { func, args, .. } = &b.term {
+                let direct = matches!(func, Callee::Func(g) if *g == e);
+                if direct || args.iter().any(op) {
+                    return Some(format!("関数 {} の中で呼んでいる", f.name));
+                }
+            }
+        }
+    }
+    None
+}
+
 fn entry_error(m: impl Into<String>) -> RunError {
     RunError::Entry(m.into())
 }
@@ -253,6 +284,13 @@ impl State {
         if let Some(m) = program.ui_use() {
             return Err(RunError::Unsupported(format!(
                 "`std.ui` は評価器で実行できない（{m}。ADR 0040）"
+            )));
+        }
+        // 入口の関数の通常の呼び出し（再帰）は、文ごとに止まる入口の本体と食い違うので拒否する。
+        if let Some(m) = calls_entry(&program) {
+            return Err(entry_error(format!(
+                "再開できる実行の入口 {} は呼べない・値として使えない（{m}）",
+                self.entry
             )));
         }
         Ok((program, info))

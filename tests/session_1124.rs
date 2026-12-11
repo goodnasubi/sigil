@@ -414,3 +414,35 @@ fn the_read_position_of_stdin_carries_over_between_inputs() {
     assert_eq!((a.output.as_str(), b.output.as_str()), ("a\n", "b\n"));
     s.finish();
 }
+
+#[test]
+fn an_early_exit_in_the_entry_is_refused_even_when_nested() {
+    let mut s = Session::new(opts(), "main");
+    // 入れ子の `return`（通常の実行なら以降を実行しない）。
+    let o = s.step(&src(&["if true { return; }", "console.log(&1);"]));
+    assert!(
+        format!("{:?}", o.error).contains("早期の抜け"),
+        "{:?}",
+        o.error
+    );
+    assert_eq!((o.ran, o.done, o.output.as_str()), (0, 0, ""));
+    // 最上位の `return` も同じ。
+    let o = s.step(&src(&["return;", "console.log(&1);"]));
+    assert!(o.error.is_some(), "{:?}", o.error);
+    assert_eq!(o.ran, 0);
+    // 早期の抜けのない入口は、そのあとも使える。
+    let o = s.step(&src(&["console.log(&2);"]));
+    assert!(o.error.is_none(), "{:?}", o.error);
+    assert_eq!(o.output, "2\n");
+    s.finish();
+}
+
+#[test]
+fn the_entry_cannot_be_called_from_its_own_body() {
+    let mut s = Session::new(opts(), "main");
+    let o = s.step(&src(&["main();", "console.log(&1);"]));
+    let msg = format!("{:?}", o.error);
+    assert!(msg.contains("呼べない"), "{msg}");
+    assert_eq!((o.ran, o.done, o.output.as_str()), (0, 0, ""));
+    s.finish();
+}

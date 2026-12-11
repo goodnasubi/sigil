@@ -115,4 +115,4 @@ Sigil の設計上の決定を、1 件 1 ファイルで記録します。
 | [0092](0092-ide-verification-view.md) | 検証結果（H4d）— 検証結果 API・状態の見せ方・検査の単位（ADR 0085 決定 4 補足） | 提案（Issue #1022 / PR #1023。H4d 初版の typesafe-ai 正式判定は Issue #1083 で実施済み） |
 | [0093](0093-ide-cli-docker.md) | `sigil ide`・IDE 用 Docker（H4e）— 起動の入口・`--host`・クライアントのキャッシュ・最小の Docker 構成（ADR 0043 決定 6・7、ADR 0085 決定 4 補足） | 提案（Issue #1024、typesafe-ai 正式判定済み: adopt_all 0.99） |
 | [0094](0094-contract-prover-adoption.md) | 契約証明器の採用方針（証明済み・反例の扱い・項目別の契約結果・実装段の分割。ADR 0006 決定 5・ADR 0043 決定 1・3、ADR 0085 補足） | 提案（Issue #1040。typesafe-ai 正式判定の 6 問は暫定案と一致。判定対象外だった決定 5 と空虚な証明の扱いは実装で採用を確認） |
-| [0095](0095-p3-scope.md) | P3 の範囲（Python の置き換えと Python 連携。実行形態の方式・Python 連携の形・実装段の分割。ADR 0005 決定 2 の段階 P3） | 予約・提案（Issue #1098。typesafe-ai 正式判定は未実施で、問いを ADR 内に記録） |
+| [0095](0095-p3-scope.md) | P3 の範囲（Python の置き換えと Python 連携。実行形態の方式・Python 連携の形・実装段の分割。ADR 0005 決定 2 の段階 P3） | 提案（Issue #1098。typesafe-ai 正式判定は実施済み。決定 3 は判定が不一致で、所有者が共有ライブラリと生成束縛で確定） |

@@ -11,10 +11,10 @@
 
 **P2 の完了宣言の可否は、本書では判定しない。** 照合の結果は次のとおり。
 
-- Issue #1081 の照合時点では、要求項目 62 件のうち確認済み 42・未確認 13・該当なし 7。Issue #1083 の追補後は **確認済み 46**・**未確認 9**・**該当なし 7**。
+- Issue #1081 の照合時点では、要求項目 62 件のうち確認済み 42・未確認 13・該当なし 7。Issue #1083 の追補後は確認済み 46・未確認 9・該当なし 7。Issue #1085 の追補後は **確認済み 49**・**未確認 6**・**該当なし 7**。
 - マージ済みの関連 PR **117 件**（ADR 起草 6 件、各段の実装・試験・文書 111 件）の全件に、**作者と別系統のレビュー承認の記録があり**、記録が指す head と最終 head が一致する（4 件は §5 の注記）。head の check-run は全件が成功またはスキップ（§5）。
 - 所有者の明示承認が要る 3 つのマージ・開始（H4 の開始、ADR 0088 のマージ、PR #1009 のマージ）は、いずれも PR・Issue のコメントに承認の記録がある（§2.5）。
-- 追補後の**未確認 9 件**の内訳と次に必要な確認は §3 に記録した。U-1 は CODEOWNERS 対象の PR 6 件に関する要求 4 件をまとめたもの。
+- 追補後の**未確認 6 件**の内訳と次に必要な確認は §3 に記録した。U-1 は CODEOWNERS 対象の PR 6 件に関する要求 4 件をまとめたもの。
 
 ## 1. 照合の方法と限界
 
@@ -59,7 +59,7 @@
 | P1-1 | 起草の別系統レビューと typesafe-ai 正式判定の記録（ADR 0039「正式判定の記録」） | 確認済み | C-1（[#556](https://github.com/goodnasubi/sigil/pull/556)）。ADR 0039 の「正式判定の記録」に入力・応答の JSON がある |
 | P1-2 | 実装の全 PR が別系統の承認と CI 緑でマージされた | 確認済み | [#862](https://github.com/goodnasubi/sigil/pull/862)（段 1、Codex Cloud）・#864・#866・#868・#871・#876・#878・#882 と補足 #873・#875・#881（§5） |
 | P1-3 | AST／SIR の契約変更が必要なら先に別 PR（ADR 0039「影響」） | 該当なし | P2-1 の期間（2026-12-07）に `src/ir.rs`・`src/ast.rs` の変更は無い（C-3） |
-| P1-4 | 生成物は、ブラウザで許さないファイル・DB・環境変数・待受を開放せず、未対応を生成前に拒否する（ADR 0038 決定 2、0039 決定 4・5・6「拒否」） | 未確認 | 拒否の負例の試験（`tests/js_emit_861.rs`〜`js_emit_880.rs`）は上位の記録 §2 に記録がある。ただし上位の記録自身が「許可一覧の網羅性の逐項確認は未実施」と書いており、本照合も逐項の確認は行っていない |
+| P1-4 | 生成物は、ブラウザで許さないファイル・DB・環境変数・待受を開放せず、未対応を生成前に拒否する（ADR 0038 決定 2、0039 決定 4・5・6「拒否」） | 確認済み（Issue #1085） | 許可一覧の各標準操作に、評価器と生成 JS を比べる正常例があり、操作固有の失敗がある操作には失敗例がある。拒否の負例（未対応の型・操作、サーバー専用効果、呼び出し連鎖つきの診断、入口の型）は `tests/js_emit_861.rs`〜`js_emit_880.rs` にある。逐項の対応は [許可一覧と試験事例の対応表](p2-js-allowlist-correspondence.md)。限界: 呼び出しの出現は検索で確かめ、分岐ごとの網羅度は主な試験の入力を読んだ範囲に留まる |
 | P1-5 | Chromium／Firefox／WebKit の実ブラウザで、評価器との比較が通る（ADR 0039 決定 6） | 確認済み | 上位の記録 §2・[browser-verification.md](browser-verification.md)（Playwright 1.65.2 を sha512 で固定した CI の `browser` ジョブ。[#885](https://github.com/goodnasubi/sigil/pull/885)） |
 
 ### 2.3 P2-2 UI の記述モデル（ADR 0040）
@@ -101,8 +101,8 @@
 | P5-3 | **段 4（Sigil 製 IDE への移行）の開始は、客観条件 4 つが揃い、かつ所有者が明示承認した場合だけ**（ADR 0085 決定 3） | 確認済み | 所有者の明示承認: [Issue #1003 のコメント](https://github.com/goodnasubi/sigil/issues/1003#issuecomment-7563766203)（2026-12-10 04:49 JST の「H4 承認します。」を見張り側が転記）。条件 2（ADR 0087、[#1004](https://github.com/goodnasubi/sigil/pull/1004)）と条件 3 の照合記録（[#1005](https://github.com/goodnasubi/sigil/pull/1005)）は Muse 系統の承認でマージ。**条件 3（DTO が連続 2 段以上の工房段で破壊的変更なし）は未成立のまま、所有者が照合報告を受けたうえで承認した**（同コメントに明記）。条件 4 のうち P2-3 の未確認（Bearer のブラウザ操作、コンテナ内ブラウザ）は [#1002](https://github.com/goodnasubi/sigil/pull/1002) で確認済みに変わった。P2-4 の「一部」2 行と、ブラウザからコンテナへの直接接続は所有者が留保として受け入れた（その後の直接接続は [#1067](https://github.com/goodnasubi/sigil/pull/1067)） |
 | P5-4 | **ADR 0088（`process.run`）のマージは「要承認」**（ADR 0088 決定 6） | 確認済み | [#1008](https://github.com/goodnasubi/sigil/pull/1008) に所有者承認の記録（[コメント](https://github.com/goodnasubi/sigil/pull/1008#issuecomment-7571071236)、2026-12-10 09:54 JST、head `409effdd`）と、Muse 系統の別系統承認（[コメント](https://github.com/goodnasubi/sigil/pull/1008#issuecomment-7571039092)）。[Issue #1007](https://github.com/goodnasubi/sigil/issues/1007#issuecomment-7571078547) にも同じ記録 |
 | P5-5 | **spawn プリミティブ・許可表（`raw.syscall`）を変える実装のマージは「要承認」。H4 の承認は代わりにならない**（ADR 0088 決定 6、ADR 0089 決定 7） | 確認済み | [#1009](https://github.com/goodnasubi/sigil/pull/1009) に所有者承認の記録（[コメント](https://github.com/goodnasubi/sigil/pull/1009#issuecomment-7574209039)、2026-12-10 12:42 JST、head `fcf8b07`）。Muse 系統の承認（[コメント](https://github.com/goodnasubi/sigil/pull/1009#issuecomment-7574020230)、P1・新規 P2 なし）と CI 緑を、同じ記録が確認している |
-| P5-6 | ADR 0089 の判断の手順の記録 | 未確認 | [ADR 0089](decisions/0089-process-run-spawn-primitive.md) に採用結果と確率 0.92・0.99 がある。入出力原本は照会した範囲で見つからず、元の評価軸・質問・選択肢の全文や応答の詳細は照合できない（§3 U-5） |
-| P5-7 | `process.run` の評価器・ネイティブ・`raw.syscall` の許可表の 3 者を、`tests/` の差分試験で突き合わせる（ADR 0088 決定 7・8） | 未確認 | `tests/process_run_1006.rs` は評価器で `process.run` を動かし、「評価器とネイティブの一致」の場面（`PARITY`）を持つ。しかし `tests/` に、許可表（`raw.syscall`）の行と評価器・ネイティブを突き合わせる試験（`execve`・`check_syscall` などを含むもの）は見つからなかった。ネイティブ側の一致の試験が別の場所にあるかも、本照合では確かめていない（試験名の検索の範囲） |
+| P5-6 | ADR 0089 の判断の手順の記録 | 確認済み（Issue #1085） | [ADR 0089](decisions/0089-process-run-spawn-primitive.md) の決定 1（0.92）・決定 3（0.99）の原本 [`typesafe-fork-safety-20261210-{input,output}.json`](decisions/records/) と、H4a サーバー仕様 6 問の原本 `typesafe-h4a-spec-1009-20261210-{input,output}.json` が見張り側 `hidden_files` で見つかり、`records/` に収録した。応答の確率と ADR の採用案・確率が一致する（§3 U-5）。限界: 入力の文面が起草時に見たものと同一かは照合できない |
+| P5-7 | `process.run` の評価器・ネイティブ・`raw.syscall` の許可表の 3 者を、`tests/` の差分試験で突き合わせる（ADR 0088 決定 7・8） | 確認済み（Issue #1085） | `tests/process_syscall_table_1085.rs`（Issue #1085）が評価器の許可表を `process.run` の行で突き合わせる: 評価器の表に無い 8 行（fork 57・execve 59・fcntl 72・chdir 80・setpgid 109・dup3 292・pipe2 293・close_range 436）が許可表の外で停止すること、共有の 4 行（poll 7・wait4 61・kill 62・waitid 247）が記録された子以外を拒否すること、評価器専用の擬似番号（0x7000〜0x7002）が閉じていること、`src/stdlib/os_process.sigil` が出す番号が 3 つの表のどれかに必ず入ること（ADR 0089 決定 5）。評価器とネイティブの一致は `tests/process_run_1006.rs` の `evaluator_and_native_agree`（`PARITY`）。限界: ネイティブ側の擬似番号の `-ENOSYS` は `PARITY` を通じた間接の確認である |
 | P5-8 | `src/project/trust_base.rs`（信頼基盤の読み取り）を変えた [#1012](https://github.com/goodnasubi/sigil/pull/1012) と、`src/stdlib/os_sched.sigil` を変えた [#1036](https://github.com/goodnasubi/sigil/pull/1036) の所有者承認 | 未確認 | C-7。#1012 は ADR 0089 の既知の限界（TOCTOU、Issue #1010）への対処で、`trust-base.list` のリンク読み拒否を足す。#1036 は ADR 0031 決定 4-2 の実装の最小の修正と PR 本文が説明する。どちらも所有者の承認の記録が見つからなかった |
 | P5-9 | ADR 0090（H4b）の判断の手順 | 確認済み | ADR 0090 が出どころとして [Issue #1011 のコメント](https://github.com/goodnasubi/sigil/issues/1011#issuecomment-7574577924)（理念 → typesafe-ai 正式判定。確率 1.0・1.0・0.99）を挙げ、そのコメントが決定を記録する。実装は [#1013](https://github.com/goodnasubi/sigil/pull/1013)（Muse 系統の承認） |
 | P5-10 | ADR 0091（H4c）の判断の手順 | 該当なし | ADR 0091 は「ADR 0043 決定 2 の既存の決定の細目」を足すだけと明記し、新しい仕様判断を置いていない。実装は [#1021](https://github.com/goodnasubi/sigil/pull/1021)（Muse 系統の承認、P1 の指摘が出て修正後に承認） |
@@ -138,16 +138,17 @@ Issue #1081 で挙げた U-1〜U-10 に Issue #1083 の追補結果を反映し�
 | U-2（C-2） | ADR 0038〜0043 の状態表記と索引の 0042・0043 行の食い違い | **解消**。起草 PR 6 件の別系統承認を根拠に状態を更新した（C-1・§5）。0041 の承認は起草時の決定の範囲とし、CSP 補足の判定は U-3 に記録した。[0042](decisions/0042-p2-4-wasm-output.md)・[0043](decisions/0043-p2-5-ide.md) の判定結果を[索引](decisions/README.md)にも反映した |
 | U-3（P3-2） | ADR 0041 の CSP 補足の正式判定が未実施だった | **解消**。typesafe-ai の Q1（Wasm 出力での `wasm-unsafe-eval`）と Q2（CSP を付ける範囲）はどちらも暫定案と一致した。結果と入出力のリンクは [ADR 0041 の判定記録](decisions/0041-p2-3-fullstack.md#判断の手順の記録) |
 | U-4（P5-11） | ADR 0092 の設計判断の正式判定が未実施だった | **解消**。起草時の設計判断を洗い出し、typesafe-ai の 5 問すべてで当初案との一致を確認した。評価対象と結果、入出力のリンクは [ADR 0092 の判定記録](decisions/0092-ide-verification-view.md#正式判定の記録) |
-| U-5（P5-6） | ADR 0089 の判定の入出力原本が `records/` に無い | **未確認**。作業ツリー・取得できた履歴・関連 Issue と PR を照会した範囲で原本を特定できなかった。[ADR 0089](decisions/0089-process-run-spawn-primitive.md) に捜索範囲と照合できない範囲を記録した。[起草者の報告](https://github.com/goodnasubi/sigil/pull/1009#issuecomment-7571533972)を手がかりに、判定を実施した側で当時の入出力を照会し、見つかれば原本を保存する |
+| U-5（P5-6） | ADR 0089 の判定の入出力原本が `records/` に無い | **解消**（Issue #1085）。見張り側 `hidden_files` に原本があり、`records/` に収録した。[ADR 0089](decisions/0089-process-run-spawn-primitive.md#判定入出力の所在u-5) の採用案・確率との一致を確認した。`workspace_api` は 0.43 対 0.40 の接戦で `confidence` 0.14 と低い点を ADR に注記した |
 | U-6（P5-14） | ADR 0094 の当初の判定対象外 2 点（決定 5、空虚な証明） | **解消**。[段 1 #1043](https://github.com/goodnasubi/sigil/pull/1043#issuecomment-7587437341) と [段 2 #1045](https://github.com/goodnasubi/sigil/pull/1045#issuecomment-7588233415) の空虚な証明の扱い、および [段 4 #1050](https://github.com/goodnasubi/sigil/pull/1050#issuecomment-7590012469) の CLI・LSP・IDE 間の一致試験から、暫定案の採用を確認した。[ADR 0094](decisions/0094-contract-prover-adoption.md#当初の判定対象外-2-点の採用確認)への追記に根拠を示した |
-| U-7（P1-4） | P2-1 の許可一覧の網羅性の逐項確認が未実施（上位の記録 §2 P2-1 の行にも既出） | 許可一覧の各項目と正常例・失敗例の対応表を作る別 Issue |
+| U-7（P1-4） | P2-1 の許可一覧の網羅性の逐項確認が未実施（上位の記録 §2 P2-1 の行にも既出） | **解消**（Issue #1085）。[許可一覧と試験事例の対応表](p2-js-allowlist-correspondence.md)で全項目に正常例、失敗のある操作に失敗例を対応づけた。分岐ごとの網羅度は限界として残す |
 | U-8（P4-6） | Wasm の停止の区別の限界（ホスト側の割り当てで予備域を使い切る経路は `internal` の `unreachable`） | 境界側の回復処理の設計を含む別 Issue（上位の記録 §4 候補 6） |
 | U-9（P5-21） | Firefox・WebKit での IDE 表示 | 必要性の判断（ADR 0043 決定 7 は種類を指定しない）。必要なら別 Issue |
-| U-10（P5-7） | `process.run` の 3 者の差分試験（許可表との突き合わせ）が `tests/` に見つからない | 試験の所在を確かめる。無ければ、許可表の行と評価器・ネイティブを突き合わせる試験を足す別 Issue（ADR 0088 決定 8 の実装 PR の完了条件） |
+| U-10（P5-7） | `process.run` の 3 者の差分試験（許可表との突き合わせ）が `tests/` に見つからない | **解消**（Issue #1085）。`tests/process_syscall_table_1085.rs` を追加した（4 件）。ネイティブ側の擬似番号の `-ENOSYS` は `PARITY` を通じた間接の確認 |
 
 **確認済みの項目に付いた限界**（未確認には数えない）:
 - 検証済み版より古いブラウザは未検証で、最低対応版は「CI で通った版」の意味である（P2-6。上位の記録 §2 P2-2 の行にも既出）。
 - 承認記録は、同じアカウントを共有するコメントで、書き手の系統は文面に拠る（C-10）。AGENTS.md の規定どおりの形で、運用上の限界である。
+- ADR 0041 の CSP 補足と ADR 0092 の正式判定は実装後に行った（U-3・U-4）。起草前の設計判断としてではなく、採用の一貫性の確認として読む。0092 の Q1 0.75・Q5 0.77 は他より低い。判定を 1 回だけ実施したかは記録から分からない。
 - ADR 0042・0043 の判定は、結果の要約表だけが記録で、入出力の JSON の全文は ADR にも `records/` にも無い（P4-1・P5-1）。見張りが保管していると本文が明記する。
 
 ## 4. Issue #1081 の照合時点で範囲外だった不足

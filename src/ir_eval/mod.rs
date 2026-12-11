@@ -10,6 +10,7 @@
 mod binary_io;
 mod call;
 mod expr;
+mod permission;
 mod process;
 mod sched;
 mod shadow;
@@ -78,6 +79,10 @@ struct M<'p> {
     /// 差し替え下のハンドル用の影の実ファイル層（Issue #590、ADR 0049 補足 B）。
     fs_shadow: shadow::Shadow,
     env: Option<BTreeMap<String, String>>,
+    /// 効果の許可（ADR 0096 決定 3）。`Some` のときだけ検査する。
+    perms: Option<crate::exec::Permissions>,
+    /// 許可の検査用: 開いたディレクトリ等の fd → 実体のパス（ハンドルからの相対 open の対象を求める）。
+    fd_paths: RefCell<std::collections::HashMap<i64, std::path::PathBuf>>,
     argv: &'p [String],
     exit_drops: Vec<String>,
     canon: Vec<usize>,
@@ -397,6 +402,13 @@ fn execute_roots(
     let Some(decl) = decl else {
         return Err(fail(RunError::Entry(format!("関数 {func} がない"))));
     };
+    // 効果の許可（ADR 0096 決定 3）。入口の効果の宣言は呼び出し先の効果をすべて含むので、実行の前に
+    // カテゴリごとの許可の有無を確かめる。対象（パス・名前・宛先・実行ファイル）は使った時点に確かめる。
+    if let Some(perms) = &opts.permissions {
+        if let Err(m) = permission::check_entry(perms, func, &decl.effects) {
+            return Err(fail(RunError::Denied(m)));
+        }
+    }
     if opts.raw_argv && !decl.params.is_empty() {
         return Err(fail(RunError::Entry(
             "--raw-argv を指定する入口には仮引数を宣言できない".into(),
@@ -492,6 +504,8 @@ fn execute_roots(
         fs_dirs: BTreeSet::new(),
         fs_shadow: shadow::Shadow::default(),
         env: opts.env_vars.clone(),
+        perms: opts.permissions.clone(),
+        fd_paths: RefCell::new(std::collections::HashMap::new()),
         argv: &opts.argv,
         exit_drops: Vec::new(),
         wall_clock: opts.wall_clock,

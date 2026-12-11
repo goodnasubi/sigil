@@ -540,6 +540,7 @@ fn check_impl(
             env_vars: opts.env_vars.clone(),
             argv: opts.argv.clone(),
             raw_argv: opts.raw_argv,
+            permissions: opts.permissions.clone(),
             capture_console: opts.capture_console,
             trust_base: opts.trust_base.clone(),
             schedule_seed: opts.schedule_seed,

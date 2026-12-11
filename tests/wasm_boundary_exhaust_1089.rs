@@ -64,7 +64,7 @@ let instance;
 let checks = 0;
 let currentImports;
 WebAssembly.Memory = function (desc) {
-  if (entry === "start") assert.equal(desc.initial, 34);
+  assert.equal(desc.initial, 34, entry + " の初期ページ数");
   return memory ??= new RealMemory({ initial: desc.initial, maximum: desc.initial });
 };
 WebAssembly.Instance = function (module, imports) {
@@ -88,6 +88,11 @@ WebAssembly.Instance = function (module, imports) {
   } };
 };
 
+// 静的データ、Wasm のスタックや初期ページ数、RESERVE／RESERVE_SMALL、破棄作業域の
+// INITIAL_DROP_BLOCK、または割り当てのサイズ階級が変わると枯渇する位置も変わり得る。
+// その場合は上の初期ページ数 34、下の要素数 20／17 と文字列長 60_000 を見直す。
+// start_refined では、入口の引数全体が確保でき、最初の篩型検査のあと、
+// 2 回目の検査用コピーの確保で失敗することを checks === 1 で確認する。
 const large = Array(20).fill("x".repeat(60_000));
 const payload = (text) => ({ fields: [text, 1n] });
 const firstArgs = isRefined ? [[payload("first"), ...large.slice(0, 17).map(payload)]]

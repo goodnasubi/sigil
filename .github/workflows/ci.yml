@@ -238,6 +238,38 @@ jobs:
             --test ide_screen1_limits_1060 \
             -- --nocapture
 
+      # 同じ IDE 試験を Firefox でも実行する（Issue #1087、P2 照合 U-9）。ドライバーは SIGIL_IDE_BROWSER で
+      # Playwright のエンジンを選ぶ。Firefox が起動できなければ試験は失敗する（読み飛ばさない）。
+      - name: IDE の実ブラウザ比較試験（Firefox）
+        env:
+          SIGIL_REQUIRE_BROWSERS: firefox
+          SIGIL_IDE_BROWSER: firefox
+        run: |
+          set -eu
+          export NODE_PATH="$RUNNER_TEMP/playwright-pkg/node_modules"
+          node -p "require.resolve('playwright')"
+          cargo test \
+            --test ide_client_1011 --test ide_diff_1020 --test ide_verify_1022 \
+            --test ide_workspace_1038 --test ide_cli_1024 --test ide_contracts_1049 \
+            --test ide_screen1_limits_1060 \
+            -- --nocapture
+
+      # 同じ IDE 試験を WebKit でも実行する（Issue #1087、P2 照合 U-9）。ドライバーは SIGIL_IDE_BROWSER で
+      # Playwright のエンジンを選ぶ。WebKit が起動できなければ試験は失敗する（読み飛ばさない）。
+      - name: IDE の実ブラウザ比較試験（WebKit）
+        env:
+          SIGIL_REQUIRE_BROWSERS: webkit
+          SIGIL_IDE_BROWSER: webkit
+        run: |
+          set -eu
+          export NODE_PATH="$RUNNER_TEMP/playwright-pkg/node_modules"
+          node -p "require.resolve('playwright')"
+          cargo test \
+            --test ide_client_1011 --test ide_diff_1020 --test ide_verify_1022 \
+            --test ide_workspace_1038 --test ide_cli_1024 --test ide_contracts_1049 \
+            --test ide_screen1_limits_1060 \
+            -- --nocapture
+
       # Bearer 認証経路の実ブラウザ操作（ホスト）は上の一括実行に含む（fullstack_bearer_browser_1001）。ここは、同じ操作を
       # P1 コンテナ（FROM scratch、非 root）で起動したサーバーに対して行う（Issue #1001）。docker が要るため #[ignore] で、
       # ランナーの docker と上で導入した 3 ブラウザを使うので browser ジョブに置く（container ジョブにはブラウザが無い）。

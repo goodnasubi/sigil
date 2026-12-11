@@ -492,10 +492,12 @@ fn spec_diff_stops_explicitly_at_the_limits() {
 }
 
 const DRIVER: &str = r#"
-const { chromium } = require('playwright');
+const pw = require('playwright');
+const BROWSER = process.env.SIGIL_IDE_BROWSER || 'chromium';
+const engine = pw[BROWSER];
 (async () => {
   const [port, ...pairs] = process.argv.slice(2);
-  const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const browser = await engine.launch(BROWSER === 'chromium' ? { args: ['--no-sandbox', '--disable-dev-shm-usage'] } : {});
   const out = [];
   for (const pair of pairs) {
     const [a, b] = pair.split('|');

@@ -438,10 +438,12 @@ fn refuses_bad_client_dir_arguments() {
 // ---- ブラウザ: --client js と --client wasm の同一表示 ----
 
 const DRIVER: &str = r#"
-const { chromium } = require('playwright');
+const pw = require('playwright');
+const BROWSER = process.env.SIGIL_IDE_BROWSER || 'chromium';
+const engine = pw[BROWSER];
 (async () => {
   const [port, ...paths] = process.argv.slice(2);
-  const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const browser = await engine.launch(BROWSER === 'chromium' ? { args: ['--no-sandbox', '--disable-dev-shm-usage'] } : {});
   const out = [];
   for (const p of paths) {
     const page = await browser.newPage();

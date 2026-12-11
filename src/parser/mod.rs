@@ -98,6 +98,52 @@ pub fn parse_std(src: &str) -> Result<File, Error> {
     parse_inner(src, true).map(|p| p.file)
 }
 
+/// 対話実行（ADR 0097 決定 1）の入力の構文解析の結果。
+#[derive(Debug)]
+pub enum ReplParse {
+    /// 構文として完結した式。
+    Complete(Expr),
+    /// 式の途中で入力が終わっている（継続行を読む）。空・コメントだけの入力もここ。
+    Incomplete,
+    /// 誤り（継続行を読んでも直らない）。
+    Error(Error),
+}
+
+/// 入力が式として完結しているかを調べて解析する。ファイルの終わりで解析が行き詰まったら `Incomplete`、
+/// それ以外の誤りは `Error`。式のあとに余りがあれば `Error`。
+pub fn parse_repl_expr(src: &str) -> ReplParse {
+    let lexed = match lex(src) {
+        Ok(l) => l,
+        Err(e) => return ReplParse::Error(e),
+    };
+    if lexed.tokens.len() == 1 {
+        return ReplParse::Incomplete;
+    }
+    let mut p = Parser {
+        allow_reserved: false,
+        toks: lexed.tokens,
+        pos: 0,
+        no_struct: false,
+        allow_old: false,
+        allow_result: false,
+        allow_self: false,
+        in_old: false,
+        in_trait: false,
+        depth: 0,
+    };
+    match p.expr() {
+        Ok(e) if matches!(p.tok(), Tok::Eof) => ReplParse::Complete(e),
+        Ok(_) => ReplParse::Error(p.err(
+            ErrorKind::Unexpected,
+            format!("式のあとに {} がある", describe(p.tok())),
+        )),
+        Err(e) if e.kind == ErrorKind::Unexpected && matches!(p.tok(), Tok::Eof) => {
+            ReplParse::Incomplete
+        }
+        Err(e) => ReplParse::Error(e),
+    }
+}
+
 fn parse_inner(src: &str, allow_reserved: bool) -> Result<Parsed, Error> {
     let lexed = lex(src)?;
     let mut p = Parser {

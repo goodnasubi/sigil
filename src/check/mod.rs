@@ -119,6 +119,16 @@ pub fn typed_with<'a>(file: &'a File, opts: &Options) -> R<Typed<'a>> {
     })
 }
 
+impl Typed<'_> {
+    /// `let` の文が束縛した型の、ソースに書ける形（対話実行が戻り値の型を決めるため。ADR 0097）。
+    /// 記録がなければ `None`。
+    pub fn let_type_source(&self, s: &Stmt) -> Option<String> {
+        self.let_ty
+            .get(&(s as *const Stmt as usize))
+            .map(types::show)
+    }
+}
+
 fn addr(e: &Expr) -> usize {
     e as *const Expr as usize
 }

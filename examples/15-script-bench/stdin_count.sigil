@@ -1,0 +1,29 @@
+#!/usr/bin/env sigil
+module stdin_count
+  targets server
+  trust none
+
+pub fn main() -> Int
+  intent "標準入力を行ごとに読み、行数とバイト数を数えて出力する（入出力の速さを測る基準）"
+  requires none
+  ensures none
+  effects console
+{
+  let mut lines = 0;
+  let mut bytes = 0;
+  let mut more = true;
+  while more {
+    match console.read_line() {
+      Option.Some(line) => {
+        lines = lines + 1;
+        bytes = bytes + line.byte_len();
+      }
+      Option.None => {
+        more = false;
+      }
+    }
+  }
+  console.log(&lines);
+  console.log(&bytes);
+  return 0;
+}

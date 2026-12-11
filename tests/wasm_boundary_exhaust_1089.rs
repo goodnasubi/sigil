@@ -62,13 +62,22 @@ const RealInstance = WebAssembly.Instance;
 let memory;
 let instance;
 let checks = 0;
+let currentImports;
 WebAssembly.Memory = function (desc) {
   if (entry === "start") assert.equal(desc.initial, 34);
   return memory ??= new RealMemory({ initial: desc.initial, maximum: desc.initial });
 };
 WebAssembly.Instance = function (module, imports) {
   assert.equal(imports.sigil_host.memory, memory);
-  instance ??= new RealInstance(module, imports);
+  // インスタンスを固定しても、破棄トレースは現在の invoke の import に届ける。
+  currentImports = imports;
+  instance ??= new RealInstance(module, isRefined ? {
+    ...imports,
+    sigil_debug: {
+      trace_byte: (byte) => currentImports.sigil_debug.trace_byte(byte),
+      trace_end: () => currentImports.sigil_debug.trace_end(),
+    },
+  } : imports);
   if (!isRefined) return instance;
   return { exports: {
     ...instance.exports,

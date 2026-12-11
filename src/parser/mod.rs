@@ -146,7 +146,14 @@ pub fn parse_repl_input(src: &str) -> ReplParse {
                 ErrorKind::Unexpected,
                 format!("定義のあとに {} がある", describe(p.tok())),
             )),
-            Err(_) if matches!(p.tok(), Tok::Eof) => ReplParse::Incomplete,
+            // ファイルの終わりで「次の語が無い」だけの行き詰まり（`Unexpected`）は未完結（節がまだ足りない `MissingClause` を含む）。予約名の定義・空の `intent` のように、
+            // 続きを読んでも直らない誤りは、ここで返す（次の入力を巻き込まない）。
+            Err(e)
+                if matches!(e.kind, ErrorKind::Unexpected | ErrorKind::MissingClause)
+                    && matches!(p.tok(), Tok::Eof) =>
+            {
+                ReplParse::Incomplete
+            }
             Err(e) => ReplParse::Error(e),
         };
     }

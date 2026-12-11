@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-const USAGE: &str = "使い方:\n  sigil [run と同じオプション] <ファイル> [引数...]  検査のあと main を実行する\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil ide [--allow-dir <ディレクトリ>]... [--port <ポート>] [--host <アドレス>] [--client js|wasm]        IDE（仕様表示・仕様差分・検証結果）を起動する（既定は 127.0.0.1:8080・js・現在のディレクトリだけ許可。境界と上限は H4a のサーバーが持つ）\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build --target fullstack [--emit js|wasm] [--root <根>] --client <ファイル> <関数> --server <ファイル> <関数> -o <出力ディレクトリ>  クライアント（`--emit js --ui` 相当）とサーバー（ネイティブ）を作り、生成後に秘密の混入を走査する（<出力>/client/app.mjs・boot.mjs・index.html と <出力>/server/app。全部成功したときだけ置き換える）\n  sigil build [--emit js|wasm|native] [--ui] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops・--ui 以外の指定は不可。`--emit js --ui` は入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 dom）から `mount(rootElement, host)` を export する module を作る）。`--emit wasm [--ui]` は <出力>.mjs（`load(host)` を export する ES module。.wasm の SHA-256 を持つ）と同じ名前の .wasm を作る（-o は .mjs。--root・--trace-drops・--ui 以外の指定は不可。非 UI の入口の引数・戻り値は、スカラー・String・Bytes・List・組・構造体・列挙型（Option・Result を含む）で、JS 出力と同じ値の表現。引数の篩型は入口の実行前に条件を検査する。関数値などの対応外は生成前に拒否し JS へは切り替えない。Node.js での成功はブラウザ対応を意味しない）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
+const USAGE: &str = "使い方:\n  sigil [run と同じオプション] <ファイル> [引数...]  検査のあと main を実行する（戻り値は標準出力へ出さず、Int なら下位 8 ビットを終了コードにし、Unit などは 0。異常停止は 70、検査・読み込みの失敗は 1、使い方の誤りは 2）\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil ide [--allow-dir <ディレクトリ>]... [--port <ポート>] [--host <アドレス>] [--client js|wasm]        IDE（仕様表示・仕様差分・検証結果）を起動する（既定は 127.0.0.1:8080・js・現在のディレクトリだけ許可。境界と上限は H4a のサーバーが持つ）\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build --target fullstack [--emit js|wasm] [--root <根>] --client <ファイル> <関数> --server <ファイル> <関数> -o <出力ディレクトリ>  クライアント（`--emit js --ui` 相当）とサーバー（ネイティブ）を作り、生成後に秘密の混入を走査する（<出力>/client/app.mjs・boot.mjs・index.html と <出力>/server/app。全部成功したときだけ置き換える）\n  sigil build [--emit js|wasm|native] [--ui] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops・--ui 以外の指定は不可。`--emit js --ui` は入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 dom）から `mount(rootElement, host)` を export する module を作る）。`--emit wasm [--ui]` は <出力>.mjs（`load(host)` を export する ES module。.wasm の SHA-256 を持つ）と同じ名前の .wasm を作る（-o は .mjs。--root・--trace-drops・--ui 以外の指定は不可。非 UI の入口の引数・戻り値は、スカラー・String・Bytes・List・組・構造体・列挙型（Option・Result を含む）で、JS 出力と同じ値の表現。引数の篩型は入口の実行前に条件を検査する。関数値などの対応外は生成前に拒否し JS へは切り替えない。Node.js での成功はブラウザ対応を意味しない）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
 
 fn read_text(path: &str) -> Result<String, String> {
     sigil::modpath::read_source(std::path::Path::new(path))
@@ -716,6 +716,15 @@ fn main() -> ExitCode {
     }
 }
 
+/// スクリプトの形の終了コード（ADR 0096 決定 2）。入口の戻り値の表示が整数なら、その値の下位 8 ビット。
+/// 文字列は引用符つきで、小数・組・構造体なども整数の表示にならないので、`Unit` を含めそれ以外は 0。
+fn script_exit_code(value: &str) -> ExitCode {
+    match value.parse::<i128>() {
+        Ok(n) => ExitCode::from((n & 0xff) as u8),
+        Err(_) => ExitCode::SUCCESS,
+    }
+}
+
 fn run(args: &[String], default_func: Option<&str>) -> ExitCode {
     // テスト用の差し替え（ADR 0004 の規則 7）。`--fs-double 仮のパス=実ファイル` で、
     // `fs.read(&仮のパス)` が実ファイルの内容を返す。指定がなければ実ファイルを読み書きする。同じ仮のパスの重複指定は使い方の誤り（終了コード 2）。
@@ -837,6 +846,11 @@ fn run(args: &[String], default_func: Option<&str>) -> ExitCode {
     ) {
         Ok(out) => {
             show_drops(&out.drops);
+            if default_func.is_some() {
+                // スクリプトの形（ADR 0096 決定 2）。戻り値は標準出力へ出さず、`Int` なら終了コードにする
+                // （`exit` と同じく下位 8 ビット）。`Unit` などそれ以外は 0。
+                return script_exit_code(&out.value);
+            }
             // 標準出力が閉じていても（Broken pipe など）パニックせず、黙って終える。
             let _ = writeln!(std::io::stdout(), "{}", out.value);
             ExitCode::SUCCESS

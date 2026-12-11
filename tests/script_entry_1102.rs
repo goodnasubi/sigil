@@ -67,7 +67,11 @@ fn default_entry_matches_run_with_the_same_flags_and_arguments() {
         String::from_utf8_lossy(&expected.stderr)
     );
     assert_eq!(expected.stdout, b"41\n42\n");
-    assert_same_output(&actual, &expected);
+    // 終了の約束（ADR 0096 決定 2、P3-1b）: スクリプトの形は戻り値を出力せず、`Int` を終了コードにする。
+    // それ以外（検査・実行・標準エラー出力）は `sigil run` と同じ。
+    assert_eq!(actual.status.code(), Some(42));
+    assert_eq!(actual.stdout, b"41\n");
+    assert_eq!(actual.stderr, expected.stderr);
 }
 
 #[cfg(unix)]
@@ -85,13 +89,14 @@ fn executable_script_uses_the_shebang() {
         .arg("41")
         .output()
         .unwrap();
+    // 戻り値 42 は終了コードになり、標準出力へは出ない（ADR 0096 決定 2、P3-1b）。
     assert_eq!(
         output.status.code(),
-        Some(0),
+        Some(42),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(output.stdout, b"41\n42\n");
+    assert_eq!(output.stdout, b"41\n");
 }
 
 #[test]

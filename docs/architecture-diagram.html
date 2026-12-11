@@ -379,7 +379,7 @@
               <span class="ms-status"><span class="chip plan">計画のみ</span></span>
             </div>
           </div>
-          <p class="ms-note">P3 は後回しにしています。P6 では OS の sigil-os を作っています。P3（Python の置き換えと Python 連携）は後回し中。2026-11-17 に P2 完了後の進み先として P4 を先に選んだため。P4（データベース・リポジトリ管理）→P5（コンテナ管理）が最長の依存の連なりで、P3 は前提が P0 のみで他の段階が待っていないため、後回しでも全体は詰まらない。当時、土台として欠けていたのはデータの層だった。これとは別に、旧段階 P2 の完了後に始まった後続の作業として、P2系（P2-1 JavaScript 出力、P2-2 std.ui、P2-3、P2-4）は完了し、契約証明器（ADR 0094）は段1〜5まで実装されました（2026-12-10、PR #1041〜#1053 がマージ）。IDE 画面1まわりの整備も進んでいます。現在オープンなのは PR #1074（browserジョブの安定化）と Issue #1073・#1071・#1056・#659 です。</p>
+          <p class="ms-note">P3 は後回しにしています。P6 では OS の sigil-os を作っています。P3（Python の置き換えと Python 連携）は後回し中。2026-11-17 に P2 完了後の進み先として P4 を先に選んだため。P4（データベース・リポジトリ管理）→P5（コンテナ管理）が最長の依存の連なりで、P3 は前提が P0 のみで他の段階が待っていないため、後回しでも全体は詰まらない。当時、土台として欠けていたのはデータの層だった。これとは別に、旧段階 P2 の完了後に始まった後続の作業として、P2系（P2-1 JavaScript 出力、P2-2 std.ui、P2-3、P2-4）は完了し、契約証明器（ADR 0094）は段1〜5まで実装されました（2026-12-10、PR #1041〜#1053 がマージ）。IDE 画面1まわりの整備も進んでいます。現在オープンなPRは無く、オープンなIssueは #1071（mainのCI失敗）と #659（外部公開前の対策）です。</p>
         </div>
 
         <div class="ms-group">
@@ -533,10 +533,10 @@
       <!-- 第2層 -->
       <section class="layer" aria-labelledby="l2">
         <div class="layer-head"><span class="layer-tag">LAYER 2</span><h2 class="layer-title" id="l2">言語側の前提</h2></div>
-        <p class="layer-sub">バックエンド部品を作る前提として、言語（sigil）側で進めている2つの追加です。</p>
+        <p class="layer-sub">バックエンド部品を作る前提として、言語（sigil）側で追加した2つです。</p>
         <div class="grid-prereq">
-          <button type="button" class="node st-dev" data-id="udp" title="sigil-atlas-dns と sigil-hourglass-time の前提">
-            <span class="nm">UDP ソケットの追加 <span class="chip dev">開発中</span></span>
+          <button type="button" class="node st-done" data-id="udp" title="sigil-atlas-dns と sigil-hourglass-time の前提">
+            <span class="nm">UDP ソケットの追加 <span class="chip done">使える状態</span></span>
             <span class="rl"><span class="prereq-arrow">→</span> sigil-atlas-dns・sigil-hourglass-time の前提</span>
           </button>
           <button type="button" class="node st-done" data-id="crypto" title="X25519・AES-GCM など。sigil-shield-tls の Sigil 実装で使える状態になりました">
@@ -748,7 +748,7 @@
     <script>
       var DETAILS = {
         sigil: { name: "sigil", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第1層・土台）",
-          desc: "プログラミング言語 Sigil そのものと標準ライブラリです。Sigil 一族すべての土台で、段階 P1〜P6 の計画に沿って開発が進んでいます。旧段階 P2 の完了後に始まった後続作業では、P2系（JavaScript 出力・std.ui 等）は完了し、契約証明器（ADR 0094）の段1〜5まで実装されました（2026-12-10、PR #1041〜#1053 がマージ）。IDE 画面1まわりの整備も進んでいます。現在オープンなのは PR #1074（browserジョブの安定化）と Issue #1073・#1071・#1056・#659 で、P6 OS は開発中です。",
+          desc: "プログラミング言語 Sigil そのものと標準ライブラリです。Sigil 一族すべての土台で、段階 P1〜P6 の計画に沿って開発が進んでいます。旧段階 P2 の完了後に始まった後続作業では、P2系（JavaScript 出力・std.ui 等）は完了し、契約証明器（ADR 0094）の段1〜5まで実装されました（2026-12-10、PR #1041〜#1053 がマージ）。IDE 画面1まわりの整備も進んでいます。現在オープンなPRは無く、オープンなIssueは #1071（mainのCI失敗）と #659（外部公開前の対策）で、P6 OS は開発中です。",
           links: "第2層の追加のうち UDP ソケットはこの sigil 側の作業です。TLS 1.3 向け暗号部品は sigil-shield-tls の Sigil 実装で使える状態になりました。" },
         db: { name: "sigil-db", chip: "使える状態", chipClass: "done", kind: "リポジトリ（第1層・土台）",
           desc: "Sigil で書かれたデータベースです。アプリに組み込んで使う組み込み DB と、PostgreSQL の通信方式で話すサーバーとして使う形の両方に対応します。段階 P4 で実装されました。今後: 計画した実装は完了しています。日付時刻や JSON など、まだ対応していないデータ型は、必要になったときに別の設計文書で決めて足します。それ以外は、他の部品から使われながら必要に応じて改良します。" },
@@ -761,8 +761,8 @@
         polis: { name: "sigil-polis-os", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第1層・土台）",
           desc: "Sigil で作る汎用OSです（製品名は Machi、正式表記は Sigil Machi。polis＝古代ギリシャの都市で、『アプリたちが暮らす街』という汎用OS の姿を表します）。広い機器対応、アプリケーションの互換性、GUI など、sigil-os が設計文書 ADR 0054 で明示的に対象外とした要求をこちらが担います。sigil-os と別リポジトリにしたのは、sigil-os の核である『信頼基盤の小ささ』が、要求が正反対の汎用OS と混ざると崩れるためです。土台は再利用し、起動契約（UEFI ローダーと boot-info）と最小カーネルは sigil-os の成果を使い、その上に汎用OS としての層を積みます。詳細な設計は今後 ADR で定めます。",
           links: "土台は <span class='mono'>sigil-os</span>（起動契約と最小カーネル）を再利用します。リポジトリ：<span class='mono'>goodnasubi/sigil-polis-os</span>（計画下書き §21）。" },
-        udp: { name: "UDP ソケットの追加", chip: "開発中", chipClass: "dev", kind: "言語側の追加（第2層）",
-          desc: "言語 sigil の標準ライブラリへ UDP ソケットを追加する作業です。UDP を使う sigil-atlas-dns と sigil-hourglass-time の前提になります。設計（ADR）は決まっていて、標準ライブラリへの追加を実装している最中です。" },
+        udp: { name: "UDP ソケットの追加", chip: "使える状態", chipClass: "done", kind: "言語側の追加（第2層）",
+          desc: "言語 sigil の標準ライブラリへ追加した UDP ソケットです。UDP を使う sigil-atlas-dns と sigil-hourglass-time の前提になります。設計文書 ADR 0057 の実装は、許可表の追加（PR #684）と共通 UDP API の追加（PR #697）がいずれも2026-11-23にマージ済みで、使える状態になりました。" },
         crypto: { name: "TLS 1.3 向け暗号部品の追加", chip: "使える状態", chipClass: "done", kind: "言語側の追加（第2層）",
           desc: "TLS 1.3 の実装に要る暗号部品（X25519・AES-GCM など）です。sigil-shield-tls の前提として設計文書 ADR 0058 で追加が決まり、shield-tls の Sigil 実装の中で使える状態になりました。今後: この設計文書で計画した部品は揃いました。楕円曲線 P-256 など残りの部品は、使う側の設計文書で扱う決まりになっています。" },
         internet: { name: "インターネット／クライアント", chip: "外部", chipClass: "ext", kind: "Sigil 一族の外側",

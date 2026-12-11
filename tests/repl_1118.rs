@@ -27,6 +27,20 @@ fn repl(input: &str, args: &[&str]) -> Output {
     child.wait_with_output().unwrap()
 }
 
+fn repl_bytes(input: &[u8], args: &[&str]) -> Output {
+    let mut child = Command::new(SIGIL)
+        .arg("repl")
+        .args(args)
+        .env_remove("SIGIL_PROCESS_ALLOW")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(input).unwrap();
+    child.wait_with_output().unwrap()
+}
+
 fn code(o: &Output) -> Option<i32> {
     o.status.code()
 }
@@ -287,4 +301,21 @@ fn repl_source_has_a_single_path_through_check_then_the_sir_evaluator() {
     for forbidden in ["permissions =", "Permissions", "parse_allow", "std::env"] {
         assert!(!src.contains(forbidden), "{forbidden}");
     }
+}
+
+#[test]
+fn unreadable_input_is_a_failure_not_a_silent_eof() {
+    // 不正な UTF-8 は読み取りの失敗: 報告して失敗（1）で終わり、その後の行は評価しない。
+    let o = repl_bytes(b"\xff\n1 + 1\n", &[]);
+    assert_eq!(code(&o), Some(1), "{}", err(&o));
+    assert_eq!(out(&o), "");
+    assert!(err(&o).contains("入力を読めない"), "{}", err(&o));
+    // その前の入力は評価される。
+    let o = repl_bytes(b"2 + 2\n\xff\n3\n", &[]);
+    assert_eq!(out(&o), "4\n");
+    assert_eq!(code(&o), Some(1));
+    // 先行する失敗があれば、その種別が優先される。
+    let o = repl_bytes(b"1 / 0\n\xff\n", &[]);
+    assert_eq!(code(&o), Some(70), "{}", err(&o));
+    assert!(err(&o).contains("入力を読めない"), "{}", err(&o));
 }

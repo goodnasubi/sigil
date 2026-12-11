@@ -34,7 +34,16 @@ pub fn run_session(
     let mut first_failure: Option<u8> = None;
     let mut buf = String::new();
     for line in input.lines() {
-        let Ok(line) = line else { break };
+        let line = match line {
+            Ok(l) => l,
+            Err(e) => {
+                // 読み取りの失敗（不正な UTF-8 を含む）は、入力列の欠落として失敗に数え、打ち切る。
+                // 未完結の入力は、下の「EOF で未完結」の報告に回さず、ここで捨てる。
+                let _ = writeln!(err, "{NAME}: 入力を読めない: {e}");
+                first_failure.get_or_insert(1);
+                return first_failure.unwrap_or(1);
+            }
+        };
         buf.push_str(&line);
         buf.push('\n');
         match parse_repl_expr(&buf) {

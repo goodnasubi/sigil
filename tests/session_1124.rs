@@ -381,3 +381,36 @@ fn a_stack_exhaustion_stop_keeps_the_session_usable() {
     assert_eq!((o.ran, o.done), (1, 2));
     s.finish();
 }
+
+#[test]
+fn an_entry_with_a_contract_is_refused_not_silently_skipped() {
+    let mut s = Session::new(opts(), "main");
+    let body = "module s\ntargets server\ntrust none\n\npub fn main()\n  intent \"試験\"\n  requires 1 == 2\n  ensures none\n  effects console\n{\n  console.log(&1);\n}\n";
+    let o = s.step(body);
+    assert!(format!("{:?}", o.error).contains("契約"), "{:?}", o.error);
+    assert_eq!((o.ran, o.done, o.output.as_str()), (0, 0, ""));
+    s.finish();
+}
+
+#[test]
+fn the_read_position_of_stdin_carries_over_between_inputs() {
+    let o = Options {
+        stdin_bytes: Some(b"a\nb\n".to_vec()),
+        capture_console: true,
+        ..Options::default()
+    };
+    let head = "module s\ntargets server\ntrust none\n\n";
+    let main = |body: &str| {
+        format!("{head}pub fn main()\n  intent \"試験\"\n  requires none\n  ensures none\n  effects console\n{{\n{body}}}\n")
+    };
+    let l1 = "  let x = console.read_line();\n  console.log(&x.unwrap_or(\"EOF\"));\n";
+    let l2 = "  let y = console.read_line();\n  console.log(&y.unwrap_or(\"EOF\"));\n";
+    let mut s = Session::new(o, "main");
+    let a = s.step(&main(l1));
+    assert!(a.error.is_none(), "{:?}", a.error);
+    let b = s.step(&main(&format!("{l1}{l2}")));
+    assert!(b.error.is_none(), "{:?}", b.error);
+    // 一括の実行なら `a`、`b` の順。再開しても 2 回目の入力は続きの `b` を読む。
+    assert_eq!((a.output.as_str(), b.output.as_str()), ("a\n", "b\n"));
+    s.finish();
+}

@@ -121,6 +121,8 @@ struct Carry {
     chunks: BTreeMap<usize, Chunk>,
     sch: sched::Sched,
     globals: Vec<Slot>,
+    /// 標準入力の差し替え（`stdin_bytes`）の、まだ読んでいない残りの長さ（読み位置を引き継ぐ。`None` は未開始）。
+    stdin_left: Option<usize>,
 }
 
 impl<'p> M<'p> {
@@ -150,13 +152,17 @@ impl<'p> M<'p> {
             chunks: BTreeMap::new(),
             sch: sched::Sched::new(opts.stack_bytes, opts.schedule_seed),
             globals: vec![],
+            stdin_left: None,
         });
         let mut m = M {
             p: program,
             strs: program.strings.iter().map(|s| s.as_str().into()).collect(),
             out: String::new(),
             capture: opts.capture_console,
-            stdin: opts.stdin_bytes.as_deref(),
+            stdin: opts.stdin_bytes.as_deref().map(|b| match c.stdin_left {
+                Some(left) => &b[b.len() - left.min(b.len())..],
+                None => b,
+            }),
             fs: c.fs,
             fs_bytes: opts.fs_bytes.as_ref(),
             fs_bytes_written: c.fs_bytes_written,
@@ -210,6 +216,7 @@ impl<'p> M<'p> {
             chunks: self.chunks,
             sch: self.sch,
             globals: self.globals,
+            stdin_left: self.stdin.map(<[u8]>::len),
         }
     }
 

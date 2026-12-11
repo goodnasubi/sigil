@@ -230,6 +230,14 @@ impl State {
                 self.entry
             )));
         }
+        // 契約（`requires`・`ensures`）は入口の関数の入りと終わりで実行されるが、再開できる実行は文の途中から
+        // 入って枠を保ったまま止まるので、実行できない。黙って飛ばさず、契約を持つ入口を拒否する。
+        if decl.requires.is_some() || decl.ensures.is_some() {
+            return Err(entry_error(format!(
+                "再開できる実行の入口 {} は契約（requires・ensures）を持てない",
+                self.entry
+            )));
+        }
         if let Some(perms) = &self.opts.permissions {
             if let Err(m) = super::permission::check_entry(perms, &self.entry, &decl.effects) {
                 return Err(RunError::Denied(m));

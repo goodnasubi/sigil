@@ -189,6 +189,21 @@ pub fn link_sources(srcs: &[&str], opts: &Options) -> R<File> {
         });
     };
     let (path, file) = files.remove(&entry).expect("入口を入れた");
+    link_parsed(path, file, files, opts)
+}
+
+/// 対話実行では世代別に改名した構文木を、モジュールの検査より前に渡す。
+pub(crate) fn link_entry(file: File, opts: &Options) -> R<File> {
+    link_parsed(PathBuf::from("<ソース 1>"), file, HashMap::new(), opts)
+}
+
+fn link_parsed(
+    path: PathBuf,
+    file: File,
+    files: HashMap<String, (PathBuf, File)>,
+    opts: &Options,
+) -> R<File> {
+    let entry = file.module.name.join(".");
     let mut p = Proj {
         src: Src::Mem(files),
         opts,

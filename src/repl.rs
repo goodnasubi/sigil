@@ -1,13 +1,12 @@
-//! 対話実行 `sigil repl`（ADR 0097、P3-2a・b）。標準入力から定義と式を 1 つずつ読み、検査のあと SIR 評価器で評価して値を出す。
-//!
-//! 1 入力は定義（`fn`）または式。セッションは `fn` の定義を溜め、式は仮想の入口関数 `main` に包んで
-//! `sigil run` と同じ道（検査 → SIR 評価器）で評価する（P3-2b。`let` と値の保持は P3-2c）。
-//! 検査を省く経路・別の実行器は無い。入力を加えた候補のセッション全体を検査し、通ったときだけ確定する。
-//! 効果の許可は起動時の `Options::permissions` だけで、入力からは変えられない。
+//! 対話実行（ADR 0097）。関数は項目に、let と式は入口関数の本体に加える。
+//! 候補全体を再検査し、許可を起動時に固定した SIR 評価器で新しい文だけを実行する。
 
+use crate::ast::{File, Item, Pattern, StmtKind};
 use crate::error::{Error, ErrorKind};
 use crate::exec::{Options, RunError, STOP_EXIT_CODE};
+use crate::ir_eval::Session as Evaluator;
 use crate::parser::{parse_repl_input, ReplParse};
+use std::collections::HashMap;
 use std::io::{BufRead, Write};
 
 /// 報告に出すファイル名の代わり。
@@ -47,7 +46,8 @@ pub fn run_session(
                 // 読み取りの失敗（不正な UTF-8 を含む）は、入力列の欠落として失敗に数え、打ち切る。
                 let _ = writeln!(err, "{NAME}: 入力を読めない: {e}");
                 first_failure.get_or_insert(1);
-                return first_failure.unwrap_or(1);
+                buf.clear();
+                break;
             }
         };
         buf.push_str(&line);
@@ -75,6 +75,13 @@ pub fn run_session(
         );
         first_failure.get_or_insert(1);
     }
+    if let Some(vm) = session.vm {
+        let end = vm.finish();
+        let _ = write!(out, "{}", end.output);
+        for d in end.drops {
+            let _ = writeln!(err, "drop: {d}");
+        }
+    }
     first_failure.unwrap_or(0)
 }
 
@@ -91,16 +98,41 @@ struct Range {
     end: u32,
 }
 
-/// セッション。`fn` の定義（名前と入力の文）を溜める。式は定義を持たず、評価のたびに包んで検査する。
-#[derive(Debug, Default)]
+/// 確定した入力だけを保持する。評価器は最初の入力の設定で固定する。
+#[derive(Default)]
 pub struct Session {
     fns: Vec<(String, String)>,
+    body: Vec<Statement>,
+    vm: Option<Evaluator>,
+}
+
+struct Statement {
+    text: String,
+    expression: bool,
+}
+
+struct Candidate {
+    file: File,
+    release: Vec<String>,
+    display: bool,
+    src: String,
+    lines: Lines,
+    ty: String,
 }
 
 impl Session {
     /// セッションの定義の入力の文（定義の順）。失敗した入力の前後の比較に使う。
     pub fn definitions(&self) -> Vec<&str> {
-        self.fns.iter().map(|(_, t)| t.as_str()).collect()
+        self.fns
+            .iter()
+            .map(|(_, t)| t.as_str())
+            .chain(
+                self.body
+                    .iter()
+                    .filter(|s| !s.expression)
+                    .map(|s| s.text.as_str()),
+            )
+            .collect()
     }
 
     /// 1 つの入力を処理する。構文として未完結なら `None`（継続行を読む）。
@@ -118,7 +150,10 @@ impl Session {
                 Some(Step::Failed(1))
             }
             ReplParse::Fn(f) => Some(self.define(&f.name, text, err, opts)),
-            ReplParse::Complete(_) => Some(self.eval(text, out, err, opts)),
+            ReplParse::Let => Some(self.eval(text, false, out, err, opts)),
+            ReplParse::Complete(_) => {
+                Some(self.eval(&format!("  let _ = {text}\n;"), true, out, err, opts))
+            }
         }
     }
 
@@ -136,16 +171,11 @@ impl Session {
             Some(slot) => slot.1 = text.to_string(),
             None => candidate.push((name.to_string(), text.to_string())),
         }
-        let (src, ranges, _) = assemble(&candidate);
-        let checked = crate::parse(&src).and_then(|file| {
-            crate::check::check_file_with(&file, &crate::exec::check_options(opts))
-        });
-        match checked {
-            Ok(()) => {
-                self.fns = candidate;
-                Step::Ok
-            }
-            Err(e) => {
+        let previous = std::mem::replace(&mut self.fns, candidate);
+        let step = match self.probe(None, opts) {
+            Ok(candidate) => self.execute(candidate, &mut std::io::sink(), err, opts),
+            Err((e, lines)) => {
+                let ranges = lines.ranges;
                 report_error(err, &e, &ranges, u32::MAX);
                 // 既存の定義が再検査で落ちたとき（再定義の影響）は、どの定義かを添える。
                 if let Some(r) = ranges
@@ -160,28 +190,40 @@ impl Session {
                 }
                 Step::Failed(1)
             }
+        };
+        if step != Step::Ok {
+            self.fns = previous;
         }
+        step
     }
 
     /// 式の型と効果を、検査器の結果から求める（式が起こす効果の集合として扱う。ADR 0097 決定 3）。
     /// 効果は「本体が起こすが宣言にない」という検査の誤りから 1 つずつ足して決める。
-    fn probe(&self, expr: &str, opts: &Options) -> Result<(String, Vec<String>), (Error, Lines)> {
+    fn probe(&self, stmt: Option<&Statement>, opts: &Options) -> Result<Candidate, (Error, Lines)> {
         let mut effects: Vec<String> = vec![];
         for _ in 0..32 {
-            let (src, lines) = self.wrap(expr, None, &effects);
-            let file = crate::parse(&src).map_err(|e| (e, lines.clone()))?;
+            let (src, lines) = self.wrap(stmt, &effects);
+            let mut file = crate::parse(&src).map_err(|e| (e, lines.clone()))?;
+            let release = generations(&mut file, self.body.iter().chain(stmt));
             match crate::check::typed_with(&file, &crate::exec::check_options(opts)) {
                 Ok(t) => {
                     let ty = file
                         .items
                         .iter()
                         .find_map(|i| match i {
-                            crate::ast::Item::Fn(f) if f.name == ENTRY => f.body.stmts.first(),
+                            crate::ast::Item::Fn(f) if f.name == ENTRY => f.body.stmts.last(),
                             _ => None,
                         })
                         .and_then(|s| t.let_type_source(s))
                         .unwrap_or_else(|| "Unit".to_string());
-                    return Ok((ty, effects));
+                    return Ok(Candidate {
+                        file,
+                        release,
+                        display: false,
+                        src,
+                        lines,
+                        ty,
+                    });
                 }
                 Err(e) if e.kind == ErrorKind::EffectMissing => {
                     // 「関数 `main` の本体は効果 `X` を起こすが…」の `X`
@@ -194,7 +236,7 @@ impl Session {
                 Err(e) => return Err((e, lines)),
             }
         }
-        let (_, lines) = self.wrap(expr, None, &effects);
+        let (_, lines) = self.wrap(stmt, &effects);
         Err((
             Error::new(
                 ErrorKind::EffectMissing,
@@ -205,8 +247,7 @@ impl Session {
         ))
     }
 
-    /// 定義の並びのあとに、式を包んだ入口関数を置いたソース。`ret` が `None` なら `Unit`（値を返さない）。
-    fn wrap(&self, expr: &str, ret: Option<&str>, effects: &[String]) -> (String, Lines) {
+    fn wrap(&self, stmt: Option<&Statement>, effects: &[String]) -> (String, Lines) {
         let (mut src, ranges, next) = assemble(&self.fns);
         let eff = if effects.is_empty() {
             "none".to_string()
@@ -214,76 +255,160 @@ impl Session {
             effects.join(", ")
         };
         src.push_str(&format!(
-            "pub fn {ENTRY}(){}\n  intent \"repl\"\n  requires none\n  ensures none\n  effects {eff}\n{{\n",
-            ret.map(|t| format!(" -> {t}")).unwrap_or_default()
+            "pub fn {ENTRY}()\n  intent \"repl\"\n  requires none\n  ensures none\n  effects {eff}\n{{\n"
         ));
-        src.push_str(&format!("  let value = {expr};\n"));
-        if ret.is_some() {
-            src.push_str("  return value;\n");
+        let mut expr_line = next + ENTRY_HEAD_LINES;
+        for previous in &self.body {
+            let text = previous.text.trim_end();
+            src.push_str(text);
+            src.push('\n');
+            expr_line += text.lines().count() as u32;
+        }
+        if let Some(s) = stmt {
+            src.push_str(s.text.trim_end());
+            src.push('\n');
         }
         src.push_str("}\n");
-        (
-            src,
-            Lines {
-                ranges,
-                expr_line: next + ENTRY_HEAD_LINES,
-            },
-        )
+        (src, Lines { ranges, expr_line })
     }
 
-    fn eval(&self, expr: &str, out: &mut impl Write, err: &mut impl Write, opts: &Options) -> Step {
-        let (ty, effects) = match self.probe(expr, opts) {
+    fn eval(
+        &mut self,
+        expr: &str,
+        expression: bool,
+        out: &mut impl Write,
+        err: &mut impl Write,
+        opts: &Options,
+    ) -> Step {
+        let stmt = Statement {
+            text: expr.to_string(),
+            expression,
+        };
+        let mut candidate = match self.probe(Some(&stmt), opts) {
             Ok(x) => x,
             Err((e, lines)) => {
                 report_error(err, &e, &lines.ranges, lines.expr_line);
                 return Step::Failed(1);
             }
         };
-        let unit = ty == "Unit";
+        let ty = &candidate.ty;
+        let unit = !expression || ty == "Unit";
         if !unit && (ty.contains('_') || ty.starts_with('&') || ty.starts_with("fn(")) {
             let _ = writeln!(err, "{NAME}: 型 {ty} の値は表示できない");
             return Step::Failed(1);
         }
-        let (src, lines) = self.wrap(expr, (!unit).then_some(ty.as_str()), &effects);
-        match crate::ir_eval::run_sources_with(&[&src], ENTRY, &[], opts) {
-            Ok(o) => {
-                let _ = write!(out, "{}", o.output);
-                if !unit {
-                    let _ = writeln!(out, "{}", o.value);
+        candidate.display = !unit;
+        let step = self.execute(candidate, out, err, opts);
+        if step == Step::Ok {
+            self.body.push(stmt);
+        }
+        step
+    }
+
+    fn execute(
+        &mut self,
+        candidate: Candidate,
+        out: &mut impl Write,
+        err: &mut impl Write,
+        opts: &Options,
+    ) -> Step {
+        let lines = candidate.lines;
+        let vm = self
+            .vm
+            .get_or_insert_with(|| Evaluator::new(opts.clone(), ENTRY));
+        let result = vm.repl_step(
+            &candidate.src,
+            candidate.file,
+            candidate.release,
+            candidate.display,
+        );
+        let _ = write!(out, "{}", result.output);
+        for d in result.drops {
+            let _ = writeln!(err, "drop: {d}");
+        }
+        match result.error {
+            None => Step::Ok,
+            Some(error) => match error {
+                RunError::Exit(code) => Step::Exit(code),
+                RunError::Stop(mut s) => {
+                    s.line = lines.map(s.line);
+                    let _ = writeln!(err, "{NAME}: {s}");
+                    Step::Failed(STOP_EXIT_CODE)
                 }
-                for d in &o.drops {
-                    let _ = writeln!(err, "drop: {d}");
+                RunError::Denied(m) => {
+                    let _ = writeln!(err, "{NAME}: 効果の許可がない:\n{m}");
+                    Step::Failed(STOP_EXIT_CODE)
                 }
-                Step::Ok
+                RunError::Check(e) => {
+                    report_error(err, &e, &lines.ranges, lines.expr_line);
+                    Step::Failed(1)
+                }
+                e => {
+                    let _ = writeln!(err, "{NAME}:{e}");
+                    Step::Failed(1)
+                }
+            },
+        }
+    }
+}
+
+/// 検査前に同名の束縛を世代別にする。右辺は更新前の世代を参照する。
+/// `$` は入力の識別子に現れない。最後の文が成功したときに破棄する名前を返す。
+fn generations<'a>(
+    file: &mut File,
+    statements: impl Iterator<Item = &'a Statement>,
+) -> Vec<String> {
+    fn bind(
+        p: &mut Pattern,
+        names: &mut HashMap<String, String>,
+        seen: &mut std::collections::HashSet<String>,
+        release: &mut Vec<String>,
+    ) {
+        match p {
+            Pattern::Bind(n) => {
+                let key = n.clone();
+                if !seen.insert(key.clone()) {
+                    *n = names[&key].clone();
+                    return;
+                }
+                if let Some(old) = names.get(&key) {
+                    release.push(old.clone());
+                    *n = format!("{old}$");
+                }
+                names.insert(key, n.clone());
             }
-            Err(f) => {
-                let _ = write!(out, "{}", f.output);
-                for d in f.drops.iter() {
-                    let _ = writeln!(err, "drop: {d}");
+            Pattern::Tuple(ps) => {
+                for p in ps {
+                    bind(p, names, seen, release);
                 }
-                match f.error {
-                    RunError::Exit(code) => Step::Exit(code),
-                    RunError::Stop(mut s) => {
-                        s.line = lines.map(s.line);
-                        let _ = writeln!(err, "{NAME}: {s}");
-                        Step::Failed(STOP_EXIT_CODE)
-                    }
-                    RunError::Denied(m) => {
-                        let _ = writeln!(err, "{NAME}: 効果の許可がない:\n{m}");
-                        Step::Failed(STOP_EXIT_CODE)
-                    }
-                    RunError::Check(e) => {
-                        report_error(err, &e, &lines.ranges, lines.expr_line);
-                        Step::Failed(1)
-                    }
-                    e => {
-                        let _ = writeln!(err, "{NAME}:{e}");
-                        Step::Failed(1)
-                    }
+            }
+            _ => {}
+        }
+    }
+    let mut names = HashMap::new();
+    let mut release = vec![];
+    for item in &mut file.items {
+        let Item::Fn(f) = item else { continue };
+        if f.name != ENTRY {
+            continue;
+        }
+        for (i, (stmt, input)) in f.body.stmts.iter_mut().zip(statements).enumerate() {
+            release.clear();
+            if let StmtKind::Let { pattern, value, .. } = &mut stmt.kind {
+                *value = crate::check::rename_names(value, &names);
+                if input.expression {
+                    let name = format!("$result{i}");
+                    *pattern = Pattern::Bind(name.clone());
+                    release.push(name);
+                } else {
+                    bind(pattern, &mut names, &mut Default::default(), &mut release);
+                    release.reverse();
                 }
             }
         }
+        break;
     }
+    release
 }
 
 /// 組み立てたソースの行を、入力の行へ直す表。

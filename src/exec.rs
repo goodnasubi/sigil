@@ -129,6 +129,7 @@ impl fmt::Display for Failure {
     }
 }
 
+#[derive(Clone)]
 pub struct Options {
     /// 実行するスレッドのスタックの大きさ。この 3/4 を使い切ると `StackExhausted` で停止する。
     pub stack_bytes: usize,

@@ -5,7 +5,7 @@ use crate::ast::*;
 
 /// 式の中の名前を、対応表で置き換える（α 同値の比較用。ADR 0022 決定 2）。
 /// クロージャの引数と `match` の腕の束縛が隠す名前は置き換えない。
-pub(super) fn rename_names(e: &Expr, map: &HashMap<String, String>) -> Expr {
+pub(crate) fn rename_names(e: &Expr, map: &HashMap<String, String>) -> Expr {
     rename_names_in(e, map, &mut vec![])
 }
 

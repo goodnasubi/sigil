@@ -32,7 +32,7 @@
 | [06-service](06-service/) | P1 完了サンプルのサービス | HTTP/1.1 サーバー、篩型による入力検証、PostgreSQL 読み書き、Bearer 認証、契約違反の隔離（[ADR 0018](../docs/decisions/0018-p1-scope.md)） |
 | [14-browser-js](14-browser-js/) | 生成した ES module を HTML から import して `invoke(args, host)` を呼ぶブラウザ利用例（Node.js・npm・Wasm 不要） | `--emit js` の生成物と再生成手順、最低対応ブラウザ（ADR 0039） |
 | [15-script-bench](15-script-bench/) | スクリプトとして直接実行する速さの基準 3 種（引数を数える・標準入力を数える・整数の反復）と測定スクリプト | `sigil <ファイル>` と `--allow`、測定の手順と結果（[docs/script-speed-measurement.md](../docs/script-speed-measurement.md)、[ADR 0096](../docs/decisions/0096-p3-1-script-run.md)） |
-| [16-repl-bench](16-repl-bench/) | 対話実行（`sigil repl`）の速さの測定スクリプト（空に近い入力・定義を溜めたセッションでの 1 入力・整数の反復） | `sigil repl` の 1 入力の応答の測り方と結果（[docs/repl-speed-measurement.md](../docs/repl-speed-measurement.md)、[ADR 0097](../docs/decisions/0097-p3-2-repl.md)） |
+| [16-repl-bench](16-repl-bench/) | 対話実行（`sigil repl`）の速さの測定スクリプト（空に近い入力・定義を溜めたセッションでの 1 入力・整数の反復。`phases.sh` は 1 入力の固定費の段ごとの内訳） | `sigil repl` の 1 入力の応答の測り方と結果（[docs/repl-speed-measurement.md](../docs/repl-speed-measurement.md)、[ADR 0097](../docs/decisions/0097-p3-2-repl.md)） |
 
 ## 実行のしかた
 

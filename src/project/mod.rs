@@ -15,6 +15,8 @@ mod decl;
 mod embedded;
 mod link;
 mod load;
+#[cfg(test)]
+mod phase_timing_1141;
 mod resolve;
 mod server;
 mod trust_base;

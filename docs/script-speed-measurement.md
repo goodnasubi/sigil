@@ -21,7 +21,7 @@ ADR 0096 決定 6 の測定記録。P3-1（`sigil <ファイル> [引数...]`）
 |---|---|---|---|
 | 1 引数を数える | `args.sigil` | 起動・読み込み・検査（本体はほぼ空） | `console`、`env.args`（`--raw-argv` で引数を渡す） |
 | 2 標準入力を数える | `stdin_count.sigil` | 標準入力の読み取りと出力（行数とバイト数） | `console` |
-| 3 整数の反復 | `int_loop.sigil` | 実行器の計算の速さ（`n` 回、`sum = (sum + i * i) % 1000003`） | `console` |
+| 3 整数の反復 | `int_loop.sigil` | 実行器の計算の速さ（`n` 回、`sum = (sum + i * i) % 1000003`） | `console`、`env.args`（`n` を引数で渡すので B2 以降は要る） |
 
 ## 測り方
 

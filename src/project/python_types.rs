@@ -139,10 +139,7 @@ impl Types {
                             &text,
                             Kind::Enum {
                                 name: "Result".into(),
-                                variants: vec![
-                                    ("Ok".into(), vec![t]),
-                                    ("Err".into(), vec![e]),
-                                ],
+                                variants: vec![("Ok".into(), vec![t]), ("Err".into(), vec![e])],
                             },
                             "Result".into(),
                             arg_ids.clone(),
@@ -265,7 +262,11 @@ impl Types {
             Kind::Enum { variants, .. } => {
                 4 + variants
                     .iter()
-                    .map(|v| v.1.iter().map(|&t| self.min_size_in(t, seen)).sum::<usize>())
+                    .map(|v| {
+                        v.1.iter()
+                            .map(|&t| self.min_size_in(t, seen))
+                            .sum::<usize>()
+                    })
                     .min()
                     .unwrap_or(0)
             }

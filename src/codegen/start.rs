@@ -175,7 +175,9 @@ pub(super) fn define_python(cg: &mut Cg<'_>, entries: &[usize]) -> Result<(), Cg
     dd.define_zeroinit(8);
     dd.set_align(8);
     cg.m.define_data(flag, &dd).map_err(internal)?;
-    let kinds = cg.m.declare_anonymous_data(false, false).map_err(internal)?;
+    let kinds =
+        cg.m.declare_anonymous_data(false, false)
+            .map_err(internal)?;
     cg.py_kinds = Some(kinds);
     cg.define(run, shim_sig(cc, 1, 'v'), vec![], |fx| {
         fx.py_run(entries, flag, kinds)

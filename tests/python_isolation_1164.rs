@@ -244,25 +244,34 @@ def call(req, cap=1 << 20):
     rc = fn(req, len(req), out, cap, ctypes.byref(written))
     return rc, written.value
 head = struct.pack("<I", 1) + digest
-args = struct.pack("<IQ", 0, 2) + struct.pack("<Iq", 1, 20) + struct.pack("<Iq", 1, 2)
-print(call(head + struct.pack("<I", 2) + args))
-print(struct.unpack("<Iq", out.raw[:12]))
-print("bad version", call(struct.pack("<I", 2) + digest + struct.pack("<I", 1)))
-print("bad digest", call(struct.pack("<I", 1) + bytes(32) + struct.pack("<I", 1)))
+sess = struct.pack("<Q", 7)
+def arg(v):
+    return struct.pack("<IQq", 1, 8, v)
+args = struct.pack("<IQ", 0, 2) + arg(20) + arg(2)
+print("bad version", call(struct.pack("<I", 2) + digest + struct.pack("<I", 1) + sess))
+print("bad digest", call(struct.pack("<I", 1) + bytes(32) + struct.pack("<I", 1) + sess))
 print("unknown op", call(head + struct.pack("<I", 9)))
-print("value copy op", call(head + struct.pack("<I", 3)))
-print("start trailing", call(head + struct.pack("<I", 1) + b"x"))
+print("short header", call(head[:10]))
+print("call before start", call(head + struct.pack("<I", 2) + args))
+print("start trailing", call(head + struct.pack("<I", 1) + sess + b"x"))
+print("start without session", call(head + struct.pack("<I", 1)))
+print("start capacity", call(head + struct.pack("<I", 1) + sess, 15))
+print("start", call(head + struct.pack("<I", 1) + sess, 16))
+print("start twice", call(head + struct.pack("<I", 1) + sess))
+print("call", call(head + struct.pack("<I", 2) + args))
+print(struct.unpack("<Iq", out.raw[:12]))
+print("value copy op without key", call(head + struct.pack("<I", 3)))
 print("call trailing", call(head + struct.pack("<I", 2) + args + b"x"))
 print("call short", call(head + struct.pack("<I", 2) + args[:-1]))
-print("unknown tag", call(head + struct.pack("<I", 2) + struct.pack("<IQ", 0, 2) + struct.pack("<Iq", 9, 20) + struct.pack("<Iq", 1, 2)))
-print("arity", call(head + struct.pack("<I", 2) + struct.pack("<IQ", 0, 1) + struct.pack("<Iq", 1, 20)))
+print("unknown tag", call(head + struct.pack("<I", 2) + struct.pack("<IQ", 0, 2) + struct.pack("<IQq", 9, 8, 20) + arg(2)))
+print("arity", call(head + struct.pack("<I", 2) + struct.pack("<IQ", 0, 1) + arg(20)))
 print("function number", call(head + struct.pack("<I", 2) + struct.pack("<IQ", 9, 0)))
-print("short header", call(head[:10]))
 print("capacity", call(head + struct.pack("<I", 2) + args, (1 << 20) - 1))
-print("start capacity", call(head + struct.pack("<I", 1), 15))
-print("end capacity", call(head + struct.pack("<I", 5), 15))
-print("start capacity ok", call(head + struct.pack("<I", 1), 16))
 print("capacity ok", call(head + struct.pack("<I", 2) + args, 1 << 20))
+print("end capacity", call(head + struct.pack("<I", 5), 15))
+print("end", call(head + struct.pack("<I", 5), 16))
+print(struct.unpack("<IQ", out.raw[:12]))
+print("call after end", call(head + struct.pack("<I", 2) + args))
 "#,
     );
     let text = ok(&out);
@@ -270,24 +279,30 @@ print("capacity ok", call(head + struct.pack("<I", 2) + args, 1 << 20))
     assert_eq!(
         lines,
         [
-            "(0, 12)",
-            "(0, 42)",
             "bad version (1, 0)",
             "bad digest (1, 0)",
             "unknown op (1, 0)",
-            "value copy op (1, 0)",
+            "short header (1, 0)",
+            "call before start (1, 0)",
             "start trailing (1, 0)",
+            "start without session (1, 0)",
+            "start capacity (2, 0)",
+            "start (0, 4)",
+            "start twice (1, 0)",
+            "call (0, 12)",
+            "(0, 42)",
+            "value copy op without key (1, 0)",
             "call trailing (1, 0)",
             "call short (1, 0)",
             "unknown tag (1, 0)",
             "arity (1, 0)",
             "function number (1, 0)",
-            "short header (1, 0)",
             "capacity (2, 0)",
-            "start capacity (2, 0)",
-            "end capacity (2, 0)",
-            "start capacity ok (0, 4)",
             "capacity ok (0, 12)",
+            "end capacity (2, 0)",
+            "end (0, 12)",
+            "(0, 0)",
+            "call after end (0, 29)",
         ]
     );
 }

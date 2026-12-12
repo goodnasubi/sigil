@@ -15,7 +15,7 @@ _DIGEST = hashlib.sha256(_SPEC).digest()
 # (名前, 引数の個数, 応答の上限バイト数)
 _LIMITS = (@@LIMITS@@)
 _MAX_LIMIT = max(_LIMITS)
-_MAX_REQUEST = 64 + 16 * @@MAX_ARITY@@
+_MAX_REQUEST = 1 << 31
 _OP_CALL = 2
 
 

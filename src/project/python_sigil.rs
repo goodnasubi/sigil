@@ -193,9 +193,16 @@ fn py_gbytes(b: &Bytes, p: &mut Int, st: &mut Int) -> Option<Bytes>
       return None;
     }
     Some(n) => {
-      let s = b.slice(p, p + n);
-      p = p + n;
-      return Some(s);
+      match b.slice(p, p + n) {
+        Ok(s) => {
+          p = p + n;
+          return Some(s);
+        }
+        Err(x) => {
+          st = 1;
+          return None;
+        }
+      }
     }
   }
 }
@@ -257,7 +264,7 @@ fn decode_body(types: &Types, id: usize) -> String {
         Kind::Bool => "  match py_g8(&b, &mut p, &mut st) {\n    None => {\n      return None;\n    }\n    Some(v) => {\n      if v == 0 {\n        return Some(false);\n      }\n      if v == 1 {\n        return Some(true);\n      }\n      st = 1;\n      return None;\n    }\n  }".into(),
         Kind::Unit => "  return Some(py_unit());".into(),
         Kind::Float => "  match py_g64(&b, &mut p, &mut st) {\n    None => {\n      return None;\n    }\n    Some(v) => {\n      let f = Float.from_bits(v);\n      if f - f != 0.0 {\n        st = 1;\n        return None;\n      }\n      return Some(f);\n    }\n  }".into(),
-        Kind::Str => "  match py_gbytes(&b, &mut p, &mut st) {\n    None => {\n      return None;\n    }\n    Some(bytes) => {\n      match bytes.to_string_utf8() {\n        Some(s) => {\n          return Some(s);\n        }\n        None => {\n          st = 1;\n          return None;\n        }\n      }\n    }\n  }".into(),
+        Kind::Str => "  match py_gbytes(&b, &mut p, &mut st) {\n    None => {\n      return None;\n    }\n    Some(bytes) => {\n      match bytes.to_string_utf8() {\n        Ok(s) => {\n          return Some(s);\n        }\n        Err(x) => {\n          st = 1;\n          return None;\n        }\n      }\n    }\n  }".into(),
         Kind::List(e) => format!(
             "  match py_gcount(&b, &mut p, &mut st, {min}) {{\n    None => {{\n      return None;\n    }}\n    Some(n) => {{\n      let mut xs = List.new();\n      let mut i = 0;\n      while i < n {{\n        match py_d{e}(&b, &mut p, &mut st) {{\n          None => {{\n            return None;\n          }}\n          Some(x) => {{\n            xs.push(x);\n          }}\n        }}\n        i = i + 1;\n      }}\n      return Some(xs);\n    }}\n  }}",
             min = types.min_size(*e)
@@ -311,7 +318,10 @@ fn encode_body(types: &Types, id: usize) -> String {
     let check = |ids: &[(usize, String)]| -> String {
         let mut s = String::new();
         for (i, expr) in ids {
-            let _ = write!(s, "  if !py_e{i}({expr}, &mut o) {{\n    return false;\n  }}\n");
+            let _ = write!(
+                s,
+                "  if !py_e{i}({expr}, &mut o) {{\n    return false;\n  }}\n"
+            );
         }
         s
     };
@@ -372,14 +382,30 @@ fn encode_body(types: &Types, id: usize) -> String {
     }
 }
 
-fn fail_stmt(kind: i64, entry: &str, reason: &str, extra: &str) -> String {
-    let (decl, ext) = if extra.is_empty() {
-        ("let ext = Bytes.new();", "&ext")
+fn unique() -> usize {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static N: AtomicUsize = AtomicUsize::new(0);
+    N.fetch_add(1, Ordering::Relaxed)
+}
+
+/// 失敗を返す文の並び。名前の隠蔽は禁止なので、変数名は呼ぶたびに別にする。`extra` は別の変数（`Bytes`）の名前で、
+/// 空なら詳細の付加データなし。`pre` は付加データを作る文（変数名は `{E}`）。
+fn fail_stmt(kind: i64, entry: &str, reason: &str, pre: &str) -> String {
+    let n = unique();
+    let (decl, ext) = if pre.is_empty() {
+        (format!("let ex{n} = Bytes.new();"), format!("ex{n}"))
     } else {
-        (extra, "&ext")
+        (pre.replace("{E}", &format!("ex{n}")), format!("ex{n}"))
     };
     format!(
-        "{{\n  let fnm = \"{entry}\";\n  let rsn = \"{reason}\";\n  {decl}\n  return py_fail({kind}, &fnm, &rsn, {ext});\n}}"
+        "let fn{n} = \"{entry}\";\n  let rs{n} = \"{reason}\";\n  {decl}\n  return py_fail({kind}, &fn{n}, &rs{n}, &{ext});"
+    )
+}
+
+fn fail_with(kind: i64, entry: &str, reason: &str, ext: &str) -> String {
+    let n = unique();
+    format!(
+        "let fn{n} = \"{entry}\";\n  let rs{n} = \"{reason}\";\n  return py_fail({kind}, &fn{n}, &rs{n}, &{ext});"
     )
 }
 
@@ -393,13 +419,13 @@ fn call_body(types: &Types, entry: &Entry, params: &[usize], ret: usize) -> Stri
     for (i, &ty) in params.iter().enumerate() {
         let _ = write!(
             s,
-            "match py_g64(&req, &mut p, &mut st) {{\n  None => {}\n  Some(l{i}) => {{\n  let s{i} = p;\n  match py_d{ty}(&req, &mut p, &mut st) {{\n    None => {{\n      if st >= 100 {{\n        {}\n      }}\n      {}\n    }}\n    Some(a{i}) => {{\n      if p != s{i} + l{i} {{\n        {}\n      }}\n",
+            "match py_g64(&req, &mut p, &mut st) {{\n  None => {{\n  {}\n  }}\n  Some(l{i}) => {{\n  let s{i} = p;\n  match py_d{ty}(&req, &mut p, &mut st) {{\n    None => {{\n      if st >= 100 {{\n        {}\n      }}\n      {}\n    }}\n    Some(a{i}) => {{\n      if p != s{i} + l{i} {{\n        {}\n      }}\n",
             fail_stmt(FAIL_TYPE, name, "shape", ""),
             fail_stmt(
                 FAIL_CONTRACT,
                 name,
                 "refinement",
-                "let mut ext = Bytes.new();\n  py_p64(&mut ext, st - 100);"
+                "let mut {E} = Bytes.new();\n  py_p64(&mut {E}, st - 100);"
             ),
             fail_stmt(FAIL_TYPE, name, "value", ""),
             fail_stmt(FAIL_TYPE, name, "length", "")
@@ -414,7 +440,11 @@ fn call_body(types: &Types, entry: &Entry, params: &[usize], ret: usize) -> Stri
         vars.join(", ")
     );
     let ok = |ty: usize, val: &str| {
-        let tag = if types.items[ty].is_compound(types) { 2 } else { 0 };
+        let tag = if types.items[ty].is_compound(types) {
+            2
+        } else {
+            0
+        };
         format!(
             "let mut o = Bytes.new();\npy_p32(&mut o, {tag});\nif !py_e{ty}(&{val}, &mut o) {{\n  {}\n}}\nreturn o;\n",
             fail_stmt(FAIL_TYPE, name, "float", "")
@@ -428,7 +458,7 @@ fn call_body(types: &Types, entry: &Entry, params: &[usize], ret: usize) -> Stri
                 "match r {{\n  Ok(v) => {{\n{}\n  }}\n  Err(x) => {{\n    let mut ext = Bytes.new();\n    if !py_e{err_ty}(&x, &mut ext) {{\n      {}\n    }}\n    {}\n  }}\n}}\n",
                 ok(ok_ty, "v"),
                 fail_stmt(FAIL_TYPE, name, "float", ""),
-                fail_stmt(FAIL_RESULT, name, "err", "let ext2 = ext;").replace("&ext)", "&ext2)")
+                fail_with(FAIL_RESULT, name, "err", "ext")
             );
         }
         _ => s.push_str(&ok(ret, "r")),

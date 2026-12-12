@@ -102,6 +102,15 @@ impl<'a> L<'a> {
                 if is_ref(&ty) {
                     p = p.deref();
                 }
+                if self.session_top && p.proj.is_empty() {
+                    if let Some(info) = self.session.as_mut() {
+                        let stmt = info.marks.len().saturating_sub(1);
+                        info.reinit.push(super::SessionLet {
+                            local: p.base,
+                            stmt,
+                        });
+                    }
+                }
                 self.assign(p, Rvalue::Use(op));
                 self.flush_temps(mark);
             }

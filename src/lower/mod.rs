@@ -27,6 +27,9 @@ pub struct SessionInfo {
     /// 最上位の `let` の局所と、その `let` がある文の番号。これらの局所は破棄の登録簿に入れない
     /// （停止の巻き戻しでも、文の終わりでも破棄されない。破棄は評価器の側のセッションが持つ）。
     pub lets: Vec<SessionLet>,
+    /// 最上位の文として置かれた、局所全体への代入（`a = ...;`）。移動済みの値を入れ直す（再初期化）文で、
+    /// 分岐の中の代入は含まない（そこは実行されないことがある）。
+    pub reinit: Vec<SessionLet>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

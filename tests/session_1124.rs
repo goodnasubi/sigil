@@ -14,6 +14,10 @@ struct Probe {
   id: Int,
 }
 
+struct Outer {
+  p: Probe,
+}
+
 fn make(id: Int) -> Probe
   intent "試験"
   requires none
@@ -519,5 +523,45 @@ fn a_variable_moved_by_a_stopped_statement_can_be_reinitialized() {
     let o = s.step(&src(&after));
     assert!(o.error.is_none(), "{:?}", o.error);
     assert_eq!(o.output, "3\n");
+    s.finish();
+}
+
+/// Codex 指摘（#1125）: 停止した文による欄の部分移動も、次の入力で移動済みとして拒否する。
+#[test]
+fn a_field_moved_by_a_stopped_statement_stays_moved_in_later_inputs() {
+    let ok = ["let a = Outer { p: make(1) };", "let b = make(2);"];
+    let mut s = Session::new(opts(), "main");
+    let mut first: Vec<&str> = ok.to_vec();
+    first.push("let bad = take(a.p) / (peek(&b) - 2);");
+    let o = s.step(&src(&first));
+    assert_eq!((o.ran, o.done), (2, 2));
+    assert!(format!("{:?}", o.error.expect("停止する")).contains("Stop"));
+
+    let mut bad: Vec<&str> = ok.to_vec();
+    bad.push("console.log(&peek(&a.p));");
+    let o = s.step(&src(&bad));
+    let err = format!("{:?}", o.error.expect("拒否される"));
+    assert!(err.contains("移動済み"), "{err}");
+    assert_eq!((o.ran, o.done, o.output.as_str()), (0, 2, ""));
+    s.finish();
+}
+
+/// Codex 指摘（#1125）: 分岐の中の代入は再初期化と見なさない（実行されないことがある）。
+#[test]
+fn an_assignment_in_a_branch_does_not_reinitialize_a_moved_variable() {
+    let ok = ["let mut a = make(1);", "let b = make(2);"];
+    let mut s = Session::new(opts(), "main");
+    let mut first: Vec<&str> = ok.to_vec();
+    first.push("let bad = take(a) / (peek(&b) - 2);");
+    let o = s.step(&src(&first));
+    assert_eq!((o.ran, o.done), (2, 2));
+
+    let mut bad: Vec<&str> = ok.to_vec();
+    bad.push("if false { a = make(3); }");
+    bad.push("console.log(&peek(&a));");
+    let o = s.step(&src(&bad));
+    let err = format!("{:?}", o.error.expect("拒否される"));
+    assert!(err.contains("移動済み"), "{err}");
+    assert_eq!((o.ran, o.done), (0, 2));
     s.finish();
 }

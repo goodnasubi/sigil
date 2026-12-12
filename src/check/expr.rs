@@ -722,7 +722,7 @@ impl Ck {
                 return self.err(
                     ErrorKind::TypeMismatch,
                     format!(
-                        "フィールド `{f}`は `{}` でなければならないが、`{}` である{}",
+                        "フィールド `{f}` は `{}` でなければならないが、`{}` である{}",
                         self.sh(&ft),
                         self.sh(&t),
                         self.check_hint(&ft, &t)

@@ -1,6 +1,6 @@
 # 0063: TLS 終端（sigil-shield-tls）
 
-- **状態**: 提案
+- **状態**: 承認（マージ済み）
 - **日付**: 2026-11-25（JST）
 - **対象**: [Issue #749](https://github.com/goodnasubi/sigil/issues/749)、レーン E
 - **仕様基準**: sigil の `main`、`a50e6ef2883fd0029f5c457c4961561dcc186202`

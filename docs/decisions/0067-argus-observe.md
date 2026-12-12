@@ -1,6 +1,6 @@
 # 0067: 監視・ログ収集（sigil-argus-observe）
 
-- **状態**: 提案
+- **状態**: 承認（マージ済み）
 - **日付**: 2026-11-27（JST）
 - **対象**: [Issue #771](https://github.com/goodnasubi/sigil/issues/771)、レーン E
 - **仕様基準**: sigil の `main`、`8498243`

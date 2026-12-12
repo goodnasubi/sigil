@@ -1,6 +1,6 @@
 # 0068: Web アプリケーション・ファイアウォール（sigil-aegis-waf）
 
-- **状態**: 提案
+- **状態**: 承認（マージ済み）
 - **日付**: 2026-11-28（JST）
 - **対象**: [Issue #775](https://github.com/goodnasubi/sigil/issues/775)、レーン E
 

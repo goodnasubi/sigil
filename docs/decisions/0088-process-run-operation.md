@@ -1,6 +1,6 @@
 # 0088: `process.run` 外部プロセス起動の標準操作（ADR 0004・0043・0085 補足）
 
-- **状態**: 提案（typesafe-ai の判定は実施済み。末尾の「判定の記録」を参照）
+- **状態**: 承認（typesafe-ai の判定は実施済み。末尾の「判定の記録」を参照）
 - **日付**: 2026-12-10（JST）
 - **対象**: [Issue #1007](https://github.com/goodnasubi/sigil/issues/1007)、レーン E。H4a（[Issue #1006](https://github.com/goodnasubi/sigil/issues/1006)）の前提
 - **補足の対象**: [ADR 0004](0004-effects.md) の `process` 効果、[ADR 0007](0007-concurrency-model.md) 決定 3（`process` の起動は中断点でなく OS スレッドを止める。本 ADR はこの線引きを変えず、その上で上限と待ち方を定める）、[ADR 0043](0043-p2-5-ide.md) 決定 4（橋渡し方式・上限・安全境界）、[ADR 0085](0085-p2-5-ide-alignment.md) 決定 4（H4a）。ADR 0025 補足 A-3（`raw.syscall` の許可表）の行追加を伴う

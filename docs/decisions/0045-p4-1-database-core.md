@@ -1,6 +1,6 @@
 # 0045: P4-1 データベースの核
 
-- **状態**: 提案（typesafe-ai 正式判定済み。実装完了を意味しない）
+- **状態**: 承認（typesafe-ai 正式判定済み。実装完了を意味しない）
 - **日付**: 2026-11-17（JST）
 - **対象**: [Issue #573](https://github.com/goodnasubi/sigil/issues/573)、レーン E
 

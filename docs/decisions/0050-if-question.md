@@ -1,6 +1,6 @@
 # 0050: 制御構造の条件・対象式における `?` の早期リターン
 
-- **状態**: 提案（typesafe-ai 正式判定済み）
+- **状態**: 承認（typesafe-ai 正式判定済み）
 - **日付**: 2026-11-18（JST）
 - **対象**: [Issue #606](https://github.com/goodnasubi/sigil/issues/606)、レーン E
 - **関連**: [Issue #602](https://github.com/goodnasubi/sigil/issues/602)

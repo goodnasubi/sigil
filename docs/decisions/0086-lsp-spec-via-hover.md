@@ -1,6 +1,6 @@
 # 0086: LSP の仕様参照は hover が担う（`sigil/spec` の名は実装しない）
 
-- **状態**: 提案（typesafe-ai 正式判定済み。末尾の「正式判定の記録」を参照）
+- **状態**: 承認（typesafe-ai 正式判定済み。末尾の「正式判定の記録」を参照）
 - **日付**: 2026-12-09（JST）
 - **対象**: [Issue #999](https://github.com/goodnasubi/sigil/issues/999)（P2-5 H3、[ADR 0085](0085-p2-5-ide-alignment.md) 決定 4）、レーン D1
 - **補足の対象**: [ADR 0043](0043-p2-5-ide.md) 決定 5（既存 LSP の維持）。本文は直さず、本 ADR で名の食い違いを確定する

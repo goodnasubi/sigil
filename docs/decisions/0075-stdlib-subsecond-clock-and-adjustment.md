@@ -1,6 +1,6 @@
 # 0075: サブ秒壁時計とホスト時計補正の入口（std.os.clock 拡張）
 
-- **状態**: 提案（しきい値初版値 `adopt_as_first_version`、および付随する設計点 `adjust_effect`=`separate_clock_adjust`・`eval_adjust`=`deny_in_eval` はいずれも 2026-12-02 の typesafe-ai 正式判定で確定済み。詳細は決定 4 を参照）
+- **状態**: 承認（しきい値初版値 `adopt_as_first_version`、および付随する設計点 `adjust_effect`=`separate_clock_adjust`・`eval_adjust`=`deny_in_eval` はいずれも 2026-12-02 の typesafe-ai 正式判定で確定済み。詳細は決定 4 を参照）
 - **日付**: 2026-12-02（JST）
 - **対象**: [Issue #814](https://github.com/goodnasubi/sigil/issues/814)、レーン E
 - **仕様基準**: sigil の `main`、`98f1435`

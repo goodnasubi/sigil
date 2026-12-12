@@ -1,6 +1,6 @@
 # 0082: SNS 部品（sigil-agora-post / Sigil Buzz）
 
-- **状態**: 提案（2026-12-07 JST）
+- **状態**: 承認（2026-12-07 JST）
 - **関連**: [Issue #856](https://github.com/goodnasubi/sigil/issues/856)、[実装リポジトリ](https://github.com/goodnasubi/sigil-agora-post)
 
 ## 背景

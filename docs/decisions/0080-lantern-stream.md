@@ -1,6 +1,6 @@
 # 0080: 動画配信部品（sigil-lantern-stream / Sigil Toro）
 
-- **状態**: 提案（2026-12-06 JST）
+- **状態**: 承認（2026-12-06 JST）
 - **関連**: [Issue #850](https://github.com/goodnasubi/sigil/issues/850)、[実装リポジトリ](https://github.com/goodnasubi/sigil-lantern-stream)
 
 ## 背景

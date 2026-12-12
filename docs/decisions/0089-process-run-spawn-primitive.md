@@ -1,6 +1,6 @@
 # 0089: `process.run` の起動経路（評価器専用 spawn プリミティブ）と署名・許可表の確定（ADR 0088 補足）
 
-- **状態**: 提案（所有者の判断手順による決定を写したもの。実装は本 ADR のレビュー後）
+- **状態**: 承認（所有者の判断手順による決定を写したもの。実装は本 ADR のレビュー後）
 - **日付**: 2026-12-10（JST）
 - **対象**: [Issue #1006](https://github.com/goodnasubi/sigil/issues/1006)（H4a）、[PR #1009](https://github.com/goodnasubi/sigil/pull/1009)、レーン E
 - **補足の対象**: [ADR 0088](0088-process-run-operation.md) 決定 1・3・5・6、ADR 0025 補足 A-3（`raw.syscall` の許可表）、ADR 0018 判断 2

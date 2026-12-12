@@ -1,6 +1,6 @@
 # 0059: KV ストア（sigil-stash-kv）
 
-- **状態**: 提案（typesafe-ai 正式判定済み）
+- **状態**: 承認（typesafe-ai 正式判定済み）
 - **日付**: 2026-11-23（JST）
 - **対象**: [Issue #723](https://github.com/goodnasubi/sigil/issues/723)、レーン E
 

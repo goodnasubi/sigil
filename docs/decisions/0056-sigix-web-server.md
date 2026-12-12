@@ -1,6 +1,6 @@
 # 0056: sigix: Web サーバー（段階 1 静的配信・段階 2 リバースプロキシ）
 
-- **状態**: 提案（予約: Issue #647。主要 4 論点 q1〜q4 は typesafe-ai 正式判定済。レビュー対応中）
+- **状態**: 承認（予約: Issue #647。主要 4 論点 q1〜q4 は typesafe-ai 正式判定済。レビュー対応中）
 - **日付**: 2026-11-22（JST）
 - **対象**: [Issue #647](https://github.com/goodnasubi/sigil/issues/647)、レーン E
 - **仕様基準**: sigil の `main`、`809af3e88ba6ce16b0b70372fa9caab3e0be45e8`

@@ -1,6 +1,6 @@
 # 0070: 自前 LLM 接続層の実装段（sigil-anima-llm）
 
-- **状態**: 提案
+- **状態**: 承認（マージ済み）
 - **日付**: 2026-11-29（JST）
 - **対象**: [sigil-anima-llm Issue #3](https://github.com/goodnasubi/sigil-anima-llm/issues/3)、レーン E
 - **仕様基準**: sigil の `main`（`3e0a621`）、sigil-anima-llm の [段0 PR #2](https://github.com/goodnasubi/sigil-anima-llm/pull/2)

@@ -1,6 +1,6 @@
 # 0093: `sigil ide` と IDE 用 Docker（H4e）— 起動の入口・`--host`・クライアントのキャッシュ・最小の Docker 構成（ADR 0043 決定 6・7、ADR 0085 決定 4 補足）
 
-- **状態**: 提案（typesafe-ai 正式判定済み。実装は同じ PR に入っている。判定の結果は「判断の根拠」に記録）
+- **状態**: 承認（typesafe-ai 正式判定済み。実装は同じ PR に入っている。判定の結果は「判断の根拠」に記録）
 - **日付**: 2026-12-10（JST）
 - **対象**: [Issue #1024](https://github.com/goodnasubi/sigil/issues/1024)（H4e）、レーン E
 - **補足の対象**: [ADR 0043](0043-p2-5-ide.md) 決定 6（`sigil ide` の起動と引数）・決定 7 と「実装前に確定すること」3（Docker イメージの最小構成）、[ADR 0085](0085-p2-5-ide-alignment.md) 決定 4（H4e）、[ADR 0035](0035-p1-container-image-tool.md)（P1 コンテナ）、[ADR 0088](0088-process-run-operation.md)（H4a の上限）

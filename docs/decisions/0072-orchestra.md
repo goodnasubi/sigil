@@ -1,6 +1,6 @@
 # 0072: ワークフロー・オーケストレーション（sigil-orchestra）
 
-- **状態**: 提案（実装の着手・完了、外部公開の承認を意味しない）
+- **状態**: 承認（実装の着手・完了、外部公開の承認を意味しない）
 - **日付**: 2026-11-30（JST）
 - **対象**: [goodnasubi/sigil#800](https://github.com/goodnasubi/sigil/issues/800)、レーン E
 - **仕様基準**: sigil の `main`、`7b34fae`

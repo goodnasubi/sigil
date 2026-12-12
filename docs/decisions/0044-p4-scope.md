@@ -1,6 +1,6 @@
 # 0044: P4 の範囲（データベースとリポジトリ管理）
 
-- **状態**: 提案（typesafe-ai の正式判定は実施済み。末尾の「正式判定の記録」を参照。Codex Cloud レビュー受領済み）
+- **状態**: 承認（typesafe-ai の正式判定は実施済み。末尾の「正式判定の記録」を参照。Codex Cloud レビュー受領済み）
 - **日付**: 2026-11-17（JST）
 - **対象**: [Issue #571](https://github.com/goodnasubi/sigil/issues/571)、レーン E
 

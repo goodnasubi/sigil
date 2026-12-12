@@ -1,6 +1,6 @@
 # 0084: Shared／Cell の入れ子と入口境界（JS／Wasm 出力。ADR 0006・0007・0039・0042 補足）
 
-- **状態**: 提案（typesafe-ai 正式判定済み。「正式判定の記録」を参照）
+- **状態**: 承認（typesafe-ai 正式判定済み。「正式判定の記録」を参照）
 - **日付**: 2026-12-09（JST）
 - **対象**: [Issue #988](https://github.com/goodnasubi/sigil/issues/988)、レーン C2
 - **補足対象**: [ADR 0006](0006-p0-scope-and-bootstrap.md)（`Shared`・`Cell` の意味）、[ADR 0007](0007-concurrency-model.md)（タスク内だけの観測）、[ADR 0039](0039-p2-1-javascript-output.md) 決定 4（境界の値）、[ADR 0042](0042-p2-4-wasm-output.md)（対応外は生成前に拒否）

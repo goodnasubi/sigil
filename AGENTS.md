@@ -3,6 +3,8 @@
 すべての AI エージェント（Claude Code・Gemini・Meta Muse・Codex 等）が最初に読む、単体完結の指示書。
 詳細は [docs/PARALLEL_DEV.md](docs/PARALLEL_DEV.md)（運用）、[REVIEW.md](REVIEW.md)（レビュー規約）。迷ったらそちらを読む。`check.rs` の分割は完了済みで、計画は [docs/CHECK_SPLIT_PLAN.md](docs/CHECK_SPLIT_PLAN.md) に記録として残す。
 
+**文書の優先順位**: 作業ルールの正はこの文書（AGENTS.md）。`docs/PARALLEL_DEV.md` は補助・履歴（草案 v0.1）で、食い違いがあれば AGENTS.md を優先する（`CLAUDE.md`・`GEMINI.md` は AGENTS.md への入口）。レビュー規約は REVIEW.md が詳細を持つ。
+
 ## プロジェクト
 
 Sigil は、AI がコードを書き、人間は仕様だけをレビューする言語。処理系は Rust 製。設計判断は `docs/decisions/` の ADR にある。
@@ -103,6 +105,22 @@ cargo test --test <変更範囲のテスト>
 | D2 標準ライブラリ | `stdlib` |
 | E 文書 | `docs/**`, `examples/**`, `tests/**`（新規ファイルのみ） |
 
+上の表に載っていないファイルの担当（機能別の割り当て。2026-12-12、Issue #1142 B6 の決定）:
+
+| 対象 | 担当 |
+|---|---|
+| `check/{mod,util,tests}.rs`、`check_status` | B 群。`check/mod.rs`・`check/util.rs` は共有（追加のみ・小さい PR、どの B レーンも触れる）。`check/tests.rs` は触る検査の B レーン。`check_status`（`sigil check --json` の検査の種類ごとの状態）は B5 |
+| `prove/**`（契約証明器） | B5 |
+| `ct/**`（定数時間検査） | B5（`tests/ct_rules.rs` は通常のテスト。下の表のとおり CODEOWNERS 対象外） |
+| `exec`, `repl`, `report`, `fullstack`, `ide`, `ui_check` | D1 |
+| `shared/**` | 共有。各レーンが使う共通部で、追加のみ・小さい PR（`lib.rs` と同じ扱い） |
+| リポジトリ直下の `ide/`（Sigil 製の IDE のソース）、`docker/`、`tools/` | D1 |
+| `scripts/**` | E（運用スクリプト）。`scripts/trust-base-diff.sh` は CODEOWNERS 対象で、下の特別な扱いに従う |
+| `assets/**`、ルート直下の文書（`README.md` 等） | E |
+| `trust-base.list` | 下の特別な扱い（CODEOWNERS 対象。人間の承認が要る） |
+
+どれにも当てはまらない新しいファイルは、機能が近いレーンへ置き、迷ったら Issue にコメントして確認する。
+
 ## 触ってはいけない・特別な扱いのファイル
 
 | ファイル | 規則 |
@@ -135,7 +153,8 @@ cargo test --test <変更範囲のテスト>
 
 ## ADR
 
-- ADR の PR は ADR だけにする（実装を混ぜない）。
+- ADR の PR は ADR だけにする（実装を混ぜない）。この規則は今後も維持する。
+- ADR 0090〜0093 は、ADR と実装を同じ PR に入れた**過去の例外**（[ADR の README](docs/decisions/README.md) の「ADR と実装を同じ PR に入れた例外」に記録）。遡及して分割はしない。今後は例外を作らず、実装が要るときは先に ADR の PR を出す。
 - 番号は `docs/decisions/README.md` に「予約」の行を足して確保する。他の PR と重ねない。
 - 実装中に ADR との食い違いを見つけたら、実装を止めて ADR の修正 PR を出す。
 
@@ -183,7 +202,7 @@ cargo test --test <変更範囲のテスト>
 - 枠の残りが少ない系統には、重い作業（大きな差分のレビュー、全量テスト結果の読み取り等）を割り当てず、軽い作業に絞るか別系統へ回す。
 - 枠を使い切ったら、同じ系統で粘らず別系統・別モデル群へ切り替えて続ける。
 - リセット時刻が近い制限は、急がない作業を後ろへずらして待つ。制限中の系統へは送信しない。
-- **Codex の例外（2026-11-19 所有者方針変更）**: Codex は週間枠の残りを理由に重い割り振りを控える運用をやめ、実装・レビューで通常どおり使う。枠が枯渇したら Usage limit reset は残り0件のため使えない（2026-12-01 に2回目を使用済み）。
+- **Codex の例外（2026-11-19 所有者方針変更）**: Codex は週間枠の残りを理由に重い割り振りを控える運用をやめ、実装・レビューで通常どおり使う。枠が枯渇したときは、上の「枠を使い切ったら、同じ系統で粘らず別系統・別モデル群へ切り替えて続ける」に従う（利用枠のリセットの残数・使用日などの時点で変わる情報は、この規則の文書に書かない。確認は担当を決める直前の実測で行う）。
 
 ## 困ったとき
 

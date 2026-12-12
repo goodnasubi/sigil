@@ -1,6 +1,6 @@
 # 0079: 障害時の復旧運用部品（sigil-vigil-ops / Mamoru）
 
-- **状態**: 提案（2026-12-05 JST）
+- **状態**: 承認（2026-12-05 JST）
 - **関連**: [Issue #846](https://github.com/goodnasubi/sigil/issues/846)、[sigil-vigil-ops の設計方針](https://github.com/goodnasubi/sigil-vigil-ops)
 
 ## 背景

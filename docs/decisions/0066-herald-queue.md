@@ -1,6 +1,6 @@
 # 0066: メッセージキュー（sigil-herald-queue）
 
-- **状態**: 提案
+- **状態**: 承認（マージ済み）
 - **日付**: 2026-11-27（JST）
 - **対象**: [Issue #768](https://github.com/goodnasubi/sigil/issues/768)、レーン E
 - **仕様基準**: sigil の `main`、`5735a99`

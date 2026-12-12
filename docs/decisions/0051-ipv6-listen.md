@@ -1,6 +1,6 @@
 # 0051: net.listen における IPv6 数値アドレスの受け付け
 
-- **状態**: 提案（typesafe-ai 正式判定は未実施。起草者の案として明記。末尾に判定用の評価軸と問いを記録。別系統のレビュー前。実装完了を意味しない）
+- **状態**: 承認（typesafe-ai 正式判定は未実施。起草者の案として明記。末尾に判定用の評価軸と問いを記録。別系統のレビュー前。実装完了を意味しない）
 - **日付**: 2026-11-18（JST）
 - **対象**: [Issue #613](https://github.com/goodnasubi/sigil/issues/613)、レーン E
 - **関連**: [Issue #612](https://github.com/goodnasubi/sigil/issues/612)、[ADR 0031](0031-p1-first-wait-ops-and-socket-api.md)、[ADR 0046](0046-p4-2-database-server.md)

@@ -1,6 +1,6 @@
 # 0090: クライアントの仕様表示（H4b）— 型付き表示用 API・静的配信・`--client js`／`--client wasm`（ADR 0085 決定 4 補足）
 
-- **状態**: 提案（所有者の判断手順による決定を写したもの。実装は同じ PR に入っている）
+- **状態**: 承認（所有者の判断手順による決定を写したもの。実装は同じ PR に入っている）
 - **日付**: 2026-12-10（JST）
 - **対象**: [Issue #1011](https://github.com/goodnasubi/sigil/issues/1011)（H4b）、レーン E
 - **補足の対象**: [ADR 0085](0085-p2-5-ide-alignment.md) 決定 4（H4b）、[ADR 0041](0041-p2-3-fullstack.md) 決定 2（型付き要求応答・1 MiB 上限）、[ADR 0089](0089-process-run-spawn-primitive.md)（H4a のサーバー）

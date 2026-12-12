@@ -1,6 +1,6 @@
 # 0071: メール配信部品（sigil-raven-mail）
 
-- **状態**: 提案（実装の着手・完了、外部公開の承認を意味しない）
+- **状態**: 承認（実装の着手・完了、外部公開の承認を意味しない）
 - **日付**: 2026-11-29（JST）
 - **対象**: [goodnasubi/sigil-raven-mail#1](https://github.com/goodnasubi/sigil-raven-mail/issues/1)、レーン E
 - **仕様基準**: sigil の `main`、`d60d4fd`

@@ -1,6 +1,6 @@
 # 0083: Atelier 第 2 フェーズ「工房化」（ADR 0043 の一部決定の置き換え）
 
-- **状態**: 提案（typesafe-ai 正式判定済み。末尾の「正式判定の記録」を参照）
+- **状態**: 承認（typesafe-ai 正式判定済み。末尾の「正式判定の記録」を参照）
 - **日付**: 2026-12-07（JST）
 - **対象**: [Issue #859](https://github.com/goodnasubi/sigil/issues/859)、レーン E
 - **置き換え・補足の対象**: [ADR 0043](0043-p2-5-ide.md)（P2-5 仕様レビュー IDE、一部決定を置き換える）、[ADR 0081](0081-atelier-early-use.md)（Atelier 早期利用の段階計画、段表を改訂する）

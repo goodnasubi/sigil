@@ -1,6 +1,6 @@
 # 0085: P2-5 本体側と Atelier の整合（責務分界・置き換え範囲・段 4 の開始条件・本体側の段）
 
-- **状態**: 提案（typesafe-ai 正式判定済み。末尾の「正式判定の記録」を参照）
+- **状態**: 承認（typesafe-ai 正式判定済み。末尾の「正式判定の記録」を参照）
 - **日付**: 2026-12-09（JST）
 - **対象**: [Issue #993](https://github.com/goodnasubi/sigil/issues/993)、レーン E
 - **補足の対象**: [ADR 0043](0043-p2-5-ide.md)（P2-5 仕様レビュー IDE）、[ADR 0081](0081-atelier-early-use.md)（Atelier 早期利用の段階計画）、[ADR 0083](0083-atelier-phase2-workshop.md)（Atelier 第 2 フェーズ「工房化」）。いずれも本文は直さず、本 ADR で関係を確定する

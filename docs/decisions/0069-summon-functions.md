@@ -1,6 +1,6 @@
 # 0069: サーバーレス関数実行環境（sigil-summon-functions）
 
-- **状態**: 提案（typesafe-ai 正式判定済み。末尾に記録）。実装の着手・完了、外部公開の承認を意味しない
+- **状態**: 承認（typesafe-ai 正式判定済み。末尾に記録）。実装の着手・完了、外部公開の承認を意味しない
 - **日付**: 2026-11-28（JST）
 - **対象**: [Issue #785](https://github.com/goodnasubi/sigil/issues/785)、レーン E
 - **仕様基準**: sigil の `main`、`fd1cc86`

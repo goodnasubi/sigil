@@ -1,6 +1,6 @@
 # 0074: 時刻同期部品（sigil-hourglass-time）
 
-- **状態**: 提案
+- **状態**: 承認（マージ済み）
 - **日付**: 2026-12-01（JST）
 - **対象**: [Issue #808](https://github.com/goodnasubi/sigil/issues/808)、レーン E
 - **仕様基準**: sigil の `main`、`f5580a96`

@@ -1,0 +1,54 @@
+{
+    "model": "jev-1.13.0",
+    "answers": {
+        "Console": {
+            "type": "choice",
+            "choice": "capture",
+            "confidence": 0.94,
+            "probabilities": {
+                "inherit": 0.03,
+                "capture": 0.97
+            }
+        },
+        "Limit": {
+            "type": "choice",
+            "choice": "generated",
+            "confidence": 0.96,
+            "probabilities": {
+                "fixed": 0.02,
+                "generated": 0.98
+            }
+        },
+        "Timeout": {
+            "type": "choice",
+            "choice": "short",
+            "confidence": 0.84,
+            "probabilities": {
+                "short": 0.92,
+                "long": 0.08
+            }
+        },
+        "Python": {
+            "type": "choice",
+            "choice": "recent",
+            "confidence": 0.18,
+            "probabilities": {
+                "stable": 0.41,
+                "recent": 0.59
+            }
+        },
+        "Format": {
+            "type": "choice",
+            "choice": "finite",
+            "confidence": 0.32,
+            "probabilities": {
+                "align": 0.34,
+                "finite": 0.66
+            }
+        }
+    },
+    "usage": {
+        "input_tokens": 1100,
+        "output_tokens": 143
+    }
+}

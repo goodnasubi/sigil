@@ -1,0 +1,18 @@
+{
+  "model": "jev-1.13.0",
+  "answers": {
+    "Ownership": {
+      "type": "choice",
+      "choice": "session_handles",
+      "confidence": 0.8,
+      "probabilities": {
+        "copy_once": 0.1,
+        "session_handles": 0.9
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 891,
+    "output_tokens": 34
+  }
+}

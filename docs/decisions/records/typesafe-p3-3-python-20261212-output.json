@@ -1,0 +1,72 @@
+{
+  "model": "jev-1.13.0",
+  "answers": {
+    "Build": {
+      "type": "choice",
+      "choice": "single",
+      "confidence": 0.6,
+      "probabilities": {
+        "single": 0.8,
+        "symbols": 0.2
+      }
+    },
+    "Binding": {
+      "type": "choice",
+      "choice": "once",
+      "confidence": 0.42,
+      "probabilities": {
+        "once": 0.71,
+        "persistent": 0.29
+      }
+    },
+    "Values": {
+      "type": "choice",
+      "choice": "handles",
+      "confidence": 0.5,
+      "probabilities": {
+        "copy": 0.25,
+        "handles": 0.75
+      }
+    },
+    "Checks": {
+      "type": "choice",
+      "choice": "native",
+      "confidence": 0.58,
+      "probabilities": {
+        "native": 0.79,
+        "central": 0.21
+      }
+    },
+    "Effects": {
+      "type": "choice",
+      "choice": "context",
+      "confidence": 0.38,
+      "probabilities": {
+        "per_call": 0.31,
+        "context": 0.69
+      }
+    },
+    "Lifetime": {
+      "type": "choice",
+      "choice": "scoped",
+      "confidence": 0.62,
+      "probabilities": {
+        "scoped": 0.81,
+        "pool": 0.19
+      }
+    },
+    "Stages": {
+      "type": "choice",
+      "choice": "gated",
+      "confidence": 0.94,
+      "probabilities": {
+        "gated": 0.97,
+        "vertical": 0.03
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 1327,
+    "output_tokens": 205
+  }
+}

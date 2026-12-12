@@ -173,7 +173,12 @@ mod linux {
     fn script_and_native_read_the_same_line() {
         let (root, source) = common::stage_src("console_read_line_script", SOURCE);
         let mut script = Command::new(SIGIL);
-        script.arg("--root").arg(&root).arg(&source);
+        // スクリプトの形は効果を既定で全拒否する。使う効果だけを許可する（ADR 0096 決定 3）。
+        script
+            .arg("--root")
+            .arg(&root)
+            .args(["--allow", "console", "--allow", "process.exit"])
+            .arg(&source);
         let evaluated = piped(script);
 
         let exe = root.join("read_line");

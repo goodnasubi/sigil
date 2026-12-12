@@ -396,34 +396,34 @@ impl Program {
         let old_types = self.types.len();
         // 名前と形（欄の型を名前で表したもの）が同じ旧型を候補にし、欄が参照する型の付け替え後の番号まで
         // 旧型と一致しない型は候補から外す（外した型を欄に持つ外側の型も外れる）。変化がなくなるまで繰り返す。
-        let mut cand: Vec<Option<TypeId>> = other
+        // 候補は、名前と形が同じ旧型すべて（同名で形が同じ旧型が複数あっても、後ろの候補を探せるように）。
+        let mut cand: Vec<Vec<TypeId>> = other
             .types
             .iter()
             .map(|t| {
                 let want = type_shape(t, &other.types);
-                (0..old_types).find(|&k| {
-                    self.types[k].secret == t.secret
-                        && type_shape(&self.types[k], &self.types) == want
-                })
+                (0..old_types)
+                    .filter(|&k| type_shape(&self.types[k], &self.types) == want)
+                    .collect()
             })
             .collect();
         loop {
-            // 候補から外れた型には、旧番号と重ならない仮の番号（旧型の数以上）を当てて比べる。
+            // 各型の先頭の候補を仮の対応とし、候補が尽きた型には旧番号と重ならない仮の番号（旧型の数以上）を当てて比べる。
             let provisional: Vec<TypeId> = cand
                 .iter()
                 .enumerate()
-                .map(|(i, c)| c.unwrap_or(old_types + i))
+                .map(|(i, c)| c.first().copied().unwrap_or(old_types + i))
                 .collect();
             let mut changed = false;
             for (i, t) in other.types.iter().enumerate() {
-                let Some(k) = cand[i] else { continue };
+                let Some(&k) = cand[i].first() else { continue };
                 let mapped: Vec<Ty> = field_tys(t)
                     .into_iter()
                     .map(|x| map_ty(x, &provisional))
                     .collect();
                 let old = field_tys(&self.types[k]);
                 if mapped.iter().ne(old) {
-                    cand[i] = None;
+                    cand[i].remove(0);
                     changed = true;
                 }
             }
@@ -434,7 +434,7 @@ impl Program {
         let mut types: Vec<TypeId> = Vec::with_capacity(other.types.len());
         let mut fresh_types: Vec<usize> = vec![];
         for (i, c) in cand.iter().enumerate() {
-            match c {
+            match c.first() {
                 Some(k) => types.push(*k),
                 None => {
                     types.push(old_types + fresh_types.len());

@@ -162,3 +162,48 @@ fn an_outer_type_over_a_different_inner_type_is_not_shared() {
     r.append(same);
     assert_eq!(r.types.len(), 2);
 }
+
+/// `P { x: <inner> }`・`Wrap { p: P }` と、`Wrap` の大域 `G` を持つプログラム（入口は大域を読んで局所へ写す）。
+fn wrap_program(inner: Ty, init: GlobalInit) -> Program {
+    let mut p = program();
+    p.types = vec![
+        TypeDef {
+            name: "P".into(),
+            kind: TypeKind::Struct {
+                fields: vec![("x".into(), inner)],
+            },
+            secret: false,
+        },
+        TypeDef {
+            name: "Wrap".into(),
+            kind: TypeKind::Struct {
+                fields: vec![("p".into(), Ty::Adt(0))],
+            },
+            secret: false,
+        },
+    ];
+    p.globals[0].ty = Ty::Adt(1);
+    p.globals[0].init = GlobalInit::Struct(vec![init]);
+    p.funcs[0].locals[1].ty = Ty::Ref(Box::new(Ty::Adt(1)));
+    p.funcs[0].locals[2].ty = Ty::Adt(1);
+    p
+}
+
+/// Codex 指摘（#1126）: 同名で形の違う型が旧側に複数あるとき、最初の候補が合わなくても後ろの候補を探す。
+/// 同じ内容の再追記は、型も大域も前の番号へ寄る（大域の状態を引き継げる）。
+#[test]
+fn a_later_matching_candidate_is_found_when_the_first_does_not_match() {
+    let int = || wrap_program(Ty::Int, GlobalInit::Struct(vec![GlobalInit::Int(0)]));
+    let boolean = || wrap_program(Ty::Bool, GlobalInit::Struct(vec![GlobalInit::Bool(false)]));
+    let mut p = int();
+    let first = p.append(boolean());
+    assert_eq!(p.types.len(), 4);
+    assert_eq!(first.globals, vec![1]);
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+    // 同じ Bool 版をもう一度追記しても、型・大域は増えず、同じ番号へ寄る。
+    let again = p.append(boolean());
+    assert_eq!(p.types.len(), 4);
+    assert_eq!(p.globals.len(), 2);
+    assert_eq!(again.globals, first.globals);
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+}

@@ -600,3 +600,34 @@ fn moving_the_lines_does_not_change_a_completed_statement() {
     assert_eq!((o.ran, o.done, o.output.as_str()), (1, 2, "1\n"));
     s.finish();
 }
+
+/// Codex 指摘（#1125）: 文字列リテラルの中身（位置に見える文字）の違いも、完了した文の変更として拒否する。
+#[test]
+fn a_change_inside_a_string_literal_of_a_completed_statement_is_rejected() {
+    let mut s = Session::new(opts(), "main");
+    let o = s.step(&src(&["let a = \"end_line: 1\";"]));
+    assert!(o.error.is_none(), "{:?}", o.error);
+    let o = s.step(&src(&["let a = \"end_line: 2\";", "console.log(&a);"]));
+    let msg = format!("{:?}", o.error.expect("拒否される"));
+    assert!(msg.contains("変わった"), "{msg}");
+    assert_eq!((o.ran, o.done, o.output.as_str()), (0, 1, ""));
+    s.finish();
+}
+
+/// Codex 指摘（#1125）: `if` や `match` の中の位置も、行がずれるだけなら変更と見なさない。
+#[test]
+fn moving_the_lines_does_not_change_a_completed_if_or_match() {
+    let stmts = [
+        "if true { console.log(&1); }",
+        "match 1 { 1 => { console.log(&2); } _ => { console.log(&3); } }",
+    ];
+    let mut s = Session::new(opts(), "main");
+    let o = s.step(&src(&stmts));
+    assert!(o.error.is_none(), "{:?}", o.error);
+    let more = [stmts[0], stmts[1], "console.log(&4);"];
+    let shifted = src(&more).replacen("module s\n", "module s\n\n\n", 1);
+    let o = s.step(&shifted);
+    assert!(o.error.is_none(), "{:?}", o.error);
+    assert_eq!((o.ran, o.done, o.output.as_str()), (1, 3, "4\n"));
+    s.finish();
+}

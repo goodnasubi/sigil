@@ -171,7 +171,7 @@ struct State {
     /// 完了した `let` のうち、値が移動して空になっているもの（局所の番号と名前）。停止した文が移動した分は、
     /// 次の入力のソースの検査（停止した文を外した全体）に移動の記録がないので、ここで持ち越して拒否する。
     moved: Vec<(usize, String)>,
-    /// 完了した文の内容（位置を除いた構文木の表記）。次の入力で、完了した文が変わっていないことを確かめる。
+    /// 完了した文の内容（文ごとの元のソースの文字列）。次の入力で、完了した文が変わっていないことを確かめる。
     sigs: Vec<String>,
 }
 
@@ -216,34 +216,42 @@ fn val_has_empty(v: &super::value::Val) -> bool {
     }
 }
 
-/// 構文木の表記から位置（行・桁）を除く（完了した文の比較が、前に定義を足した行のずれに影響されないように）。
-fn strip_positions(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while !rest.is_empty() {
-        let hit = ["Span { line: ", "open_line: ", "end_line: "]
-            .iter()
-            .filter_map(|k| rest.find(k).map(|i| (i, *k)))
-            .min_by_key(|(i, _)| *i);
-        let Some((i, key)) = hit else {
-            out.push_str(rest);
-            break;
-        };
-        out.push_str(&rest[..i]);
-        let tail = &rest[i + key.len()..];
-        // 数字（と、`Span` なら `, col: 数字 }`）を読み飛ばす。
-        let digits = |t: &str| t.len() - t.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-        let mut t = &tail[digits(tail)..];
-        if key.starts_with("Span") {
-            if let Some(r) = t.strip_prefix(", col: ") {
-                let r = &r[digits(r)..];
-                t = r.strip_prefix(" }").unwrap_or(r);
+/// 入口の関数の最上位の文ごとの、元のソースの文字列（文の始まりから次の文の始まり、最後の文は閉じ波括弧の行の前まで、
+/// 前後の空白は除く）。位置（行・桁）そのものではなく文字列で比べるので、前に空行や定義が増えて行がずれても
+/// 同じになり、文字列リテラルの中身の違いも見逃さない。位置から文字列を取れないときは構文木の表記で代える。
+fn statement_sources(src: &str, body: &crate::ast::Block) -> Vec<String> {
+    // 行・桁（1 始まり。桁は文字数）から、ソースの位置（バイト）を求める。
+    let offset = |line: u32, col: u32| -> Option<usize> {
+        let mut start = 0usize;
+        for (i, l) in src.split_inclusive('\n').enumerate() {
+            if i + 1 == line as usize {
+                let (k, _) = l
+                    .char_indices()
+                    .nth(col.checked_sub(1)? as usize)
+                    .unwrap_or((l.len(), ' '));
+                return Some(start + k);
             }
+            start += l.len();
         }
-        out.push('_');
-        rest = t;
-    }
-    out
+        None
+    };
+    let starts: Vec<Option<usize>> = body
+        .stmts
+        .iter()
+        .map(|st| offset(st.span.line, st.span.col))
+        .collect();
+    let close = offset(body.end_line, 1).unwrap_or(src.len());
+    body.stmts
+        .iter()
+        .enumerate()
+        .map(|(i, st)| {
+            let end = starts.get(i + 1).copied().flatten().unwrap_or(close);
+            match starts[i] {
+                Some(b) if b <= end && end <= src.len() => src[b..end].trim().to_string(),
+                _ => format!("{st:?}"),
+            }
+        })
+        .collect()
 }
 
 fn entry_error(m: impl Into<String>) -> RunError {
@@ -340,12 +348,7 @@ impl State {
                 self.entry
             )));
         }
-        let sigs = decl
-            .body
-            .stmts
-            .iter()
-            .map(|st| strip_positions(&format!("{st:?}")))
-            .collect();
+        let sigs = statement_sources(src, &decl.body);
         Ok((program, info, sigs))
     }
 

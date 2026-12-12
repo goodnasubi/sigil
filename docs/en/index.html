@@ -150,7 +150,7 @@
       <section id="purpose">
         <h2>Purpose</h2>
         <p>Sigil is a general-purpose programming language being built for a world in which AI writes, reads and maintains the code. Humans do not read the code; they review the <strong>specification</strong>, and the compiler checks that the code meets it (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0001-vision-and-scope.md">ADR 0001</a>).</p>
-        <p>The project's short form is: <em>turn a program's promises into guarantees</em>. Every function states up front what it intends to do, what it requires, what it ensures and which effects it has, such as reading files, talking to the network or handling secrets. The compiler then checks that this declaration and the code's actual behaviour match exactly. Anything not declared, the program cannot do.</p>
+        <p>The project's short form is: <em>turn a program's promises into guarantees</em>. Every function states up front what it intends to do, what it requires, what it ensures and which effects it has, such as reading files, talking to the network or handling secrets. The compiler then checks that this declaration and the code's actual behaviour match exactly. Anything not declared, the program cannot do. The one exception is code in an explicitly declared trust base, where some checks are deliberately lifted (described below).</p>
         <p>The aim is that however fast and however much an AI writes, what comes out are programs whose behaviour is checked against a specification a human has reviewed.</p>
       </section>
 
@@ -196,7 +196,7 @@ fn load_prices(path: Path) -&gt; Result&lt;List&lt;Int&gt;, IoError&gt;
       <section id="how-it-is-built">
         <h2>How the project is developed</h2>
         <p>Sigil is developed largely by AI coding agents from several vendors, following written rules in <a href="https://github.com/goodnasubi/sigil/blob/main/AGENTS.md">AGENTS.md</a>. Agents implement changes in small pull requests; a pull request is merged when CI passes and an agent from a different vendor has approved it. Security-related changes and files listed in CODEOWNERS also need the human owner's recorded approval. Design decisions are recorded as ADRs (99 so far), and the records keep the reasoning so that the owner can review and overturn a decision later.</p>
-        <p>The compiler is written in Rust. The project avoids adding third-party crates; even JSON handling is its own implementation.</p>
+        <p>The compiler is written in Rust. Its only direct dependencies are four Cranelift crates for native code generation, pinned to an exact version; with their transitive dependencies, <code>Cargo.lock</code> lists 45 third-party packages. Adding further dependencies requires an ADR, and other components, including JSON handling, are implemented in the project itself.</p>
       </section>
 
       <section id="stage">
@@ -211,7 +211,7 @@ fn load_prices(path: Path) -&gt; Result&lt;List&lt;Int&gt;, IoError&gt;
             <tr><td>P1</td><td>Servers and container release: HTTP/1.1 server library, server framework, PostgreSQL client, bearer-token authentication, container image tool (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0018-p1-scope.md">ADR 0018</a>)</td><td><span class="tag done">Complete</span> Completion milestone closed 16 Nov 2026 (<a href="https://github.com/goodnasubi/sigil/pull/542">PR #542</a>). Measures required before any external publication are still open (see below).</td></tr>
             <tr><td>P2</td><td>Web full stack and specification-review IDE: JavaScript and WebAssembly output, UI model, typed client–server communication, IDE (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0038-p2-scope.md">ADR 0038</a>)</td><td><span class="tag done">Declared complete</span> 11 Dec 2026, with known limitations listed in the <a href="https://github.com/goodnasubi/sigil/blob/main/docs/p2-completion-check.md">completion record</a>.</td></tr>
             <tr><td>P3</td><td>Replacing Python and Python interoperability: script execution, interactive execution, calling Sigil from Python (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0095-p3-scope.md">ADR 0095</a>)</td><td><span class="tag wip">In progress</span> Script execution (P3-1) and the REPL (P3-2) are implemented. Calling Sigil from Python (P3-3) has just started.</td></tr>
-            <tr><td>P4–P6</td><td>Database and repository management, container management, operating system</td><td><span class="tag plan">Planned</span> Scoped in ADRs <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0044-p4-scope.md">0044</a>–<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0054-p6-os.md">0054</a>. These are meant to be built as applications in separate repositories; this page does not assess their progress.</td></tr>
+            <tr><td>P4–P6</td><td>Database and repository management, container management, operating system</td><td><span class="tag plan">Separate repositories</span> Scoped in ADRs <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0044-p4-scope.md">0044</a>–<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0054-p6-os.md">0054</a> and built as applications in separate repositories (see the <a href="../architecture-diagram.html">repository map</a>). See each repository for its status; this page does not assess it.</td></tr>
             <tr><td>P7</td><td>Web browser</td><td><span class="tag plan">Planned</span> Long-term goal in ADR 0005.</td></tr>
           </tbody>
         </table>
@@ -255,7 +255,8 @@ fn load_prices(path: Path) -&gt; Result&lt;List&lt;Int&gt;, IoError&gt;
         <pre><code>git clone https://github.com/goodnasubi/sigil
 cd sigil
 cargo build --release
-# the executable is target/release/sigil</code></pre>
+# the executable is target/release/sigil; put it on PATH
+export PATH="$PWD/target/release:$PATH"</code></pre>
         <p>The README has a minimal <code>hello.sigil</code> module and the commands to check and run it.</p>
       </section>
 

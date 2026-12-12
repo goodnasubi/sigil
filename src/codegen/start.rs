@@ -142,3 +142,47 @@ pub(super) fn define(cg: &mut Cg<'_>, thunk: FuncId) -> Result<(), CgError> {
     .map_err(internal)?;
     Ok(())
 }
+
+// push rbp; mov rbp,rsp; mov rsp,rdi; mov rdi,rdx; call rsi; mov rsp,rbp; pop rbp; ret
+// （`sigil_py_switch(上端, 関数, 引数)`。専用スタックで関数を呼び、戻ったら元のスタックに戻る。ADR 0099 決定 1）
+const PY_SWITCH: &[u8] = &[
+    0x55, 0x48, 0x89, 0xe5, 0x48, 0x89, 0xfc, 0x48, 0x89, 0xd7, 0xff, 0xd6, 0x48, 0x89, 0xec, 0x5d,
+    0xc3,
+];
+
+/// Python 束縛の共有ライブラリの入口（ADR 0099 決定 1）。`_start`・thunk は作らず、`sigil_py_enter` だけを置く。
+/// 公開する関数は Int の引数・戻りで中断しないものに限る（呼び出し側が検査する）。
+pub(super) fn define_python(cg: &mut Cg<'_>, entries: &[usize]) -> Result<(), CgError> {
+    if let Some(t) = &cg.task {
+        if let Some(&e) = entries.iter().find(|&&e| t.susp[e]) {
+            return Err(CgError::Unsupported(format!(
+                "Python 入口 {} は中断しうる関数で、まだ束縛できない",
+                cg.p.funcs[e].name
+            )));
+        }
+    }
+    let cc = cg.cc;
+    let run =
+        cg.m.declare_function("sigil_py_run", Linkage::Local, &shim_sig(cc, 1, 'v'))
+            .map_err(internal)?;
+    let switch =
+        cg.m.declare_function("sigil_py_switch", Linkage::Local, &shim_sig(cc, 3, 'v'))
+            .map_err(internal)?;
+    cg.m.define_function_bytes(switch, 1, PY_SWITCH, &[])
+        .map_err(internal)?;
+    let flag = cg.m.declare_anonymous_data(true, false).map_err(internal)?;
+    let mut dd = DataDescription::new();
+    dd.define_zeroinit(8);
+    dd.set_align(8);
+    cg.m.define_data(flag, &dd).map_err(internal)?;
+    cg.define(run, shim_sig(cc, 1, 'v'), vec![], |fx| {
+        fx.py_run(entries, flag)
+    })?;
+    let enter =
+        cg.m.declare_function("sigil_py_enter", Linkage::Export, &shim_sig(cc, 3, 'p'))
+            .map_err(internal)?;
+    cg.define(enter, shim_sig(cc, 3, 'p'), vec![], |fx| {
+        fx.py_enter(run, switch)
+    })?;
+    Ok(())
+}

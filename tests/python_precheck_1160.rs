@@ -158,16 +158,10 @@ fn rejects_entire_batch_before_writing() {
         ])
         .output()
         .unwrap();
-    assert!(
-        good.status.success(),
-        "{}",
-        String::from_utf8_lossy(&good.stderr)
-    );
-    let spec = String::from_utf8(good.stdout).unwrap();
-    assert!(
-        spec.contains("response_limit: 16") && spec.contains("response_limit: 1048576"),
-        "{spec}"
-    );
+    // 検査は通るが、Int 以外と console の束縛は P3-3c・P3-3d の範囲なので、何も生成せず止まる。
+    let err = String::from_utf8(good.stderr).unwrap();
+    assert_eq!(good.status.code(), Some(1), "{err}");
+    assert!(err.contains("echo") && err.contains("P3-3c"), "{err}");
     assert!(!dir.join("dist").exists());
 
     for (entry, expected) in [

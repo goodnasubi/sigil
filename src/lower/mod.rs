@@ -190,6 +190,10 @@ struct L<'a> {
     checks: HashMap<String, usize>,
     /// 入口から辿れなくても SIR に含める篩型の `check`（型名。JS 出力の入口検査用）。
     extra_checks: Vec<String>,
+    /// 入口のほかに SIR へ入れる関数（Python 束縛の複数入口。ADR 0099 決定 1）。
+    extra_entries: Vec<String>,
+    /// `extra_entries` の SIR の番号（同じ順）。
+    extra_entry_ids: Vec<usize>,
     /// `--ui` の出力（ADR 0040 決定 6）。`std.ui` の使用を SIR にする。
     ui_mode: bool,
     /// `client.fetch*` の `to_event` の戻り型と `client.mount` の `E`（検査器の型の表記。照合に使う）。
@@ -244,6 +248,19 @@ pub fn lower_with_checks(
     l.run(entry)
 }
 
+/// `lower` に、入口のほかの関数も入口として SIR に含める指定を足した版（Python 束縛。ADR 0099 決定 1）。
+/// 追加の入口は総称でない関数に限る。
+pub fn lower_with_entries(
+    typed: &Typed,
+    entry: &str,
+    more: &[String],
+) -> Result<(ir::Program, Vec<usize>), LowerError> {
+    let mut l = L::new(typed);
+    l.extra_entries = more.to_vec();
+    let p = l.run(entry)?;
+    Ok((p, std::mem::take(&mut l.extra_entry_ids)))
+}
+
 /// `--ui` の出力用に、`std.ui` の使用も SIR にする（`UiRoot` を受ける入口。ADR 0040 決定 6）。
 pub fn lower_ui(typed: &Typed, entry: &str) -> Result<ir::Program, LowerError> {
     let mut l = L::new(typed);
@@ -295,6 +312,8 @@ impl<'a> L<'a> {
             queue: vec![],
             checks: HashMap::new(),
             extra_checks: vec![],
+            extra_entries: vec![],
+            extra_entry_ids: vec![],
             client_fetch_e: vec![],
             client_mount_e: vec![],
             ui_mode: false,
@@ -502,6 +521,16 @@ impl<'a> L<'a> {
                     self.instance(d, HashMap::new(), vec![]);
                 }
             }
+        }
+        for name in std::mem::take(&mut self.extra_entries) {
+            let Some(&d) = self.fns.get(name.as_str()) else {
+                return bail(format!("関数 {name} がない"));
+            };
+            if !d.generics.is_empty() {
+                return bail(format!("総称関数 {name} は入口にできない"));
+            }
+            let id = self.instance(d, HashMap::new(), vec![]);
+            self.extra_entry_ids.push(id);
         }
         while let Some(job) = self.queue.pop() {
             let fid = job.fid;

@@ -89,7 +89,7 @@ pub fn precheck(file: &File, entries: &[(&str, u64)]) -> Result<Vec<Entry>, Stri
 }
 
 // Sigil の識別子は ASCII。Python のソフトキーワードは関数名に使える。
-fn python_name(name: &str) -> bool {
+pub(super) fn python_name(name: &str) -> bool {
     const RESERVED: &[&str] = &[
         "False",
         "None",

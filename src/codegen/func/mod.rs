@@ -5,6 +5,7 @@ mod drop;
 mod entry;
 mod eqcmp;
 mod expr;
+mod python;
 mod show;
 mod start;
 mod stmt;

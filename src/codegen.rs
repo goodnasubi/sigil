@@ -732,6 +732,25 @@ fn supported_param(t: &Ty) -> bool {
 
 /// `p` をオブジェクトのバイト列にする。
 pub(crate) fn compile_linux(p: &Program, opts: &Opts, raw_argv: bool) -> Result<Vec<u8>, CgError> {
+    compile_linux_in(p, opts, raw_argv, None)
+}
+
+/// Python 束縛の共有ライブラリ用に、位置独立のオブジェクトを作る（ADR 0099 決定 1）。`entries` は公開する関数の
+/// SIR の番号の並び。`_start` と thunk は作らず、`sigil_py_enter`（C 側の `sigil_py_v1` から呼ぶ）を公開する。
+pub(crate) fn compile_python_lib(
+    p: &Program,
+    opts: &Opts,
+    entries: &[usize],
+) -> Result<Vec<u8>, CgError> {
+    compile_linux_in(p, opts, false, Some(entries))
+}
+
+fn compile_linux_in(
+    p: &Program,
+    opts: &Opts,
+    raw_argv: bool,
+    py: Option<&[usize]>,
+) -> Result<Vec<u8>, CgError> {
     // `--raw-argv` の経路は `compile_for` を通らないので、ここでも拒否する。
     if let Some(m) = p.ui_use() {
         return Err(CgError::Unsupported(format!(
@@ -744,13 +763,13 @@ pub(crate) fn compile_linux(p: &Program, opts: &Opts, raw_argv: bool) -> Result<
         )));
     }
     let entry: &Func = &p.funcs[p.entry];
-    if raw_argv && !entry.params.is_empty() {
+    if py.is_none() && raw_argv && !entry.params.is_empty() {
         return Err(CgError::Entry(format!(
             "--raw-argv では入口の関数 {} は仮引数を持てない",
             entry.name
         )));
     }
-    for &pi in &entry.params {
+    for &pi in entry.params.iter().filter(|_| py.is_none()) {
         if !supported_param(&entry.locals[pi].ty) {
             // 参照型・Lock の入口引数は仕様上ビルドで止める（Issue #366）。突き合わせの報告が他の理由と区別できるよう、印を付ける。
             if matches!(
@@ -771,7 +790,8 @@ pub(crate) fn compile_linux(p: &Program, opts: &Opts, raw_argv: bool) -> Result<
 
     let mut fb = settings::builder();
     fb.set("opt_level", "speed").map_err(internal)?;
-    fb.set("is_pic", "false").map_err(internal)?;
+    fb.set("is_pic", if py.is_some() { "true" } else { "false" })
+        .map_err(internal)?;
     fb.set("enable_verifier", "true").map_err(internal)?;
     // 大きな枠でもライブラリ関数を呼ばない（静的リンクに `__rust_probestack` 相当を足さない）。
     let _ = fb.set("probestack_strategy", "inline");
@@ -928,27 +948,31 @@ pub(crate) fn compile_linux(p: &Program, opts: &Opts, raw_argv: bool) -> Result<
         })?;
     }
 
-    // 入口: thunk（引数を読み、入口の関数を呼び、値を表示する）と専用スタックの起動処理。
-    let thunk =
-        cg.m.declare_function("sigil_thunk", Linkage::Local, &{
-            let mut s = Signature::new(cc);
-            s.params.push(AbiParam::new(types::I64));
-            s.returns.push(AbiParam::new(types::I32));
-            s
-        })
-        .map_err(internal)?;
-    cg.define(
-        thunk,
-        {
-            let mut s = Signature::new(cc);
-            s.params.push(AbiParam::new(types::I64));
-            s.returns.push(AbiParam::new(types::I32));
-            s
-        },
-        vec![],
-        |fx| fx.thunk(raw_argv),
-    )?;
-    start::define(&mut cg, thunk)?;
+    if let Some(entries) = py {
+        start::define_python(&mut cg, entries)?;
+    } else {
+        // 入口: thunk（引数を読み、入口の関数を呼び、値を表示する）と専用スタックの起動処理。
+        let thunk =
+            cg.m.declare_function("sigil_thunk", Linkage::Local, &{
+                let mut s = Signature::new(cc);
+                s.params.push(AbiParam::new(types::I64));
+                s.returns.push(AbiParam::new(types::I32));
+                s
+            })
+            .map_err(internal)?;
+        cg.define(
+            thunk,
+            {
+                let mut s = Signature::new(cc);
+                s.params.push(AbiParam::new(types::I64));
+                s.returns.push(AbiParam::new(types::I32));
+                s
+            },
+            vec![],
+            |fx| fx.thunk(raw_argv),
+        )?;
+        start::define(&mut cg, thunk)?;
+    }
 
     // 型ごとの生成の関数の本体（補足 G-1・G-2）。本体が新しい鍵を求めるので、待ち行列が空になるまで回す。
     while let Some((id, k, ty, _n)) = cg.gen_q.pop() {

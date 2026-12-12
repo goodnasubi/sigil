@@ -77,15 +77,11 @@ fn stopped_statement_consumes_only_the_moved_value() {
     };
     let (code, out, err) = repl(&format!("{take}{body}\nbad\ns\nlet keep = 2 / 0;\nkeep\n"));
     assert_eq!((code, out), (70, format!("{}4\n", failure.output)), "{err}");
-    assert!(
-        err.contains(
-            &stop
-                .to_string()
-                .replace(&format!("{} 行目", stop.line), "1 行目")
-        ) && err.contains("移動済み")
-            && err.contains("bad"),
-        "{err}"
-    );
+    // 停止の報告は、ファイルの実行と同じ種別・詳細を、入力の中の行（1 行目）で示す。行番号の書き換えには頼らない。
+    let mut in_input = stop;
+    in_input.line = 1;
+    assert!(err.contains(&format!("<repl>: {in_input}")), "{err}");
+    assert!(err.contains("移動済み") && err.contains("bad"), "{err}");
 }
 
 #[test]

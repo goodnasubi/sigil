@@ -181,7 +181,8 @@ impl Ck {
                     );
                 }
                 self.adopt(&names, &let_srcs, false)?;
-                // 対話実行の内部名だけが末尾に $ を持つ。再定義で旧世代を破棄した後に
+                // 対話実行の内部名だけが末尾に $ を持つ（字句解析が `$` を識別子に許さないので、入力からは作れない。
+                // 固定する試験: tests/repl_hardening_1130.rs）。再定義で旧世代を破棄した後に
                 // その借用を使う入力は、書き込みと同じく借用の検査で拒否する。
                 for n in &names {
                     if let Some(old) = n.strip_suffix('$') {

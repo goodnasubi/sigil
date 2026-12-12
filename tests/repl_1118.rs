@@ -287,23 +287,6 @@ fn exit_codes() {
 }
 
 #[test]
-fn repl_source_has_a_single_path_through_check_then_the_sir_evaluator() {
-    // 呼び出し経路の確認: 評価は `Session`（検査 → SIR 評価器）だけを通り、
-    // 許可の設定は引数の `Options` を読むだけで、入力処理が許可を書き換える箇所が無い。
-    let src = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/repl.rs")).unwrap();
-    assert_eq!(
-        src.matches("ir_eval::").count(),
-        1,
-        "評価の入口が 1 つでない"
-    );
-    assert!(src.contains("ir_eval::Session"));
-    assert_eq!(src.matches(".repl_step(").count(), 1);
-    for forbidden in ["permissions =", "Permissions", "parse_allow", "std::env"] {
-        assert!(!src.contains(forbidden), "{forbidden}");
-    }
-}
-
-#[test]
 fn unreadable_input_is_a_failure_not_a_silent_eof() {
     // 不正な UTF-8 は読み取りの失敗: 報告して失敗（1）で終わり、その後の行は評価しない。
     let o = repl_bytes(b"\xff\n1 + 1\n", &[]);

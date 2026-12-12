@@ -206,7 +206,8 @@ fn permission_cannot_be_widened_by_file_env_or_other_flags() {
         "wide",
         &program("", "Int", "console", "console.log(&\"hi\");\n  return 0;"),
     );
-    // ファイルの中身（先頭行・コメント）は許可を与えない。
+    // ファイルの中身は許可を与えない。実行指定行（1 行目）に旗を書いたファイルは実行しない（Issue #1151 B1。
+    // 直接実行との両方の固定は tests/script_shebang_1151.rs）。
     let src = fs::read_to_string(s.root.join(ENTRY)).unwrap();
     fs::write(
         s.root.join(ENTRY),
@@ -216,7 +217,11 @@ fn permission_cannot_be_widened_by_file_env_or_other_flags() {
         ),
     )
     .unwrap();
-    assert_denied(&s.sigil(&[ENTRY]));
+    let o = s.sigil(&[ENTRY]);
+    assert_eq!(code(&o), Some(2), "{}", err(&o));
+    assert_eq!(out(&o), "");
+    // 以降は元の（旗のない）ファイルで、環境変数などが許可にならないことを見る。
+    fs::write(s.root.join(ENTRY), src).unwrap();
     // 環境変数・`--fs-double`・`--trust-base` は許可ではない。
     let mut c = s.cmd(&[ENTRY]);
     c.env("SIGIL_ALLOW", "console")

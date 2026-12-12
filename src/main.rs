@@ -791,6 +791,21 @@ fn parse_allow(p: &mut sigil::exec::Permissions, spec: &str) -> Result<(), Strin
     }
 }
 
+/// 実行指定行（1 行目の `#!`）に、許可や信頼基盤を広げる旗（`--allow`・`--trust-base`）が書かれていれば、その旗を返す。
+/// 許可はファイルの中に書かない（ADR 0096 決定 3）。直接実行（`./file`）では OS が実行指定行の引数を `sigil` に渡すので、
+/// `sigil` がファイルの 1 行目を見て拒否する（Issue #1151 の B1）。旗は空白区切りの語として見る（`--allow=...` の形も同じ旗とみなす）。
+fn shebang_widening_flag(src: &str) -> Option<&'static str> {
+    let first = src.lines().next()?;
+    if !first.starts_with("#!") {
+        return None;
+    }
+    ["--allow", "--trust-base"].into_iter().find(|flag| {
+        first
+            .split_whitespace()
+            .any(|w| w == *flag || w.strip_prefix(*flag).is_some_and(|r| r.starts_with('=')))
+    })
+}
+
 /// スクリプトの形の終了コード（ADR 0096 決定 2）。入口の宣言の戻り値の型が `Int` そのものなら、
 /// 戻り値の下位 8 ビット。`&Int`・別名・`String`・`Unit` などそれ以外は 0。
 /// 判定は戻り値の表示ではなく宣言の型で行う（参照は参照先をそのまま表示するので、表示では `Int` と区別できない）。
@@ -893,6 +908,19 @@ fn run(args: &[String], default_func: Option<&str>) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // スクリプトの形では、ファイル自身が実行指定行で許可や信頼基盤を広げることを許さない（ADR 0096 決定 3。Issue #1151 の B1）。
+    // 直接実行（`./file`）でも `sigil <file>` でも、旗が実際に渡ったかによらず、ファイルに書かれていれば拒否する。
+    if default_func.is_some() {
+        if let Some(flag) = read_text(path)
+            .ok()
+            .and_then(|src| shebang_widening_flag(&src))
+        {
+            eprintln!(
+                "{path}: 実行指定行（1 行目の #!）に {flag} は書けない。許可はファイルの中に書かず、`sigil` を起動するときの旗で与える"
+            );
+            return ExitCode::from(2);
+        }
+    }
     let root_dir = root_dir(root.as_deref());
     match sigil::project::load_trust_base_file(&root_dir) {
         Ok(modules) => {

@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sigil — AI に任せる範囲を、仕様と上限で決めるプログラミング言語</title>
+<meta name="description" content="Sigil（シジル）は、AI がコードを書く時代のためのプログラミング言語です。関数ごとに意図・事前条件・事後条件・効果を宣言させ、宣言と実際の動きが食い違うコードはコンパイラが通しません。処理系は Rust 製、MIT License で開発中。現在の段階、未実装の範囲、信頼性・ロードマップ・英語の資料への入口をまとめています。">
+<meta name="theme-color" content="#0f131a">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://goodnasubi.github.io/sigil/">
+<link rel="alternate" hreflang="ja" href="https://goodnasubi.github.io/sigil/">
+<link rel="alternate" hreflang="en" href="https://goodnasubi.github.io/sigil/docs/en/">
+<link rel="alternate" hreflang="x-default" href="https://goodnasubi.github.io/sigil/">
+<link rel="alternate" type="text/plain" title="llms.txt" href="https://goodnasubi.github.io/sigil/llms.txt">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='3' fill='%23d9472b'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23f4efe4' stroke-width='2'/%3E%3C/svg%3E">
+
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:site_name" content="Sigil">
+<meta property="og:title" content="Sigil — AI に任せる範囲を、仕様と上限で決めるプログラミング言語">
+<meta property="og:description" content="関数ごとに意図・事前条件・事後条件・効果を宣言させ、宣言と実際の動きが食い違うコードはコンパイラが通さない。AI がコードを書く時代のための、Rust 製の処理系で開発中の言語です。">
+<meta property="og:url" content="https://goodnasubi.github.io/sigil/">
+<meta property="og:image" content="https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg">
+<meta property="og:image:width" content="1408">
+<meta property="og:image:height" content="768">
+<meta property="og:image:alt" content="Sigil のロゴ">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Sigil — AI に任せる範囲を、仕様と上限で決めるプログラミング言語">
+<meta name="twitter:description" content="宣言と実際の動きが食い違うコードはコンパイラが通さない。AI がコードを書く時代のための言語 Sigil。">
+<meta name="twitter:image" content="https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://goodnasubi.github.io/sigil/#website",
+      "url": "https://goodnasubi.github.io/sigil/",
+      "name": "Sigil",
+      "alternateName": "シジル",
+      "inLanguage": ["ja", "en"],
+      "description": "AI がコードを書く時代のためのプログラミング言語 Sigil のホームページ。"
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://goodnasubi.github.io/sigil/#webpage",
+      "url": "https://goodnasubi.github.io/sigil/",
+      "name": "Sigil — AI に任せる範囲を、仕様と上限で決めるプログラミング言語",
+      "inLanguage": "ja",
+      "isPartOf": { "@id": "https://goodnasubi.github.io/sigil/#website" },
+      "about": { "@id": "https://github.com/goodnasubi/sigil#code" },
+      "dateModified": "2026-12-12",
+      "hasPart": [
+        { "@type": "WebPage", "name": "Sigil の信頼性とガバナンス", "url": "https://goodnasubi.github.io/sigil/docs/trust/" },
+        { "@type": "WebPage", "name": "Sigil ロードマップ", "url": "https://goodnasubi.github.io/sigil/docs/roadmap/" },
+        { "@type": "WebPage", "name": "防衛・安全保障のソフトウェア基盤に Sigil ができること（非公式の提案）", "url": "https://goodnasubi.github.io/sigil/docs/defense/" },
+        { "@type": "WebPage", "name": "Sigil English overview", "url": "https://goodnasubi.github.io/sigil/docs/en/", "inLanguage": "en" }
+      ]
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": "https://github.com/goodnasubi/sigil#code",
+      "name": "Sigil",
+      "description": "AI がコードを書き、人間は仕様をレビューすることを目指して開発中の汎用プログラミング言語。関数ごとに intent・requires・ensures・effects を宣言し、推論した効果と宣言が一致しなければコンパイルエラーになる。",
+      "codeRepository": "https://github.com/goodnasubi/sigil",
+      "programmingLanguage": "Rust",
+      "license": "https://opensource.org/licenses/MIT",
+      "keywords": ["Sigil", "プログラミング言語", "AI 生成コード", "仕様", "効果システム", "契約による設計", "Rust", "コンパイラ"]
+    }
+  ]
+}
+</script>
+
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0f131a;
+  --deep:#0a0d12;
+  --band:#151b25;
+  --ink:#efe9dd;
+  --mut:#a3abb8;
+  --line:rgba(239,233,221,.16);
+  --rule:rgba(239,233,221,.34);
+  --mint:#9fd6c1;
+  --shu:#d9472b;
+  --shu2:#f06a4c;
+  --serif:"Hiragino Mincho ProN","Hiragino Mincho Pro","Yu Mincho","YuMincho","Noto Serif JP","Noto Serif CJK JP","Source Han Serif JP",serif;
+  --sans:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP",system-ui,sans-serif;
+  --mono:ui-monospace,"SFMono-Regular","Cascadia Mono","Consolas","Menlo","Noto Sans Mono",monospace;
+}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 var(--sans);overflow-x:clip;font-feature-settings:"palt" 1}
+a{color:inherit;text-decoration-color:var(--shu);text-decoration-thickness:1px;text-underline-offset:.28em}
+a:hover{color:#fff;text-decoration-color:var(--shu2)}
+a:focus-visible{outline:2px solid var(--shu2);outline-offset:3px;border-radius:2px}
+code{font-family:var(--mono);font-size:.92em;overflow-wrap:anywhere}
+pre{overflow-x:auto;margin:0}
+h1,h2,h3{font-family:var(--serif);font-weight:600;letter-spacing:.02em;margin:0}
+p{margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(5vw,18px);padding-right:max(5vw,18px)}
+.band{padding-block:clamp(56px,8vw,112px);border-top:1px solid var(--line)}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;background:var(--ink);color:var(--bg);padding:8px 12px;z-index:9}
+
+/* header */
+header.top{border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;min-height:68px;padding-block:10px}
+.mark{display:flex;align-items:center;gap:12px;text-decoration:none;font-family:var(--serif);font-size:21px;letter-spacing:.06em}
+.mark svg{width:28px;height:28px;flex:none}
+nav.site ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 22px;font-size:14px}
+nav.site a{text-decoration:none;color:var(--mut);display:inline-block;padding:10px 0}
+nav.site a:hover{color:var(--ink)}
+
+/* hero */
+.hero{background:radial-gradient(120% 90% at 78% 40%,#18202c 0%,var(--bg) 62%);}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:center;gap:clamp(24px,5vw,72px);padding-block:clamp(40px,7vw,96px) clamp(56px,8vw,112px)}
+.kicker{font-size:14px;color:var(--mut);display:flex;gap:10px;align-items:center;margin-bottom:28px}
+.kicker i{display:inline-block;width:28px;height:1px;background:var(--shu)}
+.hero h1{font-size:clamp(44px,7.4vw,92px);line-height:1.08;letter-spacing:.04em;font-weight:600}
+.hero h1 span{display:block}
+.lead{margin-top:32px;font-size:clamp(16px,1.5vw,18px);line-height:2;max-width:34em;color:#ddd6c9}
+.lead strong{color:var(--ink);font-weight:600;border-bottom:1px solid var(--shu)}
+.cta{display:flex;flex-wrap:wrap;gap:12px 14px;margin-top:40px}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 22px;border:1px solid var(--rule);text-decoration:none;font-size:15px;letter-spacing:.04em}
+.btn.solid{background:var(--shu);border-color:var(--shu);color:#fff}
+.btn.solid:hover{background:var(--shu2);border-color:var(--shu2)}
+.btn:hover{border-color:var(--ink)}
+.facts{margin-top:36px;display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px;color:var(--mut)}
+.facts span::before{content:"";display:inline-block;width:5px;height:5px;border:1px solid var(--mint);transform:rotate(45deg);margin-right:9px;vertical-align:2px}
+.seal{width:100%;max-width:560px;justify-self:center;aspect-ratio:1}
+.seal svg{width:100%;height:100%;display:block;overflow:visible}
+.seal .ring{transform-origin:300px 300px;animation:turn 240s linear infinite}
+.seal .ring.rev{animation-direction:reverse;animation-duration:320s}
+@keyframes turn{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.seal .ring{animation:none}}
+
+/* section heads */
+.head{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px clamp(24px,5vw,72px);align-items:end;margin-bottom:clamp(36px,5vw,64px)}
+.head h2{font-size:clamp(30px,4vw,48px);line-height:1.2}
+.head h2 small{display:block;font-family:var(--sans);font-size:14px;font-weight:400;color:var(--shu2);letter-spacing:.08em;margin-bottom:16px}
+.head p{color:#d4cdbf;max-width:38em}
+
+/* contract */
+.contract{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(24px,4vw,56px);align-items:start}
+.code{background:var(--deep);border:1px solid var(--line);font-family:var(--mono);font-size:14px;line-height:1.85}
+.code .bar{display:flex;justify-content:space-between;gap:12px;padding:10px 18px;border-bottom:1px solid var(--line);font-family:var(--sans);font-size:13px;color:var(--mut)}
+.code ol{list-style:none;margin:0;padding:14px 0;overflow-x:auto}
+.code li{display:grid;grid-template-columns:4.6em max-content;white-space:pre;padding:0 18px 0 0}
+.code li b{font-weight:400;font-family:var(--sans);font-size:12px;color:var(--mut);text-align:right;padding-right:14px;align-self:center}
+.code li.k{background:linear-gradient(90deg,rgba(217,71,43,.16),transparent 70%)}
+.code li.k b{color:var(--shu2)}
+.kw{color:#e7b7a5}.cl{color:var(--mint)}.st{color:#d8cfa0}.cm{color:#7d8696}
+.gloss{display:grid;gap:0}
+.gloss div{display:grid;grid-template-columns:7.2em minmax(0,1fr);gap:4px 16px;padding:18px 0;border-top:1px solid var(--line)}
+.gloss div:last-child{border-bottom:1px solid var(--line)}
+.gloss dt,.gloss dd{margin:0}
+.gloss dt{font-family:var(--mono);color:var(--mint);font-size:15px}
+.gloss dt span{display:block;font-family:var(--sans);font-size:13px;color:var(--mut)}
+.gloss dd{font-size:15px;line-height:1.85;color:#d9d2c5}
+.note{margin-top:22px;font-size:14px;color:var(--mut);line-height:1.9}
+
+/* four lines */
+.lines{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.lines li{display:grid;grid-template-columns:clamp(84px,11vw,150px) minmax(0,4fr) minmax(0,6fr);gap:14px clamp(20px,4vw,56px);padding:clamp(26px,3.4vw,44px) 0;border-bottom:1px solid var(--line);align-items:start}
+.glyph{font-family:var(--serif);font-size:clamp(64px,8vw,112px);line-height:.9;color:transparent;-webkit-text-stroke:1px var(--mint);text-stroke:1px var(--mint)}
+.lines h3{font-size:clamp(22px,2.4vw,28px);line-height:1.4}
+.lines h3 small{display:block;font-family:var(--sans);font-size:13px;font-weight:400;color:var(--mut);margin-top:8px;letter-spacing:.02em}
+.lines p{color:#d9d2c5;font-size:16px}
+.lines p+p{margin-top:12px}
+.src{font-size:13px;color:var(--mut)}
+.src a{color:var(--mut)}
+
+/* stages */
+.stages{background:var(--band)}
+.track{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:relative}
+.track li{position:relative;padding:44px 20px 0 0}
+.track li::before{content:"";position:absolute;left:0;right:0;top:15px;height:1px;background:var(--rule)}
+.track li::after{content:"";position:absolute;left:0;top:8px;width:14px;height:14px;border:1px solid var(--mint);transform:rotate(45deg);background:var(--band)}
+.track li.done::after{background:var(--mint)}
+.track li.now::after{background:var(--shu);border-color:var(--shu);box-shadow:0 0 0 6px rgba(217,71,43,.18)}
+.track .p{font-family:var(--serif);font-size:clamp(34px,4vw,52px);line-height:1}
+.track .s{display:inline-block;margin-top:14px;font-size:13px;padding:2px 10px;border:1px solid var(--rule);color:var(--ink)}
+.track li.done .s{border-color:var(--mint);color:var(--mint)}
+.track li.now .s{border-color:var(--shu2);color:var(--shu2)}
+.track h3{font-family:var(--sans);font-size:16px;font-weight:600;margin-top:16px;line-height:1.6}
+.track p{font-size:14px;color:var(--mut);margin-top:8px;line-height:1.8}
+.later{margin-top:clamp(40px,5vw,64px);display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:16px 48px;padding-top:28px;border-top:1px solid var(--line)}
+.later h3{font-size:22px}
+.later ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}
+.later li{display:flex;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
+.later li b{font-family:var(--serif);font-weight:600;color:var(--mint);flex:none;width:2em}
+.later p{font-size:14px;color:var(--mut)}
+
+/* limits */
+.limits{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(24px,5vw,72px)}
+.limits li{padding:22px 0 22px 32px;border-top:1px solid var(--line);position:relative;color:#d9d2c5}
+.limits li::before{content:"";position:absolute;left:2px;top:33px;width:14px;height:1px;background:var(--shu)}
+.limits li strong{display:block;color:var(--ink);font-weight:600;margin-bottom:4px}
+.limits li span{font-size:15px}
+
+/* docs index */
+.read{background:var(--deep)}
+.index{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.index li{border-bottom:1px solid var(--line)}
+.index a{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr) auto;gap:6px 32px;align-items:baseline;padding:22px 0;text-decoration:none}
+.index a:hover .t{color:#fff}
+.index a:hover .go{color:var(--shu2);transform:translateX(4px)}
+.index .t{font-family:var(--serif);font-size:clamp(19px,2vw,24px);font-weight:600}
+.index .d{font-size:14px;color:var(--mut);line-height:1.8}
+.index .go{font-family:var(--mono);font-size:14px;color:var(--mut);transition:transform .2s}
+@media (prefers-reduced-motion:reduce){.index .go{transition:none}}
+
+/* start */
+.start{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px clamp(24px,5vw,72px);align-items:start}
+.start p{color:#d4cdbf}
+.start p+p{margin-top:14px}
+.term{background:var(--deep);border:1px solid var(--line)}
+.term pre{padding:20px 22px;font-family:var(--mono);font-size:14px;line-height:1.9}
+.term .bar{padding:10px 18px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mut)}
+
+footer{border-top:1px solid var(--line);padding-block:40px 56px;font-size:13px;color:var(--mut)}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px 32px}
+footer p{max-width:46em;line-height:1.9}
+
+@media (max-width:900px){
+  .hero .wrap{grid-template-columns:minmax(0,1fr)}
+  .seal{max-width:420px;order:-1;margin-bottom:-8px}
+  .head,.contract,.start,.later{grid-template-columns:minmax(0,1fr)}
+  .track{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:40px}
+  .lines li{grid-template-columns:clamp(72px,16vw,110px) minmax(0,1fr)}
+  .lines li>div:last-child{grid-column:2}
+}
+@media (max-width:600px){
+  body{font-size:15px}
+  nav.site ul{gap:0 18px}
+  .seal{max-width:320px}
+  .track{grid-template-columns:minmax(0,1fr)}
+  .track li{padding:0 0 0 38px}
+  .track li::before{left:6px;right:auto;top:0;bottom:-40px;width:1px;height:auto}
+  .track li:last-child::before{display:none}
+  .track li::after{top:4px}
+  .later ul,.limits{grid-template-columns:minmax(0,1fr)}
+  .lines li{grid-template-columns:minmax(0,1fr)}
+  .lines li>div:last-child{grid-column:1}
+  .glyph{font-size:64px}
+  .index a{grid-template-columns:minmax(0,1fr) auto}
+  .index .d{grid-column:1;grid-row:2}
+  .index .go{grid-row:1/3;grid-column:2;align-self:center}
+  .gloss div{grid-template-columns:minmax(0,1fr)}
+  .code{font-size:13px}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">本文へ移動</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="mark" href="./" aria-label="Sigil トップ">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="2" fill="#d9472b"/><circle cx="16" cy="16" r="8" fill="none" stroke="#f4efe4" stroke-width="1.6"/><path d="M16 6v20M6 16h20" stroke="#f4efe4" stroke-width="1.2"/></svg>
+      Sigil
+    </a>
+    <nav class="site" aria-label="サイト内の資料">
+      <ul>
+        <li><a href="docs/trust/">信頼性</a></li>
+        <li><a href="docs/roadmap/">ロードマップ</a></li>
+        <li><a href="docs/defense/">防衛・安全保障</a></li>
+        <li><a href="docs/en/" hreflang="en" lang="en">English</a></li>
+        <li><a href="https://github.com/goodnasubi/sigil">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero" aria-labelledby="t-hero">
+  <div class="wrap">
+    <div>
+      <p class="kicker"><i></i>AI 時代のプログラミング言語・開発基盤</p>
+      <h1 id="t-hero"><span>約束を、</span><span>保証に。</span></h1>
+      <p class="lead">Sigil（シジル）は、AI がコードを書くことを前提に設計しているプログラミング言語です。関数はそれぞれ、何のためにあり、何を前提とし、何を返し、外の世界に何をするかを先に書き出します。宣言と実際の動きが食い違うコードは、コンパイラが通しません。<strong>AI に任せる範囲は、人間が仕様と上限で決めます。</strong></p>
+      <div class="cta">
+        <a class="btn solid" href="https://github.com/goodnasubi/sigil">GitHub でソースを見る</a>
+        <a class="btn" href="#start">はじめかた</a>
+      </div>
+      <p class="facts"><span>開発中</span><span>処理系は Rust 製</span><span>MIT License</span></p>
+    </div>
+
+    <div class="seal" aria-hidden="true">
+      <svg viewBox="0 0 600 600" role="img">
+        <defs>
+          <path id="r1" d="M300,300 m-262,0 a262,262 0 1,1 524,0 a262,262 0 1,1 -524,0"/>
+          <path id="r2" d="M300,300 m-208,0 a208,208 0 1,1 416,0 a208,208 0 1,1 -416,0"/>
+        </defs>
+        <g fill="none" stroke="#9fd6c1" stroke-width="1" opacity=".9">
+          <circle cx="300" cy="300" r="286" opacity=".35"/>
+          <circle cx="300" cy="300" r="278"/>
+          <circle cx="300" cy="300" r="244" opacity=".55"/>
+          <circle cx="300" cy="300" r="226"/>
+          <circle cx="300" cy="300" r="190" opacity=".5"/>
+          <rect x="166" y="166" width="268" height="268"/>
+          <rect x="166" y="166" width="268" height="268" transform="rotate(45 300 300)"/>
+          <circle cx="300" cy="300" r="134" opacity=".7"/>
+          <path d="M300 14V100M300 500V586M14 300H100M500 300H586" opacity=".6"/>
+          <path d="M98 98L160 160M502 98L440 160M98 502L160 440M502 502L440 440" opacity=".35"/>
+        </g>
+        <g class="ring">
+          <text font-family="ui-monospace,Menlo,Consolas,monospace" font-size="17" letter-spacing="3" fill="#efe9dd">
+            <textPath href="#r1" textLength="1640" lengthAdjust="spacing">intent · requires · ensures · effects · intent · requires · ensures · effects · intent · requires · ensures · effects ·</textPath>
+          </text>
+        </g>
+        <g class="ring rev">
+          <text font-family="ui-monospace,Menlo,Consolas,monospace" font-size="13" letter-spacing="2" fill="#9fd6c1" opacity=".85">
+            <textPath href="#r2" textLength="1302" lengthAdjust="spacing">console · fs.read · fs.write · net.client · net.server · clock · env · process · state ·</textPath>
+          </text>
+        </g>
+        <g fill="#9fd6c1">
+          <circle cx="300" cy="22" r="3"/><circle cx="300" cy="578" r="3"/><circle cx="22" cy="300" r="3"/><circle cx="578" cy="300" r="3"/>
+          <circle cx="166" cy="166" r="3.5"/><circle cx="434" cy="166" r="3.5"/><circle cx="166" cy="434" r="3.5"/><circle cx="434" cy="434" r="3.5"/>
+          <circle cx="300" cy="111" r="3.5"/><circle cx="300" cy="489" r="3.5"/><circle cx="111" cy="300" r="3.5"/><circle cx="489" cy="300" r="3.5"/>
+        </g>
+        <g transform="rotate(-4 300 300)">
+          <rect x="236" y="236" width="128" height="128" rx="6" fill="#d9472b"/>
+          <rect x="247" y="247" width="106" height="106" rx="3" fill="none" stroke="#f4efe4" stroke-width="2"/>
+          <text x="300" y="327" text-anchor="middle" font-family="Hiragino Mincho ProN,Yu Mincho,Noto Serif JP,serif" font-size="76" font-weight="600" fill="#f4efe4">印</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="t-contract">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="t-contract"><small>契約</small>関数ごとに、四行の約束。</h2>
+      <p>Sigil の関数は、本体の前に <code>intent</code>・<code>requires</code>・<code>ensures</code>・<code>effects</code> を必ず書きます。人間が読むのはこの四行で、<code>sigil spec</code> が取り出して一覧にします。本体を書くのは AI でかまいません。</p>
+    </div>
+    <div class="contract">
+      <figure class="code" style="margin:0">
+        <figcaption class="bar"><span>examples/04-effects/effects.sigil から抜粋</span><span>Sigil</span></figcaption>
+        <ol>
+<li><b></b><span><span class="kw">fn</span> load_prices(path: Path) -&gt; Result&lt;List&lt;Int&gt;, IoError&gt;</span></li>
+<li class="k"><b>意図</b><span>  <span class="cl">intent</span> <span class="st">"価格の一覧をファイルから読む"</span></span></li>
+<li class="k"><b>前提</b><span>  <span class="cl">requires</span> !path.is_empty()</span></li>
+<li class="k"><b>結果</b><span>  <span class="cl">ensures</span> none</span></li>
+<li class="k"><b>効果</b><span>  <span class="cl">effects</span> console, fs.read</span></li>
+<li><b></b><span>{</span></li>
+<li><b></b><span>  console.log(&amp;<span class="st">"loading prices"</span>);</span></li>
+<li><b></b><span>  <span class="kw">let</span> text = fs.read(&amp;path)?;</span></li>
+<li><b></b><span>  <span class="kw">return</span> Ok(text.lines().map(|line| line.parse_int().unwrap_or(0)));</span></li>
+<li><b></b><span>}</span></li>
+        </ol>
+      </figure>
+      <div>
+        <dl class="gloss">
+          <div><dt>intent<span>意図</span></dt><dd>何のための関数か。人間向けの説明で、機械による検査はしません。</dd></div>
+          <div><dt>requires<span>前提</span></dt><dd>呼ぶ側が守る条件。実行時に検査し、破れば止まります。</dd></div>
+          <div><dt>ensures<span>結果</span></dt><dd>返す値が満たす条件。実行時に検査します。静的な証明は整数・真偽値の式など限られた範囲だけで、それ以外は「未検証」と表示されます。</dd></div>
+          <div><dt>effects<span>効果</span></dt><dd>ファイル・通信・端末などに触れる範囲。コンパイラが本体から推論した効果と完全に一致しなければエラーです。</dd></div>
+        </dl>
+        <p class="note">この関数が通信しようとすれば、<code>net.client</code> が宣言にないため、コンパイルは通りません。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="t-lines">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="t-lines"><small>四つの線</small>任せる前に、線を引く。</h2>
+      <p>AI がどれだけ速く書いても、越えられない線を言語と処理系の側に置いています。どれも実装済みで、根拠は ADR（設計判断の記録）にあります。</p>
+    </div>
+    <ul class="lines">
+      <li>
+        <div class="glyph" aria-hidden="true">印</div>
+        <div><h3>仕様を、機械が読める形で<small>仕様の抽出と診断</small></h3></div>
+        <div>
+          <p><code>sigil spec</code> は四行の仕様を、<code>sigil check --json</code> は検査の結果を JSON で出します。言語サーバー（<code>sigil lsp</code>）も同じ検査を使います。</p>
+          <p class="src"><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0019-m6-machine-spec-and-language-server.md">ADR 0019</a></p>
+        </div>
+      </li>
+      <li>
+        <div class="glyph" aria-hidden="true">界</div>
+        <div><h3>宣言の外へは出られない<small>効果の検査と、実行時の既定拒否</small></h3></div>
+        <div>
+          <p>宣言と推論の効果が一致しないコードはコンパイルを通りません。スクリプト実行（<code>sigil &lt;ファイル&gt;</code>）と対話実行（<code>sigil repl</code>）は、すべての効果を既定で拒否し、実行する人が <code>--allow</code> で与えた分だけを許します。</p>
+          <p class="src"><code>sigil run</code> にはまだこの実行時の許可の検査がありません（下の「まだできないこと」）。<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0004-effects.md">ADR 0004</a> · <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0096-p3-1-script-run.md">ADR 0096</a></p>
+        </div>
+      </li>
+      <li>
+        <div class="glyph" aria-hidden="true">蔵</div>
+        <div><h3>秘密は、蔵から出さない<small>Secret 型と定数時間</small></h3></div>
+        <div>
+          <p>鍵やパスワードは <code>Secret</code> 型で扱い、表示や出力に使える型と区別します。破棄するときはゼロで消します。暗号部品は定数時間の規則で検査し、毎日実行時間を計測しています。</p>
+          <p class="src"><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0024-crypto-primitives.md">ADR 0024</a></p>
+        </div>
+      </li>
+      <li>
+        <div class="glyph" aria-hidden="true">限</div>
+        <div><h3>上限は、無制限を持たない<small>資源の上限と信頼基盤</small></h3></div>
+        <div>
+          <p>HTTP サーバーの要求・ヘッダー・本文・接続数・時間の上限は、既定値を 1 か所にまとめ、「無制限」を表す値を持ちません。検査を外せるのは信頼基盤を宣言したモジュールだけで、その許可一覧と上限の既定値の変更には所有者の承認が要ります。</p>
+          <p class="src"><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0020-p1-security-addendum.md">ADR 0020</a> · <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0016-trust-base-declaration.md">ADR 0016</a></p>
+        </div>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<section class="band stages" aria-labelledby="t-stages">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="t-stages"><small>現在地</small>P3 を進めています。</h2>
+      <p>段階は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md">ADR 0005</a> の P0〜P7 です。2026年12月12日時点の記録に基づきます。終わる時期の見通しは書いていません。</p>
+    </div>
+    <ol class="track">
+      <li class="done"><div class="p">P0</div><span class="s">完了 2026-10-26</span><h3>言語の核</h3><p>コンパイラ、型・所有権・効果・契約の検査、仕様の表示、言語サーバー。</p></li>
+      <li class="done"><div class="p">P1</div><span class="s">完了 2026-11-16</span><h3>サーバーとコンテナ</h3><p>HTTP/1.1 サーバー、フレームワーク、PostgreSQL クライアント、認証。</p></li>
+      <li class="done"><div class="p">P2</div><span class="s">完了を宣言 2026-12-11</span><h3>Web フルスタックと IDE</h3><p>JavaScript・WebAssembly 出力、UI の記述、仕様レビュー IDE。既知の限界を明示した宣言です。</p></li>
+      <li class="now"><div class="p">P3</div><span class="s">開発中</span><h3>Python の置き換えと連携</h3><p>スクリプト実行と <code>sigil repl</code> はマージ済み。Python からの呼び出しは実装中です。</p></li>
+    </ol>
+    <div class="later">
+      <h3>その先は、別のリポジトリで</h3>
+      <div>
+        <ul>
+          <li><b>P4</b>データベース・リポジトリ管理</li>
+          <li><b>P5</b>コンテナ管理</li>
+          <li><b>P6</b>OS</li>
+          <li><b>P7</b>Web ブラウザ</li>
+        </ul>
+        <p style="margin-top:18px">DNS・TLS・WAF・時刻同期・メールなどの部品も、Sigil 一族として個別のリポジトリで開発しています。どれも置き換え対象と同じ機能の広さに達したという意味ではありません。状態は <a href="docs/roadmap/">ロードマップ</a> にまとめています。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="t-limits">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="t-limits"><small>まだできないこと</small>できないことも、同じ重さで。</h2>
+      <p>評価や導入の判断に効くものを挙げます。詳しい根拠は <a href="docs/trust/">信頼性とガバナンス</a> にあります。</p>
+    </div>
+    <ul class="limits">
+      <li><strong>リリースはまだありません</strong><span>版番号の付いた配布物・タグ・SBOM・署名付き成果物はなく、ソースからビルドして使います。</span></li>
+      <li><strong>ネイティブ出力は Linux x86-64 だけ</strong><span><code>sigil build</code> のネイティブコードはこの環境向けのみです。</span></li>
+      <li><strong>契約の静的証明は一部だけ</strong><span>効果のない関数の整数・真偽値の式など限られた部分集合です。それ以外は実行時の検査です。</span></li>
+      <li><strong><code>sigil run</code> は既定拒否の外</strong><span>実行時の効果の許可の検査がなく、既定拒否は効きません。既定拒否を広げる作業は別に計画されています。</span></li>
+      <li><strong>Python 連携は最初の段だけ</strong><span>Python から呼べるのは、効果のない <code>Int</code> の関数までです。設計（ADR 0099）は提案の段階です。</span></li>
+      <li><strong>認証・第三者監査はありません</strong><span>外部公開の前に行う対策（Issue #659）も残っています。導入・採用の実績も公表していません。</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band read" aria-labelledby="t-read">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="t-read"><small>資料</small>目的に合わせて読む。</h2>
+      <p>どの資料も、リポジトリの記録へのリンク付きで書いています。食い違いがあれば、main ブランチの記録が正です。</p>
+    </div>
+    <ul class="index">
+      <li><a href="docs/trust/"><span class="t">信頼性とガバナンス</span><span class="d">調達・技術評価の担当者向け。人間の統制、安全上限、供給網、テストと CI、未認証の事項。</span><span class="go" aria-hidden="true">→</span></a></li>
+      <li><a href="docs/roadmap/"><span class="t">ロードマップ</span><span class="d">段階 P0〜P7 の進み具合と、Sigil 一族の部品群の状態。</span><span class="go" aria-hidden="true">→</span></a></li>
+      <li><a href="docs/defense/"><span class="t">防衛・安全保障への提案</span><span class="d">政府の方針と Sigil が交わる点を、公式資料へのリンク付きで整理した非公式の提案。政府機関とは関係ありません。</span><span class="go" aria-hidden="true">→</span></a></li>
+      <li><a href="docs/en/" hreflang="en"><span class="t" lang="en">English overview</span><span class="d">海外の開発者・評価者向けの英語の概要。</span><span class="go" aria-hidden="true">→</span></a></li>
+      <li><a href="llms.txt" type="text/plain"><span class="t">llms.txt</span><span class="d">AI エージェントや検索向けに、目的・段階・実装済みと未実装を英語でまとめた要約。</span><span class="go" aria-hidden="true">→</span></a></li>
+      <li><a href="https://github.com/goodnasubi/sigil/blob/main/SECURITY.md"><span class="t">脆弱性の報告（SECURITY.md）</span><span class="d">報告の方法と開示の流れ。GitHub の非公開の報告を受け付けています。</span><span class="go" aria-hidden="true">↗</span></a></li>
+      <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/README.md"><span class="t">設計判断の記録（ADR）</span><span class="d">選んだ案と選ばなかった案、その理由。日本語で公開しています。</span><span class="go" aria-hidden="true">↗</span></a></li>
+      <li><a href="https://github.com/goodnasubi/sigil"><span class="t">GitHub リポジトリ</span><span class="d">ソース、README、Issue と Pull Request。</span><span class="go" aria-hidden="true">↗</span></a></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band" id="start" aria-labelledby="t-start">
+  <div class="wrap start">
+    <div>
+      <h2 id="t-start" style="font-size:clamp(30px,4vw,48px);line-height:1.2"><small style="display:block;font-family:var(--sans);font-size:14px;font-weight:400;color:var(--shu2);letter-spacing:.08em;margin-bottom:16px">はじめかた</small>ソースからビルドする。</h2>
+      <p style="margin-top:24px">必要なのは Rust の stable ツールチェーン、C コンパイラ（<code>cc</code>）、Git です。初回のビルドは依存の取得を含めて数分かかります。</p>
+      <p>小さなプログラムの書き方とコマンドの使い方は <a href="https://github.com/goodnasubi/sigil#はじめかた">README の「はじめかた」</a>、サンプルは <a href="https://github.com/goodnasubi/sigil/tree/main/examples">examples/</a> にあります。</p>
+      <p>下の 3 つの <code>sigil</code> コマンドは、README の手順で <code>hello.sigil</code> を作ってから、そのファイルを置いたディレクトリで実行します。<code>hello.sigil</code> はリポジトリには含まれていません。</p>
+    </div>
+    <div class="term">
+      <div class="bar">シェル</div>
+<pre><code>git clone https://github.com/goodnasubi/sigil
+cd sigil
+cargo build --release
+export PATH="$PWD/target/release:$PATH"
+
+# 先に README の「はじめかた」の例で hello.sigil を作る
+sigil check hello.sigil      # 検査する
+sigil run hello.sigil greet  # 実行する
+sigil spec hello.sigil       # 人間が読む仕様を表示する</code></pre>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Sigil は開発中のプログラミング言語です。このページの記述は 2026年12月12日時点の main ブランチの記録に基づきます。MIT License。</p>
+    <p><a href="https://github.com/goodnasubi/sigil">github.com/goodnasubi/sigil</a></p>
+  </div>
+</footer>
+</body>
+</html>

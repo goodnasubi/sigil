@@ -192,3 +192,28 @@ fn flags_given_to_sigil_itself_still_work_when_the_shebang_has_none() {
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     assert_eq!(out(&o), "hi\n");
 }
+
+/// B2（ADR 0096 決定 3）。型つきの入口の引数も `--allow env.args` が要る。
+#[test]
+fn typed_entry_arguments_need_allow_env_args() {
+    let d = Dir::new("b2");
+    let src = program_in("t", "#!/usr/bin/env sigil", "none", "return n;")
+        .replace("fn main()", "fn main(n: Int)");
+    let f = d.script("t.sigil", &src);
+    let o = Command::new(SIGIL)
+        .current_dir(&d.0)
+        .arg(&f)
+        .arg("5")
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(70), "{}", err(&o));
+    assert!(err(&o).contains("env.args"), "{}", err(&o));
+    let o = Command::new(SIGIL)
+        .current_dir(&d.0)
+        .args(["--allow", "env.args"])
+        .arg(&f)
+        .arg("5")
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(5), "{}", err(&o));
+}

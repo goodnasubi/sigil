@@ -119,15 +119,22 @@ fn fs_read_is_limited_to_the_allowed_directory() {
     let allow = format!("fs.read={}", s.root.join("data").display());
 
     assert_denied(&s.sigil(&[ENTRY, ok]));
-    let o = s.sigil(&["--allow", &allow, ENTRY, ok]);
+    let o = s.sigil(&["--allow", "env.args", "--allow", &allow, ENTRY, ok]);
     assert_eq!(code(&o), Some(0), "{}", err(&o));
     // 許可ディレクトリの外は使う時に止まる。`..` でも出られない。
-    assert_denied(&s.sigil(&["--allow", &allow, ENTRY, other]));
+    assert_denied(&s.sigil(&["--allow", "env.args", "--allow", &allow, ENTRY, other]));
     let dotdot = s.root.join("data/../other.txt");
-    assert_denied(&s.sigil(&["--allow", &allow, ENTRY, dotdot.to_str().unwrap()]));
+    assert_denied(&s.sigil(&[
+        "--allow",
+        "env.args",
+        "--allow",
+        &allow,
+        ENTRY,
+        dotdot.to_str().unwrap(),
+    ]));
     // 読む許可は書く許可ではない。
     let w = format!("fs.write={}", s.root.join("data").display());
-    assert_denied(&s.sigil(&["--allow", &w, ENTRY, ok]));
+    assert_denied(&s.sigil(&["--allow", "env.args", "--allow", &w, ENTRY, ok]));
 }
 
 #[test]
@@ -139,10 +146,24 @@ fn fs_write_is_limited_to_the_allowed_directory() {
     let outside = s.root.join("b.txt");
     let allow = format!("fs.write={}", s.root.join("data").display());
     assert_denied(&s.sigil(&[ENTRY, inside.to_str().unwrap()]));
-    let o = s.sigil(&["--allow", &allow, ENTRY, inside.to_str().unwrap()]);
+    let o = s.sigil(&[
+        "--allow",
+        "env.args",
+        "--allow",
+        &allow,
+        ENTRY,
+        inside.to_str().unwrap(),
+    ]);
     assert_eq!(code(&o), Some(0), "{}", err(&o));
     assert!(inside.exists());
-    assert_denied(&s.sigil(&["--allow", &allow, ENTRY, outside.to_str().unwrap()]));
+    assert_denied(&s.sigil(&[
+        "--allow",
+        "env.args",
+        "--allow",
+        &allow,
+        ENTRY,
+        outside.to_str().unwrap(),
+    ]));
     assert!(!outside.exists());
 }
 
@@ -155,7 +176,14 @@ fn symlink_cannot_escape_the_allowed_directory() {
     std::os::unix::fs::symlink(s.root.join("secret.txt"), s.root.join("data/link")).unwrap();
     let allow = format!("fs.read={}", s.root.join("data").display());
     let link = s.root.join("data/link");
-    assert_denied(&s.sigil(&["--allow", &allow, ENTRY, link.to_str().unwrap()]));
+    assert_denied(&s.sigil(&[
+        "--allow",
+        "env.args",
+        "--allow",
+        &allow,
+        ENTRY,
+        link.to_str().unwrap(),
+    ]));
 }
 
 #[test]
@@ -170,7 +198,7 @@ fn dotdot_after_a_symlink_is_resolved_like_the_os() {
     std::os::unix::fs::symlink(s.root.join("outside/sub"), s.root.join("data/link")).unwrap();
     let allow = format!("fs.read={}", s.root.join("data").display());
     let p = format!("{}/data/link/../secret.txt", s.root.display());
-    assert_denied(&s.sigil(&["--allow", &allow, ENTRY, &p]));
+    assert_denied(&s.sigil(&["--allow", "env.args", "--allow", &allow, ENTRY, &p]));
 }
 
 #[test]
@@ -266,17 +294,38 @@ fn process_needs_both_the_flag_and_the_environment_variable() {
     // フラグなし: 実行前に止まる。
     assert_denied(&s.sigil(&[ENTRY, t]));
     // フラグだけ: 環境変数側が拒否し、`NotAllowed` が返る。
-    let o = s.sigil(&["--allow", &format!("process={t}"), ENTRY, t]);
+    let o = s.sigil(&[
+        "--allow",
+        "env.args",
+        "--allow",
+        &format!("process={t}"),
+        ENTRY,
+        t,
+    ]);
     assert_eq!(code(&o), Some(5), "{}", err(&o));
     // 環境変数だけ: フラグが無いので止まる。
     let mut c = s.cmd(&[ENTRY, t]);
     assert_denied(&c.env("SIGIL_PROCESS_ALLOW", t).output().unwrap());
     // 両方: 動く。
-    let mut c = s.cmd(&["--allow", &format!("process={t}"), ENTRY, t]);
+    let mut c = s.cmd(&[
+        "--allow",
+        "env.args",
+        "--allow",
+        &format!("process={t}"),
+        ENTRY,
+        t,
+    ]);
     let o = c.env("SIGIL_PROCESS_ALLOW", t).output().unwrap();
     assert_eq!(code(&o), Some(0), "{}", err(&o));
     // 別のプログラムは、環境変数が許していてもフラグが許さなければ止まる。
-    let mut c = s.cmd(&["--allow", &format!("process={t}"), ENTRY, "/usr/bin/false"]);
+    let mut c = s.cmd(&[
+        "--allow",
+        "env.args",
+        "--allow",
+        &format!("process={t}"),
+        ENTRY,
+        "/usr/bin/false",
+    ]);
     let o = c
         .env("SIGIL_PROCESS_ALLOW", "/usr/bin/false")
         .output()
@@ -315,19 +364,29 @@ fn handle_based_opens_are_checked_against_the_target_path() {
     let secret = s.root.join("data/secret");
     let secret = secret.to_str().unwrap();
     // 絶対パスの走査（`/` を `O_PATH` で開く）は、許可したパスの配下なら通る。
-    let o = s.sigil(&["--allow", &rd, "--allow", &wr, ENTRY, secret, "r"]);
+    let o = s.sigil(&[
+        "--allow", "env.args", "--allow", &rd, "--allow", &wr, ENTRY, secret, "r",
+    ]);
     assert_eq!(code(&o), Some(0), "{}", err(&o));
     // 読む許可だけの領域は、ハンドル経由でも書けない。
-    assert_denied(&s.sigil(&["--allow", &rd, "--allow", &wr, ENTRY, secret, "w"]));
+    assert_denied(&s.sigil(&[
+        "--allow", "env.args", "--allow", &rd, "--allow", &wr, ENTRY, secret, "w",
+    ]));
     // 読み書きで開くには両方の許可が要る。
     let rw = format!("fs.write={}", s.root.join("data").display());
-    let o = s.sigil(&["--allow", &rd, "--allow", &rw, ENTRY, secret, "rw"]);
+    let o = s.sigil(&[
+        "--allow", "env.args", "--allow", &rd, "--allow", &rw, ENTRY, secret, "rw",
+    ]);
     assert_eq!(code(&o), Some(0), "{}", err(&o));
     let ro = format!("fs.read={}", s.root.join("output").display());
-    assert_denied(&s.sigil(&["--allow", &rw, "--allow", &ro, ENTRY, secret, "rw"]));
+    assert_denied(&s.sigil(&[
+        "--allow", "env.args", "--allow", &rw, "--allow", &ro, ENTRY, secret, "rw",
+    ]));
     // 許可の外は、ハンドル経由でも開けない。
     let outside = s.root.join("secret");
     assert_denied(&s.sigil(&[
+        "--allow",
+        "env.args",
         "--allow",
         &rd,
         "--allow",
@@ -362,6 +421,8 @@ fn traversal_handles_and_fchmod_follow_the_target_permissions() {
     // 書く許可の配下は、途中のディレクトリを走査しても読む許可を要らない。
     let o = s.sigil(&[
         "--allow",
+        "env.args",
+        "--allow",
         &wr,
         "--allow",
         &rd,
@@ -383,9 +444,27 @@ fn fchmod_needs_the_write_permission_of_the_target() {
     let rd = format!("fs.read={}", s.root.join("data").display());
     let wr = format!("fs.write={}", s.root.join("output").display());
     // 読む許可だけで開いた fd の権限ビットは変えられない。
-    assert_denied(&s.sigil(&["--allow", &rd, "--allow", &wr, ENTRY, f.to_str().unwrap()]));
+    assert_denied(&s.sigil(&[
+        "--allow",
+        "env.args",
+        "--allow",
+        &rd,
+        "--allow",
+        &wr,
+        ENTRY,
+        f.to_str().unwrap(),
+    ]));
     let wd = format!("fs.write={}", s.root.join("data").display());
-    let o = s.sigil(&["--allow", &rd, "--allow", &wd, ENTRY, f.to_str().unwrap()]);
+    let o = s.sigil(&[
+        "--allow",
+        "env.args",
+        "--allow",
+        &rd,
+        "--allow",
+        &wd,
+        ENTRY,
+        f.to_str().unwrap(),
+    ]);
     assert_eq!(code(&o), Some(0), "{}", err(&o));
 }
 
@@ -403,6 +482,8 @@ fn removing_a_link_is_checked_on_the_link_itself() {
     let link = s.root.join("outside/link");
     assert_denied(&s.sigil(&[
         "--allow",
+        "env.args",
+        "--allow",
         &wr,
         "--allow",
         &rd,
@@ -412,6 +493,8 @@ fn removing_a_link_is_checked_on_the_link_itself() {
     assert!(link.symlink_metadata().is_ok());
     let inside = s.root.join("output/file");
     let o = s.sigil(&[
+        "--allow",
+        "env.args",
         "--allow",
         &wr,
         "--allow",

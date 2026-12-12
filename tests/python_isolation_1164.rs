@@ -102,7 +102,10 @@ impl Work {
     }
 
     fn py(&self, py: &str, dist: &Path, code: &str) -> Output {
+        // 生成物の書き換えを試験する（版・ダイジェストの改ざん）ので、同じ秒・同じ大きさの書き換えで古い
+        // バイトコードの複製を読まないよう、キャッシュを作らせない。
         Command::new(py)
+            .env("PYTHONDONTWRITEBYTECODE", "1")
             .current_dir(dist)
             .args(["-c", code])
             .output()

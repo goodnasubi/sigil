@@ -349,13 +349,13 @@ show("list", lambda: via(S.echo_list([3, 1, 2])))
 show("list empty", lambda: via(S.echo_list([])))
 show("tuple", lambda: via(S.echo_pair((7, "x"))))
 show("struct", lambda: via(S.echo_point(Point(1, 2.5))))
-show("enum unit", lambda: via(S.echo_shape(Shape_Dot())))
-show("enum nested", lambda: via(S.echo_shape(Shape_Box(Point(-1, -0.5), 3))))
-show("enum list", lambda: via(S.echo_shape(Shape_Many([1, 2]))))
+show("enum unit", lambda: via(S.echo_shape(Shape.Dot())))
+show("enum nested", lambda: via(S.echo_shape(Shape.Box(Point(-1, -0.5), 3))))
+show("enum list", lambda: via(S.echo_shape(Shape.Many([1, 2]))))
 show("refined", lambda: S.echo_count(9))
 show("some", lambda: via(S.echo_opt(getattr(Option_11, "Some")(5))))
 show("none", lambda: via(S.echo_opt(getattr(Option_11, "None")())))
-tree = Tree_10_Branch(Tree_10_Leaf(1), Tree_10_Branch(Tree_10_Leaf(2), Tree_10_Leaf(3)))
+tree = Tree_10.Branch(Tree_10.Leaf(1), Tree_10.Branch(Tree_10.Leaf(2), Tree_10.Leaf(3)))
 show("recursive", lambda: via(S.echo_tree(tree)) == tree)
 big = list(range(2000))
 show("big list", lambda: via(S.echo_list(big)) == big)
@@ -484,13 +484,13 @@ fn response_limits_and_the_deadline_are_limit_errors() {
         .args([
             "build",
             "--python",
-            "app/main.sigil",
-            "make_list",
-            "echo_str",
             "--response-limit",
             "make_list=64",
             "--response-limit",
             "echo_str=64",
+            "app/main.sigil",
+            "make_list",
+            "echo_str",
             "-o",
             "dist/rich",
         ])
@@ -526,11 +526,11 @@ S.close()
         lines,
         [
             "small = 'ok'",
-            "copy too big ! SigilLimitError capacity",
+            "copy too big ! SigilLimitError response",
             "small list = [0, 1, 2]",
-            "result too big ! SigilLimitError truncated",
+            "result too big ! SigilLimitError response",
             "after limit = 'still'",
-            "live 1",
+            "live 2",
         ],
         "{text}"
     );

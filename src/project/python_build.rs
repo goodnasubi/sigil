@@ -274,8 +274,7 @@ fn build_library(
     opts: &Opts,
     indices: &[usize],
     entries: &[Entry],
-    plan: &Plan,
-    spec: &[u8],
+    (plan, spec): (&Plan, &[u8]),
     dir: &Path,
     out: &Path,
 ) -> Result<(), String> {
@@ -382,8 +381,7 @@ pub fn generate(
             &copts,
             &indices,
             entries,
-            &plan,
-            &spec,
+            (&plan, &spec),
             &work,
             &files.join("libsigil.so"),
         )?;

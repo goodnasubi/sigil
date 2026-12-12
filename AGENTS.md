@@ -111,13 +111,13 @@ cargo test --test <変更範囲のテスト>
 |---|---|
 | `check/{mod,util,tests}.rs`、`check_status` | B 群。`check/mod.rs`・`check/util.rs` は共有（追加のみ・小さい PR、どの B レーンも触れる）。`check/tests.rs` は触る検査の B レーン。`check_status`（`sigil check --json` の検査の種類ごとの状態）は B5 |
 | `prove/**`（契約証明器） | B5 |
-| `ct/**`（定数時間検査） | B5（`tests/ct_rules.rs` は通常のテスト。下の表のとおり CODEOWNERS 対象外） |
+| `ct/**`（定数時間検査） | B5（`tests/ct_rules.rs` は通常のテスト。下の注記のとおり CODEOWNERS 対象外） |
 | `exec`, `repl`, `report`, `fullstack`, `ide`, `ui_check` | D1 |
 | `shared/**` | 共有。各レーンが使う共通部で、追加のみ・小さい PR（`lib.rs` と同じ扱い） |
 | リポジトリ直下の `ide/`（Sigil 製の IDE のソース）、`docker/`、`tools/` | D1 |
-| `scripts/**` | E（運用スクリプト）。`scripts/trust-base-diff.sh` は CODEOWNERS 対象で、下の特別な扱いに従う |
+| `scripts/**` | E（運用スクリプト）。`scripts/trust-base-diff.sh` は CODEOWNERS 対象で、下の CODEOWNERS 対象全般の注記に従う |
 | `assets/**`、ルート直下の文書（`README.md` 等） | E |
-| `trust-base.list` | 下の特別な扱い（CODEOWNERS 対象。人間の承認が要る） |
+| `trust-base.list` | 下の CODEOWNERS 対象全般の注記に従う（CODEOWNERS 対象。人間の承認が要る） |
 
 どれにも当てはまらない新しいファイルは、機能が近いレーンへ置き、迷ったら Issue にコメントして確認する。
 

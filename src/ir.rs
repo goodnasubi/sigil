@@ -246,6 +246,52 @@ fn field_tys(t: &TypeDef) -> Vec<&Ty> {
     }
 }
 
+/// 追記した側の型 `o` と旧側の型 `old` が、候補の対応（追記した側の型 j の候補 `cand[j]`）のもとで同じ形か。
+fn ty_compat(o: &Ty, old: &Ty, cand: &[Vec<TypeId>]) -> bool {
+    let all = |xs: &[Ty], ys: &[Ty]| {
+        xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| ty_compat(x, y, cand))
+    };
+    match (o, old) {
+        (Ty::Adt(j), Ty::Adt(m)) => cand[*j].contains(m),
+        (Ty::List(x), Ty::List(y))
+        | (Ty::Ref(x), Ty::Ref(y))
+        | (Ty::MutRef(x), Ty::MutRef(y))
+        | (Ty::Shared(x), Ty::Shared(y))
+        | (Ty::Cell(x), Ty::Cell(y)) => ty_compat(x, y, cand),
+        (Ty::Tuple(xs), Ty::Tuple(ys)) => all(xs, ys),
+        (Ty::FnRef(ps, r), Ty::FnRef(qs, s)) => all(ps, qs) && ty_compat(r, s, cand),
+        (Ty::Ui(k, xs), Ty::Ui(l, ys)) => k == l && all(xs, ys),
+        (a, b) => a == b,
+    }
+}
+
+/// 各型の候補から、欄の型が（ほかの型の候補のもとで）旧型と合わないものを、変化がなくなるまで外す。
+/// 外す順に結果が依存しない（候補は減る一方）。
+fn prune_candidates(cand: &mut [Vec<TypeId>], other: &[TypeDef], old: &[TypeDef]) {
+    loop {
+        let mut changed = false;
+        for i in 0..cand.len() {
+            let fields = field_tys(&other[i]);
+            let kept: Vec<TypeId> = cand[i]
+                .iter()
+                .copied()
+                .filter(|&k| {
+                    let olds = field_tys(&old[k]);
+                    olds.len() == fields.len()
+                        && fields.iter().zip(&olds).all(|(o, q)| ty_compat(o, q, cand))
+                })
+                .collect();
+            if kept.len() != cand[i].len() {
+                cand[i] = kept;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
 struct Shift<'a> {
     f: usize,
     /// 追記した側の型の番号 -> 結合後の番号（同じ型は前の番号へ寄せる）。
@@ -407,28 +453,27 @@ impl Program {
                     .collect()
             })
             .collect();
-        loop {
-            // 各型の先頭の候補を仮の対応とし、候補が尽きた型には旧番号と重ならない仮の番号（旧型の数以上）を当てて比べる。
-            let provisional: Vec<TypeId> = cand
-                .iter()
-                .enumerate()
-                .map(|(i, c)| c.first().copied().unwrap_or(old_types + i))
-                .collect();
-            let mut changed = false;
-            for (i, t) in other.types.iter().enumerate() {
-                let Some(&k) = cand[i].first() else { continue };
-                let mapped: Vec<Ty> = field_tys(t)
-                    .into_iter()
-                    .map(|x| map_ty(x, &provisional))
-                    .collect();
-                let old = field_tys(&self.types[k]);
-                if mapped.iter().ne(old) {
-                    cand[i].remove(0);
-                    changed = true;
+        prune_candidates(&mut cand, &other.types, &self.types);
+        // 各型を前から順に確定する。先頭の候補を選んで絞り込み直し、ほかの型の候補が尽きるなら次の候補を試す
+        // （どれも合わなければ新しい番号）。選んだ型と、それを欄に持つ外側の型の対応が食い違わないようにする。
+        for i in 0..cand.len() {
+            let options = cand[i].clone();
+            let mut chosen = None;
+            for k in options {
+                let mut trial = cand.clone();
+                trial[i] = vec![k];
+                prune_candidates(&mut trial, &other.types, &self.types);
+                // 候補が尽きた型が増えなければ採用する。
+                let empties = |c: &[Vec<TypeId>]| c.iter().filter(|x| x.is_empty()).count();
+                if !trial[i].is_empty() && empties(&trial) == empties(&cand) {
+                    cand = trial;
+                    chosen = Some(k);
+                    break;
                 }
             }
-            if !changed {
-                break;
+            if chosen.is_none() {
+                cand[i].clear();
+                prune_candidates(&mut cand, &other.types, &self.types);
             }
         }
         let mut types: Vec<TypeId> = Vec::with_capacity(other.types.len());

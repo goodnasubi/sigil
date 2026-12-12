@@ -1,5 +1,5 @@
 //! ADR 0099 決定 7（P3-3a）。通常の検査を通る宣言で Python 境界を検査する。
-use sigil::ast::Type;
+use sigil::ast::{Item, Type};
 use sigil::project::{link_sources, python::precheck};
 use std::{fs, process::Command};
 
@@ -26,6 +26,15 @@ enum Event {
   Run(Int, fn(Int) -> Int effects none)
 }
 
+enum Channel {
+  Closed,
+  Open(Int, TcpStream)
+}
+
+struct Envelope {
+  channel: Channel
+}
+
 struct Input {
   index: Int,
   event: Event
@@ -46,6 +55,11 @@ struct Input {
         ),
         ("dispatch(x: Input) -> Int", "none", "return 1;"),
         ("resource(s: Tree<Shared<Int>>) -> Int", "none", "return 1;"),
+        ("consume(s: TcpStream) -> Int", "none", "return 1;"),
+        ("stream() -> Option<TcpStream>", "none", "return None;"),
+        ("receive(x: Envelope) -> Int", "none", "return 1;"),
+        ("parser(p: HttpParser) -> Int", "none", "return 1;"),
+        ("failure(e: NetError) -> Int", "none", "return 1;"),
         ("identity<T>(x: T) -> T", "none", "return x;"),
         (
             "argc() -> Int",
@@ -95,6 +109,36 @@ fn extracts_only_requested_entries_in_order() {
 }
 
 #[test]
+fn rejects_qualified_std_declarations_even_when_their_contents_are_supported() {
+    let mut file = link_sources(&[&program()], &Default::default()).unwrap();
+    // 利用者の前置き型名は結合後も短いままなので、埋め込み宣言への参照も直接検査する。
+    for (entry, name) in [
+        ("parser", "std.http.HttpParser"),
+        ("failure", "std.os.net.NetError"),
+    ] {
+        assert!(file.items.iter().any(|item| match item {
+            Item::Struct(s) => s.name == name,
+            Item::Enum(e) => e.name == name,
+            _ => false,
+        }));
+        let function = file
+            .items
+            .iter_mut()
+            .find_map(|item| match item {
+                Item::Fn(f) if f.name == entry => Some(f),
+                _ => None,
+            })
+            .unwrap();
+        function.params[0].ty = ty(name, vec![]);
+        let err = precheck(&file, &[(entry, 1024)]).unwrap_err();
+        assert!(
+            err.contains(entry) && err.contains("引数") && err.contains(name),
+            "{err}"
+        );
+    }
+}
+
+#[test]
 fn rejects_entire_batch_before_writing() {
     let dir = std::env::temp_dir().join(format!("sigil_python_1160_{}", std::process::id()));
     fs::create_dir_all(dir.join("app")).unwrap();
@@ -133,6 +177,19 @@ fn rejects_entire_batch_before_writing() {
             &["引数", "Input.event", "Event.Run[1]", "関数値"],
         ),
         ("resource", &["引数", "Tree[0]", "Shared"]),
+        ("consume", &["引数 `s`", "TcpStream"]),
+        ("stream", &["戻り値", "Option[0]", "TcpStream"]),
+        (
+            "receive",
+            &[
+                "引数 `x`",
+                "Envelope.channel",
+                "Channel.Open[1]",
+                "TcpStream",
+            ],
+        ),
+        ("parser", &["引数 `p`", "HttpParser"]),
+        ("failure", &["引数 `e`", "NetError"]),
         ("identity", &["型変数"]),
         ("argc", &["効果", "env"]),
         ("echo", &["重複"]),

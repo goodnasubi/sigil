@@ -339,7 +339,7 @@
         <h3>3.4 無いもの</h3>
         <ul>
           <li>リリースとタグは 0 件で、版番号の付いた配布物はありません。利用するにはソースからビルドします。</li>
-          <li>SBOM（ソフトウェア部品表）、署名付きの成果物、ビルドの来歴証明はありません。署名・検証の部品は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0076-forge-attest.md">ADR 0076</a>（sigil-forge-attest、別リポジトリ）で設計していますが、Sigil 本体の配布物には適用していません。</li>
+          <li>SBOM（ソフトウェア部品表）、署名付きの成果物、ビルドの来歴証明はありません。署名・検証の部品 sigil-forge-attest は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0076-forge-attest.md">ADR 0076</a> で設計し、別リポジトリで実装 5 段の PR がマージ済みです（<a href="https://github.com/goodnasubi/sigil-forge-attest/pull/2">段 1</a>〜<a href="https://github.com/goodnasubi/sigil-forge-attest/pull/12">段 5</a>、2026-12-03 まで）。ただし外部公開の判断（ADR 0020 の G3）はまだで、Sigil 本体の配布物にも適用していません。</li>
           <li>コンパイラ出力の再現可能ビルドを確かめた記録はありません（コンテナイメージ生成の決定性は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0035-p1-container-image-tool.md">ADR 0035</a> の試験で確かめていますが、同じ ELF を入力とした場合に限ります）。</li>
         </ul>
       </section>
@@ -414,7 +414,7 @@
           </table>
         </div>
         <p>
-          機能面の段階は、言語の核（P0）が完了し、サーバー向けの実用化（P1）以降を進めている途中です。全体の計画は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0005-long-term-goals.md">ADR 0005</a> と <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/README.md">README</a> にあります。
+          機能面の段階は、言語の核（P0）とサーバー向けの実用化（P1、<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0038-p2-scope.md">ADR 0038</a>）が完了し、Web フルスタックと IDE（P2）は既知の限界を明記したうえで完了を宣言しています（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/p2-completion-check.md">P2 完了条件の検証記録</a>）。現在は Python の置き換えと連携（P3）を進めている途中です。全体の計画は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0005-long-term-goals.md">ADR 0005</a> と <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/README.md">README</a> にあります。
         </p>
       </section>
 

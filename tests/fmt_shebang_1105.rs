@@ -82,12 +82,16 @@ fn formatted_script_runs_directly() {
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
 
-    let source = PROGRAM.replace("  return n + 1;", "return n+1;");
+    // 先頭行（`#!`）は許可を与えないため、直接実行では効果を使わない入口にする（ADR 0096 決定 3）。
+    let program = PROGRAM
+        .replace("  effects console\n", "  effects none\n")
+        .replace("  console.log(&n);\n", "");
+    let source = program.replace("  return n + 1;", "return n+1;");
     let script = Script::new("run", &source);
     let entry = script.root.join(ENTRY);
     fs::set_permissions(&entry, fs::Permissions::from_mode(0o755)).unwrap();
     assert_success(&script.fmt(&[]));
-    assert_eq!(script.source(), PROGRAM);
+    assert_eq!(script.source(), program);
 
     let output = Command::new(entry)
         .current_dir(&script.root)
@@ -95,8 +99,14 @@ fn formatted_script_runs_directly() {
         .arg("41")
         .output()
         .unwrap();
-    assert_success(&output);
-    assert_eq!(output.stdout, b"41\n42\n");
+    // スクリプトの形では Int の戻り値が終了コードになり、標準出力へは出ない（ADR 0096 決定 2）。
+    assert_eq!(
+        output.status.code(),
+        Some(42),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stdout.is_empty());
 }
 
 #[test]

@@ -269,14 +269,36 @@ fn statement_sources(src: &str, body: &crate::ast::Block) -> Vec<String> {
         .map(|st| offset(st.span.line, st.span.col))
         .collect();
     let close_line = offset(body.end_line, 1).unwrap_or(src.len());
-    // 最後の文の終わり: 閉じ波括弧が別の行にあればその行の頭、同じ行にあればその行の最後の `}`（本体を
-    // `{ let a = 1; }` のように 1 行で書いても、後で文が増えても、同じ文が同じ文字列になるように）。
-    let last_end = |b: usize| -> usize {
+    // 最後の文の終わり: 閉じ波括弧が別の行にあればその行の頭、同じ行にあれば本体の閉じ波括弧の位置
+    // （本体を `{ let a = 1; }` のように 1 行で書いても、後で文が増えても、同じ文が同じ文字列になるように）。
+    // 同じ行の閉じ位置は字句から求める。文字で探すと、行末コメントや文字列の中の `}` を取り違える。
+    let tokens = crate::lexer::lex(src).ok().map(|l| l.tokens);
+    let last_end = |b: usize, line: u32, col: u32| -> usize {
         if close_line > b {
             return close_line;
         }
         let line_end = src[b..].find('\n').map_or(src.len(), |i| b + i);
-        src[b..line_end].rfind('}').map_or(line_end, |i| b + i)
+        // 最後の文の始まり以降の字句を、波括弧の深さを数えながら進み、深さ 0 で最初の `}` を本体の終わりとする。
+        let close = tokens.as_ref().and_then(|ts| {
+            let mut depth = 0usize;
+            for t in ts
+                .iter()
+                .filter(|t| (t.span.line, t.span.col) >= (line, col))
+            {
+                match &t.tok {
+                    crate::lexer::Tok::Punct("{") => depth += 1,
+                    crate::lexer::Tok::Punct("}") if depth == 0 => {
+                        return offset(t.span.line, t.span.col);
+                    }
+                    crate::lexer::Tok::Punct("}") => depth -= 1,
+                    _ => {}
+                }
+            }
+            None
+        });
+        close
+            .filter(|&c| c >= b)
+            .unwrap_or_else(|| src[b..line_end].rfind('}').map_or(line_end, |i| b + i))
     };
     body.stmts
         .iter()
@@ -287,7 +309,7 @@ fn statement_sources(src: &str, body: &crate::ast::Block) -> Vec<String> {
                     .get(i + 1)
                     .copied()
                     .flatten()
-                    .unwrap_or_else(|| last_end(b));
+                    .unwrap_or_else(|| last_end(b, st.span.line, st.span.col));
                 match src.get(b..end) {
                     Some(t) => t.trim().to_string(),
                     None => format!("{st:?}"),

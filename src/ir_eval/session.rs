@@ -75,6 +75,13 @@ pub struct Session {
 impl Session {
     /// セッションを始める。`entry` は伸びていく文の並びを持つ入口の関数の名前（引数なし）。
     pub fn new(opts: Options, entry: &str) -> Session {
+        Session::with_std_reuse(opts, entry, true)
+    }
+
+    /// `new` と同じで、埋め込み標準モジュールの検査結果の再利用（ADR 0098 決定 2 の案 B）を切り替える。
+    /// 再利用の有無で結果が変わらないことを試験で確かめるための入口で、製品の経路は `new`（再利用あり）だけを使う。
+    #[doc(hidden)]
+    pub fn with_std_reuse(opts: Options, entry: &str, reuse_std: bool) -> Session {
         let (tx, wrx) = channel::<Req>();
         let (wtx, rx) = channel::<Reply>();
         let entry = entry.to_string();
@@ -82,7 +89,7 @@ impl Session {
         let worker = std::thread::Builder::new()
             .stack_size(stack)
             .spawn(move || {
-                let mut st = State::new(opts, entry);
+                let mut st = State::new(opts, entry, reuse_std);
                 while let Ok(req) = wrx.recv() {
                     let reply = match req {
                         Req::Step(src, candidate) => {
@@ -201,6 +208,8 @@ struct State {
     moved: Vec<(usize, String)>,
     /// 完了した文の内容（文ごとの元のソースの文字列）。次の入力で、完了した文が変わっていないことを確かめる。
     sigs: Vec<String>,
+    /// 埋め込み標準モジュールの検査結果（ADR 0098 決定 2 の案 B）。`None` は再利用しない（試験が再利用なしの基準を取るためだけに使う）。
+    std_cache: Option<crate::project::StdCheckCache>,
 }
 
 /// 下ろしたプログラムが、入口の関数を呼ぶ・値として使う（`Callee::Func`・`Const::Fn`・`MakeClosure`）か。
@@ -325,7 +334,7 @@ fn entry_error(m: impl Into<String>) -> RunError {
 }
 
 impl State {
-    fn new(opts: Options, entry: String) -> State {
+    fn new(opts: Options, entry: String, reuse_std: bool) -> State {
         let (base, budget) = (stack_addr(), opts.stack_bytes / 4 * 3);
         STACK_LIMIT.with(|c| c.set((base, budget)));
         DEEP.with(|d| d.set(false));
@@ -341,6 +350,7 @@ impl State {
             ended: None,
             moved: vec![],
             sigs: vec![],
+            std_cache: reuse_std.then(crate::project::StdCheckCache::new),
         }
     }
 
@@ -365,14 +375,16 @@ impl State {
 
     /// 全体のソースを検査して下ろす（実行はしない）。
     fn lower(
-        &self,
+        &mut self,
         src: &str,
         parsed: Option<crate::ast::File>,
     ) -> Result<(Program, SessionInfo, Vec<String>), RunError> {
         let copts = crate::exec::check_options(&self.opts);
-        let file = match parsed {
-            Some(file) => crate::project::link_entry(file, &copts),
-            None => crate::project::link_sources(&[src], &copts),
+        let file = match (parsed, self.std_cache.as_mut()) {
+            (Some(file), Some(cache)) => crate::project::link_entry_cached(file, &copts, cache),
+            (Some(file), None) => crate::project::link_entry(file, &copts),
+            (None, Some(cache)) => crate::project::link_sources_cached(&[src], &copts, cache),
+            (None, None) => crate::project::link_sources(&[src], &copts),
         }
         .map_err(|e| crate::exec::link_error(e, true))?;
         let typed = crate::check::typed_with(&file, &copts).map_err(RunError::Check)?;

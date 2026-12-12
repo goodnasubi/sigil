@@ -8,7 +8,8 @@ use std::path::PathBuf;
 
 use crate::ast::*;
 use crate::error::{Error, ErrorKind};
-use crate::project::{Proj, ProjectError, R};
+use crate::project::std_cache::{self, StdSnapshot};
+use crate::project::{Proj, ProjectError, StdCheckCache, R};
 use crate::stdlib::embedded;
 
 /// 埋め込みモジュールの診断に使う仮の位置。
@@ -53,7 +54,15 @@ impl Proj<'_> {
 
     /// 暗黙に結ぶ埋め込みモジュール（名指しされたものと `implicit_roots`）を、入口より先に読む。入口の `targets` の全てで使えなければならない
     /// （`use` と同じ規則。取り込む側の出力先のすべてで、取り込まれる側が使える）。
-    pub(super) fn visit_embedded_roots(&mut self, entry: &File) -> R<()> {
+    ///
+    /// `cache` があれば、同じ鍵（`std_cache::key`）で検査に通した埋め込みモジュールの結果を使い回す（ADR 0098 決定 2 の案 B）。
+    /// 再利用するのは読み込み・検査・名前の解決の結果だけで、入口の `targets` との照合は毎回行う。
+    /// 失敗は保存しない（失敗するときは、再利用の有無によらず同じ手順で検査し直して同じ診断を返す）。
+    pub(super) fn visit_embedded_roots(
+        &mut self,
+        entry: &File,
+        mut cache: Option<&mut StdCheckCache>,
+    ) -> R<()> {
         // 名指しされたものに、暗黙に結ぶもの（すべてのプログラムに確保器と console。補足 C-2・補足 J）を足す。
         let mut roots = self.opts.embedded_roots.clone();
         for r in embedded::implicit_roots(self.opts) {
@@ -61,45 +70,84 @@ impl Proj<'_> {
                 roots.push(r.to_string());
             }
         }
+        // 再利用は、まだ何も読んでいない（`Proj` が空の）ときだけ。ここに利用者のモジュールが混ざっていないことが前提。
+        let key = cache
+            .as_ref()
+            .filter(|_| self.mods.is_empty() && self.order.is_empty())
+            .map(|_| std_cache::key(self.opts));
+        if let (Some(c), Some(k)) = (cache.as_deref_mut(), key.as_deref()) {
+            if let Some(snap) = c.get(k) {
+                self.mods = snap.mods;
+                self.order = snap.order;
+                self.cands = snap.cands;
+                self.embedded = snap.embedded;
+                for r in &roots {
+                    self.check_root_targets(r, entry)?;
+                }
+                return Ok(());
+            }
+        }
         for r in &roots {
             self.visit_embedded(r)?;
-            // 確保器と console は処理系が暗黙に結ぶプラットフォーム層で、実体は出力先が与えるため、入口の `targets` との照合の対象ではない
-            // （補足 C-2・補足 J）。
-            if r == embedded::ALLOC_MODULE
-                || r == embedded::CONSOLE_MODULE
-                || r == embedded::FS_MODULE
-                || r == embedded::ENV_MODULE
-                || r == embedded::THREAD_MODULE
-                || r == embedded::SCHED_MODULE
-                || r == embedded::NET_MODULE
-                || r == embedded::RANDOM_MODULE
-                || r == embedded::CLOCK_MODULE
-                || r == embedded::PROCESS_MODULE
-                || r == embedded::HTTP_LIMITS_MODULE
-                || r == embedded::HTTP_MODULE
-                || r == embedded::WEB_MODULE
-                || r == embedded::PG_MODULE
+            self.check_root_targets(r, entry)?;
+        }
+        if let (Some(c), Some(k)) = (cache, key) {
+            // 保存するのは、埋め込みモジュールだけが入っているときだけ。
+            if self.order.iter().all(|m| self.embedded.contains(m))
+                && self.mods.len() == self.order.len()
             {
-                continue;
+                c.put(
+                    k,
+                    StdSnapshot {
+                        mods: self.mods.clone(),
+                        order: self.order.clone(),
+                        cands: self.cands.clone(),
+                        embedded: self.embedded.clone(),
+                    },
+                );
             }
-            let (path, target) = &self.mods[r];
-            if let Some(t) = entry
-                .module
-                .targets
-                .iter()
-                .find(|t| !target.module.targets.contains(t))
-            {
-                return Err(ProjectError::Diag {
-                    file: path.clone(),
-                    error: Error::new(
-                        ErrorKind::TargetMismatch,
-                        target.module.span,
-                        format!(
-                            "入口の `targets` に `{t}` があるが、暗黙に結ぶ埋め込みモジュール `{r}` の `targets` にはない"
-                        ),
+        }
+        Ok(())
+    }
+
+    /// 暗黙に結ぶ埋め込みモジュール `r` の `targets` が、入口の `targets` のすべてを含むことを確かめる。
+    fn check_root_targets(&self, r: &str, entry: &File) -> R<()> {
+        // 確保器と console は処理系が暗黙に結ぶプラットフォーム層で、実体は出力先が与えるため、入口の `targets` との照合の対象ではない
+        // （補足 C-2・補足 J）。
+        if r == embedded::ALLOC_MODULE
+            || r == embedded::CONSOLE_MODULE
+            || r == embedded::FS_MODULE
+            || r == embedded::ENV_MODULE
+            || r == embedded::THREAD_MODULE
+            || r == embedded::SCHED_MODULE
+            || r == embedded::NET_MODULE
+            || r == embedded::RANDOM_MODULE
+            || r == embedded::CLOCK_MODULE
+            || r == embedded::PROCESS_MODULE
+            || r == embedded::HTTP_LIMITS_MODULE
+            || r == embedded::HTTP_MODULE
+            || r == embedded::WEB_MODULE
+            || r == embedded::PG_MODULE
+        {
+            return Ok(());
+        }
+        let (path, target) = &self.mods[r];
+        if let Some(t) = entry
+            .module
+            .targets
+            .iter()
+            .find(|t| !target.module.targets.contains(t))
+        {
+            return Err(ProjectError::Diag {
+                file: path.clone(),
+                error: Error::new(
+                    ErrorKind::TargetMismatch,
+                    target.module.span,
+                    format!(
+                        "入口の `targets` に `{t}` があるが、暗黙に結ぶ埋め込みモジュール `{r}` の `targets` にはない"
                     ),
-                });
-            }
+                ),
+            });
         }
         Ok(())
     }

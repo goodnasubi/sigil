@@ -8,7 +8,7 @@ use crate::project::TypeName;
 
 /// 名前の候補（ADR 0022 決定 1）。短い名前 -> (明示の出どころ, 暗黙の出どころ)。
 /// 明示は自分の宣言と `use` で名指しした宣言、暗黙は取り込んだ宣言のシグネチャに現れる隠れた依存の型。
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct Cands {
     names: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)>,
 }

@@ -95,7 +95,7 @@ fn one_run(src: &str, row: &mut Row) {
         embedded: Default::default(),
     };
     let t = Instant::now();
-    p.visit_embedded_roots(&file)
+    p.visit_embedded_roots(&file, None)
         .expect("標準モジュールを検査できる");
     let roots = ms(t);
     // 読み込まれた標準モジュールの構文解析だけを、同じ原文でやり直して計る。

@@ -68,7 +68,7 @@ fn assert_success(output: &Output) {
 #[test]
 fn fmt_preserves_the_first_line_and_passes_check() {
     let expected = PROGRAM.replacen("sigil\n", "sigil  \n", 1);
-    let source = expected.replace("  return n + 1;", "return n+1;");
+    let source = expected.replace("  return 42;", "return 42;");
     let script = Script::new("check", &source);
 
     assert_success(&script.fmt(&[]));
@@ -85,8 +85,11 @@ fn formatted_script_runs_directly() {
     // 先頭行（`#!`）は許可を与えないため、直接実行では効果を使わない入口にする（ADR 0096 決定 3）。
     let program = PROGRAM
         .replace("  effects console\n", "  effects none\n")
-        .replace("  console.log(&n);\n", "");
-    let source = program.replace("  return n + 1;", "return n+1;");
+        .replace("  console.log(&n);\n", "")
+        // 型つきの入口の仮引数は `--allow env.args` を要する（B2）。許可を与えない直接実行では仮引数を持たせない。
+        .replace("main(n: Int)", "main()")
+        .replace("return n + 1;", "return 42;");
+    let source = program.replace("  return 42;", "return 42;");
     let script = Script::new("run", &source);
     let entry = script.root.join(ENTRY);
     fs::set_permissions(&entry, fs::Permissions::from_mode(0o755)).unwrap();
@@ -96,7 +99,6 @@ fn formatted_script_runs_directly() {
     let output = Command::new(entry)
         .current_dir(&script.root)
         .env("PATH", Path::new(SIGIL).parent().unwrap())
-        .arg("41")
         .output()
         .unwrap();
     // スクリプトの形では Int の戻り値が終了コードになり、標準出力へは出ない（ADR 0096 決定 2）。

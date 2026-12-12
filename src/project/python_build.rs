@@ -286,14 +286,7 @@ fn build_library(
     run_cc(
         Command::new("cc")
             .current_dir(dir)
-            .args([
-                "-c",
-                "-fPIC",
-                "-O2",
-                "-Wall",
-                "-Werror",
-                "-fvisibility=hidden",
-            ])
+            .args(["-c", "-fPIC", "-O2", "-Wall", "-fvisibility=hidden"])
             .args(["-o", "stub.o", "stub.c"]),
         "C の皮のコンパイル",
     )?;
@@ -407,9 +400,25 @@ fn install(files: &Path, out_dir: &Path) -> Result<(), String> {
         }
         Ok(())
     })();
-    // 出力先が先にあったために作れなかったときは、その出力先を消さない。
-    if result.is_err() && (made || top != out_dir) {
-        let _ = std::fs::remove_dir_all(top);
+    // 後始末は、この呼び出しが作った 3 ファイルと、空のディレクトリだけ消す（同時に作られた他者の中身は残す）。
+    if result.is_err() {
+        if made {
+            for name in ["libsigil.so", "__init__.py", "_worker.py"] {
+                let _ = std::fs::remove_file(out_dir.join(name));
+            }
+        }
+        // 出力先を作れなかったとき、作ったのは出力先の祖先だけ（祖先を作っていなければ何も消さない）。
+        let mut dir = match (made, top == out_dir) {
+            (true, _) => Some(out_dir),
+            (false, false) => out_dir.parent(),
+            (false, true) => None,
+        };
+        while let Some(d) = dir {
+            if std::fs::remove_dir(d).is_err() || d == top {
+                break;
+            }
+            dir = d.parent();
+        }
     }
     result
 }

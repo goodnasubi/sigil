@@ -477,3 +477,47 @@ fn a_value_moved_by_a_stopped_statement_stays_moved_in_later_inputs() {
     assert_eq!(o.output, "2\n");
     assert_eq!(s.finish().drops, ["Probe { id: 2 }"]);
 }
+
+/// Codex 指摘（#1125）: 移動した変数への再代入（再初期化）は、入力を分けても通常の所有権規則どおり許す。
+#[test]
+fn a_moved_variable_can_be_reinitialized_in_a_later_input() {
+    let mut s = Session::new(opts(), "main");
+    let o = s.step(&src(&["let mut a = make(1);", "let n = take(a);"]));
+    assert!(o.error.is_none(), "{:?}", o.error);
+    let o = s.step(&src(&[
+        "let mut a = make(1);",
+        "let n = take(a);",
+        "a = make(3);",
+        "console.log(&peek(&a));",
+    ]));
+    assert!(o.error.is_none(), "{:?}", o.error);
+    assert_eq!(o.output, "3\n");
+    assert_eq!(s.finish().drops, ["Probe { id: 3 }"]);
+}
+
+/// 停止した文が移動した変数も、あとの入力で再代入してから使うなら許す（再代入の前の使用は拒否する）。
+#[test]
+fn a_variable_moved_by_a_stopped_statement_can_be_reinitialized() {
+    let ok = ["let mut a = make(1);", "let b = make(2);"];
+    let stopping = "let bad = take(a) / (peek(&b) - 2);";
+    let mut s = Session::new(opts(), "main");
+    let mut first: Vec<&str> = ok.to_vec();
+    first.push(stopping);
+    let o = s.step(&src(&first));
+    assert_eq!((o.ran, o.done), (2, 2));
+    let mut before: Vec<&str> = ok.to_vec();
+    before.push("console.log(&peek(&a));");
+    before.push("a = make(3);");
+    let o = s.step(&src(&before));
+    assert!(
+        format!("{:?}", o.error.expect("拒否される")).contains("移動済み"),
+        "再代入の前の使用は拒否する"
+    );
+    let mut after: Vec<&str> = ok.to_vec();
+    after.push("a = make(3);");
+    after.push("console.log(&peek(&a));");
+    let o = s.step(&src(&after));
+    assert!(o.error.is_none(), "{:?}", o.error);
+    assert_eq!(o.output, "3\n");
+    s.finish();
+}

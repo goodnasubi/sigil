@@ -329,6 +329,7 @@ impl State {
     /// 停止した文が移動した `let` の値を、これから実行する文（完了済みより後）が使わないことを確かめる。
     /// 局所の使用は、各ブロックの `Place { base: N, .. }` の出現で見る（演算数・右辺・終端のどれでも同じ形で出る）。
     fn check_moved(&self, p: &Program, info: &SessionInfo) -> Result<(), RunError> {
+        use crate::ir::Stmt;
         if self.moved.is_empty() {
             return Ok(());
         }
@@ -336,18 +337,49 @@ impl State {
             return Ok(());
         };
         let func = &p.funcs[p.entry];
-        for (local, name) in &self.moved {
-            let key = format!("base: {local},");
-            if func.blocks[from..]
-                .iter()
-                .any(|b| format!("{b:?}").contains(&key))
-            {
-                return Err(entry_error(format!(
-                    "`{name}` は停止した文で移動済み（移動した値は以降の入力で使えない。ADR 0097 決定 2）"
-                )));
+        // 局所の使用は、`Place { base: N, .. }` の出現で見る（演算数・右辺・終端のどれでも同じ形で出る）。
+        // 局所全体への代入（`a = ...`）は再初期化なので、その後は使える。代入の右辺は代入より先に見る。
+        let mut live: Vec<&(usize, String)> = self.moved.iter().collect();
+        let hit = |live: &[&(usize, String)], text: &str| {
+            live.iter()
+                .find(|(local, _)| text.contains(&format!("base: {local},")))
+                .map(|(_, name)| name.clone())
+        };
+        let mut bad = None;
+        'blocks: for b in &func.blocks[from..] {
+            for s in &b.stmts {
+                match s {
+                    Stmt::Assign(place, rv) => {
+                        bad = hit(&live, &format!("{rv:?}"));
+                        if bad.is_none() && !place.proj.is_empty() {
+                            bad = hit(&live, &format!("{place:?}"));
+                        }
+                        if bad.is_some() {
+                            break 'blocks;
+                        }
+                        if place.proj.is_empty() {
+                            live.retain(|(local, _)| *local != place.base);
+                        }
+                    }
+                    s => {
+                        bad = hit(&live, &format!("{s:?}"));
+                        if bad.is_some() {
+                            break 'blocks;
+                        }
+                    }
+                }
+            }
+            bad = hit(&live, &format!("{:?}", b.term));
+            if bad.is_some() {
+                break;
             }
         }
-        Ok(())
+        match bad {
+            Some(name) => Err(entry_error(format!(
+                "`{name}` は停止した文で移動済み（移動した値は以降の入力で使えない。ADR 0097 決定 2）"
+            ))),
+            None => Ok(()),
+        }
     }
 
     fn step(&mut self, src: &str) -> StepOutcome {
@@ -397,6 +429,8 @@ impl State {
         }
         let mut ran = 0usize;
         let mut error = None;
+        // 直近に実行した文の前に、値が入っていた持ち越しの局所（停止した文が移動したものを知るため）。
+        let mut nonempty_before: Vec<usize> = vec![];
         let n = info.marks.len();
         for i in self.done..n {
             m.session_keep = info
@@ -406,6 +440,16 @@ impl State {
                 .map(|l| l.local)
                 .collect();
             m.session_out.clear();
+            nonempty_before = self
+                .kept
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| {
+                    s.as_ref()
+                        .is_some_and(|s| !matches!(&*s.borrow(), super::value::Val::Empty))
+                })
+                .map(|(id, _)| id)
+                .collect();
             let preset: Vec<(usize, Slot)> = self
                 .kept
                 .iter()
@@ -480,17 +524,28 @@ impl State {
             });
         }
         self.done = new_done;
-        self.moved = self
-            .lets
-            .iter()
-            .filter(|c| {
-                self.kept
-                    .get(c.local)
-                    .and_then(Option::as_ref)
-                    .is_some_and(|s| matches!(&*s.borrow(), super::value::Val::Empty))
-            })
-            .map(|c| (c.local, c.name.clone()))
+        // 移動済みの控え: 前から残るもののうち今も空のもの、と、停止した文が移動したもの
+        // （停止した文の前は値が入っていて、今は空）。完了した文の移動は、次の入力の全体の検査が知っている。
+        let is_empty = |kept: &Vec<Option<Slot>>, id: usize| {
+            kept.get(id)
+                .and_then(Option::as_ref)
+                .is_some_and(|s| matches!(&*s.borrow(), super::value::Val::Empty))
+        };
+        let mut moved: Vec<(usize, String)> = std::mem::take(&mut self.moved)
+            .into_iter()
+            .filter(|(id, _)| is_empty(&self.kept, *id))
             .collect();
+        if error.is_some() {
+            for c in &self.lets {
+                if nonempty_before.contains(&c.local)
+                    && is_empty(&self.kept, c.local)
+                    && !moved.iter().any(|(id, _)| *id == c.local)
+                {
+                    moved.push((c.local, c.name.clone()));
+                }
+            }
+        }
+        self.moved = moved;
         drop(_chunks);
         self.carry = Some(m.into_carry());
 

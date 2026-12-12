@@ -801,6 +801,11 @@ fn shebang_widening_flag(src: &str) -> Option<&'static str> {
     }
     // `env -S` は実行指定行の引用符（`"`・`'`）とエスケープ（`\`）を外してから `sigil` へ渡すので、
     // `"--allow"` や `--al\low` も旗になる。語から引用符とバックスラッシュを取り除いて比べる（Codex P1）。
+    // `env -S` は `${名前}` を環境変数の値（未設定なら空）に展開する（`--${X}allow` は `--allow` になる。Codex P1）。
+    // 展開の結果は読み取れないので、実行指定行に `${` が書かれていれば、旗の有無によらず拒否する（安全側）。
+    if first.contains("${") {
+        return Some("${…}（変数の展開）");
+    }
     // `\_` は引用符の外では引数の区切りになる（`--allow\_console` は `--allow` と `console` の 2 語。Codex P1）。
     // 区切りとして扱うために、空白へ置き換えてから語に分ける。
     let first = first.replace("\\_", " ");

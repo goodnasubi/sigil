@@ -17,12 +17,9 @@ fn repl(input: &str, args: &[&str]) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
+    // 子が入力を読み切る前に終わる入力（使い方の誤り・`process.exit`）では、書き込みが BrokenPipe になる。
+    // それは試験の失敗ではない（終了コードと出力を見る）ので無視する（Issue #1150。#1147 の監査）。
+    let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
     child.wait_with_output().unwrap()
 }
 
@@ -36,7 +33,8 @@ fn repl_bytes(input: &[u8], args: &[&str]) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(input).unwrap();
+    // 子が先に終わると BrokenPipe になるが、試験の失敗ではない（上と同じ。Issue #1150）。
+    let _ = child.stdin.take().unwrap().write_all(input);
     child.wait_with_output().unwrap()
 }
 

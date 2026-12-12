@@ -8,6 +8,11 @@
 # 除外している重いテスト: depth_limit（fuzz.yml が release で長時間実行する）、ct_measure（#[ignore]）、
 # eval_yield_livelock_193。新しい統合テストは、この一覧に足すまで全量側だけで走る（落ちる側ではなく外れる側に倒す）。
 # 関門ジョブの所要時間が約5分に収まらなくなったら、CI の nextest の実行時間を見てこの一覧を調整する。
+# 全量ジョブの結果を JUnit XML に出す（Issue #1150）。CI が成果物として保存する（target/nextest/default/junit.xml）。
+# 失敗の再発と所要時間の推移を後から調べられるようにするための観測で、再試行（retries）は入れない。
+[profile.default.junit]
+path = "junit.xml"
+
 [profile.gate]
 default-filter = """
   kind(lib)

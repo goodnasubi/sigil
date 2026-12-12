@@ -195,11 +195,11 @@
             <tr><td>契約の静的証明</td><td><span class="tag done">一部実装</span></td><td>効果のない関数の整数・真偽値の契約に限って証明・反例の提示を行う。対象外は「未検証」と表示し、証明済みと偽らない（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0094-contract-prover-adoption.md">ADR 0094</a>）。</td></tr>
             <tr><td>機械可読の仕様と診断</td><td><span class="tag done">実装済み</span></td><td><code>sigil spec</code> と <code>sigil check --json</code> で仕様と検査結果を JSON で取り出せる（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0019-m6-machine-spec-and-language-server.md">ADR 0019</a>）。</td></tr>
             <tr><td>信頼できない入力の型レベル追跡</td><td><span class="tag future">将来像</span></td><td>汚染（taint）を型で追い、命令への流入を拒否する方針は決定済みだが、型としての実装はこれから（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0027-ai-era-security-design-principles.md">ADR 0027</a> 決定 1）。</td></tr>
-            <tr><td>成果物への署名と出所の検証</td><td><span class="tag future">実装中</span></td><td>別リポジトリ <a href="https://github.com/goodnasubi/sigil-forge-attest">sigil-forge-attest</a> で段階的に実装中（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0076-forge-attest.md">ADR 0076</a>）。</td></tr>
+            <tr><td>成果物への署名と出所の検証</td><td><span class="tag done">部品は実装済み</span></td><td>別リポジトリ <a href="https://github.com/goodnasubi/sigil-forge-attest">sigil-forge-attest</a> で、署名・検証の核、鍵保管と CLI、依存チェックと CI 連携、観測と検証サービス、公開前の検証の 5 段を実装済み。外部公開の可否の判断と、Sigil 本体の配布物への適用はこれから（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0076-forge-attest.md">ADR 0076</a>）。</td></tr>
             <tr><td>OS・組み込み対象</td><td><span class="tag future">将来像</span></td><td>OS 本体と組み込み対象は長期計画の段階 P6 で、物理的な動作には人間の承認境界を必須にする方針（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0054-p6-os.md">ADR 0054</a>、ADR 0027 決定 8）。</td></tr>
           </tbody>
         </table>
-        <p class="muted">ネイティブコードの出力は現在 Linux x86-64 のみです。言語の核（P0）は完了し、サーバー向けの実用化（P1）以降を進めています。</p>
+        <p class="muted">言語の核（P0）、サーバー向けの実用化（P1、2026年11月に完了）、Web フルスタックと IDE（P2、2026年12月に完了を宣言）を終え、現在は Python の置き換えと連携（P3）を進めています。ネイティブコードの出力は現在 Linux x86-64 のみです。</p>
       </section>
 
       <section>
@@ -222,8 +222,8 @@
         <div class="panel">
           <h3>3-3. 監査できる、依存の少ない技術基盤（防衛生産・技術基盤とサプライチェーン）</h3>
           <p><strong>方針:</strong> 所信表明は防衛生産基盤・技術基盤の強化を掲げ、骨太方針2026はスタートアップの活用、サプライチェーンの強靱化を明記しています。</p>
-          <p><strong>Sigil で今できること:</strong> 処理系の外部依存は版を固定したコード生成ライブラリ（Cranelift）だけで、JSON や暗号部品も自前で実装しています。ソースと設計判断はすべて公開され、日本語で読めます。依存の少なさと記録の公開は、供給網の監査と、国内で保守し続けられることの前提になります。</p>
-          <p><strong>将来像:</strong> ビルド成果物への署名と依存の出所検証（sigil-forge-attest、実装中）。</p>
+          <p><strong>Sigil で今できること:</strong> 処理系が直接依存する外部ライブラリは、版を固定したコード生成ライブラリ（Cranelift の 4 クレート）だけで、JSON や暗号部品も自前で実装しています。間接依存を含む全体は <code>Cargo.lock</code> に記録されています。ソースと設計判断はすべて公開され、日本語で読めます。依存の少なさと記録の公開は、供給網の監査と、国内で保守し続けられることの前提になります。</p>
+          <p><strong>次の段階:</strong> ビルド成果物への署名と依存の出所検証の部品（sigil-forge-attest）は実装済みで、Sigil 本体の配布物への適用はこれからです。</p>
         </div>
 
         <div class="panel">

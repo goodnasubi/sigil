@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0f131a" />
+    <title>Sigil ロードマップ — 段階 P0〜P7 と一族 32 リポジトリの状態</title>
+    <meta name="description" content="AI に任せる範囲を人間が仕様と上限で決めるプログラミング言語 Sigil の段階計画（ADR 0005 の P0〜P7）と、Sigil 一族 32 リポジトリの状態を、完了・使える状態・開発中・計画のみに分けて示します。リポジトリの記録に基づき、まだ終わっていない段階の時期は書いていません。" />
+    <meta name="keywords" content="Sigil, プログラミング言語, ロードマップ, AI 生成コード, 仕様レビュー, 契約, 効果, ADR, 段階計画" />
+    <link rel="canonical" href="https://goodnasubi.github.io/sigil/docs/roadmap/" />
+    <link rel="alternate" hreflang="ja" href="https://goodnasubi.github.io/sigil/docs/roadmap/" />
+    <link rel="alternate" hreflang="en" href="https://goodnasubi.github.io/sigil/docs/en/" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='3' fill='%23d9472b'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23f4efe4' stroke-width='2'/%3E%3C/svg%3E" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:site_name" content="Sigil" />
+    <meta property="og:title" content="Sigil ロードマップ — 段階 P0〜P7 と一族 32 リポジトリの状態" />
+    <meta property="og:description" content="段階 P0〜P2 は完了、P3 と P6 は開発中。一族 32 リポジトリは完了 16・使える状態 7・開発中 3・計画のみ 6。リポジトリの記録に基づき、時期の約束はしていません。" />
+    <meta property="og:url" content="https://goodnasubi.github.io/sigil/docs/roadmap/" />
+    <meta property="og:image" content="https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg" />
+    <meta property="og:image:width" content="1408" />
+    <meta property="og:image:height" content="768" />
+    <meta property="og:image:alt" content="Sigil のロゴ" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Sigil ロードマップ — 段階 P0〜P7 と一族 32 リポジトリの状態" />
+    <meta name="twitter:description" content="P0〜P2 は完了、P3 と P6 は開発中。一族 32 リポジトリの状態を、時期の約束をせずに記録から示します。" />
+    <meta name="twitter:image" content="https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "@id": "https://goodnasubi.github.io/sigil/docs/roadmap/#page",
+            "url": "https://goodnasubi.github.io/sigil/docs/roadmap/",
+            "name": "Sigil ロードマップ：段階 P0〜P7 と一族 32 リポジトリの状態",
+            "description": "プログラミング言語 Sigil の段階計画（ADR 0005 の P0〜P7）と、Sigil 一族 32 リポジトリの状態を、完了・使える状態・開発中・計画のみに分けて示すページ。時期の見通しは書いていない。",
+            "inLanguage": "ja",
+            "dateModified": "2026-12-13",
+            "isPartOf": { "@type": "WebSite", "name": "Sigil", "url": "https://goodnasubi.github.io/sigil/" },
+            "breadcrumb": { "@id": "https://goodnasubi.github.io/sigil/docs/roadmap/#crumbs" },
+            "image": "https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg",
+            "about": {
+              "@type": "SoftwareSourceCode",
+              "name": "Sigil",
+              "description": "AI がコードを書き、人間は仕様と上限をレビューするプログラミング言語。処理系は Rust 製。",
+              "codeRepository": "https://github.com/goodnasubi/sigil",
+              "programmingLanguage": "Rust",
+              "license": "https://opensource.org/licenses/MIT"
+            },
+            "citation": [
+              { "@type": "CreativeWork", "name": "ADR 0005 長期目標と段階計画", "url": "https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md" },
+              { "@type": "CreativeWork", "name": "P2 完了条件の検証記録", "url": "https://github.com/goodnasubi/sigil/blob/main/docs/p2-completion-check.md" },
+              { "@type": "CreativeWork", "name": "Sigil リポジトリ構成図", "url": "https://goodnasubi.github.io/sigil/docs/architecture-diagram.html" }
+            ]
+          },
+          {
+            "@type": "BreadcrumbList",
+            "@id": "https://goodnasubi.github.io/sigil/docs/roadmap/#crumbs",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Sigil", "item": "https://goodnasubi.github.io/sigil/" },
+              { "@type": "ListItem", "position": 2, "name": "ロードマップ", "item": "https://goodnasubi.github.io/sigil/docs/roadmap/" }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f131a;
+        --deep: #0a0d12;
+        --band: #151b25;
+        --ink: #efe9dd;
+        --body: #d9d2c5;
+        --mut: #a3abb8;
+        --line: rgba(239, 233, 221, 0.16);
+        --rule: rgba(239, 233, 221, 0.34);
+        --mint: #9fd6c1;
+        --shu: #d9472b;
+        --shu2: #f06a4c;
+        --plan: #7d8696;
+        --serif: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Noto Serif JP", "Noto Serif CJK JP", "Source Han Serif JP", serif;
+        --sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Meiryo", "Noto Sans JP", "Noto Sans CJK JP", system-ui, sans-serif;
+        --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Consolas", "Menlo", "Noto Sans Mono", monospace;
+      }
+      * { box-sizing: border-box; min-width: 0; }
+      html { scroll-padding-top: 24px; -webkit-text-size-adjust: 100%; background: var(--bg); }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.8 var(--sans); overflow-x: clip; font-feature-settings: "palt" 1; }
+      a { color: inherit; text-decoration-color: var(--shu); text-decoration-thickness: 1px; text-underline-offset: 0.28em; }
+      a:hover { color: #fff; text-decoration-color: var(--shu2); }
+      a:focus-visible { outline: 2px solid var(--shu2); outline-offset: 3px; border-radius: 2px; }
+      code, .repo { font-family: var(--mono); font-size: 0.92em; overflow-wrap: anywhere; }
+      h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: 0.02em; margin: 0; }
+      p { margin: 0; }
+      .wrap { max-width: 1180px; margin: 0 auto; padding-left: max(5vw, 18px); padding-right: max(5vw, 18px); }
+      .band { padding-block: clamp(56px, 8vw, 112px); border-top: 1px solid var(--line); }
+      .skip { position: absolute; left: -999px; }
+      .skip:focus { left: 12px; top: 12px; background: var(--ink); color: var(--bg); padding: 8px 12px; z-index: 9; }
+
+      /* ヘッダー（トップページと同じ形） */
+      header.top { border-bottom: 1px solid var(--line); }
+      header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; min-height: 68px; padding-block: 10px; }
+      .mark { display: flex; align-items: center; gap: 12px; text-decoration: none; font-family: var(--serif); font-size: 21px; letter-spacing: 0.06em; }
+      .mark svg { width: 28px; height: 28px; flex: none; }
+      nav.site ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 14px; }
+      nav.site a { text-decoration: none; color: var(--mut); display: inline-block; padding: 10px 0; }
+      nav.site a:hover { color: var(--ink); }
+      nav.site a[aria-current] { color: var(--ink); border-bottom: 1px solid var(--shu); padding-bottom: 2px; }
+
+      /* 冒頭 */
+      .hero .wrap { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: center; gap: clamp(24px, 5vw, 72px); padding-block: clamp(40px, 7vw, 96px) clamp(56px, 8vw, 104px); }
+      .kicker { font-size: 14px; color: var(--mut); display: flex; gap: 10px; align-items: center; margin-bottom: 28px; }
+      .kicker i { display: inline-block; width: 28px; height: 1px; background: var(--shu); flex: none; }
+      .hero h1 { font-size: clamp(40px, 5vw, 68px); line-height: 1.12; letter-spacing: 0.04em; }
+      .hero h1 span { display: block; white-space: nowrap; }
+      .lead { margin-top: 30px; font-size: clamp(16px, 1.5vw, 18px); line-height: 2; max-width: 34em; color: #ddd6c9; }
+      .figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--rule); margin: 36px 0 0; }
+      .figures div { padding: 16px 16px 0 0; }
+      .figures div + div { border-left: 1px solid var(--line); padding-left: 22px; }
+      .figures dt { font-size: 13px; color: var(--mut); }
+      .figures dd { margin: 4px 0 0; font-family: var(--serif); font-size: clamp(26px, 2.6vw, 34px); line-height: 1.25; }
+      .figures dd small { display: block; font-family: var(--sans); font-size: 13px; color: var(--mut); line-height: 1.7; margin-top: 8px; }
+      .asof { margin-top: 22px; font-size: 13px; color: var(--mut); }
+      .seal { margin: 0; width: 100%; max-width: 540px; justify-self: center; }
+      .seal svg { width: 100%; height: auto; display: block; overflow: visible; }
+      .seal figcaption { font-size: 13px; color: var(--mut); text-align: center; margin-top: 12px; }
+
+      /* 状態の印（トップページの菱形にそろえる） */
+      .st { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 14px; }
+      .st i { width: 11px; height: 11px; flex: none; display: inline-block; transform: rotate(45deg); border: 1px solid var(--mint); margin-inline: 2px; }
+      .done i { background: var(--mint); }
+      .usable i { background: radial-gradient(circle, var(--mint) 0 1.6px, transparent 2.2px); }
+      .dev i { background: var(--shu); border-color: var(--shu); box-shadow: 0 0 0 4px rgba(217, 71, 43, 0.2); }
+      .plan i { border: 1px dashed var(--plan); }
+      .st.done { color: var(--mint); }
+      .st.dev { color: var(--shu2); }
+      .st.plan { color: var(--mut); }
+      .st.usable { color: var(--ink); }
+
+      .key { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 clamp(20px, 3vw, 40px); border-top: 1px solid var(--rule); }
+      .key li { padding: 18px 0; border-bottom: 1px solid var(--line); }
+      .key p { margin-top: 6px; font-size: 14px; color: var(--mut); line-height: 1.8; }
+      .jump { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 28px 0 0; padding: 0; list-style: none; font-size: 14px; }
+      .jump a { display: inline-block; padding-block: 10px; color: var(--mut); }
+      .jump a:hover { color: var(--ink); }
+
+      /* 節の見出し（トップページと同じ形） */
+      .head { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: 24px clamp(24px, 5vw, 72px); align-items: end; margin-bottom: clamp(36px, 5vw, 64px); }
+      .head h2 { font-size: clamp(28px, 3.6vw, 44px); line-height: 1.3; }
+      .head h2 small { display: block; font-family: var(--sans); font-size: 14px; font-weight: 400; color: var(--shu2); letter-spacing: 0.08em; margin-bottom: 16px; }
+      .head p { color: #d4cdbf; max-width: 38em; }
+
+      /* 段階の台帳 */
+      .ledger { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+      .stage { display: grid; grid-template-columns: clamp(84px, 9vw, 120px) minmax(0, 1.35fr) 10.5rem minmax(0, 1.25fr); gap: 10px clamp(18px, 2.6vw, 36px); padding: clamp(24px, 3vw, 36px) 0; border-bottom: 1px solid var(--line); align-items: start; }
+      .num { font-family: var(--serif); font-size: clamp(40px, 4.6vw, 60px); line-height: 0.95; color: transparent; -webkit-text-stroke: 1px var(--mint); }
+      .stage.done .num { color: var(--ink); -webkit-text-stroke: 0; }
+      .stage.now .num { color: var(--shu2); -webkit-text-stroke: 0; }
+      .stage h3 { font-size: clamp(19px, 1.9vw, 22px); line-height: 1.5; }
+      .stage .what { margin-top: 8px; color: var(--body); font-size: 15px; }
+      .stage .dep { margin-top: 10px; font-size: 13px; color: var(--mut); }
+      .stage .when { display: block; font-size: 13px; color: var(--mut); margin-top: 6px; }
+      .stage .ev { font-size: 14px; color: var(--mut); line-height: 1.85; }
+      .stage .ev a { color: var(--ink); }
+
+      .sub { grid-column: 2 / -1; margin-top: 18px; border-top: 1px solid var(--line); }
+      .step { display: grid; grid-template-columns: 4.4rem minmax(0, 1.3fr) 10.5rem minmax(0, 1.25fr); gap: 6px clamp(18px, 2.6vw, 36px); padding: 16px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+      .step:last-child { border-bottom: 0; }
+      .step b { font-family: var(--serif); font-weight: 600; font-size: 18px; color: var(--ink); }
+      .step .tnote { display: block; font-size: 13px; color: var(--mut); margin-top: 2px; }
+      .ticks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 6px; }
+      .ticks span { width: 10px; height: 10px; transform: rotate(45deg); border: 1px solid var(--mint); }
+      .ticks span.y { background: var(--mint); }
+      .ticks span.n { border: 1px dashed var(--plan); }
+      .note { margin-top: 22px; font-size: 14px; color: var(--mut); line-height: 1.9; max-width: 62em; }
+
+      /* 一族 */
+      .family { background: var(--band); }
+      .tally { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--rule); margin-bottom: clamp(40px, 5vw, 72px); }
+      .tally > div { padding: 20px 18px 0 0; }
+      .tally > div + div { border-left: 1px solid var(--line); padding-left: 22px; }
+      .tally b { display: block; font-family: var(--serif); font-weight: 600; font-size: clamp(44px, 5.6vw, 72px); line-height: 1; margin: 14px 0 14px; color: var(--ink); }
+      .tally .dev b { color: var(--shu2); }
+      .pips { display: flex; flex-wrap: wrap; gap: 6px; }
+      .pips i { width: 8px; height: 8px; transform: rotate(45deg); border: 1px solid var(--mint); }
+      .done .pips i { background: var(--mint); }
+      .usable .pips i { background: radial-gradient(circle, var(--mint) 0 1px, transparent 1.6px); }
+      .dev .pips i { background: var(--shu); border-color: var(--shu); }
+      .plan .pips i { border: 1px dashed var(--plan); }
+
+      .layers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(40px, 5vw, 64px) clamp(28px, 4vw, 64px); }
+      .layer h3 { font-size: 22px; }
+      .layer > p { margin: 6px 0 14px; color: var(--mut); font-size: 14px; }
+      .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+      .rows li { display: grid; grid-template-columns: minmax(0, 1fr) 9.5rem; gap: 2px 18px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+      .rows .repo { font-size: 14.5px; color: var(--ink); text-decoration-color: var(--line); }
+      .rows .lang { font-family: var(--sans); }
+      .rows a.repo:hover { text-decoration-color: var(--shu2); }
+      .rows .role { grid-column: 1; font-size: 14px; color: var(--mut); line-height: 1.75; }
+      .rows .st { grid-column: 2; grid-row: 1 / span 2; align-self: start; font-size: 13.5px; flex-wrap: wrap; white-space: normal; }
+      .rows .adr { display: block; width: 100%; padding-left: 25px; font-size: 12.5px; color: var(--mut); line-height: 1.6; }
+      .rows .adr a { color: var(--mut); }
+
+      /* 約束しないこと */
+      .limits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(24px, 5vw, 72px); }
+      .limits li { padding: 22px 0 22px 32px; border-top: 1px solid var(--line); position: relative; color: var(--body); }
+      .limits li::before { content: ""; position: absolute; left: 2px; top: 35px; width: 14px; height: 1px; background: var(--shu); }
+      .limits li strong { display: block; color: var(--ink); font-weight: 600; margin-bottom: 4px; }
+      .limits li span { font-size: 15px; }
+
+      /* もとになった記録（トップページの資料一覧と同じ形） */
+      .read { background: var(--deep); }
+      .index { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+      .index li { border-bottom: 1px solid var(--line); }
+      .index a { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) auto; gap: 6px 32px; align-items: baseline; padding: 22px 0; text-decoration: none; }
+      .index a:hover .t { color: #fff; }
+      .index a:hover .go { color: var(--shu2); transform: translateX(4px); }
+      .index .t { font-family: var(--serif); font-size: clamp(19px, 2vw, 24px); font-weight: 600; }
+      .index .d { font-size: 14px; color: var(--mut); line-height: 1.8; }
+      .index .go { font-family: var(--mono); font-size: 14px; color: var(--mut); transition: transform 0.2s; }
+      @media (prefers-reduced-motion: reduce) { .index .go { transition: none; } }
+
+      footer { border-top: 1px solid var(--line); padding-block: 40px 56px; font-size: 13px; color: var(--mut); }
+      footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 32px; }
+      footer ul { display: flex; flex-wrap: wrap; gap: 0 20px; list-style: none; margin: 0; padding: 0; }
+      footer ul a { display: inline-block; padding-block: 6px; }
+      footer p { max-width: 46em; line-height: 1.9; }
+
+      @media (max-width: 980px) {
+        .stage { grid-template-columns: clamp(72px, 10vw, 96px) minmax(0, 1fr) 10rem; }
+        .stage .ev { grid-column: 2 / -1; }
+        .step { grid-template-columns: 4rem minmax(0, 1fr) 10rem; }
+        .step .ev { grid-column: 2 / -1; }
+        .layers { grid-template-columns: minmax(0, 1fr); }
+      }
+      @media (max-width: 900px) {
+        .hero .wrap { grid-template-columns: minmax(0, 1fr); }
+        .seal { max-width: 420px; order: -1; margin-bottom: -8px; }
+        .head { grid-template-columns: minmax(0, 1fr); }
+        .key { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (max-width: 600px) {
+        body { font-size: 15px; }
+        nav.site ul { gap: 0 18px; }
+        .seal { max-width: 340px; }
+        .pips { gap: 3px; }
+        .pips i { width: 6px; height: 6px; }
+        .key { grid-template-columns: minmax(0, 1fr); }
+        .stage { grid-template-columns: 3.6rem minmax(0, 1fr); padding: 24px 0; }
+        .stage > .stat, .stage .ev { grid-column: 2; }
+        .num { font-size: 36px; }
+        .sub { grid-column: 1 / -1; }
+        .step { grid-template-columns: 3.6rem minmax(0, 1fr); }
+        .step > div, .step .ev { grid-column: 2; }
+        .tally { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .tally > div:nth-child(3) { border-left: 0; padding-left: 0; }
+        .tally > div:nth-child(n + 3) { border-top: 1px solid var(--line); margin-top: 20px; }
+        .rows li { grid-template-columns: minmax(0, 1fr); }
+        .rows .st { grid-column: 1; grid-row: auto; margin-top: 4px; }
+        .limits { grid-template-columns: minmax(0, 1fr); }
+        .index a { grid-template-columns: minmax(0, 1fr) auto; }
+        .index .d { grid-column: 1; grid-row: 2; }
+        .index .go { grid-row: 1 / 3; grid-column: 2; align-self: center; }
+        .figures dd { font-size: 28px; }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#main">本文へ移動</a>
+    <header class="top">
+      <div class="wrap">
+        <a class="mark" href="../../" aria-label="Sigil トップ">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="2" fill="#d9472b" /><circle cx="16" cy="16" r="8" fill="none" stroke="#f4efe4" stroke-width="1.6" /><path d="M16 6v20M6 16h20" stroke="#f4efe4" stroke-width="1.2" /></svg>
+          Sigil
+        </a>
+        <nav class="site" aria-label="サイト内の資料">
+          <ul>
+            <li><a href="../../">トップ</a></li>
+            <li><a href="../trust/">信頼性</a></li>
+            <li><a href="./" aria-current="page">ロードマップ</a></li>
+            <li><a href="../defense/">防衛・安全保障</a></li>
+            <li><a href="../en/" hreflang="en" lang="en">English</a></li>
+            <li><a href="https://github.com/goodnasubi/sigil">GitHub</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="title">
+        <div class="wrap">
+          <div>
+            <p class="kicker"><i></i>Sigil ロードマップ</p>
+            <h1 id="title"><span>一段ずつ、</span><span>記録どおりに。</span></h1>
+            <p class="lead">Sigil は、AI に任せる範囲を人間が仕様と上限で決めるための、プログラミング言語と開発基盤です。段階 P0〜P7 の進み具合と、言語の上に積む一族 32 リポジトリの状態を、リポジトリの記録からまとめました。終わる時期の見通しは書いていません。</p>
+            <dl class="figures">
+              <div>
+                <dt>段階 P0〜P7</dt>
+                <dd>3 段階が完了<small>P0・P1・P2 が完了。P3 と P6 が開発中です。</small></dd>
+              </div>
+              <div>
+                <dt>一族のリポジトリ</dt>
+                <dd>32<small>完了 16・使える状態 7・開発中 3・計画のみ 6</small></dd>
+              </div>
+            </dl>
+            <p class="asof">2026 年 12 月 13 日（日本時間）に main ブランチの記録で確かめました。一族の状態は構成図の 12 月 12 日時点の記録です。</p>
+          </div>
+          <figure class="seal">
+            <svg viewBox="-30 -30 460 460" role="img" aria-labelledby="seal-t seal-d">
+              <title id="seal-t">段階 P0〜P7 の依存関係と状態</title>
+              <desc id="seal-d">円周に 8 つの段階を置き、ADR 0005 の決定 2 にある前提の関係を線で結んだ図。P0・P1・P2 は完了、P4・P5 は使える状態、P3・P6 は開発中、P7 は計画のみ。</desc>
+              <g fill="none" stroke="#9fd6c1" stroke-width="1">
+                <circle cx="200" cy="200" r="214" opacity=".3"/>
+                <circle cx="200" cy="200" r="176" opacity=".9"/>
+                <circle cx="200" cy="200" r="168" opacity=".4"/>
+                <circle cx="200" cy="200" r="150" opacity=".22"/>
+                <circle cx="200" cy="200" r="104" opacity=".45" stroke-dasharray="2 6"/>
+              </g>
+              <g stroke="#9fd6c1" stroke-width="1.1" opacity=".7">
+                <line x1="306.07" y1="93.93" x2="200.00" y2="50.00"/>
+                <line x1="350.00" y1="200.00" x2="306.07" y2="93.93"/>
+                <line x1="306.07" y1="306.07" x2="200.00" y2="50.00"/>
+                <line x1="200.00" y1="350.00" x2="306.07" y2="93.93"/>
+                <line x1="93.93" y1="306.07" x2="306.07" y2="93.93"/>
+                <line x1="93.93" y1="306.07" x2="200.00" y2="350.00"/>
+                <line x1="50.00" y1="200.00" x2="200.00" y2="50.00"/>
+                <line x1="93.93" y1="93.93" x2="306.07" y2="93.93"/>
+                <line x1="93.93" y1="93.93" x2="350.00" y2="200.00"/>
+              </g>
+              <rect x="191.50" y="41.50" width="17" height="17" transform="rotate(45 200.00 50.00)" fill="#9fd6c1" stroke="#9fd6c1"/>
+              <rect x="297.57" y="85.43" width="17" height="17" transform="rotate(45 306.07 93.93)" fill="#9fd6c1" stroke="#9fd6c1"/>
+              <rect x="341.50" y="191.50" width="17" height="17" transform="rotate(45 350.00 200.00)" fill="#9fd6c1" stroke="#9fd6c1"/>
+              <rect x="292.57" y="292.57" width="27" height="27" transform="rotate(45 306.07 306.07)" fill="#d9472b" opacity=".22"/><rect x="297.57" y="297.57" width="17" height="17" transform="rotate(45 306.07 306.07)" fill="#d9472b" stroke="#d9472b"/>
+              <rect x="191.50" y="341.50" width="17" height="17" transform="rotate(45 200.00 350.00)" fill="#0f131a" stroke="#9fd6c1" stroke-width="1.6"/><circle cx="200.00" cy="350.00" r="3" fill="#9fd6c1"/>
+              <rect x="85.43" y="297.57" width="17" height="17" transform="rotate(45 93.93 306.07)" fill="#0f131a" stroke="#9fd6c1" stroke-width="1.6"/><circle cx="93.93" cy="306.07" r="3" fill="#9fd6c1"/>
+              <rect x="36.50" y="186.50" width="27" height="27" transform="rotate(45 50.00 200.00)" fill="#d9472b" opacity=".22"/><rect x="41.50" y="191.50" width="17" height="17" transform="rotate(45 50.00 200.00)" fill="#d9472b" stroke="#d9472b"/>
+              <rect x="85.43" y="85.43" width="17" height="17" transform="rotate(45 93.93 93.93)" fill="#0f131a" stroke="#7d8696" stroke-dasharray="3 3"/>
+              <g fill="#efe9dd" font-family="Hiragino Mincho ProN,Yu Mincho,Noto Serif JP,serif" font-size="19" font-weight="600" text-anchor="middle" dominant-baseline="central">
+                <text x="200" y="4">P0</text>
+                <text x="339" y="61">P1</text>
+                <text x="392" y="200">P2</text>
+                <text x="339" y="339">P3</text>
+                <text x="200" y="396">P4</text>
+                <text x="61" y="339">P5</text>
+                <text x="8" y="200">P6</text>
+                <text x="61" y="61">P7</text>
+              </g>
+              <g transform="rotate(-4 200 200)">
+                <rect x="158" y="158" width="84" height="84" rx="5" fill="#d9472b"/>
+                <rect x="166" y="166" width="68" height="68" rx="2" fill="none" stroke="#f4efe4" stroke-width="1.6"/>
+                <text x="200" y="219" text-anchor="middle" font-family="Hiragino Mincho ProN,Yu Mincho,Noto Serif JP,serif" font-size="50" font-weight="600" fill="#f4efe4">道</text>
+              </g>
+            </svg>
+            <figcaption>線は ADR 0005 の前提の関係。印の形が状態を表します。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="band" aria-labelledby="stages-h" id="stages">
+        <div class="wrap">
+          <div class="head">
+            <h2 id="stages-h"><small>段階 P0〜P7</small>三段を終え、<br />P3 と P6 へ。</h2>
+            <p>段階の順序と内容は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md">ADR 0005</a> の決定 2 によります。P0〜P3 はこのリポジトリ（言語と標準ライブラリ）で、P4 以降はそれぞれ別のリポジトリで、Sigil で書くアプリケーションとして開発します。各段階の範囲は、その段階に入るときに ADR で決めます。</p>
+          </div>
+
+          <ul class="key" aria-label="状態の見方">
+            <li><span class="st done"><i></i>完了</span><p>完了の記録がある。段階なら完了条件の達成を記録済み、部品なら計画した全段の実装が完了。</p></li>
+            <li><span class="st usable"><i></i>使える状態</span><p>計画した実装は済んで使えるが、段階としての完了の記録はない、または改良・連携の作業が残っている。</p></li>
+            <li><span class="st dev"><i></i>開発中</span><p>設計が決まり、実装が途中まで進んでいる。</p></li>
+            <li><span class="st plan"><i></i>計画のみ</span><p>計画（または長期目標）とリポジトリの作成までで、実装はまだない。</p></li>
+          </ul>
+          <ul class="jump" aria-label="このページの節">
+            <li><a href="#p3">P3 の内訳</a></li>
+            <li><a href="#family">一族の部品群</a></li>
+            <li><a href="#terms">このページが約束しないこと</a></li>
+            <li><a href="#sources">もとになった記録</a></li>
+          </ul>
+
+          <div style="margin-top: clamp(32px, 4vw, 48px)">
+          <ol class="ledger">
+            <li class="stage done">
+              <div class="num">P0</div>
+              <div>
+                <h3>言語の核</h3>
+                <p class="what">コンパイラ（ネイティブ出力）、型・所有権・効果・契約の検査、仕様の抽出と表示、標準ライブラリの最小部分、言語サーバー</p>
+                <p class="dep">前提：なし</p>
+              </div>
+              <div class="stat"><span class="st done"><i></i>完了</span><span class="when">2026-10-26</span></div>
+              <p class="ev"><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0006-p0-scope-and-bootstrap.md">ADR 0006</a> の「M6 の完了条件の充足と P0 の完了」</p>
+            </li>
+            <li class="stage done">
+              <div class="num">P1</div>
+              <div>
+                <h3>サーバーと Docker コンテナでのリリース（G5）、Spring の置き換え（G10）</h3>
+                <p class="what">HTTP サーバーのライブラリ、サーバーアプリケーションのフレームワーク（ルーティング・設定・入力検証・データベース接続・認証）、Docker で動くコンテナイメージを作る道具</p>
+                <p class="dep">前提：P0</p>
+              </div>
+              <div class="stat"><span class="st done"><i></i>完了</span><span class="when">2026-11-16</span></div>
+              <p class="ev"><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0018-p1-scope.md">ADR 0018</a> の「P1 完了条件の達成記録」（10 項目すべて完了、<a href="https://github.com/goodnasubi/sigil/pull/542">PR #542</a>）。外部公開する前に行う対策（<a href="https://github.com/goodnasubi/sigil/issues/659">Issue #659</a>）は未了で、外部公開の検討を再開した時点で着手すると記録されています。</p>
+            </li>
+            <li class="stage done">
+              <div class="num">P2</div>
+              <div>
+                <h3>Web フルスタック（Java・React・Node.js・G1）と IDE（G8）</h3>
+                <p class="what">WebAssembly / JavaScript 出力、UI の記述モデル、フロントとサーバーをまとめて書くフレームワーク、IDE（Sigil で書く Web アプリとして実装）</p>
+                <p class="dep">前提：P1</p>
+              </div>
+              <div class="stat"><span class="st done"><i></i>完了</span><span class="when">2026-12-11 宣言</span></div>
+              <p class="ev"><a href="https://github.com/goodnasubi/sigil/blob/main/docs/p2-completion-check.md">P2 完了条件の検証記録</a>（<a href="https://github.com/goodnasubi/sigil/pull/1092">PR #1092</a>）。完了条件のうち一部の項目を「既知の限界」として明示したうえでの宣言です。範囲は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0038-p2-scope.md">ADR 0038</a>。</p>
+            </li>
+            <li class="stage now" id="p3">
+              <div class="num">P3</div>
+              <div>
+                <h3>Python の置き換え（G2）と Python 連携</h3>
+                <p class="what">すぐ実行できる実行形態（スクリプト実行・対話実行）、Python からの呼び出し</p>
+                <p class="dep">前提：P0</p>
+              </div>
+              <div class="stat"><span class="st dev"><i></i>開発中</span></div>
+              <p class="ev">範囲は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0095-p3-scope.md">ADR 0095</a>。P3 の完了条件（ADR 0095 決定 4）はまだ満たしていません。</p>
+              <div class="sub" role="group" aria-label="P3 の内訳">
+                <div class="step">
+                  <b>P3-1</b>
+                  <p>スクリプト実行<span class="tnote">（実行指定行・引数・標準入出力・終了コード・効果の許可）</span></p>
+                  <div><div class="ticks" aria-hidden="true"><span class="y"></span><span class="y"></span><span class="y"></span><span class="y"></span></div><span class="tnote">実装段 4 段すべてマージ済み</span></div>
+                  <p class="ev"><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0096-p3-1-script-run.md">ADR 0096</a>。段 P3-1a〜P3-1d（入口・終了コード・<code>--allow</code>・速さの測定）。</p>
+                </div>
+                <div class="step">
+                  <b>P3-2</b>
+                  <p>対話実行 <code>sigil repl</code><span class="tnote">（定義と式の評価、失敗した入力でセッションが変わらないこと、値と所有権の保持）</span></p>
+                  <div><div class="ticks" aria-hidden="true"><span class="y"></span><span class="y"></span><span class="y"></span><span class="y"></span><span class="y"></span></div><span class="tnote">実装段 5 段すべてマージ済み</span></div>
+                  <p class="ev"><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0097-p3-2-repl.md">ADR 0097</a>。段 P3-2a・P3-2b・P3-2c0・P3-2c・P3-2d。入力ごとの固定費は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0098-repl-per-input-cost-and-check-reuse.md">ADR 0098</a>。</p>
+                </div>
+                <div class="step">
+                  <b>P3-3</b>
+                  <p>Python からの呼び出し<span class="tnote">（共有ライブラリと生成した束縛。境界での検査、効果の既定拒否）</span></p>
+                  <div><div class="ticks" aria-hidden="true"><span class="y"></span><span class="y"></span><span class="n"></span><span class="n"></span><span class="n"></span></div><span class="tnote">5 段のうち 2 段がマージ済み</span></div>
+                  <p class="ev"><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0099-p3-3-python.md">ADR 0099</a>（状態は提案）。P3-3a（生成前検査）と P3-3b（共有ライブラリと子プロセス隔離。最初は Int の関数）がマージ済み。P3-3c（値と契約）・P3-3d（効果）・P3-3e（適合：<code>sigil run</code> との一致）はまだです。</p>
+                </div>
+              </div>
+            </li>
+            <li class="stage usable">
+              <div class="num">P4</div>
+              <div>
+                <h3>データベース（G3）・リポジトリ管理（G4）</h3>
+                <p class="what">Sigil で書いたアプリケーションとして、別リポジトリで実装</p>
+                <p class="dep">前提：P1</p>
+              </div>
+              <div class="stat"><span class="st usable"><i></i>使える状態</span><span class="when">別リポジトリ</span></div>
+              <p class="ev">範囲は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0044-p4-scope.md">ADR 0044</a>〜<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0048-p4-4-repository-transfer-and-hosting.md">0048</a>。<a href="https://github.com/goodnasubi/sigil-db">sigil-db</a> と <a href="https://github.com/goodnasubi/sigil-git">sigil-git</a> はどちらも計画した実装が済んだ「使える状態」。段階としての完了の記録はありません。</p>
+            </li>
+            <li class="stage usable">
+              <div class="num">P5</div>
+              <div>
+                <h3>コンテナ管理（G6）</h3>
+                <p class="what">コンテナの実行・配置を管理する仕組み</p>
+                <p class="dep">前提：P1・P4</p>
+              </div>
+              <div class="stat"><span class="st usable"><i></i>使える状態</span><span class="when">別リポジトリ</span></div>
+              <p class="ev">範囲は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0053-p5-container-management.md">ADR 0053</a>。<a href="https://github.com/goodnasubi/sigil-container">sigil-container</a> は「使える状態」。OS の仕組みを使う実行方式・マイクロ VM・複数ノード対応などは後続として挙がっているだけで、範囲は未決定です。</p>
+            </li>
+            <li class="stage now">
+              <div class="num">P6</div>
+              <div>
+                <h3>OS（G7）</h3>
+                <p class="what">OS 本体（ハードウェアの上で直接動く）、ESXi 上の仮想マシンで動く形</p>
+                <p class="dep">前提：P0、ADR 0003 の改訂</p>
+              </div>
+              <div class="stat"><span class="st dev"><i></i>開発中</span><span class="when">別リポジトリ</span></div>
+              <p class="ev">範囲は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0054-p6-os.md">ADR 0054</a>。<a href="https://github.com/goodnasubi/sigil-os">sigil-os</a> は開発中で、起動まわりの作業を進めています。汎用 OS の <a href="https://github.com/goodnasubi/sigil-polis-os">sigil-polis-os</a> は計画のみです。</p>
+            </li>
+            <li class="stage plan">
+              <div class="num">P7</div>
+              <div>
+                <h3>ブラウザ（G9）</h3>
+                <p class="what">HTML・CSS の表示、JavaScript の実行、Sigil の WebAssembly 出力の実行</p>
+                <p class="dep">前提：P1・P2（P3〜P6 と並行して進められる）</p>
+              </div>
+              <div class="stat"><span class="st plan"><i></i>計画のみ</span><span class="when">別リポジトリ</span></div>
+              <p class="ev">長期目標として ADR 0005 にあり、範囲を決める ADR はまだありません。<a href="https://github.com/goodnasubi/sigil-mirror-pane">sigil-mirror-pane</a> はリポジトリ作成済みで、計画のみです。</p>
+            </li>
+          </ol>
+          </div>
+          <p class="note">P4〜P7 の状態は、<a href="../architecture-diagram.html">構成図</a>に記録された 2026 年 12 月 12 日時点のものです。P3 の「実装段はすべてマージ済み」は、ADR に挙げた実装段の Pull Request がすべてマージされたことを指します。P3 全体の完了は、P3-1〜P3-3 がそろって ADR 0095 の完了条件を満たしたときに記録されます。</p>
+        </div>
+      </section>
+
+      <section class="band family" aria-labelledby="family-h" id="family">
+        <div class="wrap">
+          <div class="head">
+            <h2 id="family-h"><small>一族の部品群</small>一族 32、<br />うち 23 が使える。</h2>
+            <p>Sigil 本体を土台に、Sigil で書く部品を別々のリポジトリで開発しています。数と状態は<a href="../architecture-diagram.html">構成図</a>の 2026 年 12 月 12 日時点の記録です。各部品の設計判断は、このリポジトリか各リポジトリの ADR にあります。</p>
+          </div>
+
+          <div class="tally" role="list" aria-label="状態ごとのリポジトリ数">
+            <div class="done" role="listitem"><span class="st done"><i></i>完了</span><b>16</b><span class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+            <div class="usable" role="listitem"><span class="st usable"><i></i>使える状態</span><b>7</b><span class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+            <div class="dev" role="listitem"><span class="st dev"><i></i>開発中</span><b>3</b><span class="pips" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <div class="plan" role="listitem"><span class="st plan"><i></i>計画のみ</span><b>6</b><span class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+          </div>
+
+          <div class="layers">
+            <div class="layer">
+              <h3>第 1 層　土台</h3>
+              <p>言語・データベース・Git・コンテナ・OS。6 リポジトリ。</p>
+              <ul class="rows">
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil">sigil</a><span class="role">言語と標準ライブラリ（このリポジトリ）</span><span class="st dev"><i></i>開発中<span class="adr">ADR 0001〜</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-db">sigil-db</a><span class="role">データベース（組み込みと、PostgreSQL の通信方式で話すサーバー）</span><span class="st usable"><i></i>使える状態<span class="adr">ADR 0045・0046</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-git">sigil-git</a><span class="role">Git の実装（リポジトリ管理）</span><span class="st usable"><i></i>使える状態<span class="adr">ADR 0047・0048</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-container">sigil-container</a><span class="role">コンテナの実行基盤</span><span class="st usable"><i></i>使える状態<span class="adr">ADR 0053</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-os">sigil-os</a><span class="role">OS 本体（信頼基盤を小さく保つ）</span><span class="st dev"><i></i>開発中<span class="adr">ADR 0054</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-polis-os">sigil-polis-os</a><span class="role">汎用 OS（製品名 Machi。sigil-os が対象外とした機器対応・互換性・GUI を担う）</span><span class="st plan"><i></i>計画のみ<span class="adr">ADR 未起草</span></span></li>
+              </ul>
+            </div>
+
+            <div class="layer">
+              <h3>第 2 層　言語側への追加</h3>
+              <p>部品群の前提として、言語 sigil の標準ライブラリに追加したもの。リポジトリの数には含みません。</p>
+              <ul class="rows">
+                <li><span class="repo lang">UDP ソケット</span><span class="role">sigil-atlas-dns と sigil-hourglass-time の前提</span><span class="st usable"><i></i>使える状態<span class="adr"><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0057-udp-sockets.md">ADR 0057</a></span></span></li>
+                <li><span class="repo lang">TLS 1.3 向けの暗号部品</span><span class="role">sigil-shield-tls の前提</span><span class="st usable"><i></i>使える状態<span class="adr"><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0058-tls13-crypto-primitives.md">ADR 0058</a></span></span></li>
+              </ul>
+            </div>
+
+            <div class="layer">
+              <h3>第 3 層　バックエンド部品</h3>
+              <p>Web サーバーを中心に、サーバー側の部品。9 リポジトリ。</p>
+              <ul class="rows">
+                <li><a class="repo" href="https://github.com/goodnasubi/sigix">sigix</a><span class="role">Web サーバー・リバースプロキシ（一族の中心）</span><span class="st usable"><i></i>使える状態<span class="adr">ADR 0056</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-atlas-dns">sigil-atlas-dns</a><span class="role">DNS サーバー</span><span class="st done"><i></i>完了<span class="adr">ADR 0073</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-shield-tls">sigil-shield-tls</a><span class="role">TLS 終端と証明書の管理</span><span class="st done"><i></i>完了<span class="adr">ADR 0063</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-aegis-waf">sigil-aegis-waf</a><span class="role">Web アプリケーション・ファイアウォール</span><span class="st done"><i></i>完了<span class="adr">ADR 0068</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-rune-auth">sigil-rune-auth</a><span class="role">認証・トークン発行・セッション管理</span><span class="st usable"><i></i>使える状態<span class="adr">ADR 0060</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-summon-functions">sigil-summon-functions</a><span class="role">サーバーレス関数の実行環境</span><span class="st done"><i></i>完了<span class="adr">ADR 0069</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-stash-kv">sigil-stash-kv</a><span class="role">key-value ストア・キャッシュ</span><span class="st usable"><i></i>使える状態<span class="adr">ADR 0059</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-herald-queue">sigil-herald-queue</a><span class="role">メッセージキュー</span><span class="st done"><i></i>完了<span class="adr">ADR 0066</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-raven-mail">sigil-raven-mail</a><span class="role">メール配信</span><span class="st done"><i></i>完了<span class="adr">ADR 0071</span></span></li>
+              </ul>
+            </div>
+
+            <div class="layer">
+              <h3>第 4 層　横断する役割・セキュリティと信頼</h3>
+              <p>全部品と横断的につながる監視・運用・信頼の部品。9 リポジトリ。</p>
+              <ul class="rows">
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-argus-observe">sigil-argus-observe</a><span class="role">ログ・メトリクスの監視と収集</span><span class="st done"><i></i>完了<span class="adr">ADR 0067</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-orchestra">sigil-orchestra</a><span class="role">全部品を統合制御するダッシュボード</span><span class="st done"><i></i>完了<span class="adr">ADR 0072</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-hourglass-time">sigil-hourglass-time</a><span class="role">時刻同期</span><span class="st done"><i></i>完了<span class="adr">ADR 0074</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-vigil-ops">sigil-vigil-ops</a><span class="role">障害時の復旧運用（段階制の自律運用）</span><span class="st done"><i></i>完了<span class="adr">ADR 0079</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-anima-llm">sigil-anima-llm</a><span class="role">自律運用の判断を担う自前の LLM 接続層</span><span class="st done"><i></i>完了<span class="adr">ADR 0070</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-seer-preempt">sigil-seer-preempt</a><span class="role">自分たちのコードの先回り監査</span><span class="st done"><i></i>完了<span class="adr">ADR 0077</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-beacon-intel">sigil-beacon-intel</a><span class="role">脅威情報の共有網</span><span class="st done"><i></i>完了<span class="adr">ADR 0078</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-forge-attest">sigil-forge-attest</a><span class="role">ビルド成果物の署名と検証</span><span class="st done"><i></i>完了<span class="adr">ADR 0076</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-kura-vault">sigil-kura-vault</a><span class="role">AI に秘密を見せず、許可された操作だけを代行する実行金庫（製品名 Kura）</span><span class="st plan"><i></i>計画のみ<span class="adr">実装前</span></span></li>
+              </ul>
+            </div>
+
+            <div class="layer">
+              <h3>第 5 層　アプリケーション・ツール</h3>
+              <p>一族の部品の上に作るアプリケーションと道具。8 リポジトリ。</p>
+              <ul class="rows">
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-atelier-desk">sigil-atelier-desk</a><span class="role">IDE（G8。仕様表示・仕様差分・検証結果と、第 2 フェーズ「工房化」）</span><span class="st usable"><i></i>使える状態<span class="adr">ADR 0081・0083</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-lantern-stream">sigil-lantern-stream</a><span class="role">動画配信</span><span class="st done"><i></i>完了<span class="adr">ADR 0080</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-agora-post">sigil-agora-post</a><span class="role">SNS</span><span class="st done"><i></i>完了<span class="adr">ADR 0082</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-relay-mesh">sigil-relay-mesh</a><span class="role">民生防災・オフライン状況共有（製品名 Relay）。実装順序 1〜4 は完了、通信媒体・鍵配布・画面などの運用部分は未実装</span><span class="st dev"><i></i>開発中<span class="adr">同リポジトリの ADR 0001</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-mirror-pane">sigil-mirror-pane</a><span class="role">Web ブラウザ（製品名 Kagami、段階 P7）</span><span class="st plan"><i></i>計画のみ<span class="adr">ADR 未起草</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-sumitsubo-line">sigil-sumitsubo-line</a><span class="role">CAD 部品（製品名 Sumitsubo）</span><span class="st plan"><i></i>計画のみ<span class="adr">ADR 確定・未実装</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-karakuri-stage">sigil-karakuri-stage</a><span class="role">2D キャラクターアニメーション（製品名 Karakuri）</span><span class="st plan"><i></i>計画のみ<span class="adr">段 0 の ADR 起草中</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-kugutsu-puppet">sigil-kugutsu-puppet</a><span class="role">3D キャラクター・シーン制作（製品名 Kugutsu）</span><span class="st plan"><i></i>計画のみ<span class="adr">段 0 の ADR 確定・未実装</span></span></li>
+              </ul>
+            </div>
+          </div>
+          <p class="note">各部品の最新の状態や残りの作業は、それぞれのリポジトリで確かめてください。</p>
+        </div>
+      </section>
+
+      <section class="band" aria-labelledby="terms-h" id="terms">
+        <div class="wrap">
+          <div class="head">
+            <h2 id="terms-h"><small>このページが約束しないこと</small>時期は約束しない。</h2>
+            <p>まだ終わっていないことを、終わったように読めないようにするための断り書きです。信頼性の根拠は <a href="../trust/">信頼性とガバナンス</a> にまとめています。</p>
+          </div>
+          <ul class="limits">
+            <li><strong>終わる時期は書いていません</strong><span>まだ終わっていない段階・部品の時期は示しません。各段階の範囲は、その段階に入るときに ADR で決めます（ADR 0005「規模についての注記」）。</span></li>
+            <li><strong>「完了」は同じ広さを意味しません</strong><span>記録された計画の範囲の実装が済んだことを指します。置き換えの対象（PostgreSQL・Git・Kubernetes・Linux・Chromium など）と同じ機能の広さに達したことは意味しません。</span></li>
+            <li><strong>外部公開の前の対策が残っています</strong><span>外部公開する前に行う対策（<a href="https://github.com/goodnasubi/sigil/issues/659">Issue #659</a>）は未了です。</span></li>
+            <li><strong>認証・第三者監査はありません</strong><span>どの段階・部品の完了も、第三者による監査や認証を受けたことを意味しません。</span></li>
+            <li><strong>状態は記録した時点のものです</strong><span>このページは 2026 年 12 月 13 日に確かめた記録に基づきます。食い違いがあれば、main ブランチの記録が正です。</span></li>
+            <li><strong>設計が提案の段階のものがあります</strong><span>P3-3 の設計（ADR 0099）は提案の段階で、実装は 5 段のうち 2 段（P3-3a・P3-3b）までマージ済みです。</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="band read" aria-labelledby="sources-h" id="sources">
+        <div class="wrap">
+          <div class="head">
+            <h2 id="sources-h"><small>もとになった記録</small>記録で確かめる。</h2>
+            <p>このページの事実は、すべて次の記録から取っています。</p>
+          </div>
+          <ul class="index">
+            <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md"><span class="t">ADR 0005 長期目標と段階計画</span><span class="d">G1〜G10 の長期目標と、段階 P0〜P7 の順序・内容・前提。</span><span class="go" aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/p2-completion-check.md"><span class="t">P2 完了条件の検証記録</span><span class="d">P2 の完了条件ごとの確認と、既知の限界。</span><span class="go" aria-hidden="true">↗</span></a></li>
+            <li><a href="../architecture-diagram.html"><span class="t">Sigil 一族の構成図</span><span class="d">32 リポジトリの層とつながり、各部品の状態。</span><span class="go" aria-hidden="true">→</span></a></li>
+            <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/README.md"><span class="t">設計判断の記録（ADR）の一覧</span><span class="d">選んだ案と選ばなかった案、その理由。</span><span class="go" aria-hidden="true">↗</span></a></li>
+            <li><a href="../trust/"><span class="t">信頼性とガバナンス</span><span class="d">人間の統制、安全上限、供給網、テストと CI、未認証の事項。</span><span class="go" aria-hidden="true">→</span></a></li>
+            <li><a href="https://github.com/goodnasubi/sigil"><span class="t">GitHub リポジトリ</span><span class="d">ソース、README、Issue と Pull Request。</span><span class="go" aria-hidden="true">↗</span></a></li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <ul>
+          <li><a href="../../">トップ</a></li>
+          <li><a href="../trust/">信頼性</a></li>
+          <li><a href="../defense/">防衛・安全保障</a></li>
+          <li><a href="../en/" hreflang="en" lang="en">English</a></li>
+          <li><a href="https://github.com/goodnasubi/sigil">GitHub</a></li>
+        </ul>
+        <p>Sigil は開発中のプログラミング言語です。このページの記述は 2026 年 12 月 13 日（日本時間）時点の main ブランチの記録に基づきます。MIT License。</p>
+      </div>
+    </footer>
+  </body>
+</html>

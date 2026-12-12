@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>防衛・安全保障のソフトウェア基盤に Sigil ができること（非公式の提案）| Sigil</title>
+    <meta name="description" content="高市内閣が決めた防衛・安全保障とサイバーセキュリティの方針（2025年10月の所信表明、2026年7月閣議決定の骨太方針2026）と、AI が書いたコードを実行前に検証するプログラミング言語 Sigil が交わる点を、公式資料へのリンク付きで整理した非公式の提案ページです。" />
+    <link rel="canonical" href="https://goodnasubi.github.io/sigil/docs/defense/" />
+    <link rel="icon" href="data:," />
+
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:site_name" content="Sigil" />
+    <meta property="og:title" content="防衛・安全保障のソフトウェア基盤に Sigil ができること（非公式の提案）" />
+    <meta property="og:description" content="防衛力の変革、サイバーセキュリティ、防衛産業の技術基盤という公式方針に対し、AI 生成コードを実行前に検証する言語 Sigil が貢献できる範囲と限界を、出典付きで整理しました。" />
+    <meta property="og:url" content="https://goodnasubi.github.io/sigil/docs/defense/" />
+    <meta property="og:image" content="https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg" />
+    <meta property="article:modified_time" content="2026-12-12T19:30:00+09:00" />
+    <meta name="twitter:card" content="summary" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "防衛・安全保障のソフトウェア基盤に Sigil ができること（非公式の提案）",
+        "description": "高市内閣が決めた防衛・安全保障とサイバーセキュリティの方針と、AI が書いたコードを実行前に検証するプログラミング言語 Sigil が交わる点を、公式資料へのリンク付きで整理した非公式の提案ページ。",
+        "inLanguage": "ja",
+        "datePublished": "2026-12-12",
+        "dateModified": "2026-12-12",
+        "url": "https://goodnasubi.github.io/sigil/docs/defense/",
+        "image": "https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg",
+        "keywords": ["防衛", "安全保障", "サイバーセキュリティ", "防衛産業", "防衛生産・技術基盤", "ソフトウェアサプライチェーン", "AI 生成コードの検証", "Sigil"],
+        "author": { "@type": "Organization", "name": "Sigil プロジェクト", "url": "https://github.com/goodnasubi/sigil" },
+        "publisher": { "@type": "Organization", "name": "Sigil プロジェクト", "url": "https://github.com/goodnasubi/sigil" },
+        "about": {
+          "@type": "SoftwareSourceCode",
+          "name": "Sigil",
+          "codeRepository": "https://github.com/goodnasubi/sigil",
+          "programmingLanguage": "Rust",
+          "license": "https://opensource.org/licenses/MIT"
+        },
+        "citation": [
+          { "@type": "CreativeWork", "name": "第219回国会 衆議院本会議 第2号 会議録（令和7年10月24日、内閣総理大臣所信表明演説）", "url": "https://www.shugiin.go.jp/internet/itdb_kaigiroku.nsf/html/kaigiroku/000121920251024002.htm" },
+          { "@type": "CreativeWork", "name": "経済財政運営と改革の基本方針2026（令和8年7月21日閣議決定）", "url": "https://www5.cao.go.jp/keizai-shimon/kaigi/cabinet/honebuto/2026/2026_basicpolicies_ja.pdf" },
+          { "@type": "CreativeWork", "name": "防衛省 三文書改定に向けた検討状況", "url": "https://www.mod.go.jp/j/policy/agenda/guideline/review/index.html" },
+          { "@type": "CreativeWork", "name": "防衛省 防衛力変革推進本部", "url": "https://www.mod.go.jp/j/policy/agenda/meeting/henkaku/index.html" }
+        ]
+      }
+    </script>
+
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f3f6fc;
+        --panel: #ffffff;
+        --ink: #17233c;
+        --muted: #51617e;
+        --line: #ccd7ea;
+        --blue: #1f4fd8;
+        --blue-soft: #e2eaff;
+        --green: #0b8a5f;
+        --green-soft: #dff4e9;
+        --amber: #9a5b00;
+        --amber-soft: #fdeeda;
+        --shadow: 0 10px 30px rgba(23, 35, 60, 0.10);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1220;
+          --panel: #141f36;
+          --ink: #e9effc;
+          --muted: #a3b4d4;
+          --line: #2a3a5c;
+          --blue: #7ea4ff;
+          --blue-soft: #1d2c52;
+          --green: #3ecf96;
+          --green-soft: #123527;
+          --amber: #f2b04a;
+          --amber-soft: #3a2a10;
+          --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Zen Kaku Gothic New", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
+        line-height: 1.75;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap { max-width: 880px; margin: 0 auto; padding: 28px 20px 64px; }
+      header.top { display: flex; gap: 18px; align-items: center; margin-bottom: 20px; }
+      header.top img { width: 72px; height: 72px; border-radius: 16px; flex: none; }
+      h1 { font-size: clamp(24px, 4.2vw, 32px); font-weight: 900; margin: 0; line-height: 1.35; }
+      h2 { font-size: 22px; margin: 44px 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+      h3 { font-size: 18px; margin: 28px 0 8px; }
+      a { color: var(--blue); }
+      p, li { font-size: 16px; }
+      .notice {
+        background: var(--amber-soft); border: 1px solid var(--amber); border-radius: 12px;
+        padding: 14px 18px; margin: 0 0 24px;
+      }
+      .notice strong { color: var(--amber); }
+      .panel {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+        padding: 16px 20px; box-shadow: var(--shadow); margin: 14px 0;
+      }
+      blockquote {
+        margin: 10px 0; padding: 8px 14px; border-left: 4px solid var(--blue);
+        background: var(--blue-soft); border-radius: 0 8px 8px 0;
+      }
+      blockquote cite { display: block; font-size: 13px; color: var(--muted); font-style: normal; margin-top: 4px; }
+      .tag {
+        display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px;
+        margin-right: 6px; vertical-align: 2px;
+      }
+      .done { background: var(--green-soft); color: var(--green); }
+      .future { background: var(--amber-soft); color: var(--amber); }
+      .pending { background: var(--blue-soft); color: var(--blue); }
+      table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 15px; }
+      th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+      th { background: var(--blue-soft); }
+      .muted { color: var(--muted); font-size: 14px; }
+      footer { margin-top: 48px; border-top: 1px solid var(--line); padding-top: 14px; }
+      code { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.92em; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <img src="../../sigil-logo-mint.jpg" alt="Sigil のロゴ" />
+        <h1>防衛・安全保障のソフトウェア基盤に Sigil ができること<br /><span class="muted">非公式の提案（2026年12月12日時点）</span></h1>
+      </header>
+
+      <div class="notice" role="note">
+        <p><strong>このページは非公式の提案です。</strong>Sigil プロジェクトが自ら作成したもので、首相官邸・内閣官房・防衛省・自衛隊その他の政府機関とは関係がありません。政府の後援・推薦・採用を受けた事実はなく、防衛用途での導入実績もありません。政策の記述は、下記「出典」に挙げた公式資料を 2026年12月12日に確認した内容に基づきます。</p>
+      </div>
+
+      <section>
+        <h2>要約</h2>
+        <p>高市内閣は、防衛力の抜本的な強化と「新しい戦い方」への適応を掲げ、2026年7月21日に閣議決定した骨太方針2026で、サイバーセキュリティの強化とソフトウェアの脆弱性への早期対応、防衛生産基盤の強化、リスクを管理した上での AI 活用を明記しました。</p>
+        <p>Sigil は、AI がコードを書き、人間は仕様だけをレビューすることを前提にしたプログラミング言語です。プログラムが「何をするか」（効果）を実行前に宣言させ、宣言と実際の動きが一致しなければコンパイルを通しません。この性質は、上の方針のうち次の 3 点と特に重なります。</p>
+        <ol>
+          <li><strong>脆弱性を作り込まないソフトウェア基盤</strong>（サイバーセキュリティ）</li>
+          <li><strong>AI が書いたコードを人間が統制する仕組み</strong>（リスクを管理した AI 活用）</li>
+          <li><strong>監査できる、依存の少ない技術基盤</strong>（防衛生産・技術基盤とサプライチェーン）</li>
+        </ol>
+        <p>一方、Sigil は開発中の言語であり、防衛分野の認証や運用実績はありません。下で、実装済みのことと将来像を分けて示します。</p>
+      </section>
+
+      <section>
+        <h2>1. 確認した公式の方針</h2>
+
+        <h3><span class="tag done">決定済み</span>所信表明演説（2025年10月24日）</h3>
+        <p>高市内閣総理大臣は第219回国会の所信表明演説で、次のように述べました（衆議院の会議録で確認）。</p>
+        <blockquote>国家安全保障戦略に定める対ＧＤＰ比二％水準について、補正予算と合わせて、今年度中に前倒しして措置を講じます。
+          <cite>第219回国会 衆議院本会議 第2号（令和7年10月24日）</cite></blockquote>
+        <blockquote>防衛力そのものである防衛生産基盤、技術基盤の強化、防衛力の中核である自衛官の処遇改善にも努めます。
+          <cite>同上</cite></blockquote>
+        <blockquote>また、来年中に三文書を改定することを目指し、検討を開始します。
+          <cite>同上</cite></blockquote>
+        <p>同じ演説は、ＡＩ・半導体、造船、量子、バイオ、航空・宇宙、サイバーセキュリティー等を「戦略分野」とし、投資促進・スタートアップ振興・研究開発などで支援するとしています。</p>
+
+        <h3><span class="tag done">閣議決定</span>経済財政運営と改革の基本方針2026（2026年7月21日）</h3>
+        <blockquote>新たな「国家安全保障戦略」、「国家防衛戦略」及び「防衛力整備計画」（以下「三文書」という。）の検討を加速し、５年以内に防衛力の変革を実現する。
+          <cite>経済財政運営と改革の基本方針2026</cite></blockquote>
+        <blockquote>データとＡＩの活用、無人アセット導入、反撃能力にも活用し得るスタンド・オフ防衛能力の強化等により、「新しい戦い方」に適応する。
+          <cite>同上（安全保障の強化）</cite></blockquote>
+        <blockquote>スタートアップの更なる活用を進めるとともに、国研・大学等への防衛研究基盤整備等を通じ、防衛力を支える研究開発を促進することで、最先端技術を迅速に取り込む。
+          <cite>同上（安全保障の強化）</cite></blockquote>
+        <blockquote>ＡＩ性能の高度化を踏まえ、重要インフラ事業者等のサイバーセキュリティを強化するとともに、ベンダによるソフトウェアの脆弱性に対する早期発見・対応能力を向上させる。
+          <cite>同上（経済安全保障の強化）</cite></blockquote>
+        <blockquote>改定「人工知能基本計画」等を踏まえ、リスクの適正な管理の下、ＡＩ開発・利活用を強化し、開かれたＡＩ主権を確立しながらＡＩ・データ基盤を整備する。
+          <cite>同上（脚注番号は省略）</cite></blockquote>
+
+        <h3><span class="tag pending">検討中</span>三文書の改定</h3>
+        <p>2026年12月12日の時点で、三文書の改定は決定していません。防衛省は「本年中に三文書を改定することを目指し検討を進めて」いるとし、検討資料「三文書改定に向けた検討状況」（2026年10月）と「今後の防衛力強化の方向性について」（2026年11月）を公開しています。これらの資料は、無人アセット、データ基盤と AI による意思決定の迅速化、宇宙・サイバー領域、防衛生産・技術基盤の強化、サプライチェーンの強靱化、戦場の教訓を装備に早く反映する短い開発サイクルなどを検討事項に挙げています。</p>
+        <p class="muted">このページでは、これらの検討資料の内容を決定済みの方針としては扱いません。首相官邸と内閣官房のウェブサイトは、このページの作成環境からは読めなかったため、官邸の演説ページの代わりに衆議院の会議録を出典にしています。</p>
+      </section>
+
+      <section>
+        <h2>2. Sigil の現状（実装済みと将来像）</h2>
+        <p>Sigil は、コードを AI が書いて保守し、人間は意図・事前条件・事後条件・効果からなる「仕様」だけをレビューするための言語です。処理系は Rust で書かれ、MIT ライセンスで公開しています。設計判断はすべて <a href="https://github.com/goodnasubi/sigil/tree/main/docs/decisions">ADR</a>（設計判断の記録）として日本語で公開しています。</p>
+        <table>
+          <thead><tr><th>項目</th><th>状態</th><th>内容</th></tr></thead>
+          <tbody>
+            <tr><td>効果の宣言と検査</td><td><span class="tag done">実装済み</span></td><td>関数ごとに <code>effects</code> を宣言し、コンパイラが推論した効果と完全に一致しなければエラーにする。宣言にない通信やファイル操作は起こせない（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0004-effects.md">ADR 0004</a>）。</td></tr>
+            <tr><td>実行時の許可（既定で拒否）</td><td><span class="tag done">実装済み</span></td><td>スクリプト実行では <code>--allow</code> で明示した効果だけを許し、指定のない効果は拒否する（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0096-p3-1-script-run.md">ADR 0096</a>）。</td></tr>
+            <tr><td>秘密情報の型</td><td><span class="tag done">実装済み</span></td><td>秘密値は <code>Secret</code> 型で扱い、表示・出力に使える型と区別する（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0024-crypto-primitives.md">ADR 0024</a>）。</td></tr>
+            <tr><td>メモリ安全性</td><td><span class="tag done">実装済み</span></td><td>所有権と借用の検査で、解放後の使用やデータ競合をコンパイル時に排除する（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0003-ownership-and-borrowing.md">ADR 0003</a>）。</td></tr>
+            <tr><td>信頼基盤の明示</td><td><span class="tag done">実装済み</span></td><td>検査を外せるのは宣言された信頼基盤のモジュールだけで、許可一覧の変更には所有者の承認が要る（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0016-trust-base-declaration.md">ADR 0016</a>）。</td></tr>
+            <tr><td>定数時間検査・ファジング・入力の上限</td><td><span class="tag done">実装済み</span></td><td>暗号部品の定数時間性の検査、HTTP・JSON・認証トークン等のファジング、DoS を防ぐ上限値の既定（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0020-p1-security-addendum.md">ADR 0020</a>）。</td></tr>
+            <tr><td>契約の静的証明</td><td><span class="tag done">一部実装</span></td><td>効果のない関数の整数・真偽値の契約に限って証明・反例の提示を行う。対象外は「未検証」と表示し、証明済みと偽らない（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0094-contract-prover-adoption.md">ADR 0094</a>）。</td></tr>
+            <tr><td>機械可読の仕様と診断</td><td><span class="tag done">実装済み</span></td><td><code>sigil spec</code> と <code>sigil check --json</code> で仕様と検査結果を JSON で取り出せる（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0019-m6-machine-spec-and-language-server.md">ADR 0019</a>）。</td></tr>
+            <tr><td>信頼できない入力の型レベル追跡</td><td><span class="tag future">将来像</span></td><td>汚染（taint）を型で追い、命令への流入を拒否する方針は決定済みだが、型としての実装はこれから（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0027-ai-era-security-design-principles.md">ADR 0027</a> 決定 1）。</td></tr>
+            <tr><td>成果物への署名と出所の検証</td><td><span class="tag done">部品は実装済み</span></td><td>別リポジトリ <a href="https://github.com/goodnasubi/sigil-forge-attest">sigil-forge-attest</a> で、署名・検証の核、鍵保管と CLI、依存チェックと CI 連携、観測と検証サービス、公開前の検証の 5 段を実装済み。外部公開の可否の判断と、Sigil 本体の配布物への適用はこれから（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0076-forge-attest.md">ADR 0076</a>）。</td></tr>
+            <tr><td>OS・組み込み対象</td><td><span class="tag future">将来像</span></td><td>OS 本体と組み込み対象は長期計画の段階 P6 で、物理的な動作には人間の承認境界を必須にする方針（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0054-p6-os.md">ADR 0054</a>、ADR 0027 決定 8）。</td></tr>
+          </tbody>
+        </table>
+        <p class="muted">言語の核（P0）、サーバー向けの実用化（P1、2026年11月に完了）、Web フルスタックと IDE（P2、2026年12月に完了を宣言）を終え、現在は Python の置き換えと連携（P3）を進めています。ネイティブコードの出力は現在 Linux x86-64 のみです。</p>
+      </section>
+
+      <section>
+        <h2>3. 公式方針と Sigil が交わる所</h2>
+
+        <div class="panel">
+          <h3>3-1. 脆弱性を作り込まないソフトウェア基盤（サイバーセキュリティ）</h3>
+          <p><strong>方針:</strong> 骨太方針2026は、AI の高度化を踏まえて重要インフラのサイバーセキュリティを強化し、ベンダによるソフトウェアの脆弱性の早期発見・対応能力を上げるとしています。所信表明はサイバーセキュリティーを戦略分野に挙げています。</p>
+          <p><strong>Sigil で今できること:</strong> 脆弱性を後から見つけるだけでなく、言語の規則で作り込めなくします。宣言にない通信・ファイル操作はコンパイルを通らず、秘密値は表示できず、メモリ破壊はコンパイル時に排除されます。検査結果は JSON で出るため、継続的な監査やツール連携に使えます。</p>
+          <p><strong>将来像:</strong> 信頼できない入力の型レベル追跡（SQL・コマンド等の組み立てへの流入を拒否）。</p>
+        </div>
+
+        <div class="panel">
+          <h3>3-2. AI が書いたコードを人間が統制する仕組み</h3>
+          <p><strong>方針:</strong> 骨太方針2026は「リスクの適正な管理の下」で AI の開発・利活用を強化するとし、防衛分野でもデータと AI の活用を明記しています。</p>
+          <p><strong>Sigil で今できること:</strong> AI がどれだけ速くコードを書いても、人間が確かめるのは仕様の一覧です。関数ごとの意図・前提・結果・効果が <code>sigil spec</code> で取り出され、コードがそれを満たすことは処理系が検査します。Sigil 自身の開発もこの形で進めており、実装した AI とは別系統の AI がレビューし、セキュリティに関わる変更には人間の承認を必須にしています。</p>
+          <p><strong>限界:</strong> 契約の静的証明は一部の式に限られ、それ以外は実行時検査です。仕様そのものが正しいかは人間の判断に残ります。</p>
+        </div>
+
+        <div class="panel">
+          <h3>3-3. 監査できる、依存の少ない技術基盤（防衛生産・技術基盤とサプライチェーン）</h3>
+          <p><strong>方針:</strong> 所信表明は防衛生産基盤・技術基盤の強化を掲げ、骨太方針2026はスタートアップの活用、サプライチェーンの強靱化を明記しています。</p>
+          <p><strong>Sigil で今できること:</strong> 処理系が直接依存する外部ライブラリは、版を固定したコード生成ライブラリ（Cranelift の 4 クレート）だけで、JSON や暗号部品も自前で実装しています。間接依存を含む全体は <code>Cargo.lock</code> に記録されています。ソースと設計判断はすべて公開され、日本語で読めます。依存の少なさと記録の公開は、供給網の監査と、国内で保守し続けられることの前提になります。</p>
+          <p><strong>次の段階:</strong> ビルド成果物への署名と依存の出所検証の部品（sigil-forge-attest）は実装済みで、Sigil 本体の配布物への適用はこれからです。</p>
+        </div>
+
+        <div class="panel">
+          <h3>3-4. 無人アセット・指揮統制の周辺（将来像のみ）</h3>
+          <p><strong>方針:</strong> 骨太方針2026は無人アセットの導入とデータ・AI の活用による「新しい戦い方」への適応を掲げています。</p>
+          <p><strong>Sigil の位置づけ:</strong> この分野に使える実装はまだありません。Sigil の設計原則は、物理的な動作に至る能力に明示の許可と人間の承認境界を必須にする方針を持ちますが、組み込み対象の言語機能は長期計画の段階です。実証や評価の機会があれば、まず小さな非機微の周辺ソフトウェアから検討するのが現実的です。</p>
+        </div>
+      </section>
+
+      <section>
+        <h2>4. 限界と注意</h2>
+        <ul>
+          <li>Sigil は開発中の言語です。防衛・政府調達に関する認証、評価、運用実績はありません。</li>
+          <li>上の「交わる所」は、公式方針の文言と Sigil の設計の対応を示したもので、政府が Sigil を求めている、または検討しているという意味ではありません。</li>
+          <li>三文書の改定は検討中です。改定後の内容によって、このページの整理は変わり得ます。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>5. 出典（確認日: 2026年12月12日）</h2>
+        <ul>
+          <li><a href="https://www.shugiin.go.jp/internet/itdb_kaigiroku.nsf/html/kaigiroku/000121920251024002.htm">第219回国会 衆議院本会議 第2号 会議録（令和7年10月24日、内閣総理大臣所信表明演説）</a>（衆議院）</li>
+          <li><a href="https://www5.cao.go.jp/keizai-shimon/kaigi/cabinet/honebuto/2026/2026_basicpolicies_ja.pdf">経済財政運営と改革の基本方針2026（令和8年7月21日閣議決定）</a>（内閣府、PDF）</li>
+          <li><a href="https://www.mod.go.jp/j/policy/agenda/guideline/review/index.html">三文書改定に向けた検討状況</a>（防衛省）</li>
+          <li><a href="https://www.mod.go.jp/j/policy/agenda/guideline/review/pdf/review.pdf">三文書改定に向けた検討状況（令和8年10月）</a>（防衛省、PDF）</li>
+          <li><a href="https://www.mod.go.jp/j/policy/agenda/guideline/review/pdf/direction.pdf">今後の防衛力強化の方向性について（令和8年11月）</a>（防衛省、PDF）</li>
+          <li><a href="https://www.mod.go.jp/j/policy/agenda/meeting/henkaku/index.html">防衛力変革推進本部</a>（防衛省）</li>
+        </ul>
+        <p class="muted">首相官邸（kantei.go.jp）と内閣官房（cas.go.jp）のページは、作成環境から読めなかったため出典に含めていません。</p>
+      </section>
+
+      <footer>
+        <p class="muted">Sigil プロジェクト（<a href="https://github.com/goodnasubi/sigil">GitHub リポジトリ</a>）。ご意見・誤りの指摘は <a href="https://github.com/goodnasubi/sigil/issues">Issues</a> へお寄せください。最終更新: 2026年12月12日。</p>
+      </footer>
+    </div>
+  </body>
+</html>

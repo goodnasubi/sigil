@@ -150,6 +150,14 @@ jobs:
           done < "$RUNNER_TEMP/pg-tests.txt"
           exit "$status"
 
+      # 失敗時のカーネルログ（Issue #1155）。pg_pool_499 の mode=4 は、標準エラーが空のまま子プロセスが失敗した（3 回）。
+      # 異常終了（SIGSEGV など）なら、カーネルが「segfault at <番地> ip <命令> sp <スタック>」を残すので、
+      # ガードページへの到達（スタック溢れ）か空番地かが分かる。読めない環境では何も出さずに続ける（診断だけ。成否に影響しない）。
+      - name: 失敗時のカーネルログ（異常終了の診断）
+        if: failure()
+        run: |
+          sudo dmesg --ctime 2>/dev/null | tail -n 80 || true
+
       - name: 取消・失敗時の PostgreSQL と隔離網の回収
         if: always()
         run: |

@@ -69,7 +69,7 @@ fn stdin_count_counts_lines_and_bytes() {
 #[test]
 fn int_loop_sums_the_squares() {
     let o = base()
-        .args(["--root", DIR, "--allow", "console"])
+        .args(["--root", DIR, "--allow", "console", "--allow", "env.args"])
         .arg(path("int_loop"))
         .arg("10")
         .output()

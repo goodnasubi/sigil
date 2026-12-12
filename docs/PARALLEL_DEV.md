@@ -27,7 +27,7 @@
 > [!NOTE]
 > Meta Muse の指示ファイルの名前と読み込み方式は、本書の作成時点で確認できていません。使い始める前に確認してください。確認できるまでは、起動時のプロンプトで `AGENTS.md` を読むよう指示します。
 
-`AGENTS.md` に必ず書く内容: 担当レーンの確認、作業開始手順（§5）、PR 前の必須コマンド（`cargo fmt --check`・`cargo clippy --all-targets -- -D warnings`・`cargo test`）、触ってはいけないファイル（§4）。
+`AGENTS.md` に必ず書く内容: 担当レーンの確認、作業開始手順（§5）、PR 前の必須コマンド（`cargo fmt --check`・`cargo clippy --all-targets -- -D warnings`・変更範囲の `cargo test --test <変更範囲のテスト>`。全量の `cargo test` は CI）、触ってはいけないファイル（§4）。
 
 ## 3. レーン（担当ファイル）
 
@@ -43,9 +43,9 @@
 | B4 式・文 | `check/{stmt,expr,pattern,closure,call}`, `exhaustive` | 式・文・パターンの検査 |
 | B5 効果・契約 | `check/{effects,fn_check}`, `effects`, `verify` | 効果・契約の検査 |
 | C1 SIR | `lower`, `ir`, `ir_eval` | 低レベル化・評価器 |
-| C2 ネイティブ | `codegen/**`, `native`, `runtime/**` | Cranelift・ランタイム |
+| C2 ネイティブ | `codegen/**`, `native` | Cranelift・ランタイム |
 | D1 ツール | `lsp/**`, `project`, `modpath`, `main` | LSP・プロジェクト・CLI |
-| D2 標準ライブラリ | `stdlib`, `runtime/core`, `runtime/os` | 標準ライブラリ |
+| D2 標準ライブラリ | `stdlib` | 標準ライブラリ |
 | E 文書 | `docs/**`, `examples/**`, `tests/**`（新規ファイルのみ） | ADR・サンプル・テスト |
 
 - **目安**: 同時に 10 体前後まで並行して動かせる。**増やす条件は「今のレーンで衝突が週に 1 回未満」**。
@@ -62,7 +62,8 @@
 | `src/ast.rs` | **契約変更**（§7）。レーン A1 の許可がある PR だけ |
 | `src/ir.rs` | **契約変更**（§7）。レーン C1 の許可がある PR だけ |
 | `Cargo.toml` / `Cargo.lock` | 依存の追加は ADR が必要（自前実装の方針）。単独の PR にする |
-| `.github/workflows/**`, `.github/CODEOWNERS` | 人間のみ変更（ADR 0020） |
+| `.github/workflows/**` | エージェントが通常の PR 手続き（CI が緑 + 別系統のエージェントの承認）で変更できる（2026-11-15 の所有者のルール変更。ADR 0034） |
+| `.github/CODEOWNERS` | 人間のみ変更（ADR 0020） |
 | `src/limits.rs` | CODEOWNERS により人間のみ（`tests/ct_rules.rs` は 2026-11-03 の所有者決定で対象外） |
 
 ## 5. 作業の流れ
@@ -81,12 +82,13 @@
 3. **作業ツリーを作る**:
    ```
    git fetch origin
-   git worktree add ../sigil-wt/<agent>-<issue> -b <agent>/<lane>/<issue>-<slug> origin/main
+   git worktree add <短いパス>/sigil-<agent>-<issue> -b <agent>/<lane>/<issue>-<slug> origin/main
    ```
-   - `<agent>` は `claude` / `gemini` / `muse` / `codex`。
-   - ビルドの競合を避けるため、作業ツリーごとに `CARGO_TARGET_DIR` を分ける（例: `../sigil-wt/target-<agent>-<issue>`）。
+   - `<agent>` は `claude` / `gemini` / `muse` / `codex`。agy はブランチ名の接頭辞に `agy` を使う（`AGENTS.md`）。
+   - Windows では短いパスを使う（例: `C:\w\sigil-codex-123`）。クラウドでは `git worktree` は不要。
+   - ビルドの競合を避けるため、作業ツリーごとに `CARGO_TARGET_DIR` を分ける（例: `<短いパス>/target-<agent>-<issue>`）。
 4. **実装**: レーン内のファイルだけを変更する。仕様や ADR に影響する変更は §8 に従う。
-5. **PR 前**: `origin/main` にリベースし、`cargo fmt --check`・`cargo clippy --all-targets -- -D warnings`・`cargo test` を通す。
+5. **PR 前**: `origin/main` にリベースし、`cargo fmt --check`・`cargo clippy --all-targets -- -D warnings`・変更範囲のテスト（`cargo test --test <変更範囲のテスト>`）を通す。全量の `cargo test` はローカルで回さず CI に任せる。
 6. **PR を出す**: テンプレートの項目（レーン・`Closes #<番号>`・ADR の要否・仕様の差分）を埋める。
 7. **レビューを受ける**（§6）。マージ後は `scripts/sync-issues.ps1`（または `.sh`）で後続 Issue を解放・補充し、作業ツリーとブランチを削除する（`git worktree remove`、`git push origin --delete`）。
 8. **マージ順**: 契約変更 → ADR → 実装 → サンプル・テスト。同じレーンの PR は番号の若い順。
@@ -96,9 +98,9 @@
 すべてのコミットの末尾に、次のトレーラーを付ける（形式の詳細は `AGENTS.md`）。
 
 ```
-Agent: claude            # claude / gemini / muse / codex（必須）
-Agent-Model: <モデル名>   # 任意
-Agent-Env: cloud         # local-windows / cloud（必須）
+Agent: claude            # claude / gemini / muse / codex / antigravity（必須）
+Agent-Model: <モデル名>   # 必須
+Agent-Env: cloud         # local-windows / cloud / cloud-shell / remote（必須）
 ```
 
 - 目的: 誰が書いたかの追跡、§6 の「作者と別系統」のレビューの検証、環境固有の不具合の切り分け。
@@ -108,7 +110,7 @@ Agent-Env: cloud         # local-windows / cloud（必須）
 - **squash マージ**では、GitHub の既定ではコミットメッセージのトレーラーが残らないことがある。マージ方法は「Create a merge commit」か「Rebase and merge」を使うか、squash の場合はマージ時のメッセージに `Agent:` 行を残す。
 
 > [!NOTE]
-> トレーラーの有無を CI で機械的に検査するジョブは未実装です（`.github/workflows/**` は人間のみ変更できるため、あなたの承認が必要）。実装するまでは、レビューするエージェントが確認します。
+> トレーラーの有無を CI で機械的に検査するジョブは未実装です。実装するまでは、レビューするエージェントが確認します。
 
 ## 6. レビュー（人間は仕様のみ）
 
@@ -155,9 +157,9 @@ Agent-Env: cloud         # local-windows / cloud（必須）
 ## 10. 導入手順（この順で進める）
 
 1. 本書と [CHECK_SPLIT_PLAN.md](CHECK_SPLIT_PLAN.md) の人間のレビュー（仕様に関する運用なので）。
-2. `AGENTS.md`・`CLAUDE.md`・`GEMINI.md`、PR テンプレート、Issue ラベル（`lane:*`、`agent:*`、`contract-change`、`needs-human`）を追加する。
+2. `AGENTS.md`・`CLAUDE.md`・`GEMINI.md`、PR テンプレート、Issue ラベル（`lane:*`、`agent:*`、`contract-change`、`needs-human`）を追加する（実施済み）。
 3. 不要になった追跡済みの古いリモートブランチ（マージ済みの 80 本以上）を整理する（人間の確認の後に実施）。
-4. `check.rs` の分割（凍結期間あり）。この間、レーン B は新しい作業を始めない。
+4. `check.rs` の分割（凍結期間あり）。この間、レーン B は新しい作業を始めない（完了済み。[CHECK_SPLIT_PLAN.md](CHECK_SPLIT_PLAN.md)）。
 5. 分割後、レーン B を増やし、同時に動かすエージェントを段階的に増やす。
 6. ゴールデンファイルの CI ジョブを追加する（§6）。
 

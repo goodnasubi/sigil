@@ -229,13 +229,17 @@ fn py_fail(kind: Int, fname: &String, reason: &String, extra: &Bytes) -> Bytes
 "#;
 
 fn func(name: &str, params: &str, ret: &str, body: &str) -> String {
+    func_with(name, params, ret, body, "none")
+}
+
+fn func_with(name: &str, params: &str, ret: &str, body: &str, effects: &str) -> String {
     let r = if ret.is_empty() {
         String::new()
     } else {
         format!(" -> {ret}")
     };
     format!(
-        "fn {name}({params}){r}\n  intent \"Python 束縛の符号化（生成）\"\n  requires none\n  ensures none\n  effects none\n{{\n{body}\n}}\n\n"
+        "fn {name}({params}){r}\n  intent \"Python 束縛の符号化（生成）\"\n  requires none\n  ensures none\n  effects {effects}\n{{\n{body}\n}}\n\n"
     )
 }
 
@@ -487,11 +491,12 @@ pub fn generate(types: &Types, entries: &[Entry], sigs: &[(Vec<usize>, usize)]) 
         ));
     }
     for (k, (entry, (params, ret))) in entries.iter().zip(sigs).enumerate() {
-        src.push_str(&func(
+        src.push_str(&func_with(
             &format!("py_call{k}"),
             "req: Bytes",
             "Bytes",
             &call_body(types, entry, params, *ret),
+            if entry.console { "console" } else { "none" },
         ));
     }
     src

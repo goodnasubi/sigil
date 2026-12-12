@@ -234,7 +234,14 @@ fn rejects_version_and_spec_digest_mismatch_before_execution() {
         &py,
         &dist,
         r#"
-import ctypes, hashlib, struct, scoring
+import ctypes, hashlib, os, struct, scoring
+# 開始すると子の標準入出力は呼び出しごとの結び直しになるので、結果の表示用に元の標準出力を退避する。
+_real = os.dup(1)
+_null = os.open(os.devnull, os.O_RDWR)
+os.dup2(_null, 1)
+os.dup2(_null, 2)
+def print(*a):
+    os.write(_real, (" ".join(map(str, a)) + "\n").encode())
 lib = ctypes.CDLL("./scoring/libsigil.so")
 fn = lib.sigil_py_v1
 fn.argtypes = [ctypes.c_char_p, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_uint64, ctypes.POINTER(ctypes.c_uint64)]
@@ -247,10 +254,12 @@ def call(req, cap=1 << 20):
     rc = fn(req, len(req), out, cap, ctypes.byref(written))
     return rc, written.value
 head = struct.pack("<I", 1) + digest
-sess = struct.pack("<Q", 7)
+sess = struct.pack("<QQ", 7, 0)
 def arg(v):
     return struct.pack("<IQq", 1, 8, v)
-args = struct.pack("<IQ", 0, 2) + arg(20) + arg(2)
+def hdr(f, n):
+    return struct.pack("<IQQQQ", f, n, 0, 1, 0)
+args = hdr(0, 2) + arg(20) + arg(2)
 print("bad version", call(struct.pack("<I", 2) + digest + struct.pack("<I", 1) + sess))
 print("bad digest", call(struct.pack("<I", 1) + bytes(32) + struct.pack("<I", 1) + sess))
 print("unknown op", call(head + struct.pack("<I", 9)))
@@ -266,9 +275,9 @@ print(struct.unpack("<Iq", out.raw[:12]))
 print("value copy op without key", call(head + struct.pack("<I", 3)))
 print("call trailing", call(head + struct.pack("<I", 2) + args + b"x"))
 print("call short", call(head + struct.pack("<I", 2) + args[:-1]))
-print("unknown tag", call(head + struct.pack("<I", 2) + struct.pack("<IQ", 0, 2) + struct.pack("<IQq", 9, 8, 20) + arg(2)))
-print("arity", call(head + struct.pack("<I", 2) + struct.pack("<IQ", 0, 1) + arg(20)))
-print("function number", call(head + struct.pack("<I", 2) + struct.pack("<IQ", 9, 0)))
+print("unknown tag", call(head + struct.pack("<I", 2) + hdr(0, 2) + struct.pack("<IQq", 9, 8, 20) + arg(2)))
+print("arity", call(head + struct.pack("<I", 2) + hdr(0, 1) + arg(20)))
+print("function number", call(head + struct.pack("<I", 2) + hdr(9, 0)))
 print("capacity", call(head + struct.pack("<I", 2) + args, (1 << 20) - 1))
 print("capacity ok", call(head + struct.pack("<I", 2) + args, 1 << 20))
 print("end capacity", call(head + struct.pack("<I", 5), 15))

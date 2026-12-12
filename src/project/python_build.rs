@@ -1,7 +1,7 @@
 //! Python 束縛の生成（ADR 0099 決定 1〜4・6、P3-3b・P3-3c）。共有ライブラリ `libsigil.so`・`__init__.py`・
 //! `_worker.py` を作る。値の符号化は入口ごとに生成する Sigil のコード（`python_sigil`）が行い、公開記号
 //! `sigil_py_v1` の要求の検査・取っ手の台帳・応答の組み立ては C の皮（`python_template/stub.c`）が行う。
-//! Sigil の関数は `sigil_py_enter`（専用スタックで呼ぶ）を経て動く。console 効果の取り込みは P3-3d。
+//! Sigil の関数は `sigil_py_enter`（専用スタックで呼ぶ）を経て動く。console 効果は許可（決定 5）を満たしたときだけ、呼び出しの間 stdin・stdout・stderr を結ぶ（P3-3d）。
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -66,8 +66,8 @@ pub fn spec_bytes(entries: &[Entry], plan: &Plan) -> Vec<u8> {
     }
     for (i, (e, (params, ret))) in entries.iter().zip(&plan.sigs).enumerate() {
         s.push_str(&format!(
-            "entry {i} {} params={params:?} ret={ret} limit={}\n",
-            e.name, e.response_limit
+            "entry {i} {} params={params:?} ret={ret} limit={} console={}\n",
+            e.name, e.response_limit, e.console
         ));
     }
     s.into_bytes()
@@ -86,7 +86,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// この段で束縛できる入口か（console 効果のないもの。名前と上限の検査）。
+/// 束縛できる入口か（名前と上限の検査。効果は console だけが許される。入口の抽出側で他の効果は拒否済み）。
 pub fn check_supported(entries: &[Entry]) -> Result<(), String> {
     for e in entries {
         // 生成するメソッドは `Session` の本体に置くので、内部の名前・公開のメンバー・予定のメンバーと衝突させない。
@@ -100,12 +100,6 @@ pub fn check_supported(entries: &[Entry]) -> Result<(), String> {
             return Err(format!(
                 "入口 `{}` の応答上限 {} は大きすぎる（{MAX_RESPONSE_LIMIT} バイト以下）",
                 e.name, e.response_limit
-            ));
-        }
-        if e.console {
-            return Err(format!(
-                "入口 `{}` は console 効果を持つ。効果の許可と標準出力の取り込みは P3-3d 以降で、この段では束縛できない",
-                e.name
             ));
         }
     }
@@ -151,6 +145,10 @@ fn c_stub(entries: &[Entry], plan: &Plan, digest: &[u8; 32]) -> String {
         .replace("@@PARAM_OFF@@", &join(&offsets))
         .replace("@@PARAM_TYPE@@", &join(&flat))
         .replace("@@NAMES@@", &list(&|_, e| format!("{:?}", e.name)))
+        .replace(
+            "@@DECLARED@@",
+            &list(&|_, e| (if e.console { "1ull" } else { "0ull" }).to_string()),
+        )
 }
 
 fn methods(entries: &[Entry], plan: &Plan) -> String {
@@ -164,7 +162,7 @@ fn methods(entries: &[Entry], plan: &Plan) -> String {
             .collect::<Vec<_>>()
             .join(", ");
         s.push_str(&format!(
-            "    def {name}(self, *args):\n        \"\"\"{name}({sig}) -> {ret}\"\"\"\n        return self._call({i}, args)\n\n",
+            "    def {name}(self, *args, allow=(), stdin=b\"\"):\n        \"\"\"{name}({sig}) -> {ret}\"\"\"\n        return self._call({i}, args, allow, stdin)\n\n",
             name = e.name,
             ret = plan.types.items[plan.sigs[i].1].sigil
         ));

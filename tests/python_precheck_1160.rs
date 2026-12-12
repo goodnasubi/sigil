@@ -158,11 +158,11 @@ fn rejects_entire_batch_before_writing() {
         ])
         .output()
         .unwrap();
-    // 検査は通るが、console の束縛は P3-3d の範囲なので、何も生成せず止まる（値の全種は P3-3c で束縛できる）。
+    // console 効果の入口も束縛できる（効果の許可と入出力の取り込みは P3-3d）。成功したら生成物を消して、続きの検査へ。
     let err = String::from_utf8(good.stderr).unwrap();
-    assert_eq!(good.status.code(), Some(1), "{err}");
-    assert!(err.contains("show") && err.contains("P3-3d"), "{err}");
-    assert!(!dir.join("dist").exists());
+    assert_eq!(good.status.code(), Some(0), "{err}");
+    assert!(dir.join("dist").exists());
+    fs::remove_dir_all(dir.join("dist")).unwrap();
 
     for (entry, expected) in [
         ("borrow", &["戻り値", "Option", "借用"][..]),

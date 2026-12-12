@@ -1,8 +1,12 @@
 /* Sigil の Python 束縛の C の皮（生成物。ADR 0099 決定 1・4・6）。
  * 要求の検査・取っ手の台帳・応答の組み立てを行い、Sigil の関数は sigil_py_enter（専用スタック）で呼ぶ。 */
+#define _GNU_SOURCE
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 #define N_ENTRIES @@N@@
 #define VERSION 1u
@@ -17,6 +21,7 @@
 #define FAIL_TYPE 1
 #define FAIL_CONTRACT 2
 #define FAIL_RESULT 3
+#define FAIL_PERMISSION 4
 #define FAIL_LIMIT 5
 #define FAIL_ABORT 6
 #define FAIL_REFERENCE 7
@@ -28,6 +33,10 @@ static const uint32_t HANDLE_TYPE[N_ENTRIES] = {@@HANDLE_TYPE@@};
 static const uint32_t PARAM_OFF[N_ENTRIES + 1] = {@@PARAM_OFF@@};
 static const uint32_t PARAM_TYPE[] = {@@PARAM_TYPE@@};
 static const char *const NAME[N_ENTRIES] = {@@NAMES@@};
+/* 入口が宣言した効果の集合（ビット 0 = console）。 */
+static const uint64_t DECLARED[N_ENTRIES] = {@@DECLARED@@};
+#define PERM_CONSOLE 1ull
+#define PERM_ALL PERM_CONSOLE
 
 extern int64_t sigil_py_enter(uint64_t which, const uint8_t *req, uint64_t len, int64_t *out);
 
@@ -50,6 +59,8 @@ static uint64_t next_seq;
 static int started;
 static int closed;
 static uint64_t session;
+static uint64_t ceiling; /* 子の開始時に一度だけ登録する許可の上限 */
+static int fd_out = -1, fd_err = -1, fd_null = -1;
 
 static uint32_t rd32(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -66,6 +77,21 @@ static void wr32(uint8_t *p, uint32_t v) {
 static void wr64(uint8_t *p, uint64_t v) {
     for (int i = 0; i < 8; i++) p[i] = (uint8_t)(v >> (8 * i));
 }
+
+/* 1 回の呼び出しが終わったことを、取り込み側へ知らせる印（標準出力・標準エラーの両方へ書く）。 */
+#define MARK_LEN 24
+static void write_mark(int fd, uint64_t seq) {
+    uint8_t m[MARK_LEN];
+    memcpy(m, "\0SIGIL-CALL-END\0", 16);
+    wr64(m + 16, seq);
+    size_t done = 0;
+    while (done < MARK_LEN) {
+        ssize_t n = write(fd, m + done, MARK_LEN - done);
+        if (n <= 0) return;
+        done += (size_t)n;
+    }
+}
+
 
 static const uint8_t *bytes_data(int64_t word) { return *(const uint8_t *const *)(uintptr_t)word; }
 static uint64_t bytes_len(int64_t word) { return (uint64_t) * (const int64_t *)((uintptr_t)word + 8); }
@@ -172,12 +198,51 @@ static int by_seq_desc(const void *a, const void *b) {
     return x < y ? 1 : (x > y ? -1 : 0);
 }
 
-static int32_t do_call(const uint8_t *data, uint64_t dlen, uint8_t *out, uint64_t cap, uint64_t *written) {
-    if (dlen < 12) return 1;
+/* 1 回の呼び出しの間だけ、標準入出力を結ぶ。許可がなければ全部 /dev/null（入力は空・出力は捨てる）。
+ * 許可があれば、標準入力は今回渡された bytes だけ（末尾は EOF）、出力は親が取り込む管。 */
+static int bind_console(int granted, const uint8_t *in, uint64_t inlen) {
+    int src_in = fd_null;
+    int mem = -1;
+    if (granted) {
+        mem = (int)syscall(SYS_memfd_create, "sigil-stdin", 1u);
+        if (mem < 0) return 0;
+        uint64_t done = 0;
+        while (done < inlen) {
+            ssize_t n = write(mem, in + done, inlen - done);
+            if (n <= 0) {
+                close(mem);
+                return 0;
+            }
+            done += (uint64_t)n;
+        }
+        if (lseek(mem, 0, SEEK_SET) < 0) {
+            close(mem);
+            return 0;
+        }
+        src_in = mem;
+    }
+    int ok = dup2(src_in, 0) >= 0 && dup2(granted ? fd_out : fd_null, 1) >= 0 && dup2(granted ? fd_err : fd_null, 2) >= 0;
+    if (mem >= 0) close(mem);
+    return ok;
+}
+
+static void unbind_console(void) {
+    dup2(fd_null, 0);
+    dup2(fd_null, 1);
+    dup2(fd_null, 2);
+}
+
+static int32_t do_call_inner(const uint8_t *data, uint64_t dlen, uint8_t *out, uint64_t cap, uint64_t *written) {
+    if (dlen < 36) return 1;
     uint32_t f = rd32(data);
     if (f >= N_ENTRIES) return 1;
     if (rd64(data + 4) != ARITY[f]) return 1;
-    uint64_t pos = 12;
+    uint64_t mask = rd64(data + 12);
+    uint64_t stdin_len = rd64(data + 28);
+    if (stdin_len > dlen - 36) return 1;
+    const uint8_t *stdin_data = data + 36;
+    const uint64_t args_at = 36 + stdin_len;
+    uint64_t pos = args_at;
     for (uint64_t i = 0; i < ARITY[f]; i++) {
         if (dlen - pos < 12) return 1;
         uint32_t tag = rd32(data + pos);
@@ -191,10 +256,14 @@ static int32_t do_call(const uint8_t *data, uint64_t dlen, uint8_t *out, uint64_
     uint64_t limit = LIMIT[f];
     if (cap < limit) return 2;
     if (closed) return fail(out, written, limit, FAIL_REFERENCE, NAME[f], "closed", NULL, 0);
+    /* 許可の確認（宣言した効果 ⊆ 今回の指定 ⊆ 上限）。満たさなければ何も実行しない。 */
+    if ((mask & ~PERM_ALL) != 0) return fail(out, written, limit, FAIL_PERMISSION, NAME[f], "unknown-permission", NULL, 0);
+    if ((mask & ~ceiling) != 0) return fail(out, written, limit, FAIL_PERMISSION, NAME[f], "exceeds-ceiling", NULL, 0);
+    if ((DECLARED[f] & ~mask) != 0) return fail(out, written, limit, FAIL_PERMISSION, NAME[f], "console-not-allowed", NULL, 0);
 
     /* 取っ手の引数を台帳の値に置き換えた、Sigil への要求（引数ごとに u64 の長さと値）。 */
     uint64_t total = 0;
-    pos = 12;
+    pos = args_at;
     for (uint64_t i = 0; i < ARITY[f]; i++) {
         uint32_t tag = rd32(data + pos);
         uint64_t l = rd64(data + pos + 4);
@@ -214,7 +283,7 @@ static int32_t do_call(const uint8_t *data, uint64_t dlen, uint8_t *out, uint64_
     uint8_t *req = malloc(total ? total : 1);
     if (!req) return fail(out, written, limit, FAIL_LIMIT, NAME[f], "memory", NULL, 0);
     uint64_t w = 0;
-    pos = 12;
+    pos = args_at;
     for (uint64_t i = 0; i < ARITY[f]; i++) {
         uint32_t tag = rd32(data + pos);
         uint64_t l = rd64(data + pos + 4);
@@ -235,7 +304,15 @@ static int32_t do_call(const uint8_t *data, uint64_t dlen, uint8_t *out, uint64_
     }
 
     int64_t res[5] = {0, 0, 0, 0, 0};
+    /* 実際の処理には宣言した効果だけを渡す（宣言がなければ入出力は全部 /dev/null）。 */
+    int granted = (DECLARED[f] & PERM_CONSOLE) != 0;
+    if (!bind_console(granted, stdin_data, stdin_len)) {
+        unbind_console();
+        free(req);
+        return fail(out, written, limit, FAIL_LIMIT, NAME[f], "console", NULL, 0);
+    }
     int64_t rc = sigil_py_enter(f, req, total, res);
+    unbind_console();
     free(req);
     if (rc != 0) return fail(out, written, limit, FAIL_LIMIT, NAME[f], "stack", NULL, 0);
     if (res[1] != 0) {
@@ -296,6 +373,17 @@ static int32_t do_call(const uint8_t *data, uint64_t dlen, uint8_t *out, uint64_
     return fail(out, written, limit, FAIL_ABORT, NAME[f], "response", NULL, 0);
 }
 
+/* 実行まで進んだ呼び出し（rc 0）の終わりに、取り込み側へ区切りの印を送る。 */
+static int32_t do_call(const uint8_t *data, uint64_t dlen, uint8_t *out, uint64_t cap, uint64_t *written) {
+    int32_t rc = do_call_inner(data, dlen, out, cap, written);
+    if (rc == 0 && dlen >= 36) {
+        uint64_t seq = rd64(data + 20);
+        write_mark(fd_out, seq);
+        write_mark(fd_err, seq);
+    }
+    return rc;
+}
+
 __attribute__((visibility("default")))
 int32_t sigil_py_v1(const uint8_t *req, uint64_t len, uint8_t *out, uint64_t cap, uint64_t *written) {
     *written = 0;
@@ -307,10 +395,21 @@ int32_t sigil_py_v1(const uint8_t *req, uint64_t len, uint8_t *out, uint64_t cap
     const uint8_t *data = req + 40;
     uint64_t dlen = len - 40;
     if (op == OP_START) {
-        if (dlen != 8 || started) return 1;
+        if (dlen != 16 || started) return 1;
         if (cap < 16) return 2;
+        if ((rd64(data + 8) & ~PERM_ALL) != 0) return 1;
+        /* 親が渡した標準出力・標準エラーの管を退避し、以降の標準入出力は呼び出しごとに結び直す。 */
+        fd_out = fcntl(1, F_DUPFD_CLOEXEC, 10);
+        fd_err = fcntl(2, F_DUPFD_CLOEXEC, 10);
+        int nul = open("/dev/null", O_RDWR | O_CLOEXEC);
+        if (fd_out < 0 || fd_err < 0 || nul < 0) return 1;
+        fd_null = fcntl(nul, F_DUPFD_CLOEXEC, 10);
+        close(nul);
+        if (fd_null < 0) return 1;
+        unbind_console();
         started = 1;
         session = rd64(data);
+        ceiling = rd64(data + 8);
         wr32(out, 0);
         *written = 4;
         return 0;

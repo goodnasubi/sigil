@@ -1,16 +1,18 @@
-//! Python 束縛の生成（ADR 0099 決定 1・2、P3-3b）。共有ライブラリ `libsigil.so`・`__init__.py`・`_worker.py` を作る。
-//!
-//! 公開する関数はこの段では Int の引数・Int の戻りで効果のないものだけ（値の全種・取っ手・契約検査は P3-3c、
-//! console は P3-3d）。ライブラリの公開記号は `sigil_py_v1` だけで、要求の検査は C の薄い皮が行い、
-//! Sigil の関数は `sigil_py_enter`（専用スタックで呼ぶ）を経て動く。
+//! Python 束縛の生成（ADR 0099 決定 1〜4・6、P3-3b・P3-3c）。共有ライブラリ `libsigil.so`・`__init__.py`・
+//! `_worker.py` を作る。値の符号化は入口ごとに生成する Sigil のコード（`python_sigil`）が行い、公開記号
+//! `sigil_py_v1` の要求の検査・取っ手の台帳・応答の組み立ては C の皮（`python_template/stub.c`）が行う。
+//! Sigil の関数は `sigil_py_enter`（専用スタックで呼ぶ）を経て動く。console 効果の取り込みは P3-3d。
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::ast::{File, Type};
+use crate::ast::File;
 use crate::codegen::{self, Opts};
 
 use super::python::{python_name, Entry};
+use super::python_classes;
+use super::python_types::{Kind, Types};
 
 /// 要求の版（ADR 0099 決定 1）。生成仕様とは別に、先頭の u32 で運ぶ。
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -20,16 +22,52 @@ pub const MAX_RESPONSE_LIMIT: u64 = 256 * 1024 * 1024;
 
 const INIT_PY: &str = include_str!("python_template/__init__.py");
 const WORKER_PY: &str = include_str!("python_template/_worker.py");
+const STUB_C: &str = include_str!("python_template/stub.c");
+
+/// 入口の型の計画。型の表と、入口ごとの引数・戻りの型の番号。
+pub struct Plan {
+    pub types: Types,
+    /// 入口ごとの（引数の型の番号, 戻り値の型の番号）。
+    pub sigs: Vec<(Vec<usize>, usize)>,
+    /// 入口ごとの成功値の型の番号（最上位が Result なら Ok 側）と Err 側の型の番号（なければ None）。
+    pub ok: Vec<(usize, Option<usize>)>,
+}
+
+pub fn plan(file: &File, entries: &[Entry]) -> Result<Plan, String> {
+    let mut types = Types::default();
+    let mut sigs = Vec::new();
+    let mut ok = Vec::new();
+    let none = HashMap::new();
+    for e in entries {
+        let wrap = |m: String| format!("入口 `{}`: {m}", e.name);
+        let params = e
+            .params
+            .iter()
+            .map(|(_, t)| types.resolve(file, t, &none).map_err(&wrap))
+            .collect::<Result<Vec<_>, _>>()?;
+        let ret = types.resolve(file, &e.ret, &none).map_err(&wrap)?;
+        let info = &types.items[ret];
+        let pair = if info.decl == "Result" && matches!(info.kind, Kind::Enum { .. }) {
+            (info.generic_args[0], Some(info.generic_args[1]))
+        } else {
+            (ret, None)
+        };
+        sigs.push((params, ret));
+        ok.push(pair);
+    }
+    Ok(Plan { types, sigs, ok })
+}
 
 /// 生成した Python 側と C 側が同じバイト列を使う生成仕様（ダイジェストの元）。
-pub fn spec_bytes(entries: &[Entry]) -> Vec<u8> {
+pub fn spec_bytes(entries: &[Entry], plan: &Plan) -> Vec<u8> {
     let mut s = format!("sigil-python-spec {PROTOCOL_VERSION}\n");
-    for (i, e) in entries.iter().enumerate() {
+    for (i, t) in plan.types.items.iter().enumerate() {
+        s.push_str(&format!("type {i} {} {:?}\n", t.sigil, t.kind));
+    }
+    for (i, (e, (params, ret))) in entries.iter().zip(&plan.sigs).enumerate() {
         s.push_str(&format!(
-            "entry {i} {} params={} ret=Int limit={}\n",
-            e.name,
-            e.params.len(),
-            e.response_limit
+            "entry {i} {} params={params:?} ret={ret} limit={}\n",
+            e.name, e.response_limit
         ));
     }
     s.into_bytes()
@@ -48,11 +86,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn is_int(t: &Type) -> bool {
-    matches!(t, Type::Path { path, args } if path.len() == 1 && path[0] == "Int" && args.is_empty())
-}
-
-/// この段で束縛できる入口か（Int の引数と戻りで、効果がない）。
+/// この段で束縛できる入口か（console 効果のないもの。名前と上限の検査）。
 pub fn check_supported(entries: &[Entry]) -> Result<(), String> {
     for e in entries {
         // 生成するメソッドは `Session` の本体に置くので、内部の名前・公開のメンバー・予定のメンバーと衝突させない。
@@ -74,150 +108,122 @@ pub fn check_supported(entries: &[Entry]) -> Result<(), String> {
                 e.name
             ));
         }
-        if !is_int(&e.ret) || e.params.iter().any(|(_, t)| !is_int(t)) {
-            return Err(format!(
-                "入口 `{}` は Int の引数と戻りだけが束縛できる。他の型（値の全種・取っ手・契約検査）は P3-3c 以降で、この段では束縛できない",
-                e.name
-            ));
-        }
     }
     Ok(())
 }
 
-fn c_stub(entries: &[Entry], digest: &[u8; 32]) -> String {
-    let n = entries.len();
-    let max_arity = entries
-        .iter()
-        .map(|e| e.params.len())
-        .max()
-        .unwrap_or(0)
-        .max(1);
-    let list = |f: &dyn Fn(&Entry) -> String| entries.iter().map(f).collect::<Vec<_>>().join(", ");
+fn c_stub(entries: &[Entry], plan: &Plan, digest: &[u8; 32]) -> String {
+    let list = |f: &dyn Fn(usize, &Entry) -> String| {
+        entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| f(i, e))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let digest_c = digest
         .iter()
         .map(|b| format!("0x{b:02x}"))
         .collect::<Vec<_>>()
         .join(", ");
-    format!(
-        r#"#include <stdint.h>
-
-#define N_ENTRIES {n}
-#define MAX_ARITY {max_arity}
-#define VERSION {PROTOCOL_VERSION}u
-
-static const uint8_t DIGEST[32] = {{{digest_c}}};
-static const uint64_t ARITY[N_ENTRIES] = {{{arity}}};
-static const uint64_t LIMIT[N_ENTRIES] = {{{limit}}};
-
-extern int64_t sigil_py_enter(uint64_t index, const int64_t *args, int64_t *result);
-
-static uint32_t rd32(const uint8_t *p) {{
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}}
-
-static uint64_t rd64(const uint8_t *p) {{
-    return (uint64_t)rd32(p) | ((uint64_t)rd32(p + 4) << 32);
-}}
-
-static void wr32(uint8_t *p, uint32_t v) {{
-    for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i));
-}}
-
-static void wr64(uint8_t *p, uint64_t v) {{
-    for (int i = 0; i < 8; i++) p[i] = (uint8_t)(v >> (8 * i));
-}}
-
-/* 失敗の応答: タグ 1（u32）、種別（u32）、詳細の長さ（u64）、詳細。上限に収まらなければ詳細を捨てる。 */
-static int32_t fail(uint8_t *out, uint64_t *written, uint64_t limit, uint32_t kind, const char *detail, uint64_t n) {{
-    if (16 + n > limit) {{
-        n = 0;
-    }}
-    wr32(out, 1);
-    wr32(out + 4, kind);
-    wr64(out + 8, n);
-    for (uint64_t i = 0; i < n; i++) out[16 + i] = (uint8_t)detail[i];
-    *written = 16 + n;
-    return 0;
-}}
-
-__attribute__((visibility("default")))
-int32_t sigil_py_v1(const uint8_t *req, uint64_t len, uint8_t *out, uint64_t cap, uint64_t *written) {{
-    *written = 0;
-    if (len < 40 || rd32(req) != VERSION) return 1;
-    for (int i = 0; i < 32; i++) {{
-        if (req[4 + i] != DIGEST[i]) return 1;
-    }}
-    uint32_t op = rd32(req + 36);
-    const uint8_t *data = req + 40;
-    uint64_t dlen = len - 40;
-    uint64_t index = 0;
-    uint64_t need = 16; /* 開始・終了は固定応答と定型の失敗応答（16 バイト）の大きい方 */
-    if (op == 1 || op == 5) {{
-        if (dlen != 0) return 1;
-    }} else if (op == 2) {{
-        if (dlen < 12) return 1;
-        uint32_t f = rd32(data);
-        if (f >= N_ENTRIES) return 1;
-        index = f;
-        if (rd64(data + 4) != ARITY[index]) return 1;
-        if (dlen != 12 + 12 * ARITY[index]) return 1;
-        for (uint64_t i = 0; i < ARITY[index]; i++) {{
-            if (rd32(data + 12 + 12 * i) != 1) return 1;
-        }}
-        need = LIMIT[index];
-    }} else {{
-        return 1;
-    }}
-    if (cap < need) return 2;
-    if (op != 2) {{
-        wr32(out, 0);
-        *written = 4;
-        return 0;
-    }}
-    int64_t args[MAX_ARITY] = {{0}};
-    for (uint64_t i = 0; i < ARITY[index]; i++) args[i] = (int64_t)rd64(data + 12 + 12 * i + 4);
-    int64_t result[2] = {{0, 0}};
-    int64_t rc = sigil_py_enter(index, args, result);
-    if (rc != 0) return fail(out, written, need, 5, "stack allocation failed", 23);
-    if (result[1] != 0) return fail(out, written, need, 6, "sigil runtime stop", 18);
-    wr32(out, 0);
-    wr64(out + 4, (uint64_t)result[0]);
-    *written = 12;
-    return 0;
-}}
-"#,
-        arity = list(&|e| format!("{}", e.params.len())),
-        limit = list(&|e| format!("{}ull", e.response_limit)),
-    )
+    let mut offsets = vec![0usize];
+    let mut flat = Vec::new();
+    for (params, _) in &plan.sigs {
+        flat.extend(params.iter().copied());
+        offsets.push(flat.len());
+    }
+    flat.push(0);
+    let join = |v: &[usize]| {
+        v.iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    STUB_C
+        .replace("@@N@@", &entries.len().to_string())
+        .replace("@@DIGEST@@", &digest_c)
+        .replace("@@ARITY@@", &list(&|_, e| e.params.len().to_string()))
+        .replace(
+            "@@LIMIT@@",
+            &list(&|_, e| format!("{}ull", e.response_limit)),
+        )
+        .replace("@@HANDLE_TYPE@@", &list(&|i, _| plan.ok[i].0.to_string()))
+        .replace("@@PARAM_OFF@@", &join(&offsets))
+        .replace("@@PARAM_TYPE@@", &join(&flat))
+        .replace("@@NAMES@@", &list(&|_, e| format!("{:?}", e.name)))
 }
 
-fn methods(entries: &[Entry]) -> String {
+fn methods(entries: &[Entry], plan: &Plan) -> String {
     let mut s = String::new();
     for (i, e) in entries.iter().enumerate() {
         let sig = e
             .params
             .iter()
-            .map(|(n, _)| format!("{n}: Int"))
+            .zip(&plan.sigs[i].0)
+            .map(|((n, _), t)| format!("{n}: {}", plan.types.items[*t].sigil))
             .collect::<Vec<_>>()
             .join(", ");
         s.push_str(&format!(
-            "    def {name}(self, *args):\n        \"\"\"{name}({sig}) -> Int\"\"\"\n        return self._call({i}, args)\n\n",
-            name = e.name
+            "    def {name}(self, *args):\n        \"\"\"{name}({sig}) -> {ret}\"\"\"\n        return self._call({i}, args)\n\n",
+            name = e.name,
+            ret = plan.types.items[plan.sigs[i].1].sigil
         ));
     }
     s
 }
 
-fn init_py(entries: &[Entry], spec: &[u8]) -> String {
+fn init_py(entries: &[Entry], plan: &Plan, spec: &[u8]) -> Result<String, String> {
+    let names = python_classes::class_names(&plan.types);
     let table = entries
         .iter()
-        .map(|e| format!("({:?}, {}, {})", e.name, e.params.len(), e.response_limit))
+        .enumerate()
+        .map(|(i, e)| {
+            let params = plan.sigs[i]
+                .0
+                .iter()
+                .map(|t| format!("{t}, "))
+                .collect::<String>();
+            let (ok, err) = plan.ok[i];
+            format!(
+                "({:?}, ({params}), {ok}, {}, {})",
+                e.name,
+                err.map_or(-1, |t| t as i64),
+                e.response_limit
+            )
+        })
         .collect::<Vec<_>>()
         .join(", ");
-    INIT_PY
+    let mut all: Vec<String> = [
+        "Session",
+        "Handle",
+        "SigilContractError",
+        "SigilResultError",
+        "SigilLimitError",
+        "SigilAbortError",
+    ]
+    .iter()
+    .map(|s| format!("{s:?}"))
+    .collect();
+    all.extend(
+        names
+            .iter()
+            .filter(|n| !n.is_empty())
+            .map(|n| format!("{n:?}")),
+    );
+    Ok(INIT_PY
+        .replace("@@ALL@@", &format!("{},", all.join(", ")))
         .replace("@@SPEC_HEX@@", &hex(spec))
         .replace("@@ENTRIES@@", &format!("{table},"))
-        .replace("@@METHODS@@", methods(entries).trim_end())
+        .replace(
+            "@@CLASSES@@",
+            python_classes::class_defs(&plan.types, &names)?.trim_end(),
+        )
+        .replace(
+            "@@TYPES@@",
+            &format!("\n{}", python_classes::type_table(&plan.types, &names)),
+        )
+        .replace("@@TYPE_NAMES@@", &python_classes::type_names(&plan.types))
+        .replace("@@METHODS@@", methods(entries, plan).trim_end()))
 }
 
 fn worker_py(entries: &[Entry], spec: &[u8]) -> String {
@@ -226,11 +232,9 @@ fn worker_py(entries: &[Entry], spec: &[u8]) -> String {
         .map(|e| e.response_limit.to_string())
         .collect::<Vec<_>>()
         .join(", ");
-    let max_arity = entries.iter().map(|e| e.params.len()).max().unwrap_or(0);
     WORKER_PY
         .replace("@@SPEC_HEX@@", &hex(spec))
         .replace("@@LIMITS@@", &format!("{limits},"))
-        .replace("@@MAX_ARITY@@", &max_arity.to_string())
 }
 
 fn scratch_dir(parent: &Path) -> Result<PathBuf, String> {
@@ -270,13 +274,14 @@ fn build_library(
     opts: &Opts,
     indices: &[usize],
     entries: &[Entry],
+    (plan, spec): (&Plan, &[u8]),
     dir: &Path,
     out: &Path,
 ) -> Result<(), String> {
     let obj = codegen::compile_python_lib(p, opts, indices).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("sigil.o"), obj).map_err(|e| format!("オブジェクトを書けない: {e}"))?;
-    let digest = digest(&spec_bytes(entries));
-    std::fs::write(dir.join("stub.c"), c_stub(entries, &digest))
+    let digest = digest(spec);
+    std::fs::write(dir.join("stub.c"), c_stub(entries, plan, &digest))
         .map_err(|e| format!("C の皮を書けない: {e}"))?;
     std::fs::write(
         dir.join("exports.map"),
@@ -341,10 +346,23 @@ pub fn generate(
         trust_base: trust_base.clone(),
         ..Default::default()
     };
-    let typed = crate::check::typed_with(file, &opts).map_err(|e| e.to_string())?;
-    let names: Vec<String> = entries.iter().map(|e| e.name.clone()).collect();
+    let plan = plan(file, entries)?;
+    // 符号化の関数と入口ごとの呼び出し関数は Sigil のソースで作り、検査済みのファイルに足して通常の経路で通す。
+    let generated = super::python_sigil::generate(&plan.types, entries, &plan.sigs);
+    if let Ok(path) = std::env::var("SIGIL_PYTHON_DUMP_GENERATED") {
+        let _ = std::fs::write(path, &generated);
+    }
+    let parsed = crate::parse(&generated).map_err(|e| {
+        format!("生成した符号化の Sigil が構文として不正（生成器の不具合）: {e}\n{generated}")
+    })?;
+    let mut combined = file.clone();
+    combined.items.extend(parsed.items);
+    let typed = crate::check::typed_with(&combined, &opts).map_err(|e| {
+        format!("生成した符号化の Sigil の検査に失敗（束縛できない型か生成器の不具合）: {e}")
+    })?;
+    let wrappers: Vec<String> = (0..entries.len()).map(|k| format!("py_call{k}")).collect();
     let (program, more) =
-        crate::lower::lower_with_entries(&typed, &names[0], &names[1..]).map_err(|e| e.0)?;
+        crate::lower::lower_with_entries(&typed, &wrappers[0], &wrappers[1..]).map_err(|e| e.0)?;
     let indices: Vec<usize> = std::iter::once(program.entry).chain(more).collect();
 
     // 作業は出力先と無関係な一時ディレクトリで行い、成功してから出力先を作る（失敗したときは何も残さない）。
@@ -354,7 +372,8 @@ pub fn generate(
             trace_drops: false,
             trust_base,
         };
-        let spec = spec_bytes(entries);
+        let spec = spec_bytes(entries, &plan);
+        let init = init_py(entries, &plan, &spec)?;
         let files = work.join("files");
         std::fs::create_dir(&files).map_err(|e| e.to_string())?;
         build_library(
@@ -362,11 +381,11 @@ pub fn generate(
             &copts,
             &indices,
             entries,
+            (&plan, &spec),
             &work,
             &files.join("libsigil.so"),
         )?;
-        std::fs::write(files.join("__init__.py"), init_py(entries, &spec))
-            .map_err(|e| e.to_string())?;
+        std::fs::write(files.join("__init__.py"), init).map_err(|e| e.to_string())?;
         std::fs::write(files.join("_worker.py"), worker_py(entries, &spec))
             .map_err(|e| e.to_string())?;
         install(&files, out_dir)

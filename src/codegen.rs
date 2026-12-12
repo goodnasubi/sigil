@@ -267,6 +267,10 @@ pub(crate) struct Cg<'p> {
     bytes: HashMap<Vec<u8>, DataId>,
     fnblocks: HashMap<usize, DataId>,
     msgs: Vec<String>,
+    /// `msgs` と同じ添字の停止の種類（Python 束縛が失敗の種別に写す。`stop_kind_code`）。
+    msg_kinds: Vec<i64>,
+    /// Python 束縛の共有ライブラリのときだけ。`msg_kinds` を置くデータ。
+    py_kinds: Option<DataId>,
     msg_idx: HashMap<String, usize>,
     pub trace: bool,
     pub freestanding: bool,
@@ -657,12 +661,14 @@ impl<'p> Cg<'p> {
             s.during.as_ref().map(|(f, c)| (f.as_str(), *c)),
             detail.unwrap_or(&s.detail),
         );
+        let code = stop_kind_code(kind.unwrap_or(s.kind));
         if let Some(i) = self.msg_idx.get(&text) {
             return *i as i64 + 1;
         }
         let i = self.msgs.len();
         self.msg_idx.insert(text.clone(), i);
         self.msgs.push(text);
+        self.msg_kinds.push(code);
         i as i64 + 1
     }
 
@@ -727,6 +733,19 @@ fn supported_param(t: &Ty) -> bool {
         // 参照は入口の引数にできない。`Lock` は `Int` に下がるので、`&Lock<Int>` を再帰で許すと
         // 入口の thunk が値を番地として辿って落ちる（Issue #366）。
         _ => false,
+    }
+}
+
+/// 停止の種類を Python 束縛の応答に載せる番号にする（`msg_kinds`）。
+pub(crate) fn stop_kind_code(k: StopKind) -> i64 {
+    match k {
+        StopKind::RequiresViolated => 0,
+        StopKind::EnsuresViolated => 1,
+        StopKind::StdRequiresViolated => 2,
+        StopKind::Overflow => 3,
+        StopKind::DivisionByZero => 4,
+        StopKind::StackExhausted => 5,
+        StopKind::ResourceExhausted => 6,
     }
 }
 
@@ -871,6 +890,8 @@ fn compile_linux_in(
         bytes: HashMap::new(),
         fnblocks: HashMap::new(),
         msgs: vec![],
+        msg_kinds: vec![],
+        py_kinds: None,
         msg_idx: HashMap::new(),
         trace: opts.trace_drops,
         freestanding: false,
@@ -1003,6 +1024,13 @@ fn compile_linux_in(
     }
     let table = cg.msg_table;
     cg.write_words(table, &ws)?;
+    if let Some(kt) = cg.py_kinds {
+        let mut ks: Vec<W> = cg.msg_kinds.iter().map(|&k| W::I(k)).collect();
+        if ks.is_empty() {
+            ks.push(W::I(0));
+        }
+        cg.write_words(kt, &ks)?;
+    }
 
     let product = cg.m.finish();
     product.emit().map_err(internal)

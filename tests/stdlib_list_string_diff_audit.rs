@@ -400,21 +400,17 @@ fn string_cases(rows: &mut Vec<String>, bad: &mut Vec<String>) {
     case("String == 正規化の違う列", "Int", &body, rows, bad);
 }
 
-#[test]
-fn list_and_string_evaluator_and_native_agree() {
+/// 群ごとに別の試験にして、nextest で並列に走らせる（1 案件ごとにネイティブのビルドが要るので、1 本にまとめると長い）。
+fn report(group: &str, run: fn(&mut Vec<String>, &mut Vec<String>)) {
     let mut rows = Vec::new();
     let mut bad = Vec::new();
-    get_cases(&mut rows, &mut bad);
-    sum_cases(&mut rows, &mut bad);
-    minmax_cases(&mut rows, &mut bad);
-    by_cases(&mut rows, &mut bad);
-    string_cases(&mut rows, &mut bad);
-    eprintln!("--- 評価器の結果（ネイティブと一致したもの） ---");
+    run(&mut rows, &mut bad);
+    eprintln!("--- {group}: 評価器の結果（ネイティブと一致したもの） ---");
     for r in &rows {
         eprintln!("{r}");
     }
     eprintln!(
-        "--- 案件数 {}、食い違い・失敗 {} ---",
+        "--- {group}: 案件数 {}、食い違い・失敗 {} ---",
         rows.len(),
         bad.len()
     );
@@ -423,4 +419,29 @@ fn list_and_string_evaluator_and_native_agree() {
         "評価器とネイティブが食い違った案件:\n{}",
         bad.join("\n")
     );
+}
+
+#[test]
+fn list_get_and_get_mut_agree() {
+    report("get", get_cases);
+}
+
+#[test]
+fn list_sum_agrees() {
+    report("sum", sum_cases);
+}
+
+#[test]
+fn list_min_and_max_agree() {
+    report("min/max", minmax_cases);
+}
+
+#[test]
+fn list_by_find_and_map_agree() {
+    report("by/find/map", by_cases);
+}
+
+#[test]
+fn string_methods_agree() {
+    report("string", string_cases);
 }

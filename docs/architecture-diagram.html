@@ -345,41 +345,46 @@
         <div class="ms-group">
           <div class="ms-head">
             <h3>言語 Sigil 本体の段階（設計文書 ADR 0005）</h3>
-            <span class="ms-pill"><strong>4/6</strong> 段階が完了</span>
+            <span class="ms-pill"><strong>4/7</strong> 段階が完了</span>
           </div>
           <div class="ms-rows">
             <div class="ms-row static">
               <span class="ms-name"><span class="mn-role">P0・P1</span><span class="mn-repo">sigil 本体</span></span>
-              <span class="ms-track" style="--n:6"><span class="ms-mark done" style="--i:0"></span></span>
+              <span class="ms-track" style="--n:7"><span class="ms-mark done" style="--i:0"></span></span>
               <span class="ms-status"><span class="chip full">完了</span></span>
             </div>
             <div class="ms-row static">
               <span class="ms-name"><span class="mn-role">P2</span><span class="mn-repo">sigil 本体</span></span>
-              <span class="ms-track" style="--n:6"><span class="ms-mark done" style="--i:1"></span></span>
+              <span class="ms-track" style="--n:7"><span class="ms-mark done" style="--i:1"></span></span>
               <span class="ms-status"><span class="chip full">完了</span></span>
+            </div>
+            <div class="ms-row static is-dev">
+              <span class="ms-name"><span class="mn-role">P3 Pythonの置き換えとPython連携</span><span class="mn-repo">sigil 本体</span></span>
+              <span class="ms-track" style="--n:7"><span class="ms-mark cur" style="--i:2"></span></span>
+              <span class="ms-status"><span class="chip dev">開発中</span></span>
             </div>
             <div class="ms-row static">
               <span class="ms-name"><span class="mn-role">P4 データベースとリポジトリ管理</span><span class="mn-repo">sigil 本体</span></span>
-              <span class="ms-track" style="--n:6"><span class="ms-mark done" style="--i:2"></span></span>
+              <span class="ms-track" style="--n:7"><span class="ms-mark done" style="--i:3"></span></span>
               <span class="ms-status"><span class="chip full">完了</span></span>
             </div>
             <div class="ms-row static">
               <span class="ms-name"><span class="mn-role">P5 コンテナ管理</span><span class="mn-repo">sigil 本体</span></span>
-              <span class="ms-track" style="--n:6"><span class="ms-mark done" style="--i:3"></span></span>
+              <span class="ms-track" style="--n:7"><span class="ms-mark done" style="--i:4"></span></span>
               <span class="ms-status"><span class="chip full">完了</span></span>
             </div>
             <div class="ms-row static is-dev">
               <span class="ms-name"><span class="mn-role">P6 OS</span><span class="mn-repo">sigil 本体</span></span>
-              <span class="ms-track" style="--n:6"><span class="ms-mark cur" style="--i:4"></span></span>
+              <span class="ms-track" style="--n:7"><span class="ms-mark cur" style="--i:5"></span></span>
               <span class="ms-status"><span class="chip dev">開発中</span></span>
             </div>
             <div class="ms-row static">
               <span class="ms-name"><span class="mn-role">P7 Webブラウザ</span><span class="mn-repo">sigil 本体</span></span>
-              <span class="ms-track" style="--n:6"><span class="ms-mark plan" style="--i:5"></span></span>
+              <span class="ms-track" style="--n:7"><span class="ms-mark plan" style="--i:6"></span></span>
               <span class="ms-status"><span class="chip plan">計画のみ</span></span>
             </div>
           </div>
-          <p class="ms-note">P3 は後回しにしています。P6 では OS の sigil-os を作っています。P3（Python の置き換えと Python 連携）は後回し中。2026-11-17 に P2 完了後の進み先として P4 を先に選んだため。P4（データベース・リポジトリ管理）→P5（コンテナ管理）が最長の依存の連なりで、P3 は前提が P0 のみで他の段階が待っていないため、後回しでも全体は詰まらない。当時、土台として欠けていたのはデータの層だった。これとは別に、旧段階 P2 の完了後に始まった後続の作業として、P2系（P2-1 JavaScript 出力、P2-2 std.ui、P2-3、P2-4）は完了し、契約証明器（ADR 0094）は段1〜5まで実装されました（2026-12-10、PR #1041〜#1053 がマージ）。IDE 画面1まわりの整備も進んでいます。現在オープンなPRは無く、オープンなIssueは #1071（mainのCI失敗）と #659（外部公開前の対策）です。</p>
+          <p class="ms-note">P2 は完了宣言済みです（2026-12-11、PR #1092）。後回しにしていた P3（Python の置き換えと Python 連携）が始まりました。範囲は ADR 0095 で、P3-1 スクリプト実行（ADR 0096、段 P3-1a〜P3-1d がマージ済み）と P3-2 対話実行（ADR 0097、sigil repl の入口と式の評価、fn 定義までマージ済み）が進んでいます。P6 では OS の sigil-os を作っています。これとは別に、旧段階 P2 の完了後に始まった後続の作業として、P2系（P2-1 JavaScript 出力、P2-2 std.ui、P2-3、P2-4）は完了し、契約証明器（ADR 0094）は段1〜5まで実装されました（2026-12-10、PR #1041〜#1053 がマージ）。IDE 画面1まわりの整備も進んでいます。現在オープンなPRはドラフト2件（#1125・#1126、P3-2c0 評価器の再開できる実行）で、オープンなIssueは #1124（P3-2c0）・#1122（P3-2c）・#1112（mainのCI失敗）・#659（外部公開前の対策）です。</p>
         </div>
 
         <div class="ms-group">
@@ -742,13 +747,13 @@
         </details>
       </div>
 
-      <footer class="note">状態は2026年12月11日時点のものです。バックエンド部品17件は、中心の sigix を含め、いずれも完了または使える状態の段階です（全27件の内訳は、完了16件／使える状態7件／開発中2件（sigil、sigil-os）／計画のみ2件）。アプリケーション・ツール層の4件は、sigil-lantern-stream と sigil-agora-post が完了、sigil-mirror-pane は計画のみ（リポジトリ作成済み）、sigil-atelier-desk は現行版に加え第2フェーズ「工房化」も工房段(iii-b)まで実装済みで使える状態です（sigil-lantern-stream は計画下書き §18、sigil-agora-post は §19、sigil-anima-llm は §20、sigil-polis-os は §21 に記録済み）。</footer>
+      <footer class="note">状態は2026年12月12日時点のものです。バックエンド部品17件は、中心の sigix を含め、いずれも完了または使える状態の段階です（全27件の内訳は、完了16件／使える状態7件／開発中2件（sigil、sigil-os）／計画のみ2件）。アプリケーション・ツール層の4件は、sigil-lantern-stream と sigil-agora-post が完了、sigil-mirror-pane は計画のみ（リポジトリ作成済み）、sigil-atelier-desk は現行版に加え第2フェーズ「工房化」も工房段(iii-b)まで実装済みで使える状態です（sigil-lantern-stream は計画下書き §18、sigil-agora-post は §19、sigil-anima-llm は §20、sigil-polis-os は §21 に記録済み）。</footer>
     </div>
 
     <script>
       var DETAILS = {
         sigil: { name: "sigil", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第1層・土台）",
-          desc: "プログラミング言語 Sigil そのものと標準ライブラリです。Sigil 一族すべての土台で、段階 P1〜P6 の計画に沿って開発が進んでいます。旧段階 P2 の完了後に始まった後続作業では、P2系（JavaScript 出力・std.ui 等）は完了し、契約証明器（ADR 0094）の段1〜5まで実装されました（2026-12-10、PR #1041〜#1053 がマージ）。IDE 画面1まわりの整備も進んでいます。現在オープンなPRは無く、オープンなIssueは #1071（mainのCI失敗）と #659（外部公開前の対策）で、P6 OS は開発中です。",
+          desc: "プログラミング言語 Sigil そのものと標準ライブラリです。Sigil 一族すべての土台で、段階 P1〜P6 の計画に沿って開発が進んでいます。旧段階 P2 の完了後に始まった後続作業では、P2系（JavaScript 出力・std.ui 等）は完了し、契約証明器（ADR 0094）の段1〜5まで実装されました（2026-12-10、PR #1041〜#1053 がマージ）。IDE 画面1まわりの整備も進んでいます。P2 は完了宣言済みです（2026-12-11、PR #1092）。P3（Python の置き換えと Python 連携、ADR 0095）が始まり、P3-1 スクリプト実行（ADR 0096、段 P3-1a〜P3-1d がマージ済み）と P3-2 対話実行（ADR 0097、sigil repl の入口と式の評価、fn 定義までマージ済み）が進んでいます。現在オープンなPRはドラフト2件（#1125・#1126、P3-2c0 評価器の再開できる実行）で、オープンなIssueは #1124（P3-2c0）・#1122（P3-2c）・#1112（mainのCI失敗）・#659（外部公開前の対策）です。P6 OS も開発中です。",
           links: "第2層の追加のうち UDP ソケットはこの sigil 側の作業です。TLS 1.3 向け暗号部品は sigil-shield-tls の Sigil 実装で使える状態になりました。" },
         db: { name: "sigil-db", chip: "使える状態", chipClass: "done", kind: "リポジトリ（第1層・土台）",
           desc: "Sigil で書かれたデータベースです。アプリに組み込んで使う組み込み DB と、PostgreSQL の通信方式で話すサーバーとして使う形の両方に対応します。段階 P4 で実装されました。今後: 計画した実装は完了しています。日付時刻や JSON など、まだ対応していないデータ型は、必要になったときに別の設計文書で決めて足します。それ以外は、他の部品から使われながら必要に応じて改良します。" },

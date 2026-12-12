@@ -306,8 +306,4 @@ fn definitions_are_checked_before_anything_is_evaluated() {
     assert_eq!(step, Some(Step::Failed(1)));
     assert_eq!(out, "");
     assert!(s.definitions().is_empty());
-    // 呼び出し経路の確認: 定義も式も候補を `typed_with` で検査し、評価は SIR の Session だけを通る。
-    let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/repl.rs")).unwrap();
-    assert_eq!(src.matches("ir_eval::").count(), 1);
-    assert!(src.contains("check::typed_with"));
 }

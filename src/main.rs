@@ -791,22 +791,72 @@ fn parse_allow(p: &mut sigil::exec::Permissions, spec: &str) -> Result<(), Strin
     }
 }
 
-/// スクリプトの形の終了コード（ADR 0096 決定 2）。入口の宣言の戻り値の型が `Int` そのものなら、
-/// 戻り値の下位 8 ビット。`&Int`・別名・`String`・`Unit` などそれ以外は 0。
-/// 判定は戻り値の表示ではなく宣言の型で行う（参照は参照先をそのまま表示するので、表示では `Int` と区別できない）。
-fn script_exit_code(path: &str, func: &str, value: &str) -> ExitCode {
-    let returns_int = read_text(path)
-        .ok()
-        .and_then(|src| sigil::parse(&src).ok())
-        .is_some_and(|file| {
-            file.items.iter().any(|i| match i {
-                sigil::ast::Item::Fn(d) if d.name == func => matches!(
-                    &d.ret,
-                    Some(sigil::ast::Type::Path { path, args }) if args.is_empty() && path.len() == 1 && path[0] == "Int"
-                ),
-                _ => false,
-            })
+/// 実行指定行（1 行目の `#!`）に、許可や信頼基盤を広げる旗（`--allow`・`--trust-base`）が書かれていれば、その旗を返す。
+/// 許可はファイルの中に書かない（ADR 0096 決定 3）。直接実行（`./file`）では OS が実行指定行の引数を `sigil` に渡すので、
+/// `sigil` がファイルの 1 行目を見て拒否する（Issue #1151 の B1）。旗は空白区切りの語として見る（`--allow=...` の形も同じ旗とみなす）。
+fn shebang_widening_flag(src: &str) -> Option<&'static str> {
+    let first = src.lines().next()?;
+    if !first.starts_with("#!") {
+        return None;
+    }
+    // `env -S` は実行指定行の引用符（`"`・`'`）とエスケープ（`\`）を外してから `sigil` へ渡すので、
+    // `"--allow"` や `--al\low` も旗になる。語から引用符とバックスラッシュを取り除いて比べる（Codex P1）。
+    // `env -S` は `${名前}` を環境変数の値（未設定なら空）に展開する（`--${X}allow` は `--allow` になる。Codex P1）。
+    // 展開の結果は読み取れないので、実行指定行に `${` が書かれていれば、旗の有無によらず拒否する（安全側）。
+    if first.contains("${") {
+        return Some("${…}（変数の展開）");
+    }
+    // `\_` は引用符の外では引数の区切りになる（`--allow\_console` は `--allow` と `console` の 2 語。Codex P1）。
+    // 区切りとして扱うために、空白へ置き換えてから語に分ける。
+    let first = first.replace("\\_", " ");
+    let words: Vec<String> = first
+        .split_whitespace()
+        .map(|w| {
+            w.chars()
+                .filter(|c| !matches!(c, '"' | '\'' | '\\'))
+                .collect()
+        })
+        .collect();
+    ["--allow", "--trust-base"].into_iter().find(|flag| {
+        words
+            .iter()
+            .any(|w| w == flag || w.strip_prefix(*flag).is_some_and(|r| r.starts_with('=')))
+    })
+}
+
+/// 入口の戻り値の型が `Int`、または `Int` を基底にした篩型（`type Small = Int where ...`。連鎖も可）か。
+/// スクリプトの形では、この型の戻り値だけが終了コードになる（ADR 0096 決定 2。Issue #1151 の B4）。
+/// 実行の前に、検査へ渡したのと同じソースから決める（実行のあとにファイルを読み直さない。Issue #1151 の A6）。
+fn entry_returns_int(src: &str, func: &str) -> bool {
+    let Ok(file) = sigil::parse(src) else {
+        return false;
+    };
+    let mut ty = file.items.iter().find_map(|i| match i {
+        sigil::ast::Item::Fn(d) if d.name == func => d.ret.clone(),
+        _ => None,
+    });
+    // 篩型の連鎖を基底までたどる（循環は検査が弾くが、念のため深さを区切る）。
+    for _ in 0..32 {
+        let Some(sigil::ast::Type::Path { path, args }) = &ty else {
+            return false;
+        };
+        if !args.is_empty() || path.len() != 1 {
+            return false;
+        }
+        if path[0] == "Int" {
+            return true;
+        }
+        let next = file.items.iter().find_map(|i| match i {
+            sigil::ast::Item::Type(t) if t.name == path[0] => Some(t.base.clone()),
+            _ => None,
         });
+        ty = next;
+    }
+    false
+}
+
+/// スクリプトの形の終了コード。`Int` 系の戻り値は下位 8 ビット（`exit` と同じ）、それ以外は 0。
+fn script_exit_code(returns_int: bool, value: &str) -> ExitCode {
     match value.parse::<i128>() {
         Ok(n) if returns_int => ExitCode::from((n & 0xff) as u8),
         _ => ExitCode::SUCCESS,
@@ -893,7 +943,22 @@ fn run(args: &[String], default_func: Option<&str>) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // スクリプトの形では、ファイル自身が実行指定行で許可や信頼基盤を広げることを許さない（ADR 0096 決定 3。Issue #1151 の B1）。
+    // 直接実行（`./file`）でも `sigil <file>` でも、旗が実際に渡ったかによらず、ファイルに書かれていれば拒否する。
+    if default_func.is_some() {
+        if let Some(flag) = read_text(path)
+            .ok()
+            .and_then(|src| shebang_widening_flag(&src))
+        {
+            eprintln!(
+                "{path}: 実行指定行（1 行目の #!）に {flag} は書けない。許可はファイルの中に書かず、`sigil` を起動するときの旗で与える"
+            );
+            return ExitCode::from(2);
+        }
+    }
     let root_dir = root_dir(root.as_deref());
+    let returns_int =
+        default_func.is_some() && read_text(path).is_ok_and(|src| entry_returns_int(&src, func));
     match sigil::project::load_trust_base_file(&root_dir) {
         Ok(modules) => {
             for m in modules {
@@ -959,7 +1024,7 @@ fn run(args: &[String], default_func: Option<&str>) -> ExitCode {
             if default_func.is_some() {
                 // スクリプトの形（ADR 0096 決定 2）。戻り値は標準出力へ出さず、`Int` なら終了コードにする
                 // （`exit` と同じく下位 8 ビット）。`Unit` などそれ以外は 0。
-                return script_exit_code(path, func, &out.value);
+                return script_exit_code(returns_int, &out.value);
             }
             // 標準出力が閉じていても（Broken pipe など）パニックせず、黙って終える。
             let _ = writeln!(std::io::stdout(), "{}", out.value);

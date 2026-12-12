@@ -524,6 +524,13 @@ fn execute_roots(
         if let Err(m) = permission::check_entry(perms, func, &decl.effects) {
             return Err(fail(RunError::Denied(m)));
         }
+        // 型つきの入口の引数も、コマンドライン引数を読むので `--allow env.args` が要る（Issue #1151 の B2。
+        // `env.args()` を呼ぶ入口と同じ扱い）。
+        if !decl.params.is_empty() && !perms.env_args {
+            return Err(fail(RunError::Denied(format!(
+                "入口 {func} は仮引数を宣言している（コマンドライン引数を読む）が、`--allow env.args` の指定がない（既定は全拒否）"
+            ))));
+        }
     }
     if opts.raw_argv && !decl.params.is_empty() {
         return Err(fail(RunError::Entry(

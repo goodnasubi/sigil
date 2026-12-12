@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-const USAGE: &str = "使い方:\n  sigil [run と同じオプション] [--allow <効果>[=<値>]]... <ファイル> [引数...]  検査のあと main を実行する（効果は既定で全拒否。--allow は console・env.args・env.get=<名前>・fs.read=<パス>・fs.write=<パス>・net.client=<宛先:ポート>・net.server=<宛先:ポート>・process.exit・process=<絶対パス>・clock・random。process は SIGIL_PROCESS_ALLOW も許すときだけ動く。許可を与えるのは --allow だけ）（戻り値は標準出力へ出さず、Int なら下位 8 ビットを終了コードにし、Unit などは 0。異常停止は 70、検査・読み込みの失敗は 1、使い方の誤りは 2）\n  sigil repl [--trace-drops] [--root <根>] [--trust-base <モジュール>]... [--allow <効果>[=<値>]]...  標準入力から定義（fn・let）と式を 1 つずつ読み、定義は検査に通ったときだけセッションに加え（再定義は全体の再検査が通るときだけ）、式は検査のあと評価して値を標準出力へ出す（継続行は構文として完結するまで読む。効果は既定で全拒否で、許可は起動時の --allow だけ。値は標準出力、検査の誤りと停止は標準エラー。EOF で終わるとき失敗した入力が無ければ 0、あれば最初の失敗の種別（検査・構文 1、停止 70）、使い方の誤りは 2、process.exit(n) は n）\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil ide [--allow-dir <ディレクトリ>]... [--port <ポート>] [--host <アドレス>] [--client js|wasm]        IDE（仕様表示・仕様差分・検証結果）を起動する（既定は 127.0.0.1:8080・js・現在のディレクトリだけ許可。境界と上限は H4a のサーバーが持つ）\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build --target fullstack [--emit js|wasm] [--root <根>] --client <ファイル> <関数> --server <ファイル> <関数> -o <出力ディレクトリ>  クライアント（`--emit js --ui` 相当）とサーバー（ネイティブ）を作り、生成後に秘密の混入を走査する（<出力>/client/app.mjs・boot.mjs・index.html と <出力>/server/app。全部成功したときだけ置き換える）\n  sigil build [--emit js|wasm|native] [--ui] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops・--ui 以外の指定は不可。`--emit js --ui` は入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 dom）から `mount(rootElement, host)` を export する module を作る）。`--emit wasm [--ui]` は <出力>.mjs（`load(host)` を export する ES module。.wasm の SHA-256 を持つ）と同じ名前の .wasm を作る（-o は .mjs。--root・--trace-drops・--ui 以外の指定は不可。非 UI の入口の引数・戻り値は、スカラー・String・Bytes・List・組・構造体・列挙型（Option・Result を含む）で、JS 出力と同じ値の表現。引数の篩型は入口の実行前に条件を検査する。関数値などの対応外は生成前に拒否し JS へは切り替えない。Node.js での成功はブラウザ対応を意味しない）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
+const USAGE: &str = "使い方:\n  sigil [run と同じオプション] [--allow <効果>[=<値>]]... <ファイル> [引数...]  検査のあと main を実行する（効果は既定で全拒否。--allow は console・env.args・env.get=<名前>・fs.read=<パス>・fs.write=<パス>・net.client=<宛先:ポート>・net.server=<宛先:ポート>・process.exit・process=<絶対パス>・clock・random。process は SIGIL_PROCESS_ALLOW も許すときだけ動く。許可を与えるのは --allow だけ）（戻り値は標準出力へ出さず、Int なら下位 8 ビットを終了コードにし、Unit などは 0。異常停止は 70、検査・読み込みの失敗は 1、使い方の誤りは 2）\n  sigil repl [--trace-drops] [--root <根>] [--trust-base <モジュール>]... [--allow <効果>[=<値>]]...  標準入力から定義（fn・let）と式を 1 つずつ読み、定義は検査に通ったときだけセッションに加え（再定義は全体の再検査が通るときだけ）、式は検査のあと評価して値を標準出力へ出す（継続行は構文として完結するまで読む。効果は既定で全拒否で、許可は起動時の --allow だけ。値は標準出力、検査の誤りと停止は標準エラー。EOF で終わるとき失敗した入力が無ければ 0、あれば最初の失敗の種別（検査・構文 1、停止 70）、使い方の誤りは 2、process.exit(n) は n）\n  sigil parse <ファイル>...        字句解析と構文解析だけを行い、最初のエラーを表示する\n  sigil fmt [--check] <ファイル>... 正規形に整形する（--check は書き換えず、最初の違反を表示して 1 で終わる）\n  sigil spec [--json] [--root <根>] <ファイル>    （--root の既定は現在のディレクトリ。trust base の許可は検査しない）仕様（モジュール・型・関数のシグネチャと 4 節）を日本語で表示する（利用者のモジュールだけ。埋め込みの std は出さない）\n  sigil spec [--json] --std        処理系に埋め込んだ標準モジュール（確保器 std.os.alloc など）の仕様を表示する\n  sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...        （--root の既定は現在のディレクトリ。`use` を辿る）構文解析のあと型検査を行い、最初の型エラー・効果のエラー・移動のエラー・借用のエラー・クロージャと契約の式のエラーを表示する\n  sigil ide [--allow-dir <ディレクトリ>]... [--port <ポート>] [--host <アドレス>] [--client js|wasm]        IDE（仕様表示・仕様差分・検証結果）を起動する（既定は 127.0.0.1:8080・js・現在のディレクトリだけ許可。境界と上限は H4a のサーバーが持つ）\n  sigil lsp [--trust-base <モジュール>]...        言語サーバー（LSP）を標準入出力で動かし、診断を返す\n  sigil run [--root <根>] [--raw-argv] [--trace-drops] [--trust-base <モジュール>]... [--fs-double 仮のパス=実ファイル]... <ファイル> <関数> [引数...] `use` で辿れるモジュールを結んで検査のあと関数を実行する（--root の既定は現在のディレクトリ。引数は true/false・整数・小数・[a,b,...]・それ以外は文字列）。異常停止は終了コード 70。--raw-argv は仮引数のない入口で、引数を型変換せず env.args() に渡す\n  sigil build --python [--root <根>] [--trust-base <モジュール>]... [--response-limit <関数>=<バイト数>]... <ファイル> <関数>... -o <出力ディレクトリ>  Python 入口の生成前検査のみ。応答上限は入口ごとに既定 1 MiB。入口仕様を表示し、ファイルは生成しない\n  sigil build --target fullstack [--emit js|wasm] [--root <根>] --client <ファイル> <関数> --server <ファイル> <関数> -o <出力ディレクトリ>  クライアント（`--emit js --ui` 相当）とサーバー（ネイティブ）を作り、生成後に秘密の混入を走査する（<出力>/client/app.mjs・boot.mjs・index.html と <出力>/server/app。全部成功したときだけ置き換える）\n  sigil build [--emit js|wasm|native] [--ui] [--root <根>] [--trace-drops] [--raw-argv] [--trust-base <モジュール>]... <ファイル> <関数> -o <出力> `use` で辿れるモジュールを結んで実行ファイルを作る（--root の既定は現在のディレクトリ。無指定と `--emit native` はネイティブの実行ファイルで cc が要る）。`--emit js` なら ES module（.mjs）を作る（`targets browser` の入口。引数は生成物の invoke(args, host) で渡す。--trace-drops を付けた生成物は host.traceDrop を要求する。--emit js では --root・--trace-drops・--ui 以外の指定は不可。`--emit js --ui` は入口 `fn(UiRoot) -> Result<UiMount, UiError>`（効果 dom）から `mount(rootElement, host)` を export する module を作る）。`--emit wasm [--ui]` は <出力>.mjs（`load(host)` を export する ES module。.wasm の SHA-256 を持つ）と同じ名前の .wasm を作る（-o は .mjs。--root・--trace-drops・--ui 以外の指定は不可。非 UI の入口の引数・戻り値は、スカラー・String・Bytes・List・組・構造体・列挙型（Option・Result を含む）で、JS 出力と同じ値の表現。引数の篩型は入口の実行前に条件を検査する。関数値などの対応外は生成前に拒否し JS へは切り替えない。Node.js での成功はブラウザ対応を意味しない）。未知の出力器・重複／矛盾した指定・不正な入口は終了コード 1、成功は 0。失敗時に部分的な出力を残さず、既存の出力も上書きしない\n  sigil test --ct [--root <根>] [--manifest <Sigil.toml>] [--no-clif]  Sigil.toml の [testing.constant_time] の対象を、静的検査（R1〜R6）と CLIF 検査にかける（`verify --ct` は別名）";
 
 fn read_text(path: &str) -> Result<String, String> {
     sigil::modpath::read_source(std::path::Path::new(path))
@@ -436,6 +436,8 @@ fn main() -> ExitCode {
             let mut fs_double = false;
             let mut trust_base: Vec<String> = vec![];
             let mut root: Option<String> = None;
+            let mut python = false;
+            let mut limits = std::collections::BTreeMap::new();
             let mut emit: Option<String> = None;
             let mut ui = false;
             let mut target: Option<String> = None;
@@ -444,6 +446,33 @@ fn main() -> ExitCode {
             let mut rest: Vec<&String> = args[1..].iter().collect();
             loop {
                 match rest.first().map(|s| s.as_str()) {
+                    Some("--python") => {
+                        if python {
+                            eprintln!("--python が重複している");
+                            return ExitCode::FAILURE;
+                        }
+                        python = true;
+                        rest.remove(0);
+                    }
+                    Some("--response-limit") => {
+                        let Some((name, size)) = rest
+                            .get(1)
+                            .and_then(|v| v.split_once('='))
+                            .filter(|(name, _)| !name.is_empty())
+                        else {
+                            eprintln!("--response-limit には <関数>=<バイト数> が要る");
+                            return ExitCode::FAILURE;
+                        };
+                        let Ok(bytes) = size.parse::<u64>() else {
+                            eprintln!("{name} の応答上限が不正（{size}）");
+                            return ExitCode::FAILURE;
+                        };
+                        if limits.insert(name, bytes).is_some() {
+                            eprintln!("{name} の応答上限が重複している");
+                            return ExitCode::FAILURE;
+                        }
+                        rest.drain(..2);
+                    }
                     Some("--emit") => {
                         let Some(v) = rest.get(1).map(|s| s.to_string()) else {
                             eprintln!("--emit には js・wasm・native のどれかが要る");
@@ -545,6 +574,34 @@ fn main() -> ExitCode {
                     }
                     _ => break,
                 }
+            }
+            if python {
+                if target.is_some()
+                    || client.is_some()
+                    || server.is_some()
+                    || emit.is_some()
+                    || ui
+                    || trace
+                    || raw_argv
+                    || fs_double
+                {
+                    eprintln!(
+                        "--python と併用できるのは --root・--trust-base・--response-limit だけ"
+                    );
+                    return ExitCode::FAILURE;
+                }
+                return match python_precheck(&root_dir(root.as_deref()), trust_base, &rest, limits)
+                {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(e) => {
+                        eprintln!("{e}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
+            if !limits.is_empty() {
+                eprintln!("--response-limit は --python でだけ使える");
+                return ExitCode::FAILURE;
             }
             if target.is_some() {
                 // `--target fullstack`（ADR 0041 決定 6）。入口は `--client`・`--server` で指す。
@@ -1059,6 +1116,50 @@ fn repl(args: &[String]) -> ExitCode {
         &opts,
     );
     ExitCode::from(code)
+}
+
+// ADR 0099 決定 7 の P3-3a。全入口の検査が済むまで部分的な仕様も表示しない。
+fn python_precheck(
+    root: &std::path::Path,
+    mut trust_base: Vec<String>,
+    args: &[&String],
+    mut limits: std::collections::BTreeMap<&str, u64>,
+) -> Result<(), String> {
+    use sigil::project::{link_project, python, ProjectError};
+    const DEFAULT_RESPONSE_LIMIT: u64 = 1024 * 1024;
+
+    let n = args.len();
+    if n < 4 || args[n - 2] != "-o" {
+        return Err("--python には <ファイル> <関数>... -o <出力ディレクトリ> が要る".into());
+    }
+    let file = args[0];
+    let entries: Vec<_> = args[1..n - 2]
+        .iter()
+        .map(|name| {
+            let limit = limits
+                .remove(name.as_str())
+                .unwrap_or(DEFAULT_RESPONSE_LIMIT);
+            (name.as_str(), limit)
+        })
+        .collect();
+    if let Some(name) = limits.keys().next() {
+        return Err(format!("応答上限を指定した {name} が入口にない"));
+    }
+    trust_base.extend(sigil::project::load_trust_base_file(root)?);
+    let opts = sigil::effects::Options {
+        trust_base,
+        ..Default::default()
+    };
+    let linked = link_project(root, std::path::Path::new(file), &opts).map_err(|e| match e {
+        ProjectError::Read { file, msg } => format!("{}: {msg}", file.display()),
+        ProjectError::Diag { file, error } => format!("{}: {error}", file.display()),
+    })?;
+    let spec = python::precheck(&linked, &entries)?;
+    println!("Python 入口の生成前検査に成功（束縛はまだ生成しません）");
+    for entry in spec {
+        println!("{entry:?}");
+    }
+    Ok(())
 }
 
 /// `--root`（指定がなければ現在のディレクトリ。ADR 0021 の 2-2c）。

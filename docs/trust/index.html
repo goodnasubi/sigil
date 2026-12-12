@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Sigil の信頼性とガバナンス：調達・技術評価のための確認資料 | Sigil</title>
+    <meta name="description" content="AI がコードを書くプログラミング言語 Sigil について、AI 生成コードへの人間の統制、安全上限と信頼基盤、ソフトウェア供給網と監査可能性、テストと CI、ライセンス、未実装・未認証の事項を、リポジトリ内の証拠へのリンク付きで整理した、調達担当者・技術評価者向けの資料です。" />
+    <link rel="canonical" href="https://goodnasubi.github.io/sigil/docs/trust/" />
+    <link rel="icon" href="data:," />
+
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:site_name" content="Sigil" />
+    <meta property="og:title" content="Sigil の信頼性とガバナンス：調達・技術評価のための確認資料" />
+    <meta property="og:description" content="AI 生成コードへの人間の統制、安全上限と信頼基盤、供給網と監査可能性、テストと CI、ライセンス、そして取得していない認証や未実装の事項まで、評価者が自分で確かめられる証拠へのリンク付きで整理しました。" />
+    <meta property="og:url" content="https://goodnasubi.github.io/sigil/docs/trust/" />
+    <meta property="og:image" content="https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg" />
+    <meta property="og:image:alt" content="Sigil のロゴ" />
+    <meta property="article:modified_time" content="2026-12-12T20:00:00+09:00" />
+    <meta name="twitter:card" content="summary" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "Sigil の信頼性とガバナンス：調達・技術評価のための確認資料",
+        "description": "AI がコードを書くプログラミング言語 Sigil について、AI 生成コードへの人間の統制、安全上限と信頼基盤、ソフトウェア供給網と監査可能性、テストと CI、ライセンス、未実装・未認証の事項を、リポジトリ内の証拠へのリンク付きで整理した評価資料。",
+        "inLanguage": "ja",
+        "datePublished": "2026-12-12",
+        "dateModified": "2026-12-12",
+        "url": "https://goodnasubi.github.io/sigil/docs/trust/",
+        "image": "https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg",
+        "audience": { "@type": "Audience", "audienceType": "調達担当者・技術評価者" },
+        "keywords": ["Sigil", "ソフトウェア調達", "技術評価", "AI 生成コード", "AI ガバナンス", "ソフトウェアサプライチェーン", "監査可能性", "信頼基盤", "継続的インテグレーション", "MIT ライセンス"],
+        "author": { "@type": "Organization", "name": "Sigil プロジェクト", "url": "https://github.com/goodnasubi/sigil" },
+        "publisher": { "@type": "Organization", "name": "Sigil プロジェクト", "url": "https://github.com/goodnasubi/sigil" },
+        "about": {
+          "@type": "SoftwareSourceCode",
+          "name": "Sigil",
+          "description": "AI がコードを書き、人間は仕様をレビューすることを目指すプログラミング言語。処理系は Rust 製。",
+          "codeRepository": "https://github.com/goodnasubi/sigil",
+          "programmingLanguage": "Rust",
+          "license": "https://opensource.org/licenses/MIT"
+        },
+        "isBasedOn": "https://github.com/goodnasubi/sigil/tree/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88"
+      }
+    </script>
+
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f3f6fc;
+        --panel: #ffffff;
+        --ink: #17233c;
+        --muted: #51617e;
+        --line: #ccd7ea;
+        --blue: #1f4fd8;
+        --blue-soft: #e2eaff;
+        --green: #0b8a5f;
+        --green-soft: #dff4e9;
+        --amber: #9a5b00;
+        --amber-soft: #fdeeda;
+        --shadow: 0 10px 30px rgba(23, 35, 60, 0.10);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1220;
+          --panel: #141f36;
+          --ink: #e9effc;
+          --muted: #a3b4d4;
+          --line: #2a3a5c;
+          --blue: #7ea4ff;
+          --blue-soft: #1d2c52;
+          --green: #3ecf96;
+          --green-soft: #123527;
+          --amber: #f2b04a;
+          --amber-soft: #3a2a10;
+          --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+        line-height: 1.75;
+        font-size: 16px;
+      }
+      a { color: var(--blue); text-underline-offset: 2px; }
+      a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+      .wrap { max-width: 960px; margin: 0 auto; padding: 24px 20px 64px; }
+      nav.crumbs { font-size: 0.9rem; color: var(--muted); }
+      header h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); line-height: 1.35; margin: 12px 0 8px; }
+      .lead { font-size: 1.05rem; }
+      .meta { color: var(--muted); font-size: 0.9rem; }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        box-shadow: var(--shadow);
+        padding: 20px 22px;
+        margin: 20px 0;
+      }
+      .notice { border-left: 6px solid var(--amber); background: var(--amber-soft); }
+      .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+      .ok { border-top: 4px solid var(--green); }
+      .caution { border-top: 4px solid var(--amber); }
+      h2 { font-size: 1.4rem; margin: 40px 0 8px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+      h3 { font-size: 1.1rem; margin: 24px 0 6px; }
+      table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.95rem; }
+      th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+      th { background: var(--blue-soft); }
+      .tablewrap { overflow-x: auto; }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; background: var(--blue-soft); padding: 1px 5px; border-radius: 4px; }
+      pre { background: var(--blue-soft); padding: 12px 14px; border-radius: 8px; overflow-x: auto; }
+      pre code { background: none; padding: 0; }
+      .known { border-left: 6px solid var(--amber); }
+      .tag { display: inline-block; font-size: 0.8rem; font-weight: 700; padding: 0 8px; border-radius: 999px; margin-right: 6px; }
+      .tag.yes { background: var(--green-soft); color: var(--green); }
+      .tag.no { background: var(--amber-soft); color: var(--amber); }
+      ul.toc { columns: 2 240px; padding-left: 1.2em; }
+      footer { margin-top: 48px; color: var(--muted); font-size: 0.9rem; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <nav class="crumbs" aria-label="パンくずリスト">
+        <a href="https://github.com/goodnasubi/sigil">Sigil（リポジトリのトップ）</a> › 信頼性とガバナンス
+      </nav>
+
+      <header>
+        <h1>Sigil の信頼性とガバナンス：調達・技術評価のための確認資料</h1>
+        <p class="lead">
+          Sigil は、AI がコードを書き、人間は仕様をレビューすることを目指して開発中のプログラミング言語です（処理系は Rust 製、MIT ライセンス）。
+          このページは、政府・自治体・企業の調達担当者や技術評価者が、主張ではなく証拠で判断できるように、リポジトリの実態を整理したものです。
+          できていることと同じ重さで、できていないこと・既知の課題も書きます。
+        </p>
+        <p class="meta">
+          確認時点: 2026年12月12日（JST）、<code>main</code> の
+          <a href="https://github.com/goodnasubi/sigil/tree/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88"><code>58a62a3</code></a>。
+          ファイルへのリンクはこの版に固定しています。最新の状態は <a href="https://github.com/goodnasubi/sigil">リポジトリ</a>で確かめてください。
+        </p>
+      </header>
+
+      <section class="panel notice" aria-label="このページの位置づけ">
+        <p>
+          <strong>このページは認証・保証・推奨ではありません。</strong>
+          Sigil は第三者の認証・認定を取得しておらず、公表できる導入・採用実績もありません（<a href="#gaps">6 章</a>）。
+          記載は確認時点のリポジトリの内容に基づき、評価者が自分で確かめられるように根拠へのリンクを付けています。
+        </p>
+      </section>
+
+      <section aria-labelledby="summary">
+        <h2 id="summary">要約</h2>
+        <div class="grid">
+          <div class="panel ok">
+            <h3>証拠で確かめられること</h3>
+            <ul>
+              <li>関数ごとに効果（ファイル・通信など）を宣言させ、コードから推論した効果と一致しなければコンパイラがエラーにする。</li>
+              <li>検査を外す箇所（信頼基盤）は宣言制で、許可一覧と関連ファイルの変更は所有者承認の対象。</li>
+              <li>HTTP サーバーの上限は「無制限」を持たない既定値として 1 ファイルにまとめている。</li>
+              <li>直接の依存は Cranelift の 4 クレートだけで版を固定。CI の外部 Action はすべてコミット SHA で固定。</li>
+              <li>設計判断を ADR 99 件に記録し、コミットごとに作者のエージェントを記録している。</li>
+              <li>PR ごとの関門、マージ後の全量試験、毎日のファジングと定数時間の計測がある。</li>
+            </ul>
+          </div>
+          <div class="panel caution">
+            <h3>評価で注意が要ること</h3>
+            <ul>
+              <li>AI エージェントと所有者が 1 つの GitHub アカウントを共有しており、GitHub の正式なレビュー承認は使えない。承認はコメントの記録で行う。</li>
+              <li>仕様の変更に人間の事前承認は必須ではない。人間の承認が必須なのはセキュリティ関連だけ。</li>
+              <li>全量試験はマージ後の <code>main</code> でだけ走る。<code>main</code> が失敗している間もマージが続いた期間がある。</li>
+              <li>契約（事前・事後条件）は実行時検査が基本で、静的な証明は限られた部分集合だけ。</li>
+              <li>リリース・SBOM・署名付き成果物・脆弱性の報告窓口・第三者監査・認証はない。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <nav class="panel" aria-labelledby="toc">
+        <h2 id="toc" style="margin-top:0">目次</h2>
+        <ul class="toc">
+          <li><a href="#human-control">1. AI 生成コードへの人間の統制</a></li>
+          <li><a href="#safety">2. 安全上限と信頼基盤</a></li>
+          <li><a href="#supply-chain">3. 供給網と監査可能性</a></li>
+          <li><a href="#testing">4. テストと CI</a></li>
+          <li><a href="#license">5. ライセンス</a></li>
+          <li><a href="#gaps">6. 未実装・未認証の事項</a></li>
+          <li><a href="#verify">7. 自分で確かめる手順</a></li>
+        </ul>
+      </nav>
+
+      <section aria-labelledby="human-control">
+        <h2 id="human-control">1. AI 生成コードへの人間の統制</h2>
+        <p>
+          Sigil のコードは AI エージェント（Claude・Codex・Gemini 系など）が書き、レビューも作者と別系統のエージェントが行います。
+          人間（リポジトリの所有者）がどこで判断に入るかは、作業規則 <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/AGENTS.md">AGENTS.md</a> とレビュー規約 <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/REVIEW.md">REVIEW.md</a> が決めています。
+        </p>
+
+        <h3>1.1 変更の種類と人間のレビュー</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>変更の種類</th><th>人間のレビュー</th><th>マージの条件</th></tr></thead>
+            <tbody>
+              <tr><td>コードのみ（仕様に影響しない）</td><td>不要</td><td>CI が緑 ＋ 別系統のエージェントの承認</td></tr>
+              <tr><td>仕様の変更（文法・型規則・<code>sigil spec</code> の出力）</td><td>不要（下の「判断の手順」で決める）</td><td>同上</td></tr>
+              <tr><td>ADR（設計判断の記録）の追加・変更</td><td>不要</td><td>同上</td></tr>
+              <tr><td>セキュリティ関連（ADR 0020、CODEOWNERS の対象）</td><td><strong>必須</strong></td><td>所有者の承認の記録</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>出典: <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/AGENTS.md#レビューとマージ">AGENTS.md「レビューとマージ」</a>。</p>
+        <p>
+          README の「人間は仕様だけをレビューします」は目標を表す一文で、現行の規則では仕様の変更にも人間の事前承認は必須ではありません。
+          判断が要る場面は、プロジェクトの理念に照らす → 外部の判定 API（typesafe-ai）で正式に判定する → それでも決まらなければ人間に諮る、の順で決め、決定と根拠を ADR や Issue に残して人間が後から覆せるようにしています（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/AGENTS.md#判断の手順">AGENTS.md「判断の手順」</a>）。
+          判定の入出力の記録は一部が <a href="https://github.com/goodnasubi/sigil/tree/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/records">docs/decisions/records/</a> にあり、残りはリポジトリの外に保管されていると記録されています。リポジトリだけですべての判定を追跡することはできません。
+        </p>
+
+        <h3>1.2 所有者の承認が要るファイル</h3>
+        <p>
+          <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/.github/CODEOWNERS">.github/CODEOWNERS</a> が対象を宣言しています。
+          原始操作の表（<code>src/stdlib.rs</code>）、信頼基盤の許可一覧（<code>trust-base.list</code>）、信頼基盤を宣言する標準ライブラリ 15 ファイル、信頼基盤の検査の仕組み（<code>src/project/trust_base.rs</code>・<code>scripts/trust-base-diff.sh</code>）、HTTP の上限の既定値（<code>src/stdlib/http_limits.sigil</code>）です。
+          エージェントは PR を作れますが、マージには所有者の承認の記録が要ります。
+        </p>
+
+        <h3>1.3 承認の記録の仕方と、その限界</h3>
+        <ul>
+          <li>すべての PR の作者と所有者が同じ GitHub アカウントを共有しているため、GitHub の正式な Code Owner レビュー承認は取得できません。承認は PR や Issue のコメントへの記録（範囲を示した先行承認を含む）で行い、レビューのコメントには、どの系統のエージェントがレビューしたかを明記する決まりです（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/REVIEW.md">REVIEW.md</a> 基本原則 4）。</li>
+          <li><code>main</code> のルールセットは、削除の禁止・強制 push の禁止・必須チェック（<code>gate</code>・<code>test</code>・<code>postgres</code>・<code>browser</code>）を設定しています。レビュー承認を必須にする規則はありません。公開 API で確かめられます: <a href="https://api.github.com/repos/goodnasubi/sigil/rules/branches/main">rules/branches/main</a>。</li>
+          <li>つまり、所有者の承認は GitHub の機能では強制されておらず、規則とエージェントのレビューで守っています。過去の信頼基盤の変更 PR 24 件の承認記録を確かめた監査の結果が <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/security/2026-11-22-trust-base-audit-550.md">docs/security/2026-11-22-trust-base-audit-550.md</a> にあります（承認記録を欠く PR の特定を含む）。</li>
+        </ul>
+
+        <h3>1.4 作者の記録</h3>
+        <p>
+          すべてのコミットの末尾に、作者のエージェント（<code>Agent:</code>）、モデル（<code>Agent-Model:</code>）、実行環境（<code>Agent-Env:</code>）を書く決まりです（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/AGENTS.md#コミットメッセージ">AGENTS.md「コミットメッセージ」</a>）。
+          <code>Agent:</code> の無いコミットは人間の作業を意味します。ただし CI はこの記録を検査しておらず、レビューで確かめる運用です。
+        </p>
+
+        <div class="panel known">
+          <h3 style="margin-top:0">既知の課題: 規則文書の食い違い（Issue #1142）</h3>
+          <p>
+            2026-12-12 の監査 <a href="https://github.com/goodnasubi/sigil/issues/1142">Issue #1142</a> で、AGENTS.md と ADR・運用文書の間の食い違いが見つかりました。
+            例として、理念の一文（人間は仕様だけをレビューする）と、仕様の変更に人間の事前承認を求めない現行規則の関係、存在しないファイルを上限の既定値の置き場所として扱っていた件、ADR の状態の付け方が揃っていない件などです。
+            同日に扱いが決まり、<a href="https://github.com/goodnasubi/sigil/pull/1145">PR #1145</a>・<a href="https://github.com/goodnasubi/sigil/pull/1146">#1146</a>・<a href="https://github.com/goodnasubi/sigil/pull/1152">#1152</a> で文書が直されて Issue は閉じられました。
+            規則が日々変わっているプロジェクトであることを前提に、評価時点の規則を確かめてください。
+          </p>
+        </div>
+      </section>
+
+      <section aria-labelledby="safety">
+        <h2 id="safety">2. 安全上限と信頼基盤</h2>
+
+        <h3>2.1 効果の宣言と検査</h3>
+        <p>
+          関数は、意図（<code>intent</code>）・事前条件（<code>requires</code>）・事後条件（<code>ensures</code>）・効果（<code>effects</code>）を宣言します。
+          コンパイラがコードから推論した効果と宣言が一致しなければエラーになり、宣言にない効果（例えば宣言のない通信）は起こせません
+          （<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0004-effects.md">ADR 0004</a>、試験 <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/tests/effects.rs">tests/effects.rs</a>）。
+          安全設計の原則は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0027-ai-era-security-design-principles.md">ADR 0027</a> にまとめています。
+        </p>
+
+        <h3>2.2 信頼基盤（検査を外す箇所）</h3>
+        <p>
+          Rust の <code>unsafe</code> に当たる「検査を外す箇所」は、モジュールが <code>trust base</code> を宣言した場合だけ書けます（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0016-trust-base-declaration.md">ADR 0016</a>、試験 <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/tests/trust_base.rs">tests/trust_base.rs</a>）。
+          宣言を許すモジュールの一覧 <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/trust-base.list">trust-base.list</a> は確認時点で登録 0 件で、標準ライブラリ（<code>std.*</code>）だけが組み込みで許されます。
+          PR の関門では <code>scripts/trust-base-diff.sh</code> が信頼基盤に関わる変更を検出しますが、既定は「印を付けるだけで失敗にしない」設定です（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/.github/workflows/ci.yml">ci.yml</a> の <code>SIGIL_TRUST_BASE_MODE: mark</code>）。
+        </p>
+
+        <h3>2.3 サービス拒否（DoS）への上限</h3>
+        <p>
+          HTTP サーバーの要求行・ヘッダー・本文・接続数・各種時間の上限は、既定値を <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/src/stdlib/http_limits.sigil">src/stdlib/http_limits.sigil</a> の 1 か所に置き、どの値も 1 以上・上限の上限以下を事前条件で受けます。「無制限」を表す値は持ちません（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0020-p1-security-addendum.md">ADR 0020</a> 決定 4）。
+          限界として、中断点のない長い計算は時間の上限で取り消せないことが ADR 0020 に書かれています。
+        </p>
+
+        <h3>2.4 秘密情報と定数時間</h3>
+        <p>
+          鍵やパスワードは <code>Secret</code> 型で扱い、表示できる型と区別し、破棄時にゼロで消します（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0024-crypto-primitives.md">ADR 0024</a>）。
+          暗号の定数時間は、静的な規則と生成コード（CLIF）の検査（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/tests/ct_rules.rs">tests/ct_rules.rs</a>）と、毎日の実行時間の計測で確かめます。
+          計測の合格は「大きな差は見つからなかった」を意味し、定数時間を完全に示すものではないと <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0058-tls13-crypto-primitives.md">ADR 0058</a> に明記しています。
+          暗号は外部ライブラリを使わない自前の実装です。
+        </p>
+
+        <h3>2.5 スクリプト実行の効果の許可</h3>
+        <p>
+          <code>sigil &lt;ファイル&gt;</code> でのスクリプト実行は効果を既定で拒否し、実行する人が <code>--allow</code> で許可を与えます。許可はファイルの中には書かせません（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0096-p3-1-script-run.md">ADR 0096</a>）。
+        </p>
+        <div class="panel known">
+          <h3 style="margin-top:0">既知の課題: 効果の許可を崩す経路（Issue #1148）</h3>
+          <ul>
+            <li>2026-12-12 の監査 <a href="https://github.com/goodnasubi/sigil/issues/1148">Issue #1148</a> で、ファイル 1 行目の実行指定行（<code>#!</code>）に <code>--allow</code> を書くと、直接実行したときにファイル自身が許可を広げられることが見つかりました。<a href="https://github.com/goodnasubi/sigil/pull/1153">PR #1153</a> で、実行指定行に許可を広げる旗があるファイルは実行前に拒否するよう直しました（試験 <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/tests/script_shebang_1151.rs">tests/script_shebang_1151.rs</a>）。</li>
+            <li>一方、<code>sigil run</code> には効果の許可の検査が無く、既定拒否は及んでいません。影響範囲が大きいため例外として残すと PR #1153 と ADR 0096 に記録されています。評価では、既定拒否が効くのは <code>sigil &lt;ファイル&gt;</code> の形だけと考えてください。</li>
+          </ul>
+        </div>
+
+        <h3>2.6 契約の検査の範囲</h3>
+        <p>
+          事前・事後条件は実行時に検査され、違反すると停止します（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0006-p0-scope-and-bootstrap.md">ADR 0006</a> 決定 5）。
+          静的な証明器は段階的に導入中で、対象は効果の無い関数の整数・真偽値の式など限られた部分集合です。ループ・再帰・文字列・リストなどを含む契約は「未検証」と表示されます（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0094-contract-prover-adoption.md">ADR 0094</a>、<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/contract-prover-subset.md">対象部分集合の定義</a>）。
+        </p>
+
+        <h3>2.7 公開前のセキュリティレビュー</h3>
+        <p>
+          外部公開の前に、実装者と別の Claude のセッションがレビューし、所有者が公開の可否を決める手順です。外部の専門家によるレビューは必須にしていません（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0020-p1-security-addendum.md">ADR 0020</a> 決定 3）。
+          2026-11-16 の報告 <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/security/2026-11-16-g3-review-d9c1281e.md">docs/security/2026-11-16-g3-review-d9c1281e.md</a> では、10 項目のうち当時 1 項目が「満たさない」、3 項目が「未実施を含む」でした。
+          外部公開前の対策の追跡 <a href="https://github.com/goodnasubi/sigil/issues/659">Issue #659</a> は確認時点で開いたままです。
+        </p>
+      </section>
+
+      <section aria-labelledby="supply-chain">
+        <h2 id="supply-chain">3. 供給網と監査可能性</h2>
+
+        <h3>3.1 依存</h3>
+        <ul>
+          <li>直接の依存は、ネイティブコード生成の Cranelift の 4 クレートだけで、版を <code>=0.137.0</code> に固定しています（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/Cargo.toml">Cargo.toml</a>）。間接の依存を含めた一覧は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/Cargo.lock">Cargo.lock</a>（Sigil 自身を除き 45 パッケージ）にあります。</li>
+          <li>依存は足さない方針で、JSON なども自前で実装しています。依存の追加には ADR と単独の PR が要ります（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/AGENTS.md#触ってはいけない特別な扱いのファイル">AGENTS.md</a>）。</li>
+        </ul>
+
+        <h3>3.2 CI の供給網</h3>
+        <ul>
+          <li>GitHub Actions の外部 Action の参照 23 か所は、すべてタグではなくコミット SHA で固定しています（<a href="https://github.com/goodnasubi/sigil/tree/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/.github/workflows">.github/workflows/</a>）。</li>
+          <li>ワークフローのトークン権限は <code>contents: read</code> を基本とし、書き込みは <code>main</code> の失敗を Issue で知らせる <code>main-ci-alert.yml</code> の <code>issues: write</code> だけです。</li>
+        </ul>
+
+        <h3>3.3 監査の手がかりになる記録</h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>記録</th><th>場所</th><th>内容</th></tr></thead>
+            <tbody>
+              <tr><td>設計判断（ADR）</td><td><a href="https://github.com/goodnasubi/sigil/tree/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions">docs/decisions/</a></td><td>0001〜0099 の 99 件と索引。背景・選択肢・決定・選ばなかった案と理由</td></tr>
+              <tr><td>判定の入出力</td><td><a href="https://github.com/goodnasubi/sigil/tree/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/records">docs/decisions/records/</a></td><td>typesafe-ai による判定の一部（JSON）</td></tr>
+              <tr><td>セキュリティの記録</td><td><a href="https://github.com/goodnasubi/sigil/tree/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/security">docs/security/</a></td><td>公開前レビュー、レート制限の実施、信頼基盤の承認記録の監査</td></tr>
+              <tr><td>作者の記録</td><td>コミットの <code>Agent:</code> などのトレーラー</td><td>エージェント・モデル・実行環境（1.4 節）</td></tr>
+              <tr><td>作業と決定の経緯</td><td><a href="https://github.com/goodnasubi/sigil/issues?q=is%3Aissue">Issue</a>・<a href="https://github.com/goodnasubi/sigil/pulls?q=is%3Apr">PR</a></td><td>監査、所有者の決定、レビューの指摘と対応</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>3.4 無いもの</h3>
+        <ul>
+          <li>リリースとタグは 0 件で、版番号の付いた配布物はありません。利用するにはソースからビルドします。</li>
+          <li>SBOM（ソフトウェア部品表）、署名付きの成果物、ビルドの来歴証明はありません。署名・検証の部品 sigil-forge-attest は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0076-forge-attest.md">ADR 0076</a> で設計し、別リポジトリで実装 5 段の PR がマージ済みです（<a href="https://github.com/goodnasubi/sigil-forge-attest/pull/2">段 1</a>〜<a href="https://github.com/goodnasubi/sigil-forge-attest/pull/12">段 5</a>、2026-12-03 まで）。ただし外部公開の判断（ADR 0020 の G3）はまだで、Sigil 本体の配布物にも適用していません。</li>
+          <li>コンパイラ出力の再現可能ビルドを確かめた記録はありません（コンテナイメージ生成の決定性は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0035-p1-container-image-tool.md">ADR 0035</a> の試験で確かめていますが、同じ ELF を入力とした場合に限ります）。</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="testing">
+        <h2 id="testing">4. テストと CI</h2>
+        <p>試験ファイルは <a href="https://github.com/goodnasubi/sigil/tree/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/tests">tests/</a> に 304 本あります。CI の構成は次のとおりです。</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>いつ</th><th>ジョブ</th><th>内容</th></tr></thead>
+            <tbody>
+              <tr><td>PR ごと</td><td><code>gate</code></td><td>信頼基盤の差分の検出、<code>cargo fmt --check</code>、<code>cargo clippy -D warnings</code>、速い試験の部分集合（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/.config/nextest.toml">.config/nextest.toml</a> の <code>gate</code>）</td></tr>
+              <tr><td>PR ごと</td><td><code>browser</code>・<code>container</code>・<code>ide-container</code>・<code>postgres</code></td><td>Chromium・Firefox・WebKit の実ブラウザ比較、scratch コンテナでの実行、隔離した実 PostgreSQL との試験</td></tr>
+              <tr><td>マージ後の <code>main</code></td><td><code>test</code></td><td>全量の試験（約 2,000〜2,575 件。検証器・SIR 評価器・ネイティブの結果を突き合わせる）、doc 試験、Docker 互換性</td></tr>
+              <tr><td>毎日</td><td><a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/.github/workflows/fuzz.yml">Fuzz</a></td><td>JSON・構文解析・ベアラートークン・LSP・HTTP 要求などのファジング、構文の深さの上限、定数時間の計測</td></tr>
+              <tr><td><code>main</code> の失敗時</td><td><a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/.github/workflows/main-ci-alert.yml">main CI alert</a></td><td>失敗を Issue にして知らせ、回復したら閉じる</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          試験の検出力については、P1 の時期に意図的な誤り 14 種を埋め込んで試験が落ちるかを測った記録があります（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0018-p1-scope.md">ADR 0018</a>、<a href="https://github.com/goodnasubi/sigil/tree/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/fault-injection">docs/fault-injection/</a>）。
+        </p>
+
+        <div class="panel known">
+          <h3 style="margin-top:0">既知の課題: 全量試験は PR では走らない（Issue #1147）</h3>
+          <p>2026-12-05〜12-12 の <code>main</code> の CI を集計した監査 <a href="https://github.com/goodnasubi/sigil/issues/1147">Issue #1147</a> の結果です。</p>
+          <ul>
+            <li>マージキューは使われておらず、<code>test</code> ジョブは PR では飛ばされ、必須チェックでは成功扱いになります。このため全量試験は <code>main</code> に入ってから初めて走ります。</li>
+            <li>期間中に失敗した 19 試験はすべて PR の関門の外にあり、<code>main</code> が失敗している間もマージは続きました（12-08〜12-10 の失敗期間に <code>main</code> への push は 66 件）。</li>
+            <li><code>main</code> の CI の実行 154 件のうち 53 件は、待機中に次の push に置き換えられてジョブが 1 つも実行されていません。<code>main</code> のコミットの約 3 分の 1 は CI で検査されていないことになります。</li>
+            <li>CI 全体の所要時間は中央値 66 分で、全量試験が大半を占めます。</li>
+          </ul>
+          <p>
+            扱いは「判断の手順」で決められ、マージキューの導入や PR での全量試験は開発速度への影響が大きいとして見送り、現行を維持すると記録されています（Issue #1147 のコメント）。
+            観測の改善は <a href="https://github.com/goodnasubi/sigil/pull/1156">PR #1156</a> で入り、不安定な試験は <a href="https://github.com/goodnasubi/sigil/issues/1154">#1154</a>・<a href="https://github.com/goodnasubi/sigil/issues/1155">#1155</a> で追跡中です。
+            確認時点では <code>main</code> の CI の失敗を追う <a href="https://github.com/goodnasubi/sigil/issues/1167">Issue #1167</a> が開いています。
+            評価では、特定のコミットについて <code>main</code> の CI の結果を個別に確かめてください。
+          </p>
+        </div>
+      </section>
+
+      <section aria-labelledby="license">
+        <h2 id="license">5. ライセンス</h2>
+        <ul>
+          <li>Sigil 本体は <strong>MIT License</strong> です（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/LICENSE">LICENSE</a>）。著作権者は個人で、ソフトウェアは無保証（"AS IS"）で提供されます。</li>
+          <li>依存クレートのライセンスの一覧はリポジトリにありません。<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/Cargo.lock">Cargo.lock</a> の各パッケージについて配布元で確かめてください。</li>
+          <li>外部からの貢献を受け入れる手続き（CLA・DCO など）は文書化されていません。</li>
+          <li>コードの大半は AI エージェントが生成しています。AI 生成物の権利関係について、リポジトリに独自の説明はありません。必要に応じて法務部門で確認してください。</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="gaps">
+        <h2 id="gaps">6. 未実装・未認証の事項</h2>
+        <p>確認時点で、次のものはありません。ありそうに見えても、取得・整備されたものとして扱わないでください。</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>項目</th><th>状態</th></tr></thead>
+            <tbody>
+              <tr><td>第三者の認証・認定（ISO/IEC 27001、ISO/IEC 15408、暗号モジュールの CMVP・JCMVP、ISMAP など）</td><td><span class="tag no">なし</span>リポジトリに取得・受審の記録はなく、未取得として扱ってください</td></tr>
+              <tr><td>第三者によるセキュリティ監査・侵入試験</td><td><span class="tag no">なし</span>公開前レビュー（2.7 節）は Claude による内部のレビュー</td></tr>
+              <tr><td>導入・採用実績</td><td><span class="tag no">なし</span>公表できる実績はありません</td></tr>
+              <tr><td>リリース・版番号・サポート期間・保守の約束</td><td><span class="tag no">なし</span>リリースとタグは 0 件。所有者は個人 1 名</td></tr>
+              <tr><td>脆弱性の報告窓口（SECURITY.md など）</td><td><span class="tag no">なし</span></td></tr>
+              <tr><td>SBOM・署名付き成果物・来歴証明</td><td><span class="tag no">なし</span>3.4 節</td></tr>
+              <tr><td>PR ごとの全量試験・マージキュー</td><td><span class="tag no">なし</span>4 章の既知の課題</td></tr>
+              <tr><td>GitHub の機能によるレビュー承認の強制</td><td><span class="tag no">なし</span>1.3 節</td></tr>
+              <tr><td><code>sigil run</code> での効果の許可の検査</td><td><span class="tag no">なし</span>2.5 節</td></tr>
+              <tr><td>契約の静的証明（部分集合の外）</td><td><span class="tag no">なし</span>2.6 節</td></tr>
+              <tr><td>外部公開前の対策（Issue #659）</td><td><span class="tag no">未完了</span>レート制限は<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/security/2026-11-22-issue659-ratelimit.md">実施記録</a>あり。公開版からの除去は公開時に行うと記録</td></tr>
+              <tr><td>ネイティブ出力の対応環境</td><td><span class="tag no">限定</span>Linux x86-64 のみ（AGENTS.md）</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          機能面の段階は、言語の核（P0）とサーバー向けの実用化（P1、<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0038-p2-scope.md">ADR 0038</a>）が完了し、Web フルスタックと IDE（P2）は既知の限界を明記したうえで完了を宣言しています（<a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/p2-completion-check.md">P2 完了条件の検証記録</a>）。現在は Python の置き換えと連携（P3）を進めている途中です。全体の計画は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0005-long-term-goals.md">ADR 0005</a> と <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/README.md">README</a> にあります。
+        </p>
+      </section>
+
+      <section aria-labelledby="verify">
+        <h2 id="verify">7. 自分で確かめる手順</h2>
+        <p>Rust のツールチェーンがあれば、手元で次を確かめられます（ネイティブ出力を伴う試験は Linux x86-64 が前提です）。</p>
+<pre><code>git clone https://github.com/goodnasubi/sigil
+cd sigil
+git checkout 58a62a3a64a80957c2b9f7df09bb4a17e59b0c88
+
+# 依存の一覧と版の固定
+grep -A6 '^\[dependencies\]' Cargo.toml
+
+# 効果・信頼基盤・定数時間の規則の試験
+cargo test --test effects --test trust_base --test ct_rules
+
+# 作者のエージェントの記録（別のトレーラーの段落が後に続くコミットでは、この形式では表示されません。その場合は git log --format=%B で本文を見ます）
+git log -20 --format='%h %(trailers:key=Agent,valueonly) %s'
+
+# main のルールセット（必須チェックなど）
+curl -s https://api.github.com/repos/goodnasubi/sigil/rules/branches/main</code></pre>
+      </section>
+
+      <footer>
+        <p>
+          このページはリポジトリの文書の一部で、内容の誤りや古くなった記載は <a href="https://github.com/goodnasubi/sigil/issues">Issue</a> で指摘できます。
+          ほかのページ: <a href="https://github.com/goodnasubi/sigil">リポジトリのトップ（README）</a>・<a href="../architecture-diagram.html">リポジトリ構成図</a>。
+        </p>
+      </footer>
+    </div>
+  </body>
+</html>

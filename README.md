@@ -2,6 +2,8 @@
   <img src="sigil-logo-mint.jpg" alt="Sigil Logo" width="220">
 </div>
 
+<p align="center"><a href="docs/en/" hreflang="en" lang="en">English overview</a>（海外の開発者・評価者向けの英語の概要）</p>
+
 # Sigil
 
 **人間に代わって AI がコーディングするための開発言語。**
@@ -53,20 +55,29 @@ fn load_prices(path: Path) -> Result<List<Int>, IoError>
 
 `load_prices` が宣言している効果は `console` と `fs.read` だけです。本体がネットワーク通信など別の効果を起こそうとすれば、コンパイラが一致しないことを指摘します。
 
-サンプルは [examples/](examples/) に 9 つあります（平均値、所有権、効果、並行処理、トレイト、列挙型など）。
+サンプルは [examples/](examples/) にあります（平均値、所有権、効果、並行処理、トレイト、列挙型、HTTP サーバー、PostgreSQL クライアント、ブラウザ向け JS 出力など）。
 
 ## はじめかた
 
 処理系は Rust で書かれています。ソースからビルドします。
 
+必要なもの:
+
+- Rust の stable ツールチェーン（[rustup](https://rustup.rs/) で入れる。CI も stable を使います）
+- C コンパイラ（`cc`）。Rust のリンクと、`sigil build` によるネイティブ出力（Linux x86-64 のみ）に使います
+- Git
+
 ```bash
 git clone https://github.com/goodnasubi/sigil
 cd sigil
 cargo build --release
-# 実行ファイルは target/release/sigil
+# 実行ファイルは target/release/sigil。以降の例は sigil で呼べる前提なので PATH に通す
+export PATH="$PWD/target/release:$PATH"
 ```
 
-小さなプログラムで試せます。ファイル名とモジュール名は対応させます（`hello.sigil` には `module hello`）。
+初回のビルドは依存クレートの取得を含めて数分かかります。
+
+小さなプログラムで試せます。好きな作業用ディレクトリに `hello.sigil` を作ります。ファイル名とモジュール名は対応させます（`hello.sigil` には `module hello`）。
 
 ```sigil
 module hello
@@ -83,10 +94,15 @@ fn greet() -> Int
 }
 ```
 
+`hello.sigil` を置いたディレクトリで実行します。モジュールを探す根（`--root`）の既定は現在のディレクトリで、根の外にあるファイルは扱えません。
+
 ```bash
-sigil check hello.sigil   # 検査する
-sigil run hello.sigil greet  # 実行すると 42 が表示される
+sigil check hello.sigil        # 検査する（hello.sigil: ok と表示される）
+sigil run hello.sigil greet    # 実行すると 42 が表示される
+sigil spec hello.sigil         # 人間がレビューする仕様を表示する
 ```
+
+コマンドの一覧と使い方は、引数なしで `sigil` を実行すると表示されます。サンプルの動かし方は [examples/README.md](examples/README.md) の「実行のしかた」にあります（`examples/` の下のファイルはそのままでは実行できず、根の下へ複製して使います）。
 
 ## ステータス
 
@@ -129,15 +145,22 @@ sigil run hello.sigil greet  # 実行すると 42 が表示される
 
 詳細は [docs/DESIGN.md](docs/DESIGN.md)、安全設計の原則は [ADR 0027](docs/decisions/0027-ai-era-security-design-principles.md) を参照してください。
 
+## 防衛・安全保障分野への提案（非公式）
+
+政府が決めた防衛・安全保障とサイバーセキュリティの方針に対して、Sigil が貢献できる範囲と限界を、公式資料へのリンク付きで整理しました: [防衛・安全保障のソフトウェア基盤に Sigil ができること](docs/defense/)。政府機関とは関係のない、非公式の提案ページです。
+
 ## リポジトリ構成
 
 ```
 .
-├── src/          コンパイラ本体（字句・構文・検査・コード生成・LSP）
-├── runtime/      ランタイム（core / os）
+├── src/          コンパイラ本体（字句・構文・検査・コード生成・LSP）と標準ライブラリ（src/stdlib/。core / os）
 ├── examples/     サンプルプログラム
 ├── tests/        テスト
 ├── docs/         設計文書と ADR（docs/decisions/）
+├── ide/          Sigil 製の IDE のソース
+├── docker/       コンテナの定義
+├── tools/        Sigil 製の補助ツール
+├── assets/       画像（アバターなど）
 └── scripts/      開発用スクリプト
 ```
 
@@ -154,6 +177,10 @@ Sigil 本体と関連リポジトリ（全23件）には、それぞれマスコ
 </table>
 
 他の画風（ポップアート、agy 版、Codex 版）の試作サンプルと、画風の仕様・再生成の手順は画風ガイド [assets/avatars/STYLE-GUIDE.md](assets/avatars/STYLE-GUIDE.md) にあります。
+
+## 信頼性とガバナンス（調達・技術評価向け）
+
+AI 生成コードへの人間の統制、安全上限と信頼基盤、供給網と監査可能性、テストと CI、ライセンス、未実装・未認証の事項を、証拠へのリンク付きで整理しました: [Sigil の信頼性とガバナンス](docs/trust/)。取得していない認証や既知の課題も、そのまま記載しています。
 
 ## 開発に参加する
 

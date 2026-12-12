@@ -141,6 +141,438 @@ impl Program {
     }
 }
 
+/// `Program::append` が、追記した側の番号を前のプログラムの番号の続きへ付け替えた量（再開できる実行。ADR 0097 決定 7）。
+#[derive(Debug, Clone)]
+pub struct Appended {
+    /// 追記した側の入口の関数の、結合後の番号。
+    pub entry: FuncId,
+    /// 追記した側の大域の番号 -> 結合後の番号（同じ名前・型・初期値の大域は前の番号へ寄せる）。
+    pub globals: Vec<GlobalId>,
+}
+
+/// 型の形を、型の番号でなく名前で表す（別々に作ったプログラムの間で型を比べるため）。
+pub fn ty_shape(t: &Ty, types: &[TypeDef]) -> String {
+    match t {
+        Ty::Adt(i) => match types.get(*i) {
+            Some(d) => format!("Adt({})", d.name),
+            None => format!("Adt(#{i})"),
+        },
+        Ty::List(x) => format!("List({})", ty_shape(x, types)),
+        Ty::Ref(x) => format!("Ref({})", ty_shape(x, types)),
+        Ty::MutRef(x) => format!("MutRef({})", ty_shape(x, types)),
+        Ty::Shared(x) => format!("Shared({})", ty_shape(x, types)),
+        Ty::Cell(x) => format!("Cell({})", ty_shape(x, types)),
+        Ty::Tuple(xs) => format!(
+            "Tuple({})",
+            xs.iter()
+                .map(|x| ty_shape(x, types))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        Ty::FnRef(ps, r) => format!(
+            "Fn({})->{}",
+            ps.iter()
+                .map(|x| ty_shape(x, types))
+                .collect::<Vec<_>>()
+                .join(","),
+            ty_shape(r, types)
+        ),
+        Ty::Ui(k, xs) => format!(
+            "Ui({k:?},{})",
+            xs.iter()
+                .map(|x| ty_shape(x, types))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        t => format!("{t:?}"),
+    }
+}
+
+/// 型定義の形（名前・種類・欄の形）。別々に作ったプログラムの間で型定義が同じかを比べる。
+fn type_shape(t: &TypeDef, types: &[TypeDef]) -> String {
+    let body = match &t.kind {
+        TypeKind::Struct { fields } => format!(
+            "struct {}",
+            fields
+                .iter()
+                .map(|(n, t)| format!("{n}:{}", ty_shape(t, types)))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        TypeKind::Enum { variants } => format!(
+            "enum {}",
+            variants
+                .iter()
+                .map(|v| format!(
+                    "{}{}({})",
+                    v.name,
+                    if v.indirect { "*" } else { "" },
+                    v.fields
+                        .iter()
+                        .map(|t| ty_shape(t, types))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                ))
+                .collect::<Vec<_>>()
+                .join("|")
+        ),
+    };
+    format!("{} {} {body}", t.name, t.secret)
+}
+
+/// 番号の付け替え（`Program::append`）。
+/// 型の中の型番号を `types`（追記した側の番号 -> 結合後の番号）で付け替える。
+fn map_ty(t: &Ty, types: &[TypeId]) -> Ty {
+    let m = |x: &Ty| map_ty(x, types);
+    match t {
+        Ty::Adt(i) => Ty::Adt(types[*i]),
+        Ty::List(x) => Ty::List(Box::new(m(x))),
+        Ty::Ref(x) => Ty::Ref(Box::new(m(x))),
+        Ty::MutRef(x) => Ty::MutRef(Box::new(m(x))),
+        Ty::Shared(x) => Ty::Shared(Box::new(m(x))),
+        Ty::Cell(x) => Ty::Cell(Box::new(m(x))),
+        Ty::Tuple(xs) => Ty::Tuple(xs.iter().map(m).collect()),
+        Ty::FnRef(ps, r) => Ty::FnRef(ps.iter().map(m).collect(), Box::new(m(r))),
+        Ty::Ui(k, xs) => Ty::Ui(*k, xs.iter().map(m).collect()),
+        t => t.clone(),
+    }
+}
+
+/// 型定義が持つ欄の型（構造体は欄、列挙は各場合の欄を順に並べたもの）。
+fn field_tys(t: &TypeDef) -> Vec<&Ty> {
+    match &t.kind {
+        TypeKind::Struct { fields } => fields.iter().map(|(_, t)| t).collect(),
+        TypeKind::Enum { variants } => variants.iter().flat_map(|v| v.fields.iter()).collect(),
+    }
+}
+
+type Score = (usize, std::cmp::Reverse<usize>);
+
+/// 追記した側の型 `o` と旧側の型 `old` が、候補の対応（追記した側の型 j の候補 `cand[j]`）のもとで同じ形か。
+fn ty_compat(o: &Ty, old: &Ty, cand: &[Vec<TypeId>]) -> bool {
+    let all = |xs: &[Ty], ys: &[Ty]| {
+        xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| ty_compat(x, y, cand))
+    };
+    match (o, old) {
+        (Ty::Adt(j), Ty::Adt(m)) => cand[*j].contains(m),
+        (Ty::List(x), Ty::List(y))
+        | (Ty::Ref(x), Ty::Ref(y))
+        | (Ty::MutRef(x), Ty::MutRef(y))
+        | (Ty::Shared(x), Ty::Shared(y))
+        | (Ty::Cell(x), Ty::Cell(y)) => ty_compat(x, y, cand),
+        (Ty::Tuple(xs), Ty::Tuple(ys)) => all(xs, ys),
+        (Ty::FnRef(ps, r), Ty::FnRef(qs, s)) => all(ps, qs) && ty_compat(r, s, cand),
+        (Ty::Ui(k, xs), Ty::Ui(l, ys)) => k == l && all(xs, ys),
+        (a, b) => a == b,
+    }
+}
+
+/// 各型の候補から、欄の型が（ほかの型の候補のもとで）旧型と合わないものを、変化がなくなるまで外す。
+/// 外す順に結果が依存しない（候補は減る一方）。
+fn prune_candidates(cand: &mut [Vec<TypeId>], other: &[TypeDef], old: &[TypeDef]) {
+    loop {
+        let mut changed = false;
+        for i in 0..cand.len() {
+            let fields = field_tys(&other[i]);
+            let kept: Vec<TypeId> = cand[i]
+                .iter()
+                .copied()
+                .filter(|&k| {
+                    let olds = field_tys(&old[k]);
+                    olds.len() == fields.len()
+                        && fields.iter().zip(&olds).all(|(o, q)| ty_compat(o, q, cand))
+                })
+                .collect();
+            if kept.len() != cand[i].len() {
+                cand[i] = kept;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
+struct Shift<'a> {
+    f: usize,
+    /// 追記した側の型の番号 -> 結合後の番号（同じ型は前の番号へ寄せる）。
+    types: &'a [TypeId],
+    s: usize,
+    stop: usize,
+    globals: &'a [GlobalId],
+}
+
+impl Shift<'_> {
+    fn ty(&self, t: &Ty) -> Ty {
+        map_ty(t, self.types)
+    }
+
+    fn operand(&self, o: &Operand) -> Operand {
+        match o {
+            Operand::Const(Const::Str(i)) => Operand::Const(Const::Str(i + self.s)),
+            Operand::Const(Const::Fn(f)) => Operand::Const(Const::Fn(f + self.f)),
+            o => o.clone(),
+        }
+    }
+
+    fn ops(&self, os: &[Operand]) -> Vec<Operand> {
+        os.iter().map(|o| self.operand(o)).collect()
+    }
+
+    fn agg(&self, k: &AggKind) -> AggKind {
+        match k {
+            AggKind::Tuple => AggKind::Tuple,
+            AggKind::Struct(t) => AggKind::Struct(self.types[*t]),
+            AggKind::Variant(t, v) => AggKind::Variant(self.types[*t], *v),
+        }
+    }
+
+    fn rvalue(&self, r: &Rvalue) -> Rvalue {
+        match r {
+            Rvalue::Use(o) => Rvalue::Use(self.operand(o)),
+            Rvalue::Unary(op, o) => Rvalue::Unary(*op, self.operand(o)),
+            Rvalue::Binary(op, a, b) => Rvalue::Binary(*op, self.operand(a), self.operand(b)),
+            Rvalue::Aggregate(k, os) => Rvalue::Aggregate(self.agg(k), self.ops(os)),
+            Rvalue::Ref(p) => Rvalue::Ref(p.clone()),
+            Rvalue::RefMut(p) => Rvalue::RefMut(p.clone()),
+            Rvalue::Clone(o, t) => Rvalue::Clone(self.operand(o), self.ty(t)),
+            Rvalue::Discriminant(o) => Rvalue::Discriminant(self.operand(o)),
+            Rvalue::MakeClosure(f, os) => Rvalue::MakeClosure(f + self.f, self.ops(os)),
+            Rvalue::GlobalRef(g) => Rvalue::GlobalRef(self.globals[*g]),
+        }
+    }
+
+    fn term(&self, t: &Term) -> Term {
+        match t {
+            Term::Goto(b) => Term::Goto(*b),
+            Term::Branch(o, a, b) => Term::Branch(self.operand(o), *a, *b),
+            Term::Switch(o, arms, d) => Term::Switch(self.operand(o), arms.clone(), *d),
+            Term::Call {
+                func,
+                args,
+                dest,
+                next,
+                cleanup,
+                stop,
+            } => Term::Call {
+                func: match func {
+                    Callee::Func(f) => Callee::Func(f + self.f),
+                    Callee::Indirect(o) => Callee::Indirect(self.operand(o)),
+                    Callee::Builtin(b) => Callee::Builtin(*b),
+                },
+                args: self.ops(args),
+                dest: dest.clone(),
+                next: *next,
+                cleanup: *cleanup,
+                stop: stop + self.stop,
+            },
+            Term::CheckedOp {
+                op,
+                a,
+                b,
+                dest,
+                next,
+                stop,
+                cleanup,
+            } => Term::CheckedOp {
+                op: *op,
+                a: self.operand(a),
+                b: self.operand(b),
+                dest: dest.clone(),
+                next: *next,
+                stop: stop + self.stop,
+                cleanup: *cleanup,
+            },
+            Term::Assert {
+                cond,
+                stop,
+                next,
+                cleanup,
+            } => Term::Assert {
+                cond: self.operand(cond),
+                stop: stop + self.stop,
+                next: *next,
+                cleanup: *cleanup,
+            },
+            t => t.clone(),
+        }
+    }
+
+    fn func(&self, f: &Func) -> Func {
+        Func {
+            name: f.name.clone(),
+            params: f.params.clone(),
+            ret: self.ty(&f.ret),
+            locals: f
+                .locals
+                .iter()
+                .map(|l| Local {
+                    name: l.name.clone(),
+                    ty: self.ty(&l.ty),
+                })
+                .collect(),
+            blocks: f
+                .blocks
+                .iter()
+                .map(|b| Block {
+                    stmts: b
+                        .stmts
+                        .iter()
+                        .map(|s| match s {
+                            Stmt::Assign(p, r) => Stmt::Assign(p.clone(), self.rvalue(r)),
+                            Stmt::Drop(p) => Stmt::Drop(p.clone()),
+                        })
+                        .collect(),
+                    term: self.term(&b.term),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl Program {
+    /// 別に作ったプログラムを、このプログラムの末尾へ追記する（再開できる実行。ADR 0097 決定 7）。
+    ///
+    /// 追記するのは関数・型・文字列・停止の地点で、**このプログラムの既存の番号は変えない**（追記した側の番号だけを
+    /// 末尾の続きへ付け替える）。型（名前と欄の形が同じもの）と大域（名前・可変か・型の形・初期値が同じもの）は、
+    /// 新しい番号を作らず前の番号へ寄せる（大域の状態を引き継ぎ、型の番号を食い違わせないため）。
+    pub fn append(&mut self, other: Program) -> Appended {
+        let (f0, s0, st0) = (self.funcs.len(), self.strings.len(), self.stop_sites.len());
+        // 型: 名前と、各欄の形（型の名前で表す）が同じ型は、新しい番号を作らず前の番号へ寄せる。
+        // 大域が持つ型の番号と、追記した側の局所・集約の型の番号を食い違わせないため。
+        let old_types = self.types.len();
+        // 名前と形（欄の型を名前で表したもの）が同じ旧型を候補にし、欄が参照する型の付け替え後の番号まで
+        // 旧型と一致しない型は候補から外す（外した型を欄に持つ外側の型も外れる）。変化がなくなるまで繰り返す。
+        // 候補は、名前と形が同じ旧型すべて（同名で形が同じ旧型が複数あっても、後ろの候補を探せるように）。
+        let mut cand: Vec<Vec<TypeId>> = other
+            .types
+            .iter()
+            .map(|t| {
+                let want = type_shape(t, &other.types);
+                (0..old_types)
+                    .filter(|&k| type_shape(&self.types[k], &self.types) == want)
+                    .collect()
+            })
+            .collect();
+        prune_candidates(&mut cand, &other.types, &self.types);
+        // 各型を前から順に確定する。候補ごとに選んだ場合の絞り込みを試し、(1) 前の大域へ寄せられる大域の数が最も多く、
+        // (2) 共有できず新しい番号になる型の数が最も少ない候補を選ぶ（どちらも同じなら前の候補）。同形の旧型が複数
+        // あっても大域の対応が崩れず、外側の型が共有できなくても共有できる内側の型は前の番号へ寄せる。
+        // どの候補も合わなければ新しい番号。
+        let empties = |c: &[Vec<TypeId>]| c.iter().filter(|x| x.is_empty()).count();
+        let reusable = |c: &[Vec<TypeId>]| {
+            other
+                .globals
+                .iter()
+                .filter(|g| {
+                    self.globals.iter().any(|x| {
+                        x.name == g.name
+                            && x.mutable == g.mutable
+                            && x.init == g.init
+                            && ty_compat(&g.ty, &x.ty, c)
+                    })
+                })
+                .count()
+        };
+        for i in 0..cand.len() {
+            // (前の大域へ寄せられる大域の数, 新しい番号になる型の数の逆順)、その選び方の候補の表。
+            let mut best: Option<(Score, Vec<Vec<TypeId>>)> = None;
+            for &k in &cand[i] {
+                let mut trial = cand.clone();
+                trial[i] = vec![k];
+                prune_candidates(&mut trial, &other.types, &self.types);
+                let score = (reusable(&trial), std::cmp::Reverse(empties(&trial)));
+                if !trial[i].is_empty() && best.as_ref().is_none_or(|(m, _)| score > *m) {
+                    best = Some((score, trial));
+                }
+            }
+            match best {
+                Some((_, trial)) => cand = trial,
+                None => {
+                    cand[i].clear();
+                    prune_candidates(&mut cand, &other.types, &self.types);
+                }
+            }
+        }
+        let mut types: Vec<TypeId> = Vec::with_capacity(other.types.len());
+        let mut fresh_types: Vec<usize> = vec![];
+        for (i, c) in cand.iter().enumerate() {
+            match c.first() {
+                Some(k) => types.push(*k),
+                None => {
+                    types.push(old_types + fresh_types.len());
+                    fresh_types.push(i);
+                }
+            }
+        }
+        // 大域: 同じものは前の番号へ。型は付け替え後の番号で比べる（名前だけで比べると、同名で形の違う型を同じと見なす）。
+        let mut globals = Vec::with_capacity(other.globals.len());
+        let mut fresh: Vec<Global> = vec![];
+        for g in &other.globals {
+            let want = map_ty(&g.ty, &types);
+            let same = self.globals.iter().position(|x| {
+                x.name == g.name && x.mutable == g.mutable && x.init == g.init && x.ty == want
+            });
+            match same {
+                Some(i) => globals.push(i),
+                None => {
+                    globals.push(self.globals.len() + fresh.len());
+                    fresh.push(g.clone());
+                }
+            }
+        }
+        let shift = Shift {
+            f: f0,
+            types: &types,
+            s: s0,
+            stop: st0,
+            globals: &globals,
+        };
+        for mut g in fresh {
+            g.ty = shift.ty(&g.ty);
+            self.globals.push(g);
+        }
+        for &i in &fresh_types {
+            let t = &other.types[i];
+            self.types.push(TypeDef {
+                name: t.name.clone(),
+                kind: match &t.kind {
+                    TypeKind::Struct { fields } => TypeKind::Struct {
+                        fields: fields
+                            .iter()
+                            .map(|(n, t)| (n.clone(), shift.ty(t)))
+                            .collect(),
+                    },
+                    TypeKind::Enum { variants } => TypeKind::Enum {
+                        variants: variants
+                            .iter()
+                            .map(|v| VariantDef {
+                                name: v.name.clone(),
+                                fields: v.fields.iter().map(|t| shift.ty(t)).collect(),
+                                indirect: v.indirect,
+                            })
+                            .collect(),
+                    },
+                },
+                secret: t.secret,
+            });
+        }
+        self.strings.extend(other.strings.iter().cloned());
+        self.stop_sites.extend(other.stop_sites.iter().cloned());
+        for f in &other.funcs {
+            self.funcs.push(shift.func(f));
+        }
+        self.core_only &= other.core_only;
+        self.exit_line = other.exit_line;
+        self.entry = other.entry + f0;
+        Appended {
+            entry: other.entry + f0,
+            globals,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Func {
     /// 報告に出す関数名（クロージャは持ち主の関数、篩型の `check` は型の名前）。

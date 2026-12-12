@@ -129,6 +129,10 @@ sigil run hello.sigil greet  # 実行すると 42 が表示される
 
 詳細は [docs/DESIGN.md](docs/DESIGN.md)、安全設計の原則は [ADR 0027](docs/decisions/0027-ai-era-security-design-principles.md) を参照してください。
 
+## 防衛・安全保障分野への提案（非公式）
+
+政府が決めた防衛・安全保障とサイバーセキュリティの方針に対して、Sigil が貢献できる範囲と限界を、公式資料へのリンク付きで整理しました: [防衛・安全保障のソフトウェア基盤に Sigil ができること](docs/defense/)。政府機関とは関係のない、非公式の提案ページです。
+
 ## リポジトリ構成
 
 ```

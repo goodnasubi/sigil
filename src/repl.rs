@@ -226,9 +226,8 @@ impl Session {
                     });
                 }
                 Err(e) if e.kind == ErrorKind::EffectMissing => {
-                    // 「関数 `main` の本体は効果 `X` を起こすが…」の `X`
-                    let atom = e.message.split('`').nth(3).map(str::to_string);
-                    match atom {
+                    // 検査器が構造化して返す、足りない効果の名前（メッセージの文面には頼らない）。
+                    match e.missing_effect.as_deref().cloned() {
                         Some(a) if !effects.contains(&a) => effects.push(a),
                         _ => return Err((e, lines)),
                     }

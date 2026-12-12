@@ -288,13 +288,15 @@ impl Ck {
             }
         }
         if let Some(e) = inferred.iter().find(|e| !declared.contains(e)) {
-            return self.err(
-                ErrorKind::EffectMissing,
-                format!(
-                    "関数 `{}` の本体は効果 `{e}` を起こすが、`effects` 節に書かれていない（足す）",
-                    f.name
-                ),
-            );
+            return self
+                .err(
+                    ErrorKind::EffectMissing,
+                    format!(
+                        "関数 `{}` の本体は効果 `{e}` を起こすが、`effects` 節に書かれていない（足す）",
+                        f.name
+                    ),
+                )
+                .map_err(|err| err.with_missing_effect(e.clone()));
         }
         // 宣言に委ねる原始操作を呼ぶ関数は、宣言が推論より多くてよい（ADR 0016 の決定 4）
         if self.raw_delegated {

@@ -479,6 +479,7 @@ footer p{max-width:46em;line-height:1.9}
       <h2 id="t-start" style="font-size:clamp(30px,4vw,48px);line-height:1.2"><small style="display:block;font-family:var(--sans);font-size:14px;font-weight:400;color:var(--shu2);letter-spacing:.08em;margin-bottom:16px">はじめかた</small>ソースからビルドする。</h2>
       <p style="margin-top:24px">必要なのは Rust の stable ツールチェーン、C コンパイラ（<code>cc</code>）、Git です。初回のビルドは依存の取得を含めて数分かかります。</p>
       <p>小さなプログラムの書き方とコマンドの使い方は <a href="https://github.com/goodnasubi/sigil#はじめかた">README の「はじめかた」</a>、サンプルは <a href="https://github.com/goodnasubi/sigil/tree/main/examples">examples/</a> にあります。</p>
+      <p>下の 3 つの <code>sigil</code> コマンドは、README の手順で <code>hello.sigil</code> を作ってから、そのファイルを置いたディレクトリで実行します。<code>hello.sigil</code> はリポジトリには含まれていません。</p>
     </div>
     <div class="term">
       <div class="bar">シェル</div>
@@ -487,6 +488,7 @@ cd sigil
 cargo build --release
 export PATH="$PWD/target/release:$PATH"
 
+# 先に README の「はじめかた」の例で hello.sigil を作る
 sigil check hello.sigil      # 検査する
 sigil run hello.sigil greet  # 実行する
 sigil spec hello.sigil       # 人間が読む仕様を表示する</code></pre>

@@ -295,11 +295,14 @@ fn prune_candidates(cand: &mut [Vec<TypeId>], other: &[TypeDef], old: &[TypeDef]
 }
 
 struct Shift<'a> {
-    f: usize,
+    /// 追記した側の関数の番号 -> 結合後の番号（同じ関数は前の番号へ寄せる）。
+    f: &'a [FuncId],
     /// 追記した側の型の番号 -> 結合後の番号（同じ型は前の番号へ寄せる）。
     types: &'a [TypeId],
-    s: usize,
-    stop: usize,
+    /// 追記した側の文字列の番号 -> 結合後の番号（同じ文字列は前の番号へ寄せる）。
+    s: &'a [usize],
+    /// 追記した側の停止の地点の番号 -> 結合後の番号（同じ地点は前の番号へ寄せる）。
+    stop: &'a [usize],
     globals: &'a [GlobalId],
 }
 
@@ -310,8 +313,8 @@ impl Shift<'_> {
 
     fn operand(&self, o: &Operand) -> Operand {
         match o {
-            Operand::Const(Const::Str(i)) => Operand::Const(Const::Str(i + self.s)),
-            Operand::Const(Const::Fn(f)) => Operand::Const(Const::Fn(f + self.f)),
+            Operand::Const(Const::Str(i)) => Operand::Const(Const::Str(self.s[*i])),
+            Operand::Const(Const::Fn(f)) => Operand::Const(Const::Fn(self.f[*f])),
             o => o.clone(),
         }
     }
@@ -338,7 +341,7 @@ impl Shift<'_> {
             Rvalue::RefMut(p) => Rvalue::RefMut(p.clone()),
             Rvalue::Clone(o, t) => Rvalue::Clone(self.operand(o), self.ty(t)),
             Rvalue::Discriminant(o) => Rvalue::Discriminant(self.operand(o)),
-            Rvalue::MakeClosure(f, os) => Rvalue::MakeClosure(f + self.f, self.ops(os)),
+            Rvalue::MakeClosure(f, os) => Rvalue::MakeClosure(self.f[*f], self.ops(os)),
             Rvalue::GlobalRef(g) => Rvalue::GlobalRef(self.globals[*g]),
         }
     }
@@ -357,7 +360,7 @@ impl Shift<'_> {
                 stop,
             } => Term::Call {
                 func: match func {
-                    Callee::Func(f) => Callee::Func(f + self.f),
+                    Callee::Func(f) => Callee::Func(self.f[*f]),
                     Callee::Indirect(o) => Callee::Indirect(self.operand(o)),
                     Callee::Builtin(b) => Callee::Builtin(*b),
                 },
@@ -365,7 +368,7 @@ impl Shift<'_> {
                 dest: dest.clone(),
                 next: *next,
                 cleanup: *cleanup,
-                stop: stop + self.stop,
+                stop: self.stop[*stop],
             },
             Term::CheckedOp {
                 op,
@@ -381,7 +384,7 @@ impl Shift<'_> {
                 b: self.operand(b),
                 dest: dest.clone(),
                 next: *next,
-                stop: stop + self.stop,
+                stop: self.stop[*stop],
                 cleanup: *cleanup,
             },
             Term::Assert {
@@ -391,7 +394,7 @@ impl Shift<'_> {
                 cleanup,
             } => Term::Assert {
                 cond: self.operand(cond),
-                stop: stop + self.stop,
+                stop: self.stop[*stop],
                 next: *next,
                 cleanup: *cleanup,
             },
@@ -438,7 +441,13 @@ impl Program {
     /// 末尾の続きへ付け替える）。型（名前と欄の形が同じもの）と大域（名前・可変か・型の形・初期値が同じもの）は、
     /// 新しい番号を作らず前の番号へ寄せる（大域の状態を引き継ぎ、型の番号を食い違わせないため）。
     pub fn append(&mut self, other: Program) -> Appended {
-        let (f0, s0, st0) = (self.funcs.len(), self.strings.len(), self.stop_sites.len());
+        self.append_over(other, None)
+    }
+
+    /// `append` のうえで、追記した側の入口の関数を、`reuse` の番号の関数（前の入口。もう実行しない）の場所に置く。
+    /// 入口の関数が入力ごとに増えないようにするため。
+    pub fn append_over(&mut self, other: Program, reuse: Option<FuncId>) -> Appended {
+        let f0 = self.funcs.len();
         // 型: 名前と、各欄の形（型の名前で表す）が同じ型は、新しい番号を作らず前の番号へ寄せる。
         // 大域が持つ型の番号と、追記した側の局所・集約の型の番号を食い違わせないため。
         let old_types = self.types.len();
@@ -522,11 +531,115 @@ impl Program {
                 }
             }
         }
+        // 文字列・停止の地点: 内容が同じものは前の番号へ寄せる（同じ関数を前の番号へ寄せるときに、参照先が一致するため）。
+        let mut str_at: std::collections::HashMap<String, usize> = Default::default();
+        for (i, x) in self.strings.iter().enumerate() {
+            str_at.entry(x.clone()).or_insert(i);
+        }
+        let smap: Vec<usize> = other
+            .strings
+            .iter()
+            .map(|x| {
+                *str_at.entry(x.clone()).or_insert_with(|| {
+                    self.strings.push(x.clone());
+                    self.strings.len() - 1
+                })
+            })
+            .collect();
+        let mut stop_at: std::collections::HashMap<StopSite, usize> = Default::default();
+        for (i, x) in self.stop_sites.iter().enumerate() {
+            stop_at.entry(x.clone()).or_insert(i);
+        }
+        let stopmap: Vec<usize> = other
+            .stop_sites
+            .iter()
+            .map(|x| {
+                *stop_at.entry(x.clone()).or_insert_with(|| {
+                    self.stop_sites.push(x.clone());
+                    self.stop_sites.len() - 1
+                })
+            })
+            .collect();
+        // 関数: 付け替え後の内容が前の関数と同じものは、新しい番号を作らず前の番号へ寄せる（長いセッションで
+        // 標準ライブラリなどの同じ関数が入力ごとに増えないように）。呼び出し先も同じ寄せ方をしたうえで等しい
+        // 関数だけが同じになる（互いに呼び合う関数も、同時に等しいと仮定して確かめる）。入口の関数は、
+        // `reuse` があればその番号の関数を置き換える（前の入口は、もう実行しない）。
+        const NONE: usize = usize::MAX;
+        let n = other.funcs.len();
+        let reuse = reuse.filter(|&r| r < f0);
+        let mut by_name: std::collections::HashMap<&str, Vec<usize>> = Default::default();
+        for (k, f) in self.funcs.iter().enumerate() {
+            if Some(k) != reuse {
+                by_name.entry(f.name.as_str()).or_default().push(k);
+            }
+        }
+        let cands: Vec<Vec<usize>> = other
+            .funcs
+            .iter()
+            .enumerate()
+            .map(|(j, f)| {
+                if reuse.is_some() && j == other.entry {
+                    return vec![];
+                }
+                by_name
+                    .get(f.name.as_str())
+                    .map(|ks| {
+                        ks.iter()
+                            .copied()
+                            .filter(|&k| {
+                                let o = &self.funcs[k];
+                                o.params == f.params
+                                    && o.locals.len() == f.locals.len()
+                                    && o.blocks.len() == f.blocks.len()
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            })
+            .collect();
+        let mut pos = vec![0usize; n];
+        let mut fmap = vec![NONE; n];
+        loop {
+            for j in 0..n {
+                fmap[j] = match (cands[j].get(pos[j]), reuse) {
+                    (Some(&k), _) => k,
+                    (None, Some(r)) if j == other.entry => r,
+                    _ => NONE,
+                };
+            }
+            let shift = Shift {
+                f: &fmap,
+                types: &types,
+                s: &smap,
+                stop: &stopmap,
+                globals: &globals,
+            };
+            let mut changed = false;
+            for j in 0..n {
+                if let Some(&k) = cands[j].get(pos[j]) {
+                    if shift.func(&other.funcs[j]) != self.funcs[k] {
+                        pos[j] += 1;
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        // 寄せられなかった関数に、末尾の続きの番号を付ける。
+        let mut next = f0;
+        for j in 0..n {
+            if cands[j].get(pos[j]).is_none() && fmap[j] == NONE {
+                fmap[j] = next;
+                next += 1;
+            }
+        }
         let shift = Shift {
-            f: f0,
+            f: &fmap,
             types: &types,
-            s: s0,
-            stop: st0,
+            s: &smap,
+            stop: &stopmap,
             globals: &globals,
         };
         for mut g in fresh {
@@ -558,22 +671,28 @@ impl Program {
                 secret: t.secret,
             });
         }
-        self.strings.extend(other.strings.iter().cloned());
-        self.stop_sites.extend(other.stop_sites.iter().cloned());
-        for f in &other.funcs {
-            self.funcs.push(shift.func(f));
+        for (j, f) in other.funcs.iter().enumerate() {
+            if cands[j].get(pos[j]).is_some() {
+                continue;
+            }
+            let moved = shift.func(f);
+            if fmap[j] < f0 {
+                self.funcs[fmap[j]] = moved;
+            } else {
+                self.funcs.push(moved);
+            }
         }
         self.core_only &= other.core_only;
         self.exit_line = other.exit_line;
-        self.entry = other.entry + f0;
+        self.entry = fmap[other.entry];
         Appended {
-            entry: other.entry + f0,
+            entry: fmap[other.entry],
             globals,
         }
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Func {
     /// 報告に出す関数名（クロージャは持ち主の関数、篩型の `check` は型の名前）。
     pub name: String,
@@ -583,13 +702,13 @@ pub struct Func {
     pub blocks: Vec<Block>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Local {
     pub name: String,
     pub ty: Ty,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Block {
     pub stmts: Vec<Stmt>,
     pub term: Term,

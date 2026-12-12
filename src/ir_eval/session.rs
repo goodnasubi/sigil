@@ -541,7 +541,10 @@ impl State {
                 self.program = Some(newp);
                 e
             }
-            Some(p) => p.append(newp).entry,
+            Some(p) => {
+                let old = p.entry;
+                p.append_over(newp, Some(old)).entry
+            }
         };
         let program = self.program.take().expect("プログラムがある");
         let out = self.run_new(&program, entry, &info, &release, display);

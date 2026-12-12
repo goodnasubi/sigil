@@ -69,7 +69,10 @@ fn the_sample_program_is_valid() {
 fn appending_the_same_program_keeps_types_and_globals_consistent() {
     let mut p = program();
     let before = p.clone();
-    let ap = p.append(program());
+    // 関数は別の名前にして追記する（同じ関数は前の番号へ寄せるので、追記の動きを見るには違う関数にする）。
+    let mut other = program();
+    other.funcs[0].name = "other".into();
+    let ap = p.append(other);
     // 同じ型・同じ大域は前の番号へ寄せる（新しい番号を作らない）。
     assert_eq!(p.types.len(), 1);
     assert_eq!(p.globals.len(), 1);
@@ -309,5 +312,48 @@ fn same_shape_types_keep_the_correspondence_with_existing_globals() {
     assert_eq!(p.types.len(), 2);
     assert_eq!(p.globals.len(), 2);
     assert_eq!(ap.globals, vec![0, 1]);
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+}
+
+#[test]
+fn an_identical_function_is_not_appended_again() {
+    // Issue #1133: 付け替え後の内容が同じ関数は、新しい番号を作らず前の番号へ寄せる。
+    let mut p = program();
+    let before = p.clone();
+    let ap = p.append(program());
+    assert_eq!(p.funcs.len(), before.funcs.len());
+    assert_eq!(ap.entry, before.entry);
+    assert_eq!(format!("{:?}", p.funcs), format!("{:?}", before.funcs));
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+}
+
+#[test]
+fn a_different_function_with_the_same_name_is_appended() {
+    // 名前が同じでも中身が違う関数は別の番号（寄せない）。前の関数は変わらない。
+    let mut p = program();
+    let before = p.clone();
+    let mut other = program();
+    other.funcs[0].locals[0].name = "renamed".into();
+    let ap = p.append(other);
+    assert_eq!(p.funcs.len(), before.funcs.len() + 1);
+    assert_eq!(ap.entry, before.funcs.len());
+    assert_eq!(
+        format!("{:?}", p.funcs[0]),
+        format!("{:?}", before.funcs[0])
+    );
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+}
+
+#[test]
+fn the_entry_function_takes_the_place_of_the_previous_entry() {
+    // `append_over`: 追記した側の入口は、前の入口の番号の関数を置き換える（関数の数は増えない）。
+    let mut p = program();
+    let before = p.clone();
+    let mut other = program();
+    other.funcs[0].locals[0].name = "renamed".into();
+    let ap = p.append_over(other, Some(before.entry));
+    assert_eq!(p.funcs.len(), before.funcs.len());
+    assert_eq!(ap.entry, before.entry);
+    assert_eq!(p.funcs[before.entry].locals[0].name, "renamed");
     verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
 }

@@ -163,9 +163,14 @@ fn numbers_do_not_change_when_programs_are_appended() {
     assert!(o.error.is_none(), "{:?}", o.error);
     let after = s.program().expect("プログラムがある");
 
-    // 関数・型・文字列・停止の地点・大域は、前の並びがそのまま残り、後ろへ足されるだけ。
-    assert!(after.funcs.len() > before.funcs.len());
+    // 関数・型・文字列・停止の地点・大域は、前の番号がそのまま残り、後ろへ足されるだけ。ただし同じ関数は
+    // 前の番号へ寄せて増やさず、前の入口の関数は新しい入口の場所に置き換わる（Issue #1133）。
+    assert!(after.funcs.len() >= before.funcs.len());
+    assert_eq!(after.entry, before.entry);
     for (i, f) in before.funcs.iter().enumerate() {
+        if i == before.entry {
+            continue;
+        }
         assert_eq!(
             format!("{f:?}"),
             format!("{:?}", after.funcs[i]),

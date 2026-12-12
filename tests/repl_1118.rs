@@ -1,5 +1,4 @@
 //! Issue #1118（ADR 0097 決定 1・3・4・5、P3-2a）。`sigil repl` の入口と式の評価。
-//! セッションの定義（`fn`・`let`）は持たない（P3-2b・c）。
 
 use std::fs;
 use std::io::Write;
@@ -155,7 +154,7 @@ fn syntax_error_is_reported_and_the_session_continues() {
     assert_eq!(out(&o), "3\n");
     assert_eq!(code(&o), Some(1));
     assert!(err(&o).contains("構文エラー"), "{}", err(&o));
-    // `let` や `fn` は P3-2a の範囲外で、構文の誤りとして落ちる。
+    // `let` は末尾のセミコロンがないまま EOF になると未完結。
     let o = repl("let x = 1\n", &[]);
     assert_eq!(code(&o), Some(1));
     assert_eq!(out(&o), "");
@@ -289,7 +288,7 @@ fn exit_codes() {
 
 #[test]
 fn repl_source_has_a_single_path_through_check_then_the_sir_evaluator() {
-    // 呼び出し経路の確認: 評価は `run_sources_with`（検査 → SIR 評価器）だけを通り、
+    // 呼び出し経路の確認: 評価は `Session`（検査 → SIR 評価器）だけを通り、
     // 許可の設定は引数の `Options` を読むだけで、入力処理が許可を書き換える箇所が無い。
     let src = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/repl.rs")).unwrap();
     assert_eq!(
@@ -297,7 +296,8 @@ fn repl_source_has_a_single_path_through_check_then_the_sir_evaluator() {
         1,
         "評価の入口が 1 つでない"
     );
-    assert!(src.contains("ir_eval::run_sources_with"));
+    assert!(src.contains("ir_eval::Session"));
+    assert_eq!(src.matches(".repl_step(").count(), 1);
     for forbidden in ["permissions =", "Permissions", "parse_allow", "std::env"] {
         assert!(!src.contains(forbidden), "{forbidden}");
     }

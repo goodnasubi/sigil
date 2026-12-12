@@ -176,10 +176,14 @@ fn failing_definitions() -> Vec<(&'static str, String)> {
 fn failed_definitions_leave_the_session_unchanged() {
     let o = opts();
     let good = simple("f", "x + 1");
-    let follow = ["f(1)", "f(f(2))"];
+    let follow = ["f(n)", "f(f(2))", "moved", "held"];
+    let init = ["let n = 1;", "let moved = \"ok\";", "let held = moved;"];
     // 失敗した入力を挟まないセッションの、定義の一覧と後続の結果。
     let mut base = Session::default();
     assert_eq!(feed(&mut base, &good, &o).0, Some(Step::Ok));
+    for stmt in init {
+        assert_eq!(feed(&mut base, stmt, &o).0, Some(Step::Ok));
+    }
     let base_defs: Vec<String> = base.definitions().iter().map(|s| s.to_string()).collect();
     let base_out: Vec<_> = follow
         .iter()
@@ -188,6 +192,9 @@ fn failed_definitions_leave_the_session_unchanged() {
     for (kind, bad) in failing_definitions() {
         let mut s = Session::default();
         assert_eq!(feed(&mut s, &good, &o).0, Some(Step::Ok));
+        for stmt in init {
+            assert_eq!(feed(&mut s, stmt, &o).0, Some(Step::Ok));
+        }
         let (step, out, err) = feed(&mut s, &bad, &o);
         assert_eq!(step, Some(Step::Failed(1)), "{kind}: {err}");
         assert_eq!(out, "", "{kind}");
@@ -299,8 +306,8 @@ fn definitions_are_checked_before_anything_is_evaluated() {
     assert_eq!(step, Some(Step::Failed(1)));
     assert_eq!(out, "");
     assert!(s.definitions().is_empty());
-    // 呼び出し経路の確認: 評価は `run_sources_with`（検査 → SIR 評価器）だけを通り、定義の検査は `check_file_with`。
+    // 呼び出し経路の確認: 定義も式も候補を `typed_with` で検査し、評価は SIR の Session だけを通る。
     let src = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/repl.rs")).unwrap();
     assert_eq!(src.matches("ir_eval::").count(), 1);
-    assert!(src.contains("check::check_file_with"));
+    assert!(src.contains("check::typed_with"));
 }

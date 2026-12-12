@@ -180,7 +180,15 @@ impl Ck {
                         "一時的な値への参照は、この文の終わりで使えなくなるので、変数に持てない（一時的な値を先に `let` の変数に入れてから借りる。例: `let l = make(); let r = l.get(0);`）",
                     );
                 }
-                self.adopt(&names, &let_srcs, false)
+                self.adopt(&names, &let_srcs, false)?;
+                // 対話実行の内部名だけが末尾に $ を持つ。再定義で旧世代を破棄した後に
+                // その借用を使う入力は、書き込みと同じく借用の検査で拒否する。
+                for n in &names {
+                    if let Some(old) = n.strip_suffix('$') {
+                        self.touch(old, true, "再定義");
+                    }
+                }
+                Ok(())
             }
             StmtKind::Assign { target, value } => {
                 let root = place_root(target).map(str::to_string);

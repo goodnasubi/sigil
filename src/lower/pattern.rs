@@ -1,7 +1,7 @@
 use crate::ast as a;
 use crate::ir::{self, Const, Operand, Place, Rvalue, Term};
 
-use super::{bail, int_lit, is_ref, needs_drop, peel, L, R};
+use super::{bail, int_lit, is_ref, peel, L, R};
 
 impl<'a> L<'a> {
     pub(super) fn variant_of(&self, ty: &ir::Ty, name: &str) -> R<(usize, usize, Vec<ir::Ty>)> {
@@ -106,6 +106,7 @@ impl<'a> L<'a> {
         place: &Place,
         ty: &ir::Ty,
         by_ref: Option<bool>,
+        session_binding: bool,
     ) -> R<()> {
         match p {
             a::Pattern::Bind(n) => {
@@ -128,9 +129,7 @@ impl<'a> L<'a> {
                     let l = self.new_local(n, ty.clone());
                     let op = self.mv(place, ty);
                     self.assign(Place::local(l), Rvalue::Use(op));
-                    if needs_drop(ty) {
-                        self.register(l, false);
-                    }
+                    self.register_binding(l, ty, session_binding);
                     self.push_bind(n, Place::local(l), ty.clone());
                 }
             }
@@ -142,7 +141,7 @@ impl<'a> L<'a> {
                 let by_ref = Self::ref_through(ty, by_ref);
                 for (i, sp) in ps.iter().enumerate() {
                     let t = ts.get(i).cloned().unwrap_or(ir::Ty::Unit);
-                    self.pat_bind(sp, &place.field(i), &t, by_ref)?;
+                    self.pat_bind(sp, &place.field(i), &t, by_ref, session_binding)?;
                 }
             }
             a::Pattern::Variant { path, args } => {
@@ -151,7 +150,13 @@ impl<'a> L<'a> {
                 let by_ref = Self::ref_through(ty, by_ref);
                 for (i, sp) in args.iter().enumerate() {
                     let t = fields.get(i).cloned().unwrap_or(ir::Ty::Unit);
-                    self.pat_bind(sp, &place.downcast(idx).field(i), &t, by_ref)?;
+                    self.pat_bind(
+                        sp,
+                        &place.downcast(idx).field(i),
+                        &t,
+                        by_ref,
+                        session_binding,
+                    )?;
                 }
             }
             _ => {}

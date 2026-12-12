@@ -148,6 +148,7 @@ mod tests;
 mod types;
 mod unify;
 mod util;
+pub(crate) use util::rename_names;
 
 pub(crate) use types::Ty;
 use types::{args_named, show, substitute, Prop, Sig, TypeDef};

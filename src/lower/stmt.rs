@@ -44,6 +44,18 @@ impl<'a> L<'a> {
         Ok(())
     }
 
+    /// 最上位の束縛は分解で得たものも含め、文の終了時に破棄せずセッションに渡す。
+    pub(super) fn register_binding(&mut self, local: usize, ty: &ir::Ty, session_binding: bool) {
+        if session_binding {
+            if let Some(info) = self.session.as_mut() {
+                let stmt = info.marks.len().saturating_sub(1);
+                info.lets.push(super::SessionLet { local, stmt });
+            }
+        } else if needs_drop(ty) {
+            self.register(local, false);
+        }
+    }
+
     fn stmt(&mut self, s: &'a a::Stmt) -> R<()> {
         self.fb.line = s.span.line;
         let mark = self.fb.reg.len();
@@ -57,22 +69,11 @@ impl<'a> L<'a> {
                     None => self.ety(value)?,
                 };
                 let op = self.expr_as(value, &ty)?;
-                if self.session_top && !matches!(pattern, a::Pattern::Bind(_) | a::Pattern::Wild) {
-                    return bail("再開できる実行の最上位の `let` は名前の束縛か `_` だけ");
-                }
                 match pattern {
                     a::Pattern::Bind(n) => {
                         let l = self.new_local(n, ty.clone());
                         self.assign(Place::local(l), Rvalue::Use(op));
-                        if self.session_top {
-                            // セッションが持つ値。巻き戻しでも文の終わりでも破棄しない。
-                            if let Some(info) = self.session.as_mut() {
-                                let stmt = info.marks.len().saturating_sub(1);
-                                info.lets.push(super::SessionLet { local: l, stmt });
-                            }
-                        } else if needs_drop(&ty) {
-                            self.register(l, false);
-                        }
+                        self.register_binding(l, &ty, self.session_top);
                         self.push_bind(n, Place::local(l), ty);
                     }
                     a::Pattern::Wild => {
@@ -88,7 +89,7 @@ impl<'a> L<'a> {
                         if needs_drop(&ty) {
                             self.register(t, true);
                         }
-                        self.pat_bind(p, &Place::local(t), &ty, None)?;
+                        self.pat_bind(p, &Place::local(t), &ty, None, self.session_top)?;
                     }
                 }
                 self.flush_temps(mark);
@@ -259,7 +260,7 @@ impl<'a> L<'a> {
             let fail = self.new_block();
             self.pat_test(pat, &place, &sty, fail)?;
             let mark = self.enter_scope();
-            self.pat_bind(pat, &place, &sty, by_ref)?;
+            self.pat_bind(pat, &place, &sty, by_ref, false)?;
             match arm {
                 Arm::B(b) => self.block(b)?,
                 Arm::E(e) => {

@@ -1,7 +1,7 @@
 //! 再開できる実行（ADR 0097 決定 7、Issue #1124）。
 //!
 //! 入口の関数（既定は `main`）の本体を「伸びていく文の並び」として扱い、**新しい文だけを実行**して、最上位の
-//! `let` の値を次の入力へ持ち越す。評価器の単体の道具で、`sigil repl` の入力処理からは使わない（P3-2c が使う）。
+//! `let` の値を次の入力へ持ち越す。対話実行では式の表示と旧世代の破棄もこの枠で行う。
 //!
 //! 形:
 //! - 呼び出し側は、入力のたびに**全体のソース**（これまでの文と新しい文を並べた入口の関数）を渡す。検査（型・効果・
@@ -46,8 +46,15 @@ pub struct FinishOutcome {
     pub drops: Vec<String>,
 }
 
+/// 対話入力の世代別の構文木と、文が成功したときだけ行う後処理。
+struct Candidate {
+    file: crate::ast::File,
+    release: Vec<String>,
+    display: bool,
+}
+
 enum Req {
-    Step(String),
+    Step(String, Option<Box<Candidate>>),
     Program,
     Finish,
 }
@@ -78,7 +85,9 @@ impl Session {
                 let mut st = State::new(opts, entry);
                 while let Ok(req) = wrx.recv() {
                     let reply = match req {
-                        Req::Step(src) => Reply::Step(Box::new(st.step(&src))),
+                        Req::Step(src, candidate) => {
+                            Reply::Step(Box::new(st.step(&src, candidate)))
+                        }
                         Req::Program => Reply::Program(Box::new(st.program.clone())),
                         Req::Finish => {
                             let _ = wtx.send(Reply::Finish(st.finish()));
@@ -105,7 +114,26 @@ impl Session {
 
     /// 新しい入力を渡す。`src` はこれまでの文と新しい文を並べた**全体のソース**。新しい文だけが実行される。
     pub fn step(&mut self, src: &str) -> StepOutcome {
-        match self.call(Req::Step(src.to_string())) {
+        self.request_step(src, None)
+    }
+
+    pub(crate) fn repl_step(
+        &mut self,
+        src: &str,
+        file: crate::ast::File,
+        release: Vec<String>,
+        display: bool,
+    ) -> StepOutcome {
+        let candidate = Candidate {
+            file,
+            release,
+            display,
+        };
+        self.request_step(src, Some(Box::new(candidate)))
+    }
+
+    fn request_step(&mut self, src: &str, candidate: Option<Box<Candidate>>) -> StepOutcome {
+        match self.call(Req::Step(src.to_string(), candidate)) {
             Some(Reply::Step(o)) => *o,
             _ => StepOutcome {
                 done: 0,
@@ -314,10 +342,17 @@ impl State {
     }
 
     /// 全体のソースを検査して下ろす（実行はしない）。
-    fn lower(&self, src: &str) -> Result<(Program, SessionInfo, Vec<String>), RunError> {
+    fn lower(
+        &self,
+        src: &str,
+        parsed: Option<crate::ast::File>,
+    ) -> Result<(Program, SessionInfo, Vec<String>), RunError> {
         let copts = crate::exec::check_options(&self.opts);
-        let file = crate::project::link_sources(&[src], &copts)
-            .map_err(|e| crate::exec::link_error(e, true))?;
+        let file = match parsed {
+            Some(file) => crate::project::link_entry(file, &copts),
+            None => crate::project::link_sources(&[src], &copts),
+        }
+        .map_err(|e| crate::exec::link_error(e, true))?;
         let typed = crate::check::typed_with(&file, &copts).map_err(RunError::Check)?;
         let decl = file.items.iter().find_map(|i| match i {
             crate::ast::Item::Fn(d) if d.name == self.entry => Some(d),
@@ -452,11 +487,15 @@ impl State {
         Ok(())
     }
 
-    fn step(&mut self, src: &str) -> StepOutcome {
+    fn step(&mut self, src: &str, candidate: Option<Box<Candidate>>) -> StepOutcome {
+        let (parsed, release, display) = match candidate {
+            Some(c) => (Some(c.file), c.release, c.display),
+            None => (None, vec![], false),
+        };
         if let Some(why) = &self.ended {
             return self.fail(entry_error(format!("セッションは続けられない: {why}")));
         }
-        let (newp, info, sigs) = match self.lower(src) {
+        let (newp, info, sigs) = match self.lower(src, parsed) {
             Ok(x) => x,
             Err(e) => return self.fail(e),
         };
@@ -483,13 +522,20 @@ impl State {
             Some(p) => p.append(newp).entry,
         };
         let program = self.program.take().expect("プログラムがある");
-        let out = self.run_new(&program, entry, &info);
+        let out = self.run_new(&program, entry, &info, &release, display);
         self.program = Some(program);
         self.sigs = sigs[..self.done.min(sigs.len())].to_vec();
         out
     }
 
-    fn run_new(&mut self, program: &Program, entry: usize, info: &SessionInfo) -> StepOutcome {
+    fn run_new(
+        &mut self,
+        program: &Program,
+        entry: usize,
+        info: &SessionInfo,
+        release: &[String],
+        display: bool,
+    ) -> StepOutcome {
         let (base, budget) = (stack_addr(), self.opts.stack_bytes / 4 * 3);
         STACK_LIMIT.with(|c| c.set((base, budget)));
         DEEP.with(|d| d.set(false));
@@ -564,6 +610,26 @@ impl State {
                     self.ended = Some(format!("終了コード {code} で明示終了した"));
                     error = Some(RunError::Exit(code));
                     break;
+                }
+            }
+        }
+        // 新しい文が成功したときだけ旧世代、または式の結果を破棄する。
+        // 空の入れ物は枠に残し、以降も局所の番号を変えない。
+        if ran > 0 && error.is_none() {
+            for name in release {
+                if let Some(l) = info
+                    .lets
+                    .iter()
+                    .find(|l| program.funcs[entry].locals[l.local].name == *name)
+                {
+                    if let Some(slot) = &self.kept[l.local] {
+                        let mut v = slot.borrow_mut();
+                        if display {
+                            m.out.push_str(&super::show_val(&program.types, &v, true));
+                            m.out.push('\n');
+                        }
+                        *v = super::value::Val::Empty;
+                    }
                 }
             }
         }

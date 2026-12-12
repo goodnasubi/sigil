@@ -103,6 +103,8 @@ pub fn parse_std(src: &str) -> Result<File, Error> {
 pub enum ReplParse {
     /// 構文として完結した式。
     Complete(Expr),
+    /// 完結した let 文。
+    Let,
     /// 構文として完結した関数の定義（`fn`・`pub fn`）。
     Fn(Box<FnDecl>),
     /// 入力の途中で終わっている（継続行を読む）。空・コメントだけの入力もここ。
@@ -111,7 +113,7 @@ pub enum ReplParse {
     Error(Error),
 }
 
-/// 入力が完結しているかを調べて解析する。入力は定義（`fn`）か式。ファイルの終わりで解析が行き詰まったら
+/// 入力が完結しているかを調べて解析する。入力は定義（`fn`・`let`）か式。ファイルの終わりで解析が行き詰まったら
 /// `Incomplete`、それ以外の誤りは `Error`。定義・式のあとに余りがあれば `Error`。
 pub fn parse_repl_input(src: &str) -> ReplParse {
     let lexed = match lex(src) {
@@ -157,6 +159,19 @@ pub fn parse_repl_input(src: &str) -> ReplParse {
                 if matches!(e.kind, ErrorKind::Unexpected | ErrorKind::MissingClause)
                     && matches!(p.tok(), Tok::Eof) =>
             {
+                ReplParse::Incomplete
+            }
+            Err(e) => ReplParse::Error(e),
+        };
+    }
+    if matches!(p.tok(), Tok::Kw("let")) {
+        return match p.stmt() {
+            Ok(_) if matches!(p.tok(), Tok::Eof) => ReplParse::Let,
+            Ok(_) => ReplParse::Error(p.err(
+                ErrorKind::Unexpected,
+                format!("let 文のあとに {} がある", describe(p.tok())),
+            )),
+            Err(e) if e.kind == ErrorKind::Unexpected && matches!(p.tok(), Tok::Eof) => {
                 ReplParse::Incomplete
             }
             Err(e) => ReplParse::Error(e),

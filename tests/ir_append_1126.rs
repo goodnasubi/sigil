@@ -207,3 +207,36 @@ fn a_later_matching_candidate_is_found_when_the_first_does_not_match() {
     assert_eq!(again.globals, first.globals);
     verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
 }
+
+/// Codex 指摘（#1126）: 依存先の候補が確定する前に、外側の候補を棄却しない（三層: `P`・`Wrap`・`Outer`）。
+/// 前の側は `P`・`Wrap` と大域 `G: Wrap`。追記する側は Bool 版の `P`・`Wrap` と `Outer`、大域 `H: Outer`。
+#[test]
+fn outer_candidates_survive_while_inner_candidates_are_settled() {
+    let appended = || {
+        let mut p = wrap_program(Ty::Bool, GlobalInit::Struct(vec![GlobalInit::Bool(false)]));
+        p.types.push(TypeDef {
+            name: "Outer".into(),
+            kind: TypeKind::Struct {
+                fields: vec![("w".into(), Ty::Adt(1))],
+            },
+            secret: false,
+        });
+        p.globals[0].name = "H".into();
+        p.globals[0].ty = Ty::Adt(2);
+        p.globals[0].init = GlobalInit::Struct(vec![p.globals[0].init.clone()]);
+        p.funcs[0].locals[1].ty = Ty::Ref(Box::new(Ty::Adt(2)));
+        p.funcs[0].locals[2].ty = Ty::Adt(2);
+        p
+    };
+    let mut p = wrap_program(Ty::Int, GlobalInit::Struct(vec![GlobalInit::Int(0)]));
+    let first = p.append(appended());
+    assert_eq!(p.types.len(), 5);
+    assert_eq!(first.globals, vec![1]);
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+    // 同じ内容をもう一度追記しても、型も大域も増えず、同じ番号へ寄る。
+    let again = p.append(appended());
+    assert_eq!(p.types.len(), 5);
+    assert_eq!(p.globals.len(), 2);
+    assert_eq!(again.globals, first.globals);
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+}

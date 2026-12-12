@@ -1,6 +1,6 @@
 # examples
 
-構文と意味論の検討に使うサンプルを置きます。実行可能なコードはまだありません（パーサ・処理系は未実装）。
+構文の検討に使った記録と、処理系で検査・実行できるサンプルを置きます。
 
 ## 構文候補
 
@@ -22,6 +22,7 @@
 | [04-effects](04-effects/) | 税込み価格の計算・価格ファイルの読み込み | 効果の宣言と一致検査、`of(f)` による引き継ぎ、`state` 効果（[ADR 0004](../docs/decisions/0004-effects.md)） |
 | [05-control](05-control/) | 範囲の数の合計・符号・加算する関数 | 文としての `if`・`while`、値を選ぶ `match`、`move` 付きクロージャ（[ADR 0008](../docs/decisions/0008-m0-notation.md)） |
 | [06-concurrency](06-concurrency/) | タスクの起動と合流・チャネル・時間切れによる取り消し・`Lock`・`Atomic`（`clone` で共有し、待つタスクと書くタスクを組にする） | `task.scope` / `spawn` / `join`、`move` クロージャのとらえ方、`task` 系の効果（[ADR 0007](../docs/decisions/0007-concurrency-model.md)・[ADR 0026](../docs/decisions/0026-p1a-concurrency.md)） |
+| [06-service](06-service/) | P1 完了サンプルのサービス | HTTP/1.1 サーバー、篩型による入力検証、PostgreSQL 読み書き、Bearer 認証、契約違反の隔離（[ADR 0018](../docs/decisions/0018-p1-scope.md)） |
 | [07-bytes](07-bytes/) | 種別＋長さ＋本体のバイナリメッセージの組み立てと読み戻し、XOR と回転のチェックサム | `Bytes` の生成・`push`・`push_u32_be`・`extend`・`get`・`read_u32_be`、ビット演算（`&` `\|` `^` `~` `>>`）と `rotr32`（[ADR 0023](../docs/decisions/0023-bytes-and-bitwise.md)） |
 | [08-traits](08-traits/) | 図形の面積を題材にしたトレイトの宣言と型ごとの実装、総称の制約越しの呼び出し | `trait` の宣言、`impl トレイト for 型`、総称の制約 `<T: Shape>`（[ADR 0022](../docs/decisions/0022-type-identity-traits-and-function-types.md)） |
 | [09-enums](09-enums/) | 注文の状態遷移（受付・支払済・発送済・取消）を題材にした列挙型の構築と分解、状態遷移 | `enum` のバリアント（値の形がバリアントごとに違う）、全バリアントを書き切る `match` の網羅性、値で受け取った列挙型の消費と再構築（[ADR 0008](../docs/decisions/0008-m0-notation.md)） |
@@ -29,14 +30,13 @@
 | [11-web-router](11-web-router/) | ソケット無しの Web ルーター | 経路照合・クエリ・篩型・認証差し込み口・前後フック（[ADR 0033](../docs/decisions/0033-p1-framework.md)） |
 | [12-bearer-auth](12-bearer-auth/) | Bearer トークン認証 | HMAC-SHA256 署名検証と fail-closed 401 応答（[ADR 0033](../docs/decisions/0033-p1-framework.md)） |
 | [13-postgres-client](13-postgres-client/) | PostgreSQL クライアント | 直接接続・単一文クエリ・接続プールと清掃・破棄（[ADR 0034](../docs/decisions/0034-p1-postgresql-client.md)） |
-| [06-service](06-service/) | P1 完了サンプルのサービス | HTTP/1.1 サーバー、篩型による入力検証、PostgreSQL 読み書き、Bearer 認証、契約違反の隔離（[ADR 0018](../docs/decisions/0018-p1-scope.md)） |
 | [14-browser-js](14-browser-js/) | 生成した ES module を HTML から import して `invoke(args, host)` を呼ぶブラウザ利用例（Node.js・npm・Wasm 不要） | `--emit js` の生成物と再生成手順、最低対応ブラウザ（ADR 0039） |
 | [15-script-bench](15-script-bench/) | スクリプトとして直接実行する速さの基準 3 種（引数を数える・標準入力を数える・整数の反復）と測定スクリプト | `sigil <ファイル>` と `--allow`、測定の手順と結果（[docs/script-speed-measurement.md](../docs/script-speed-measurement.md)、[ADR 0096](../docs/decisions/0096-p3-1-script-run.md)） |
 | [16-repl-bench](16-repl-bench/) | 対話実行（`sigil repl`）の速さの測定スクリプト（空に近い入力・定義を溜めたセッションでの 1 入力・整数の反復。`phases.sh` は 1 入力の固定費の段ごとの内訳） | `sigil repl` の 1 入力の応答の測り方と結果（[docs/repl-speed-measurement.md](../docs/repl-speed-measurement.md)、[ADR 0097](../docs/decisions/0097-p3-2-repl.md)） |
 
 ## 実行のしかた
 
-`sigil run` / `check` / `build` は、モジュールの名前と根からのパスが一致するファイルだけを扱います（根は既定でカレントディレクトリ、`--root <dir>` で変更。[ADR 0021](../docs/decisions/0021-module-unit-and-visibility.md)）。サンプルの `module` の名前は、このリポジトリの配置とは一致しない（たとえば `01-average` のディレクトリ名は識別子ではない）ので、`examples/` の下からそのまま実行はできません。根の下に名前どおりのパスで複製して実行します。
+`sigil run` / `check` / `build` は、モジュールの名前と根からのパスが一致するファイルだけを扱います（根は既定でカレントディレクトリ、`--root <dir>` で変更。[ADR 0021](../docs/decisions/0021-module-unit-and-visibility.md)）。多くのサンプルの `module` の名前（たとえば `examples.control`）は、このリポジトリの配置とは一致しないので、`examples/` の下からそのまま実行はできません。根の下に名前どおりのパスで複製して実行します。`module main` の `06-service`・`11-web-router`・`12-bearer-auth` は、各ディレクトリを根にして直接実行できます（`sigil check --root examples/11-web-router examples/11-web-router/main.sigil`）。
 
 ```bash
 root=$(mktemp -d)

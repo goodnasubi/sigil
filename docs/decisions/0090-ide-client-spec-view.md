@@ -3,7 +3,7 @@
 - **状態**: 承認（所有者の判断手順による決定を写したもの。実装は同じ PR に入っている）
 - **日付**: 2026-12-10（JST）
 - **対象**: [Issue #1011](https://github.com/goodnasubi/sigil/issues/1011)（H4b）、レーン E
-- **補足の対象**: [ADR 0085](0085-p2-5-ide-alignment.md) 決定 4（H4b）、[ADR 0041](0041-p2-3-fullstack-web.md) 決定 2（型付き要求応答・1 MiB 上限）、[ADR 0089](0089-process-run-spawn-primitive.md)（H4a のサーバー）
+- **補足の対象**: [ADR 0085](0085-p2-5-ide-alignment.md) 決定 4（H4b）、[ADR 0041](0041-p2-3-fullstack.md) 決定 2（型付き要求応答・1 MiB 上限）、[ADR 0089](0089-process-run-spawn-primitive.md)（H4a のサーバー）
 - **決定の出どころ**: 所有者から受けた判断（Issue #1011 のコメント 7574577924。理念 → typesafe-ai 正式判定。本体案 A 1.0、サイズ上限 1.0、静的配信 0.99）。
 - **決めないこと**: H4c（編集）・H4d・H4e（`sigil ide` による起動の一本化と `--compiler` の畳み込み）、Atelier。
 

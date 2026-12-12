@@ -7,8 +7,8 @@ Closes #
 ## 担当
 
 - レーン: <!-- A1 / A2 / B1〜B5 / C1 / C2 / D1 / D2 / E -->
-- エージェント: <!-- claude / gemini / muse / codex -->
-- 実行した環境: <!-- local-windows / cloud -->
+- エージェント: <!-- claude / gemini / muse / codex / antigravity（agy） -->
+- 実行した環境: <!-- local-windows / cloud / cloud-shell / remote -->
 
 ## 種別
 
@@ -28,11 +28,11 @@ Closes #
 
 ## 確認
 
-- [ ] すべてのコミットの末尾に `Agent:` と `Agent-Env:` のトレーラーがある
+- [ ] すべてのコミットの末尾に `Agent:`・`Agent-Model:`・`Agent-Env:` のトレーラーがある
 - [ ] `origin/main` にリベースした
 - [ ] `cargo fmt --check`
 - [ ] `cargo clippy --all-targets -- -D warnings`
-- [ ] `cargo test`
+- [ ] 変更範囲のテスト（`cargo test --test <変更範囲のテスト>`。全量は CI）
 - [ ] 担当レーン外のファイルを変更していない（変更した場合は理由: ）
 - [ ] 共有ファイル（`lib.rs`・`error.rs` など）は追加のみ
 

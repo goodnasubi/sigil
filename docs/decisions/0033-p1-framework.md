@@ -409,7 +409,7 @@ Issue #445 における `typesafe-ai`（`jev-1.13.0`、2026-11-14 JST）の正�
 | **H（URL クエリと `T.check` 連携）** | **H1**: クエリ上限既定 100・重複キー 400・`web.validate(T.check(...))` による 400 変換 | 6-4e（Issue #478、PR #482）。`+` を空白（`0x20`）として 1 回復号し、`param` / `param_int` / `query` / `query_int` / `json` / `json_string` / `json_int` と `web.validate` を提供 |
 | **I（500 等の安全なエラー応答）** | **I1**: `web.error_response(status)` による固定文の `text/plain; charset=utf-8` 応答 | 6-4c（Issue #460、PR #471）。`500` は `"internal server error"` 等の固定文のみを返し、契約違反の文・位置・環境変数の値を一切含めない |
 | **J（既定拒否の認証差し込み口と `X-Forwarded-For` 不信用）** | **J1**: `Router.route` 既定 `AuthPolicy.Required`（fail-closed 401）、`public_route`・`public_routes()`、`X-Forwarded-*` 不信用 | 6-4c（PR #471）・6-4e（PR #482）。認証検証器未設定または `Err` 時は固定 401 を返し、同一経路への `route` と `public_route` の重複登録は起動時エラーで拒否 |
-| **K（終了の合図での優雅な停止）** | **K1**: `net.shutdown_signal()`（`SIGTERM`/`SIGINT` 専用 `signalfd4`）＋ `task.roots_grace(limit, grace_ms, body)` | 6-4f（Issue #483、PR #489）。Issue #483 の `typesafe-ai` 正式判定（`docs/decisions/records/483-typesafe-final-20261114T155517Z.json`）により、公開 API は `net.shutdown_signal()` と `task.roots_grace` の最小 2 点とし、`task.race` との合成で新規受付停止と処理中接続の期限付きドレインを行う |
+| **K（終了の合図での優雅な停止）** | **K1**: `net.shutdown_signal()`（`SIGTERM`/`SIGINT` 専用 `signalfd4`）＋ `task.roots_grace(limit, grace_ms, body)` | 6-4f（Issue #483、PR #489）。Issue #483 の `typesafe-ai` 正式判定（`docs/decisions/records/483-typesafe-final-input.json`・`docs/decisions/records/483-typesafe-final-output.json`）により、公開 API は `net.shutdown_signal()` と `task.roots_grace` の最小 2 点とし、`task.race` との合成で新規受付停止と処理中接続の期限付きドレインを行う |
 
 ### A-2. G2 の確認結果（完了条件 1〜7）
 

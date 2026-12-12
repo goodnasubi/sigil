@@ -1,7 +1,7 @@
 # AGENTS.md — Sigil の AI エージェント向け作業ルール
 
 すべての AI エージェント（Claude Code・Gemini・Meta Muse・Codex 等）が最初に読む、単体完結の指示書。
-詳細は [docs/PARALLEL_DEV.md](docs/PARALLEL_DEV.md)（運用）、[REVIEW.md](REVIEW.md)（レビュー規約）、[docs/CHECK_SPLIT_PLAN.md](docs/CHECK_SPLIT_PLAN.md)（`check.rs` 分割計画）。迷ったらそちらを読む。
+詳細は [docs/PARALLEL_DEV.md](docs/PARALLEL_DEV.md)（運用）、[REVIEW.md](REVIEW.md)（レビュー規約）。迷ったらそちらを読む。`check.rs` の分割は完了済みで、計画は [docs/CHECK_SPLIT_PLAN.md](docs/CHECK_SPLIT_PLAN.md) に記録として残す。
 
 **文書の優先順位**: 作業ルールの正はこの文書（AGENTS.md）。`docs/PARALLEL_DEV.md` は補助・履歴（草案 v0.1）で、食い違いがあれば AGENTS.md を優先する（`CLAUDE.md`・`GEMINI.md` は AGENTS.md への入口）。レビュー規約は REVIEW.md が詳細を持つ。
 

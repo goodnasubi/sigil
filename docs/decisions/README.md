@@ -39,7 +39,7 @@ AGENTS.md のとおり、ADR の PR は ADR だけにする（実装を混ぜな
 
 ## 一覧
 
-新しい ADR の番号は、この表に「提案」の行を足して確保する。
+新しい ADR の番号は、この表に「予約」の行（状態の欄は「提案（予約: Issue #…）」）を足して確保する。
 
 | 番号 | 題名 | 状態 |
 |---|---|---|
@@ -96,7 +96,7 @@ AGENTS.md のとおり、ADR の PR は ADR だけにする（実装を混ぜな
 | [0051](0051-ipv6-listen.md) | net.listen における IPv6 数値アドレスの受け付け | 承認（予約: Issue #613、正式判定は未実施・ADR 内に理由と問いを記録） |
 | [0052](0052-compression-contract.md) | 圧縮の契約 | 承認（予約: Issue #635、正式判定を ADR 内に記録） |
 | [0053](0053-p5-container-management.md) | P5 コンテナ管理 | 承認（予約: Issue #637、正式判定を ADR 内に記録） |
-| [0054](0054-p6-os.md) | P6 の OS 本体 | 提案（予約: Issue #641、正式判定を ADR 内に記録） |
+| [0054](0054-p6-os.md) | P6 の OS 本体 | 承認（予約: Issue #641、正式判定を ADR 内に記録） |
 | [0055](0055-string-bytes-length-names.md) | String・Bytes の長さの名前（単位を名前で分ける） | 承認（予約: Issue #631、正式判定を ADR 内に記録） |
 | [0056](0056-sigix-web-server.md) | sigix: Web サーバー（段階 1 静的配信・段階 2 リバースプロキシ） | 承認（予約: Issue #647） |
 | [0057](0057-udp-sockets.md) | UDP ソケットの追加（ADR 0031 の範囲変更） | 承認（予約: Issue #677、正式判定を ADR 内に記録） |
@@ -131,13 +131,13 @@ AGENTS.md のとおり、ADR の PR は ADR だけにする（実装を混ぜな
 | [0086](0086-lsp-spec-via-hover.md) | LSP の仕様参照は hover が担う（`sigil/spec` の名は実装しない。ADR 0043 決定 5 補足） | 承認（予約: Issue #999、typesafe-ai 正式判定済み。入出力を records/ に記録） |
 | [0087](0087-workshop3-design-record.md) | 工房段 (iii) 設計の確定記録（司令塔の席のインタフェース・ガードレール分類表・記録庫。ADR 0083 決めないこと 3 点・ADR 0085 条件 2 の写し） | 承認（予約: Issue #1003、設計書の確定内容の写しで新しい仕様判断を含まない。置き場所は typesafe-ai 正式判定済み） |
 | [0088](0088-process-run-operation.md) | `process.run` 外部プロセス起動の標準操作（シェルなし・許可リスト・上限付き。ADR 0004・0043・0085 補足） | 承認（予約: Issue #1007、typesafe-ai 判定は ADR 内に記録） |
-| [0089](0089-process-run-spawn-primitive.md) | `process.run` の起動経路（評価器専用 spawn プリミティブ）・署名・許可表の確定（ADR 0088 補足） | 承認（Issue #1006 / PR #1009） |
+| [0089](0089-process-run-spawn-primitive.md) | `process.run` の起動経路（評価器専用 spawn プリミティブ）と署名・許可表の確定（ADR 0088 補足） | 承認（Issue #1006 / PR #1009） |
 | [0090](0090-ide-client-spec-view.md) | クライアントの仕様表示（H4b）— 型付き表示用 API・静的配信・`--client js`／`--client wasm`（ADR 0085 決定 4 補足） | 承認（Issue #1011） |
 | [0091](0091-ide-spec-diff.md) | 仕様差分（H4c）— 差分用 API・スナップショットの突き合わせ・画面 2（ADR 0085 決定 4 補足） | 承認（Issue #1020） |
-| [0092](0092-ide-verification-view.md) | 検証結果（H4d）— 検証結果 API・状態の見せ方・検査の単位（ADR 0085 決定 4 補足） | 承認（Issue #1022 / PR #1023。H4d 初版の typesafe-ai 正式判定は Issue #1083 で実施済み） |
-| [0093](0093-ide-cli-docker.md) | `sigil ide`・IDE 用 Docker（H4e）— 起動の入口・`--host`・クライアントのキャッシュ・最小の Docker 構成（ADR 0043 決定 6・7、ADR 0085 決定 4 補足） | 承認（Issue #1024、typesafe-ai 正式判定済み: adopt_all 0.99） |
-| [0094](0094-contract-prover-adoption.md) | 契約証明器の採用方針（証明済み・反例の扱い・項目別の契約結果・実装段の分割。ADR 0006 決定 5・ADR 0043 決定 1・3、ADR 0085 補足） | 承認（Issue #1040。typesafe-ai 正式判定の 6 問は暫定案と一致。判定対象外だった決定 5 と空虚な証明の扱いは実装で採用を確認） |
+| [0092](0092-ide-verification-view.md) | クライアントの検証結果表示（H4d）— 検証結果 API・状態の見せ方・単位（ADR 0085 決定 4 補足） | 承認（Issue #1022 / PR #1023。H4d 初版の typesafe-ai 正式判定は Issue #1083 で実施済み） |
+| [0093](0093-ide-cli-docker.md) | `sigil ide` と IDE 用 Docker（H4e）— 起動の入口・`--host`・クライアントのキャッシュ・最小の Docker 構成（ADR 0043 決定 6・7、ADR 0085 決定 4 補足） | 承認（Issue #1024、typesafe-ai 正式判定済み: adopt_all 0.99） |
+| [0094](0094-contract-prover-adoption.md) | 契約証明器の採用方針（証明済み・反例の扱い、実装段の分割。ADR 0006 決定 5・ADR 0043 決定 1・3、ADR 0085 補足） | 承認（Issue #1040。typesafe-ai 正式判定の 6 問は暫定案と一致。判定対象外だった決定 5 と空虚な証明の扱いは実装で採用を確認） |
 | [0095](0095-p3-scope.md) | P3 の範囲（Python の置き換えと Python 連携。実行形態の方式・Python 連携の形・実装段の分割。ADR 0005 決定 2 の段階 P3） | 承認（Issue #1098。typesafe-ai 正式判定は実施済み。決定 3 は判定が不一致で、所有者が共有ライブラリと生成束縛で確定） |
 | [0096](0096-p3-1-script-run.md) | P3-1 スクリプト実行（入口の書式・引数と終了コード・効果の許可の形・検査結果の再利用・実装段・速さの測り方。ADR 0095 決定 1・2 の具体化） | 承認（Issue #1100。決定 3 の補足（標準入出力・引数の既定許可）は追加の判定が一致して例外なしで確定。typesafe-ai 正式判定は実施済み。決定 3・4 は判定が一致して確定、決定 1・2 は判定が不一致で、所有者が暫定案どおり確定） |
-| [0097](0097-p3-2-repl.md) | P3-2 対話実行（入力の単位・セッションの状態と再定義・効果の許可・結果と終了コード・実装段・応答の速さの測り方。ADR 0095 決定 1・2 の具体化） | 承認（Issue #1116。typesafe-ai 正式判定は実施済みで、7 問のうち 6 問が暫定案と一致。`ExitCode` は判定が不一致で、所有者が暫定案どおり確定。入出力を records/ に記録）。Issue #1122 で決定 7（値の保持の方式。評価器の再開できる実行、段 P3-2c0）を追加（typesafe-ai 正式判定で案 A に確定、0.86） |
+| [0097](0097-p3-2-repl.md) | P3-2 対話実行（入力の単位・セッションの状態・効果の許可・結果の報告・実装段・速さの測り方。ADR 0095 決定 1・2・4 の具体化） | 承認（Issue #1116。typesafe-ai 正式判定は実施済みで、7 問のうち 6 問が暫定案と一致。`ExitCode` は判定が不一致で、所有者が暫定案どおり確定。入出力を records/ に記録）。Issue #1122 で決定 7（値の保持の方式。評価器の再開できる実行、段 P3-2c0）を追加（typesafe-ai 正式判定で案 A に確定、0.86） |
 | [0098](0098-repl-per-input-cost-and-check-reuse.md) | 対話実行の入力ごとの固定費と検査結果の再利用（内訳の測り方・再利用の採否と鍵・効果の確かめ方・使い方別の基準。ADR 0096 決定 4・ADR 0097 決定 2・6 の具体化） | 承認（Issue #1137。typesafe-ai 正式判定は実施済みで、4 問とも暫定案と一致。判定で確定。決定 4 の数値は目安） |

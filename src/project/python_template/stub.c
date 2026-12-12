@@ -261,7 +261,8 @@ static int32_t do_call(const uint8_t *data, uint64_t dlen, uint8_t *out, uint64_
         if (blen > limit) {
             uint32_t kind = tag == 1 && blen >= 8 ? rd32(buf + 4) : FAIL_LIMIT;
             sigil_free(word);
-            if (tag == 1) {
+            /* Err の内容が上限を超えるときは、元の失敗種別ではなく容量超過として返す（決定 1）。 */
+            if (tag == 1 && kind != FAIL_RESULT) {
                 wr32(out, 1);
                 wr32(out + 4, kind);
                 wr64(out + 8, 0);

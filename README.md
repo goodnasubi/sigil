@@ -53,20 +53,29 @@ fn load_prices(path: Path) -> Result<List<Int>, IoError>
 
 `load_prices` が宣言している効果は `console` と `fs.read` だけです。本体がネットワーク通信など別の効果を起こそうとすれば、コンパイラが一致しないことを指摘します。
 
-サンプルは [examples/](examples/) に 9 つあります（平均値、所有権、効果、並行処理、トレイト、列挙型など）。
+サンプルは [examples/](examples/) にあります（平均値、所有権、効果、並行処理、トレイト、列挙型、HTTP サーバー、PostgreSQL クライアント、ブラウザ向け JS 出力など）。
 
 ## はじめかた
 
 処理系は Rust で書かれています。ソースからビルドします。
 
+必要なもの:
+
+- Rust の stable ツールチェーン（[rustup](https://rustup.rs/) で入れる。CI も stable を使います）
+- C コンパイラ（`cc`）。Rust のリンクと、`sigil build` によるネイティブ出力（Linux x86-64 のみ）に使います
+- Git
+
 ```bash
 git clone https://github.com/goodnasubi/sigil
 cd sigil
 cargo build --release
-# 実行ファイルは target/release/sigil
+# 実行ファイルは target/release/sigil。以降の例は sigil で呼べる前提なので PATH に通す
+export PATH="$PWD/target/release:$PATH"
 ```
 
-小さなプログラムで試せます。ファイル名とモジュール名は対応させます（`hello.sigil` には `module hello`）。
+初回のビルドは依存クレートの取得を含めて数分かかります。
+
+小さなプログラムで試せます。好きな作業用ディレクトリに `hello.sigil` を作ります。ファイル名とモジュール名は対応させます（`hello.sigil` には `module hello`）。
 
 ```sigil
 module hello
@@ -83,10 +92,15 @@ fn greet() -> Int
 }
 ```
 
+`hello.sigil` を置いたディレクトリで実行します。モジュールを探す根（`--root`）の既定は現在のディレクトリで、根の外にあるファイルは扱えません。
+
 ```bash
-sigil check hello.sigil   # 検査する
-sigil run hello.sigil greet  # 実行すると 42 が表示される
+sigil check hello.sigil        # 検査する（hello.sigil: ok と表示される）
+sigil run hello.sigil greet    # 実行すると 42 が表示される
+sigil spec hello.sigil         # 人間がレビューする仕様を表示する
 ```
+
+コマンドの一覧と使い方は、引数なしで `sigil` を実行すると表示されます。サンプルの動かし方は [examples/README.md](examples/README.md) の「実行のしかた」にあります（`examples/` の下のファイルはそのままでは実行できず、根の下へ複製して使います）。
 
 ## ステータス
 
@@ -137,11 +151,14 @@ sigil run hello.sigil greet  # 実行すると 42 が表示される
 
 ```
 .
-├── src/          コンパイラ本体（字句・構文・検査・コード生成・LSP）
-├── runtime/      ランタイム（core / os）
+├── src/          コンパイラ本体（字句・構文・検査・コード生成・LSP）と標準ライブラリ（src/stdlib/。core / os）
 ├── examples/     サンプルプログラム
 ├── tests/        テスト
 ├── docs/         設計文書と ADR（docs/decisions/）
+├── ide/          Sigil 製の IDE のソース
+├── docker/       コンテナの定義
+├── tools/        Sigil 製の補助ツール
+├── assets/       画像（アバターなど）
 └── scripts/      開発用スクリプト
 ```
 

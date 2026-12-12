@@ -21,9 +21,11 @@ pub mod python;
 pub mod python_build;
 mod resolve;
 mod server;
+mod std_cache;
 mod trust_base;
 
 pub use decl::private_in_public;
+pub use std_cache::StdCheckCache;
 pub use trust_base::{load_trust_base_file, parse_trust_base_list, TRUST_BASE_FILE};
 
 /// 検査の失敗。診断は、どのファイルのものかを持つ。
@@ -137,7 +139,7 @@ fn run_fs_with<'a>(
         embedded: Default::default(),
     };
     let (path, file) = p.load(entry, None)?;
-    p.visit_embedded_roots(&file)?;
+    p.visit_embedded_roots(&file, None)?;
     let name = file.module.name.join(".");
     p.visit(path, file)?;
     Ok((p, name))
@@ -162,6 +164,17 @@ pub fn link_project_raw(root: &Path, entry: &Path, opts: &Options) -> R<File> {
 /// ファイルの位置は見ず、`module` の宣言の名前で引く）を検査して、1 つのプログラムに結ぶ。
 /// 辿られないソース、同じモジュール名の宣言が 2 つ以上あるのはエラー。
 pub fn link_sources(srcs: &[&str], opts: &Options) -> R<File> {
+    link_sources_in(srcs, opts, None)
+}
+
+/// `link_sources` と同じ結果を返す。埋め込み標準モジュールの検査結果を `cache` で使い回す
+/// （ADR 0098 決定 2 の案 B。対話実行のセッションが使う。結果は再利用の有無で変わらない）。
+#[doc(hidden)]
+pub fn link_sources_cached(srcs: &[&str], opts: &Options, cache: &mut StdCheckCache) -> R<File> {
+    link_sources_in(srcs, opts, Some(cache))
+}
+
+fn link_sources_in(srcs: &[&str], opts: &Options, cache: Option<&mut StdCheckCache>) -> R<File> {
     let mut files: HashMap<String, (PathBuf, File)> = HashMap::new();
     let mut entry: Option<String> = None;
     for (i, s) in srcs.iter().enumerate() {
@@ -193,12 +206,31 @@ pub fn link_sources(srcs: &[&str], opts: &Options) -> R<File> {
         });
     };
     let (path, file) = files.remove(&entry).expect("入口を入れた");
-    link_parsed(path, file, files, opts)
+    link_parsed(path, file, files, opts, cache)
 }
 
 /// 対話実行では世代別に改名した構文木を、モジュールの検査より前に渡す。
-pub(crate) fn link_entry(file: File, opts: &Options) -> R<File> {
-    link_parsed(PathBuf::from("<ソース 1>"), file, HashMap::new(), opts)
+#[doc(hidden)]
+pub fn link_entry(file: File, opts: &Options) -> R<File> {
+    link_parsed(
+        PathBuf::from("<ソース 1>"),
+        file,
+        HashMap::new(),
+        opts,
+        None,
+    )
+}
+
+/// `link_entry` と同じ結果を返す。埋め込み標準モジュールの検査結果を `cache` で使い回す（ADR 0098 決定 2 の案 B）。
+#[doc(hidden)]
+pub fn link_entry_cached(file: File, opts: &Options, cache: &mut StdCheckCache) -> R<File> {
+    link_parsed(
+        PathBuf::from("<ソース 1>"),
+        file,
+        HashMap::new(),
+        opts,
+        Some(cache),
+    )
 }
 
 fn link_parsed(
@@ -206,6 +238,7 @@ fn link_parsed(
     file: File,
     files: HashMap<String, (PathBuf, File)>,
     opts: &Options,
+    cache: Option<&mut StdCheckCache>,
 ) -> R<File> {
     let entry = file.module.name.join(".");
     let mut p = Proj {
@@ -217,7 +250,7 @@ fn link_parsed(
         cands: HashMap::new(),
         embedded: Default::default(),
     };
-    p.visit_embedded_roots(&file)?;
+    p.visit_embedded_roots(&file, cache)?;
     p.visit(path, file)?;
     if let Src::Mem(rest) = &p.src {
         if let Some((name, (path, f))) = rest.iter().min_by_key(|(n, _)| n.to_string()) {

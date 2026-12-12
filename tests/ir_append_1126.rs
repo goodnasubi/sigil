@@ -240,3 +240,34 @@ fn outer_candidates_survive_while_inner_candidates_are_settled() {
     assert_eq!(again.globals, first.globals);
     verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
 }
+
+/// Codex 指摘（#1126）: 外側の型が共有できなくても、共有できる内側の型（と、その大域）は前の番号へ寄せる。
+/// 前の側は同形の `P` が二つ（`Wrap { a: P0, b: P1 }`）、追記する側は `Wrap.b` だけ `P0` に変えたもの。
+#[test]
+fn an_inner_type_is_shared_even_when_the_outer_type_cannot_be() {
+    let pdef = || TypeDef {
+        name: "P".into(),
+        kind: TypeKind::Struct {
+            fields: vec![("x".into(), Ty::Int)],
+        },
+        secret: false,
+    };
+    let wrap = |a: usize, b: usize| TypeDef {
+        name: "Wrap".into(),
+        kind: TypeKind::Struct {
+            fields: vec![("a".into(), Ty::Adt(a)), ("b".into(), Ty::Adt(b))],
+        },
+        secret: false,
+    };
+    let mut p = program();
+    p.types = vec![pdef(), pdef(), wrap(0, 1)];
+    let mut other = program();
+    other.types = vec![pdef(), pdef(), wrap(0, 0)];
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+    let ap = p.append(other);
+    // `Wrap` だけが新しい（前の `Wrap` とは欄が違う）。`P` と大域 `G` は前の番号へ寄る。
+    assert_eq!(p.types.len(), 4);
+    assert_eq!(p.globals.len(), 1);
+    assert_eq!(ap.globals, vec![0]);
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+}

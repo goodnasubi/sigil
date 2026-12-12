@@ -271,3 +271,43 @@ fn an_inner_type_is_shared_even_when_the_outer_type_cannot_be() {
     assert_eq!(ap.globals, vec![0]);
     verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
 }
+
+/// Codex 指摘（#1126）: 同形の型候補が複数あっても、既存の大域との対応を保つ。
+/// 同形の `P` が二つ（未使用の型引数ちがいの単相化）と、それぞれの型の大域 `A`・`B`。同じプログラムの再追記で
+/// `A`・`B` はどちらも前の番号へ寄る。
+#[test]
+fn same_shape_types_keep_the_correspondence_with_existing_globals() {
+    let build = || {
+        let mut p = program();
+        let pdef = || TypeDef {
+            name: "P".into(),
+            kind: TypeKind::Struct {
+                fields: vec![("x".into(), Ty::Int)],
+            },
+            secret: false,
+        };
+        p.types = vec![pdef(), pdef()];
+        p.globals = vec![
+            Global {
+                name: "A".into(),
+                ty: Ty::Adt(0),
+                mutable: false,
+                init: GlobalInit::Struct(vec![GlobalInit::Int(0)]),
+            },
+            Global {
+                name: "B".into(),
+                ty: Ty::Adt(1),
+                mutable: false,
+                init: GlobalInit::Struct(vec![GlobalInit::Int(0)]),
+            },
+        ];
+        p
+    };
+    let mut p = build();
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+    let ap = p.append(build());
+    assert_eq!(p.types.len(), 2);
+    assert_eq!(p.globals.len(), 2);
+    assert_eq!(ap.globals, vec![0, 1]);
+    verify(&p).unwrap_or_else(|e| panic!("{e:?}"));
+}

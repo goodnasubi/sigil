@@ -173,7 +173,7 @@
               <li>仕様の変更に人間の事前承認は必須ではない。人間の承認が必須なのはセキュリティ関連だけ。</li>
               <li>全量試験はマージ後の <code>main</code> でだけ走る。<code>main</code> が失敗している間もマージが続いた期間がある。</li>
               <li>契約（事前・事後条件）は実行時検査が基本で、静的な証明は限られた部分集合だけ。</li>
-              <li>リリース・SBOM・署名付き成果物・脆弱性の報告窓口・第三者監査・認証はない。</li>
+              <li>リリース・SBOM・署名付き成果物・第三者監査・認証はない。脆弱性の報告は <a href="https://github.com/goodnasubi/sigil/blob/main/SECURITY.md">SECURITY.md</a> の手順で受け付け、GitHub の非公開の報告（private vulnerability reporting）は有効化済み。</li>
             </ul>
           </div>
         </div>
@@ -402,7 +402,7 @@
               <tr><td>第三者によるセキュリティ監査・侵入試験</td><td><span class="tag no">なし</span>公開前レビュー（2.7 節）は Claude による内部のレビュー</td></tr>
               <tr><td>導入・採用実績</td><td><span class="tag no">なし</span>公表できる実績はありません</td></tr>
               <tr><td>リリース・版番号・サポート期間・保守の約束</td><td><span class="tag no">なし</span>リリースとタグは 0 件。所有者は個人 1 名</td></tr>
-              <tr><td>脆弱性の報告窓口（SECURITY.md など）</td><td><span class="tag no">なし</span></td></tr>
+              <tr><td>脆弱性の報告窓口</td><td><span class="tag yes">あり</span><a href="https://github.com/goodnasubi/sigil/blob/main/SECURITY.md">SECURITY.md</a> の手順で受け付ける。GitHub の非公開の報告（private vulnerability reporting）は有効化済み。受領確認は数日以内を目安とし、修正時期は約束しない</td></tr>
               <tr><td>SBOM・署名付き成果物・来歴証明</td><td><span class="tag no">なし</span>3.4 節</td></tr>
               <tr><td>PR ごとの全量試験・マージキュー</td><td><span class="tag no">なし</span>4 章の既知の課題</td></tr>
               <tr><td>GitHub の機能によるレビュー承認の強制</td><td><span class="tag no">なし</span>1.3 節</td></tr>

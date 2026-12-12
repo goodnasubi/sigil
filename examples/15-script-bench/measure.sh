@@ -47,4 +47,4 @@ echo '| 基準 | 実行（ミリ秒、中央値） | `sigil check`（ミリ秒�
 echo '|---|---|---|'
 run_row args /dev/null "$SIGIL" --root "$DIR" --raw-argv --allow console --allow env.args "$DIR/args.sigil" a b c
 run_row stdin_count "$tmp/input.txt" "$SIGIL" --root "$DIR" --allow console "$DIR/stdin_count.sigil"
-run_row int_loop /dev/null "$SIGIL" --root "$DIR" --allow console "$DIR/int_loop.sigil" "$N"
+run_row int_loop /dev/null "$SIGIL" --root "$DIR" --allow console --allow env.args "$DIR/int_loop.sigil" "$N"

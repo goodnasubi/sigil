@@ -19,6 +19,25 @@ use std::collections::HashMap;
 
 pub struct LowerError(pub String);
 
+/// 再開できる実行（ADR 0097 決定 7）の下ろし方で、入口の関数の最上位の文について作った情報。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionInfo {
+    /// 最上位の文ごとの、その文が始まる基本ブロック（先頭からの並び）。各文の終わりは `Return` で、枠を保ったまま止まる。
+    pub marks: Vec<ir::BlockId>,
+    /// 最上位の `let` の局所と、その `let` がある文の番号。これらの局所は破棄の登録簿に入れない
+    /// （停止の巻き戻しでも、文の終わりでも破棄されない。破棄は評価器の側のセッションが持つ）。
+    pub lets: Vec<SessionLet>,
+    /// 最上位の文として置かれた、局所全体への代入（`a = ...;`）。移動済みの値を入れ直す（再初期化）文で、
+    /// 分岐の中の代入は含まない（そこは実行されないことがある）。
+    pub reinit: Vec<SessionLet>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionLet {
+    pub local: ir::LocalId,
+    pub stmt: usize,
+}
+
 type R<T> = Result<T, LowerError>;
 
 fn bail<T>(m: impl Into<String>) -> R<T> {
@@ -111,6 +130,8 @@ struct Fb {
     body_base: usize,
     self_local: Option<usize>,
     olds: HashMap<usize, usize>,
+    /// 再開できる実行の入口の関数の本体か（`return`・`?` による早期の抜けを拒否する）。
+    session_entry: bool,
 }
 
 impl Fb {
@@ -133,6 +154,7 @@ impl Fb {
             body_base: 0,
             self_local: None,
             olds: HashMap::new(),
+            session_entry: false,
         }
     }
 }
@@ -179,6 +201,14 @@ struct L<'a> {
     global_ids: HashMap<&'a str, usize>,
     /// 型変換済みの大域の表（`run` で作る）。
     globals: Vec<ir::Global>,
+    /// 再開できる実行の下ろし方なら、入口の関数の最上位の文の情報を集める（`lower_session`）。
+    session: Option<SessionInfo>,
+    /// 再開できる実行の入口の関数の宣言（番地）。
+    session_decl: usize,
+    /// いま下ろしているのが、再開できる実行の入口の関数の最上位の文か（入れ子の `block` に入ると偽になる）。
+    session_top: bool,
+    /// 再開できる実行の入口の関数で見つけた、対応しない構文の理由（`session_block` の終わりで拒否する）。
+    session_err: Option<String>,
     fb: Fb,
 }
 
@@ -190,6 +220,16 @@ const MAX_TYPE_DEPTH: usize = 32;
 pub fn lower(typed: &Typed, entry: &str) -> Result<ir::Program, LowerError> {
     let mut l = L::new(typed);
     l.run(entry)
+}
+
+/// 再開できる実行（ADR 0097 決定 7）向けに下ろす。入口の関数の最上位の文を、文ごとに始まりの基本ブロックを持つ
+/// 形にし（各文の終わりは `Return`）、最上位の `let` の局所は破棄の登録簿に入れない。入口の関数の本体は
+/// 文の並びで、`return` は最上位に置けない。
+pub fn lower_session(typed: &Typed, entry: &str) -> Result<(ir::Program, SessionInfo), LowerError> {
+    let mut l = L::new(typed);
+    l.session = Some(SessionInfo::default());
+    let p = l.run(entry)?;
+    Ok((p, l.session.take().unwrap_or_default()))
 }
 
 /// `lower` に、入口から辿れなくても篩型の `check` 関数を SIR に含める指定を足した版。
@@ -262,6 +302,10 @@ impl<'a> L<'a> {
             global_decls: vec![],
             global_ids: HashMap::new(),
             globals: vec![],
+            session: None,
+            session_decl: 0,
+            session_top: false,
+            session_err: None,
             fb: Fb::new("", ir::Ty::Unit, HashMap::new(), 0),
         };
         for it in &t.file.items {
@@ -367,6 +411,9 @@ impl<'a> L<'a> {
         self.lower_globals()?;
         let s0 = self.stop(StopKind::StackExhausted, entry, decl.span.line, None, "");
         debug_assert_eq!(s0, 0);
+        if self.session.is_some() {
+            self.session_decl = decl as *const a::FnDecl as usize;
+        }
         let fid = self.instance(decl, HashMap::new(), vec![]);
         // 確保器を結んだプログラムでは、入口から辿れなくてもその入口の関数を SIR に入れる。ネイティブはシムから
         // 呼び、評価器は呼ばない（ADR 0025 補足 A-2・B-2・B-3）。

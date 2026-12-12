@@ -7,11 +7,40 @@ impl<'a> L<'a> {
     // ---- 文 ----
 
     pub(super) fn block(&mut self, b: &'a a::Block) -> R<()> {
+        let top = std::mem::replace(&mut self.session_top, false);
         let mark = self.enter_scope();
         for s in &b.stmts {
             self.stmt(s)?;
         }
         self.exit_scope(mark);
+        self.session_top = top;
+        Ok(())
+    }
+
+    /// 再開できる実行の入口の関数の本体。最上位の文ごとに新しい基本ブロックから始め、前の文の終わりは `Return`
+    /// （枠を保ったまま止まる）にする。最上位の `let` の局所は、停止の巻き戻しでも破棄しない
+    /// （`stmt` が登録簿に入れない）。
+    pub(super) fn session_block(&mut self, b: &'a a::Block) -> R<()> {
+        let mark = self.enter_scope();
+        for s in &b.stmts {
+            let nb = self.new_block();
+            self.term(Term::Return);
+            self.fb.cur = nb;
+            if let Some(info) = self.session.as_mut() {
+                info.marks.push(nb);
+            }
+            self.session_top = true;
+            let r = self.stmt(s);
+            self.session_top = false;
+            r?;
+        }
+        let nb = self.new_block();
+        self.term(Term::Return);
+        self.fb.cur = nb;
+        self.exit_scope(mark);
+        if let Some(m) = self.session_err.take() {
+            return bail(m);
+        }
         Ok(())
     }
 
@@ -28,11 +57,20 @@ impl<'a> L<'a> {
                     None => self.ety(value)?,
                 };
                 let op = self.expr_as(value, &ty)?;
+                if self.session_top && !matches!(pattern, a::Pattern::Bind(_) | a::Pattern::Wild) {
+                    return bail("再開できる実行の最上位の `let` は名前の束縛か `_` だけ");
+                }
                 match pattern {
                     a::Pattern::Bind(n) => {
                         let l = self.new_local(n, ty.clone());
                         self.assign(Place::local(l), Rvalue::Use(op));
-                        if needs_drop(&ty) {
+                        if self.session_top {
+                            // セッションが持つ値。巻き戻しでも文の終わりでも破棄しない。
+                            if let Some(info) = self.session.as_mut() {
+                                let stmt = info.marks.len().saturating_sub(1);
+                                info.lets.push(super::SessionLet { local: l, stmt });
+                            }
+                        } else if needs_drop(&ty) {
                             self.register(l, false);
                         }
                         self.push_bind(n, Place::local(l), ty);
@@ -64,12 +102,24 @@ impl<'a> L<'a> {
                 if is_ref(&ty) {
                     p = p.deref();
                 }
+                if self.session_top && p.proj.is_empty() {
+                    if let Some(info) = self.session.as_mut() {
+                        let stmt = info.marks.len().saturating_sub(1);
+                        info.reinit.push(super::SessionLet {
+                            local: p.base,
+                            stmt,
+                        });
+                    }
+                }
                 self.assign(p, Rvalue::Use(op));
                 self.flush_temps(mark);
             }
             a::StmtKind::Expr(e) => {
                 self.expr(e)?;
                 self.flush_temps(mark);
+            }
+            a::StmtKind::Return(_) if self.session_top => {
+                return bail("再開できる実行の最上位に `return` は置けない");
             }
             a::StmtKind::Return(e) => {
                 if let Some(e) = e {
@@ -112,6 +162,13 @@ impl<'a> L<'a> {
 
     /// `return`・失敗する `?`: 本体の局所を逆順に破棄して終わりの基本ブロックへ。
     pub(super) fn early_return(&mut self) {
+        // 再開できる実行の入口の関数では、早期の抜け（`return`・`?`）が「文の完了」と区別できない。入れ子も含めて拒否する。
+        if self.fb.session_entry {
+            self.session_err.get_or_insert_with(|| {
+                "再開できる実行の入口の関数では `return` と `?` による早期の抜けを使えない（入れ子も含む）"
+                    .to_string()
+            });
+        }
         let base = self.fb.body_base;
         self.drop_from(base);
         let epi = self.fb.epilogue;

@@ -56,6 +56,8 @@ pub(super) struct Frame {
     scope: Option<usize>,
     /// 呼び出し元の停止の地点（`Resume` で理由がないときの報告に使う）。
     loc: StopId,
+    /// 再開できる実行の枠か（戻る・巻き戻るときに、`session_keep` の局所を取り出す）。
+    keep: bool,
 }
 
 pub(super) enum Run {
@@ -482,6 +484,33 @@ impl<'p> M<'p> {
             pending: None,
             scope,
             loc,
+            keep: false,
+        }
+    }
+
+    /// 再開できる実行の枠。基本ブロック `bb` から始め、`preset` の局所には前の枠から引き継いだ入れ物を使う。
+    fn new_frame_at(&mut self, fid: FuncId, bb: usize, preset: &[(usize, Slot)]) -> Frame {
+        let mut f = self.new_frame(fid, vec![], 0, None);
+        f.bb = bb;
+        f.keep = true;
+        for (id, slot) in preset {
+            if let Some(l) = f.locals.get_mut(*id) {
+                *l = Rc::clone(slot);
+            }
+        }
+        f
+    }
+
+    /// 再開できる実行の枠が終わるとき、残す局所の入れ物を取り出す（枠の破棄で空にされないよう、入れ替える）。
+    fn take_session_locals(&mut self, fr: &mut Frame) {
+        if !fr.keep {
+            return;
+        }
+        for &id in &self.session_keep {
+            if let Some(l) = fr.locals.get_mut(id) {
+                let slot = std::mem::replace(l, new_slot(Val::Empty));
+                self.session_out.push((id, slot));
+            }
         }
     }
 
@@ -741,8 +770,9 @@ impl<'p> M<'p> {
                     }
                 }
                 Act::Ret(v) => {
-                    let fr = frames.pop().expect("枠がある");
+                    let mut fr = frames.pop().expect("枠がある");
                     self.sch.live -= 1;
+                    self.take_session_locals(&mut fr);
                     let sc = fr.scope;
                     Self::drop_frame_locals(fr.locals);
                     if frames.is_empty() {
@@ -783,6 +813,7 @@ impl<'p> M<'p> {
                 Act::Resume => {
                     let mut fr = frames.pop().expect("枠がある");
                     self.sch.live -= 1;
+                    self.take_session_locals(&mut fr);
                     let e = fr
                         .pending
                         .take()
@@ -2038,9 +2069,16 @@ impl<'p> M<'p> {
         &mut self,
         fid: FuncId,
         arg_sets: Vec<Vec<Val>>,
+        start: Option<(usize, Vec<(usize, Slot)>)>,
     ) -> Result<Vec<Result<Val, E>>, Escape> {
+        // 再開できる実行では、前の文のルートの記録を引き継がない（結果の並びを数え直す）。
+        self.sch.roots.clear();
+        self.sch.results.clear();
         for args in arg_sets {
-            let frame = self.new_frame(fid, args, 0, None);
+            let frame = match &start {
+                Some((bb, preset)) => self.new_frame_at(fid, *bb, preset),
+                None => self.new_frame(fid, args, 0, None),
+            };
             let tid = self.sch.tasks.len();
             self.sch.tasks.push(Task {
                 frames: vec![frame],

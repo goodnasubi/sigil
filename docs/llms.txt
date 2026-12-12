@@ -9,7 +9,7 @@ Most project documents (README, ADRs, design notes) are written in Japanese. Thi
 ## Purpose and principles
 
 - AI is the author: the language favors unambiguous expression of intent and mechanical error detection over human ease of writing (README, ADR 0001).
-- Humans review only specifications: `sigil spec` extracts intent, `requires`, `ensures` and `effects`; the toolchain checks that the code matches them.
+- Humans review only specifications: `sigil spec` extracts intent, `requires`, `ensures` and `effects`. What is checked differs by part: declared effects are checked statically against inferred ones; `requires` and `ensures` are checked at run time, and proved statically only for a limited subset (ADR 0094); `intent` is a description and is not machine-checked.
 - Declared and inferred effects must match exactly: a function cannot perform an effect (file, network, console, process, clock, ...) that it does not declare (ADR 0004).
 - Secrets are tracked in the type system: secret values use the `Secret` type, kept apart from types that can be printed or sent out (ADR 0024).
 - One canonical form: syntax is designed so that the same meaning cannot be written in several ways (`sigil fmt`).
@@ -32,7 +32,7 @@ The long-term plan (ADR 0005) has stages P0 to P7.
 - `sigil spec [--json]`: prints the specification of user modules (or `--std` for the embedded standard library).
 - `sigil fmt`: canonical formatting.
 - `sigil run`: executes after checking, on the SIR evaluator. Contracts are checked at run time.
-- `sigil <file> [args]` (script execution) and `sigil repl` (interactive execution). All effects are denied by default; permissions are given only with `--allow`.
+- `sigil <file> [args]` (script execution) and `sigil repl` (interactive execution). In these two forms all effects are denied at run time by default; permissions are given only with `--allow`. `sigil run` is an exception for now: it has no run-time permission check apart from process launching, and extending default denial to it is planned as separate work (ADR 0096, B3).
 - `sigil build`: native executables through Cranelift (Linux x86-64 only), JavaScript (`--emit js`) and WebAssembly (`--emit wasm`) output, and a full-stack build (`--target fullstack`).
 - `sigil build --python`: first stage of Python bindings (only entry points with `Int` arguments and results and no effects).
 - `sigil lsp` (language server) and `sigil ide` (spec view, spec diff and verification results in the browser).

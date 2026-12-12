@@ -171,6 +171,8 @@ struct State {
     /// 完了した `let` のうち、値が移動して空になっているもの（局所の番号と名前）。停止した文が移動した分は、
     /// 次の入力のソースの検査（停止した文を外した全体）に移動の記録がないので、ここで持ち越して拒否する。
     moved: Vec<(usize, String)>,
+    /// 完了した文の内容（位置を除いた構文木の表記）。次の入力で、完了した文が変わっていないことを確かめる。
+    sigs: Vec<String>,
 }
 
 /// 下ろしたプログラムが、入口の関数を呼ぶ・値として使う（`Callee::Func`・`Const::Fn`・`MakeClosure`）か。
@@ -214,6 +216,36 @@ fn val_has_empty(v: &super::value::Val) -> bool {
     }
 }
 
+/// 構文木の表記から位置（行・桁）を除く（完了した文の比較が、前に定義を足した行のずれに影響されないように）。
+fn strip_positions(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while !rest.is_empty() {
+        let hit = ["Span { line: ", "open_line: ", "end_line: "]
+            .iter()
+            .filter_map(|k| rest.find(k).map(|i| (i, *k)))
+            .min_by_key(|(i, _)| *i);
+        let Some((i, key)) = hit else {
+            out.push_str(rest);
+            break;
+        };
+        out.push_str(&rest[..i]);
+        let tail = &rest[i + key.len()..];
+        // 数字（と、`Span` なら `, col: 数字 }`）を読み飛ばす。
+        let digits = |t: &str| t.len() - t.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        let mut t = &tail[digits(tail)..];
+        if key.starts_with("Span") {
+            if let Some(r) = t.strip_prefix(", col: ") {
+                let r = &r[digits(r)..];
+                t = r.strip_prefix(" }").unwrap_or(r);
+            }
+        }
+        out.push('_');
+        rest = t;
+    }
+    out
+}
+
 fn entry_error(m: impl Into<String>) -> RunError {
     RunError::Entry(m.into())
 }
@@ -234,6 +266,7 @@ impl State {
             carry: None,
             ended: None,
             moved: vec![],
+            sigs: vec![],
         }
     }
 
@@ -257,7 +290,7 @@ impl State {
     }
 
     /// 全体のソースを検査して下ろす（実行はしない）。
-    fn lower(&self, src: &str) -> Result<(Program, SessionInfo), RunError> {
+    fn lower(&self, src: &str) -> Result<(Program, SessionInfo, Vec<String>), RunError> {
         let copts = crate::exec::check_options(&self.opts);
         let file = crate::project::link_sources(&[src], &copts)
             .map_err(|e| crate::exec::link_error(e, true))?;
@@ -307,7 +340,13 @@ impl State {
                 self.entry
             )));
         }
-        Ok((program, info))
+        let sigs = decl
+            .body
+            .stmts
+            .iter()
+            .map(|st| strip_positions(&format!("{st:?}")))
+            .collect();
+        Ok((program, info, sigs))
     }
 
     /// 前に完了した最上位の `let` が、新しく下ろした入口の関数でも同じ局所・同じ名前・同じ型の形であることを確かめる。
@@ -398,12 +437,19 @@ impl State {
         if let Some(why) = &self.ended {
             return self.fail(entry_error(format!("セッションは続けられない: {why}")));
         }
-        let (newp, info) = match self.lower(src) {
+        let (newp, info, sigs) = match self.lower(src) {
             Ok(x) => x,
             Err(e) => return self.fail(e),
         };
         if let Err(e) = self.check_prefix(&newp, &info) {
             return self.fail(e);
+        }
+        // 完了した文の内容も変えられない（変えても再実行しないので、保持した値と全体の検査が食い違う）。
+        if let Some(i) = (0..self.done).find(|&i| sigs.get(i) != self.sigs.get(i)) {
+            return self.fail(entry_error(format!(
+                "完了した {} 文目が変わった（完了した文は変えられない）",
+                i + 1
+            )));
         }
         if let Err(e) = self.check_moved(&newp, &info) {
             return self.fail(e);
@@ -420,6 +466,7 @@ impl State {
         let program = self.program.take().expect("プログラムがある");
         let out = self.run_new(&program, entry, &info);
         self.program = Some(program);
+        self.sigs = sigs[..self.done.min(sigs.len())].to_vec();
         out
     }
 

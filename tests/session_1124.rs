@@ -565,3 +565,38 @@ fn an_assignment_in_a_branch_does_not_reinitialize_a_moved_variable() {
     assert_eq!((o.ran, o.done), (0, 2));
     s.finish();
 }
+
+/// Codex 指摘（#1125）: 完了した文の内容も変えられない（名前・型が同じでも、中身が違えば拒否する）。
+#[test]
+fn the_content_of_a_completed_statement_cannot_be_changed() {
+    let mut s = Session::new(opts(), "main");
+    let o = s.step(&src(&["let a = make(1);", "take(a);"]));
+    assert!(o.error.is_none(), "{:?}", o.error);
+    // `take(a);` を `peek(&a);` に変えると、実行時の `a` は空のまま（移動済み）なのに、全体の検査は通ってしまう。
+    let o = s.step(&src(&[
+        "let a = make(1);",
+        "peek(&a);",
+        "console.log(&peek(&a));",
+    ]));
+    let msg = format!("{:?}", o.error.expect("拒否される"));
+    assert!(msg.contains("変わった"), "{msg}");
+    assert_eq!((o.ran, o.done, o.output.as_str()), (0, 2, ""));
+    s.finish();
+}
+
+/// 行がずれる（前に空行が増える）だけなら、完了した文は同じとして続けられる。
+#[test]
+fn moving_the_lines_does_not_change_a_completed_statement() {
+    let mut s = Session::new(opts(), "main");
+    let o = s.step(&src(&["let a = make(1);"]));
+    assert!(o.error.is_none(), "{:?}", o.error);
+    let shifted = src(&["let a = make(1);", "console.log(&peek(&a));"]).replacen(
+        "module s\n",
+        "module s\n\n\n",
+        1,
+    );
+    let o = s.step(&shifted);
+    assert!(o.error.is_none(), "{:?}", o.error);
+    assert_eq!((o.ran, o.done, o.output.as_str()), (1, 2, "1\n"));
+    s.finish();
+}

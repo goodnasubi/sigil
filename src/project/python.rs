@@ -172,19 +172,19 @@ impl Types<'_> {
         for (i, arg) in args.iter().enumerate() {
             self.visit(arg, &format!("{path} -> {name}[{i}]"), bound, free)?;
         }
+        // ADR 0099 決定 3。標準の型はここに列挙した前置きの型だけを許可する。
+        // 結合後の std.* は埋め込み宣言なので、内部のフィールドが適合しても通さない。
         if matches!(
             name.as_str(),
             "Int" | "Float" | "Bool" | "Unit" | "String" | "Bytes" | "List" | "Option" | "Result"
-        ) || !self.seen.insert(name.clone())
-        {
+        ) {
             return Ok(());
         }
-        if crate::stdlib::FD_TYPES.contains(&name.as_str())
-            || name
-                .strip_prefix("std.crypto.")
-                .is_some_and(|n| crate::stdlib::SERVER_SECRET_TYPES.contains(&n))
-        {
+        if name.starts_with("std.") {
             return Err(format!("{path} は未対応の型 `{name}`"));
+        }
+        if !self.seen.insert(name.clone()) {
+            return Ok(());
         }
         match find_decl(self.file, &name) {
             Some(Item::Type(t)) => self.visit(&t.base, &format!("{path} -> {name}"), &[], &[])?,

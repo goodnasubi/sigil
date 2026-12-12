@@ -246,6 +246,8 @@ fn field_tys(t: &TypeDef) -> Vec<&Ty> {
     }
 }
 
+type Score = (usize, std::cmp::Reverse<usize>);
+
 /// 追記した側の型 `o` と旧側の型 `old` が、候補の対応（追記した側の型 j の候補 `cand[j]`）のもとで同じ形か。
 fn ty_compat(o: &Ty, old: &Ty, cand: &[Vec<TypeId>]) -> bool {
     let all = |xs: &[Ty], ys: &[Ty]| {
@@ -454,19 +456,35 @@ impl Program {
             })
             .collect();
         prune_candidates(&mut cand, &other.types, &self.types);
-        // 各型を前から順に確定する。候補ごとに選んだ場合の絞り込みを試し、ほかの型の候補が尽きる数（共有できず
-        // 新しい番号になる型の数）が最も少ない候補を選ぶ（同数なら前の候補）。外側の型が共有できなくても、
-        // 共有できる内側の型は前の番号へ寄せる。どの候補も合わなければ新しい番号。
+        // 各型を前から順に確定する。候補ごとに選んだ場合の絞り込みを試し、(1) 前の大域へ寄せられる大域の数が最も多く、
+        // (2) 共有できず新しい番号になる型の数が最も少ない候補を選ぶ（どちらも同じなら前の候補）。同形の旧型が複数
+        // あっても大域の対応が崩れず、外側の型が共有できなくても共有できる内側の型は前の番号へ寄せる。
+        // どの候補も合わなければ新しい番号。
         let empties = |c: &[Vec<TypeId>]| c.iter().filter(|x| x.is_empty()).count();
+        let reusable = |c: &[Vec<TypeId>]| {
+            other
+                .globals
+                .iter()
+                .filter(|g| {
+                    self.globals.iter().any(|x| {
+                        x.name == g.name
+                            && x.mutable == g.mutable
+                            && x.init == g.init
+                            && ty_compat(&g.ty, &x.ty, c)
+                    })
+                })
+                .count()
+        };
         for i in 0..cand.len() {
-            let mut best: Option<(usize, Vec<Vec<TypeId>>)> = None;
+            // (前の大域へ寄せられる大域の数, 新しい番号になる型の数の逆順)、その選び方の候補の表。
+            let mut best: Option<(Score, Vec<Vec<TypeId>>)> = None;
             for &k in &cand[i] {
                 let mut trial = cand.clone();
                 trial[i] = vec![k];
                 prune_candidates(&mut trial, &other.types, &self.types);
-                let n = empties(&trial);
-                if !trial[i].is_empty() && best.as_ref().is_none_or(|(m, _)| n < *m) {
-                    best = Some((n, trial));
+                let score = (reusable(&trial), std::cmp::Reverse(empties(&trial)));
+                if !trial[i].is_empty() && best.as_ref().is_none_or(|(m, _)| score > *m) {
+                    best = Some((score, trial));
                 }
             }
             match best {

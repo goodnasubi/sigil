@@ -336,6 +336,8 @@ fn entry_error(m: impl Into<String>) -> RunError {
 impl State {
     fn new(opts: Options, entry: String, reuse_std: bool) -> State {
         let (base, budget) = (stack_addr(), opts.stack_bytes / 4 * 3);
+        // `--allow` に当たる効果の許可を鍵に含める（ADR 0098 決定 2）。`Session` は `--root` を持たない。
+        let scope = reuse_std.then(|| format!("allow={:?}|root=none", opts.permissions));
         STACK_LIMIT.with(|c| c.set((base, budget)));
         DEEP.with(|d| d.set(false));
         DROP_LOG.with(|l| *l.borrow_mut() = opts.trace_drops.then(Vec::new));
@@ -350,7 +352,7 @@ impl State {
             ended: None,
             moved: vec![],
             sigs: vec![],
-            std_cache: reuse_std.then(crate::project::StdCheckCache::new),
+            std_cache: scope.map(crate::project::StdCheckCache::with_scope),
         }
     }
 

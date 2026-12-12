@@ -74,7 +74,7 @@ impl Proj<'_> {
         let key = cache
             .as_ref()
             .filter(|_| self.mods.is_empty() && self.order.is_empty())
-            .map(|_| std_cache::key(self.opts));
+            .map(|c| std_cache::key(self.opts, c.scope()));
         if let (Some(c), Some(k)) = (cache.as_deref_mut(), key.as_deref()) {
             if let Some(snap) = c.get(k) {
                 self.mods = snap.mods;

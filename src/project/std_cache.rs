@@ -15,9 +15,11 @@
 //!   欄が増えて `Debug` に出れば自動で鍵に入る（一致の判定は文字列の全文で、ハッシュの衝突は起きない）。
 //! - レジストリ（`stdlib::embedded::EMBEDDED`）の全モジュールの名前と原文のダイジェスト。
 //!
-//! `--root`・`--allow` は、埋め込みモジュールの検査では読まれない（`--root` は利用者のファイルの探索だけ、`--allow` は
-//! 実行の許可で検査には届かない）。鍵に入れないものとその理由は、この一覧に載せたものの補集合として、試験
-//! （`tests/std_check_reuse_1194.rs`）で、鍵の各要素を変えると再検査されることを 1 つずつ確かめる。
+//! - 呼び出し側の設定（`StdCheckCache` の `scope`）。`--root`（利用者のファイルの探索の起点）と `--allow`（効果の許可）を
+//!   入れる。現在の標準モジュールの検査はどちらも読まないが、ADR 0098 決定 2・3 が最低限の鍵とし、変更時に再検査される
+//!   試験を求めているので、読まないことに頼らず鍵に含める（将来、検査が読むようになっても漏れない）。
+//!   対話実行（`Session`）は `--allow` に当たる `permissions` を入れる。`Session` は `--root` を持たないので、
+//!   その欄は固定の印（`root=none`）で、`--root` を持つ呼び出し側は `with_scope` で渡す。
 //!
 //! 再利用は検査を省く方向ではない: 保存するのは、同じ鍵で検査をやり直した結果と区別がつかない出力（検査に通った結果）だけで、
 //! 失敗は保存しない（失敗は毎回、検査し直して同じ診断を返す）。
@@ -44,6 +46,7 @@ pub(super) struct StdSnapshot {
 #[derive(Default)]
 pub struct StdCheckCache {
     slot: Option<(String, StdSnapshot)>,
+    scope: String,
     hits: usize,
     misses: usize,
 }
@@ -51,6 +54,25 @@ pub struct StdCheckCache {
 impl StdCheckCache {
     pub fn new() -> StdCheckCache {
         StdCheckCache::default()
+    }
+
+    /// `--root`・`--allow` など、検査の呼び出し側の設定を鍵に含めた置き場（ADR 0098 決定 2）。
+    /// `scope` が変わると鍵が変わり、再利用されず検査し直す。
+    pub fn with_scope(scope: impl Into<String>) -> StdCheckCache {
+        StdCheckCache {
+            scope: scope.into(),
+            ..StdCheckCache::default()
+        }
+    }
+
+    /// 呼び出し側の設定を差し替える。前の鍵の結果は再利用されない。
+    #[doc(hidden)]
+    pub fn set_scope(&mut self, scope: impl Into<String>) {
+        self.scope = scope.into();
+    }
+
+    pub(super) fn scope(&self) -> &str {
+        &self.scope
     }
 
     /// 再利用した回数（試験用）。
@@ -84,12 +106,13 @@ impl StdCheckCache {
 }
 
 /// 鍵。上の説明の全要素を 1 つの文字列にする。
-pub(super) fn key(opts: &Options) -> String {
+pub(super) fn key(opts: &Options, scope: &str) -> String {
     format!(
-        "{}|{:016x}|{:?}",
+        "{}|{:016x}|{:?}|{}",
         env!("CARGO_PKG_VERSION"),
         registry_digest(),
-        opts
+        opts,
+        scope
     )
 }
 

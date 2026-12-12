@@ -208,6 +208,26 @@ fn changing_any_key_element_forces_a_recheck() {
     }
 }
 
+#[test]
+fn changing_root_or_allow_scope_forces_a_recheck() {
+    // ADR 0098 決定 2・3: `--root`・`--allow` は鍵の最低限の要素。1 つずつ変えると再利用されず検査し直す。
+    let p = entry("server", "  return 7;", "none");
+    let o = COpts::default();
+    for (name, a, b) in [
+        ("root", "allow=None|root=/a", "allow=None|root=/b"),
+        ("allow", "allow=None|root=/a", "allow=Some(console)|root=/a"),
+    ] {
+        let mut cache = StdCheckCache::with_scope(a);
+        let want = show(link_sources(&[&p], &o));
+        assert_eq!(show(link_sources_cached(&[&p], &o, &mut cache)), want);
+        assert_eq!(show(link_sources_cached(&[&p], &o, &mut cache)), want);
+        assert_eq!((cache.misses(), cache.hits()), (1, 1), "{name}: 基準");
+        cache.set_scope(b);
+        assert_eq!(show(link_sources_cached(&[&p], &o, &mut cache)), want);
+        assert_eq!((cache.misses(), cache.hits()), (2, 1), "{name}: 変えた鍵");
+    }
+}
+
 // ---- 対話実行（Session）の各入力の結果が、再利用の有無で完全に一致する ----
 
 const HEAD: &str = r#"module s

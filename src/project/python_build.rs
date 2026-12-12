@@ -10,10 +10,13 @@ use std::process::Command;
 use crate::ast::{File, Type};
 use crate::codegen::{self, Opts};
 
-use super::python::Entry;
+use super::python::{python_name, Entry};
 
 /// 要求の版（ADR 0099 決定 1）。生成仕様とは別に、先頭の u32 で運ぶ。
 pub const PROTOCOL_VERSION: u32 = 1;
+
+/// 子が応答用に最初に確保する大きさの上限（確保できない値で子が起動時に落ちないようにする）。
+pub const MAX_RESPONSE_LIMIT: u64 = 256 * 1024 * 1024;
 
 const INIT_PY: &str = include_str!("python_template/__init__.py");
 const WORKER_PY: &str = include_str!("python_template/_worker.py");
@@ -52,8 +55,18 @@ fn is_int(t: &Type) -> bool {
 /// この段で束縛できる入口か（Int の引数と戻りで、効果がない）。
 pub fn check_supported(entries: &[Entry]) -> Result<(), String> {
     for e in entries {
-        if e.name == "close" {
-            return Err("入口 `close` は Session.close と衝突するので使えない".into());
+        // 生成するメソッドは `Session` の本体に置くので、内部の名前・公開のメンバー・予定のメンバーと衝突させない。
+        if e.name.starts_with('_') || matches!(e.name.as_str(), "close" | "stdout" | "stderr") {
+            return Err(format!(
+                "入口 `{}` は Session の内部・公開のメンバーと衝突するので使えない（先頭が `_` の名前と close・stdout・stderr は不可）",
+                e.name
+            ));
+        }
+        if e.response_limit > MAX_RESPONSE_LIMIT {
+            return Err(format!(
+                "入口 `{}` の応答上限 {} は大きすぎる（{MAX_RESPONSE_LIMIT} バイト以下）",
+                e.name, e.response_limit
+            ));
         }
         if e.console {
             return Err(format!(
@@ -138,7 +151,7 @@ int32_t sigil_py_v1(const uint8_t *req, uint64_t len, uint8_t *out, uint64_t cap
     const uint8_t *data = req + 40;
     uint64_t dlen = len - 40;
     uint64_t index = 0;
-    uint64_t need = 4;
+    uint64_t need = 16; /* 開始・終了は固定応答と定型の失敗応答（16 バイト）の大きい方 */
     if (op == 1 || op == 5) {{
         if (dlen != 0) return 1;
     }} else if (op == 2) {{
@@ -161,7 +174,7 @@ int32_t sigil_py_v1(const uint8_t *req, uint64_t len, uint8_t *out, uint64_t cap
         *written = 4;
         return 0;
     }}
-    int64_t args[MAX_ARITY];
+    int64_t args[MAX_ARITY] = {{0}};
     for (uint64_t i = 0; i < ARITY[index]; i++) args[i] = (int64_t)rd64(data + 12 + 12 * i + 4);
     int64_t result[2] = {{0, 0}};
     int64_t rc = sigil_py_enter(index, args, result);
@@ -319,9 +332,10 @@ pub fn generate(
         || !package
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        || !python_name(package)
     {
         return Err(format!(
-            "出力先の名前 `{package}` は Python のパッケージ名（英数字と _）にできない"
+            "出力先の名前 `{package}` は Python のパッケージ名（英数字と _ で、キーワードでない）にできない"
         ));
     }
     if out_dir.exists() {
@@ -336,47 +350,66 @@ pub fn generate(
     };
     let typed = crate::check::typed_with(file, &opts).map_err(|e| e.to_string())?;
     let names: Vec<String> = entries.iter().map(|e| e.name.clone()).collect();
-    let program =
+    let (program, more) =
         crate::lower::lower_with_entries(&typed, &names[0], &names[1..]).map_err(|e| e.0)?;
-    let indices: Vec<usize> = names
-        .iter()
-        .map(|n| {
-            program
-                .funcs
-                .iter()
-                .position(|f| &f.name == n)
-                .ok_or_else(|| format!("入口 `{n}` が SIR にない"))
-        })
-        .collect::<Result<_, _>>()?;
+    let indices: Vec<usize> = std::iter::once(program.entry).chain(more).collect();
 
-    let parent = match out_dir.parent() {
-        Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
-        _ => PathBuf::from("."),
-    };
-    std::fs::create_dir_all(&parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-    let work = scratch_dir(&parent)?;
-    let staged = work.join(package);
+    // 作業は出力先と無関係な一時ディレクトリで行い、成功してから出力先を作る（失敗したときは何も残さない）。
+    let work = scratch_dir(&std::env::temp_dir())?;
     let result = (|| {
-        std::fs::create_dir(&staged).map_err(|e| e.to_string())?;
         let copts = Opts {
             trace_drops: false,
             trust_base,
         };
+        let spec = spec_bytes(entries);
+        let files = work.join("files");
+        std::fs::create_dir(&files).map_err(|e| e.to_string())?;
         build_library(
             &program,
             &copts,
             &indices,
             entries,
             &work,
-            &staged.join("libsigil.so"),
+            &files.join("libsigil.so"),
         )?;
-        let spec = spec_bytes(entries);
-        std::fs::write(staged.join("__init__.py"), init_py(entries, &spec))
+        std::fs::write(files.join("__init__.py"), init_py(entries, &spec))
             .map_err(|e| e.to_string())?;
-        std::fs::write(staged.join("_worker.py"), worker_py(entries, &spec))
+        std::fs::write(files.join("_worker.py"), worker_py(entries, &spec))
             .map_err(|e| e.to_string())?;
-        std::fs::rename(&staged, out_dir).map_err(|e| format!("出力先に置けない: {e}"))
+        install(&files, out_dir)
     })();
     let _ = std::fs::remove_dir_all(&work);
+    result
+}
+
+/// `files` の 3 ファイルを新しいディレクトリ `out_dir` に置く。`create_dir` は既存の出力先を置き換えないので、
+/// 確認から作成までの間に作られた出力先も上書きしない。途中で失敗したら、この呼び出しが作ったものだけ消す。
+fn install(files: &Path, out_dir: &Path) -> Result<(), String> {
+    // 作る最上位のディレクトリ（まだ無い祖先のうち一番上）。失敗時の後始末の対象。
+    let mut top = out_dir;
+    while let Some(p) = top.parent() {
+        if p.as_os_str().is_empty() || p.exists() {
+            break;
+        }
+        top = p;
+    }
+    let mut made = false;
+    let result = (|| {
+        if let Some(p) = out_dir.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        }
+        std::fs::create_dir(out_dir)
+            .map_err(|e| format!("出力先 {} を作れない: {e}", out_dir.display()))?;
+        made = true;
+        for name in ["libsigil.so", "__init__.py", "_worker.py"] {
+            std::fs::copy(files.join(name), out_dir.join(name))
+                .map_err(|e| format!("出力先に置けない: {e}"))?;
+        }
+        Ok(())
+    })();
+    // 出力先が先にあったために作れなかったときは、その出力先を消さない。
+    if result.is_err() && (made || top != out_dir) {
+        let _ = std::fs::remove_dir_all(top);
+    }
     result
 }

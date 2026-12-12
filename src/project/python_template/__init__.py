@@ -9,6 +9,7 @@ import select
 import struct
 import subprocess
 import sys
+import threading
 import time
 
 __all__ = ["Session", "SigilAbortError", "SigilLimitError"]
@@ -49,7 +50,7 @@ class _Broken(Exception):
 
 
 class Session:
-    """子プロセスを一つ持つセッション。同時に一要求だけを扱う。"""
+    """子プロセスを一つ持つセッション。同時に一要求だけを扱う（複数スレッドからの呼び出しは直列化する）。"""
 
     def __init__(self, *, deadline=_DEFAULT_DEADLINE):
         if isinstance(deadline, bool) or not isinstance(deadline, (int, float)):
@@ -57,6 +58,7 @@ class Session:
         if not 0 < deadline < float("inf"):
             raise ValueError("deadline は正の有限な秒数")
         self._deadline = float(deadline)
+        self._lock = threading.RLock()
         self._proc = None
         self._to_child = -1
         self._from_child = -1
@@ -129,14 +131,15 @@ class Session:
         self._release(kill=True)
 
     def close(self):
-        if self._state == "open":
-            try:
-                self._request(_OP_END, b"", deadline=2.0)
-            except Exception:
-                pass
-        if self._state in ("open", "invalid"):
-            self._release(kill=False)
-        self._state = "closed"
+        with self._lock:
+            if self._state == "open":
+                try:
+                    self._request(_OP_END, b"", deadline=2.0)
+                except Exception:
+                    pass
+            if self._state in ("open", "invalid"):
+                self._release(kill=False)
+            self._state = "closed"
 
     # -- 通信 --------------------------------------------------------------
 
@@ -190,6 +193,10 @@ class Session:
         return struct.unpack("<I", body[:4])[0], body[4:]
 
     def _request(self, op, data, deadline=None):
+        with self._lock:
+            return self._request_locked(op, data, deadline)
+
+    def _request_locked(self, op, data, deadline):
         if self._state == "invalid":
             raise SigilAbortError("セッションは失効している")
         if self._state != "open":

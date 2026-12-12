@@ -225,7 +225,8 @@ fn rejects_version_and_spec_digest_mismatch_before_execution() {
         "import scoring\ntry:\n    scoring.Session()\nexcept scoring.SigilAbortError as e:\n    print('abort', e)\n",
     );
     assert!(ok(&out).starts_with("abort "), "digest");
-    // 直接ライブラリを呼び、戻り値と written を確かめる。
+    // 直接ライブラリを呼び、戻り値と written を確かめる（改ざんは戻す）。
+    std::fs::write(&init, &original).unwrap();
     let out = w.py(
         &py,
         &dist,
@@ -258,6 +259,9 @@ print("arity", call(head + struct.pack("<I", 2) + struct.pack("<IQ", 0, 1) + str
 print("function number", call(head + struct.pack("<I", 2) + struct.pack("<IQ", 9, 0)))
 print("short header", call(head[:10]))
 print("capacity", call(head + struct.pack("<I", 2) + args, (1 << 20) - 1))
+print("start capacity", call(head + struct.pack("<I", 1), 15))
+print("end capacity", call(head + struct.pack("<I", 5), 15))
+print("start capacity ok", call(head + struct.pack("<I", 1), 16))
 print("capacity ok", call(head + struct.pack("<I", 2) + args, 1 << 20))
 "#,
     );
@@ -280,6 +284,9 @@ print("capacity ok", call(head + struct.pack("<I", 2) + args, 1 << 20))
             "function number (1, 0)",
             "short header (1, 0)",
             "capacity (2, 0)",
+            "start capacity (2, 0)",
+            "end capacity (2, 0)",
+            "start capacity ok (0, 4)",
             "capacity ok (0, 12)",
         ]
     );
@@ -420,4 +427,98 @@ fn normal_native_build_is_still_an_executable() {
     let run = Command::new(w.dir.join("seven.bin")).output().unwrap();
     assert!(run.status.success());
     assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "7");
+}
+
+#[test]
+fn rejects_colliding_names_keywords_and_huge_limits_without_leaving_anything() {
+    let w = Work::new("names");
+    let mut src = String::from("module app.names\n  targets server\n  trust none\n");
+    for name in ["close", "stdout", "stderr", "fine"] {
+        src.push_str(&format!(
+            "\nfn {name}() -> Int\n  intent \"x\"\n  requires none\n  ensures none\n  effects none\n{{\n  return 1;\n}}\n"
+        ));
+    }
+    std::fs::write(w.dir.join("app/names.sigil"), src).unwrap();
+    // 先頭が `_` の名前は字句の段階で書けない（`_` 始まりの検査は念のため）。
+    for name in ["close", "stdout", "stderr"] {
+        let out = w.sigil(&[
+            "build",
+            "--python",
+            "app/names.sigil",
+            name,
+            "-o",
+            "out/dist/names",
+        ]);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{name}: {err}");
+        assert!(err.contains(name) && err.contains("衝突"), "{name}: {err}");
+        assert!(!w.dir.join("out").exists(), "{name}");
+    }
+    // キーワードのパッケージ名と、極端に大きい応答上限。
+    for args in [
+        vec!["app/names.sigil", "fine", "-o", "out/dist/class"],
+        vec![
+            "--response-limit",
+            "fine=999999999999",
+            "app/names.sigil",
+            "fine",
+            "-o",
+            "out/dist/names",
+        ],
+    ] {
+        let mut cmd = vec!["build", "--python"];
+        cmd.extend(args);
+        let out = w.sigil(&cmd);
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!w.dir.join("out").exists());
+    }
+    // 通る名前は通る。
+    let out = w.sigil(&[
+        "build",
+        "--python",
+        "app/names.sigil",
+        "fine",
+        "-o",
+        "out/dist/names",
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn concurrent_calls_on_one_session_are_serialized() {
+    let Some(py) = python() else {
+        eprintln!("python3 がないので省略");
+        return;
+    };
+    let w = Work::new("threads");
+    let dist = w.build();
+    let out = w.py(
+        &py,
+        &dist,
+        r#"
+import threading, scoring
+errors = []
+with scoring.Session() as s:
+    def work(n):
+        try:
+            for i in range(200):
+                assert s.score(n, i) == 2 * n + i
+        except BaseException as e:
+            errors.append(repr(e))
+    threads = [threading.Thread(target=work, args=(n,)) for n in range(8)]
+    for t in threads: t.start()
+    for t in threads: t.join()
+print(errors)
+"#,
+    );
+    assert_eq!(ok(&out).trim(), "[]");
 }

@@ -451,6 +451,8 @@ pub(super) fn compile(p: &Program, opts: &Opts) -> Result<Vec<u8>, CgError> {
         bytes: HashMap::new(),
         fnblocks: HashMap::new(),
         msgs: vec![],
+        msg_kinds: vec![],
+        py_kinds: None,
         msg_idx: HashMap::new(),
         trace: false,
         freestanding: true,

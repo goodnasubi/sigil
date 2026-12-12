@@ -19,6 +19,8 @@ mod load;
 mod phase_timing_1141;
 pub mod python;
 pub mod python_build;
+pub mod python_sigil;
+pub mod python_types;
 mod resolve;
 mod server;
 mod trust_base;

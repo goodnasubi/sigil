@@ -1,7 +1,6 @@
 //! Python 束縛の共有ライブラリの入口（ADR 0099 決定 1）。専用スタックで公開した関数を呼ぶ。
 use super::*;
 use crate::codegen::STACK_REGION;
-use cranelift_codegen::ir::TrapCode;
 use cranelift_module::{DataId, FuncId};
 
 impl Fx<'_, '_> {
@@ -12,9 +11,12 @@ impl Fx<'_, '_> {
         self.b.block_params(b).to_vec()
     }
 
-    /// `sigil_py_run(塊)` 専用スタックの上で動く。塊は `[公開の番号, 引数の配列, 結果の配列]`。
-    /// 結果は `[値, 停止の状態（0 なら成功）]`。大域は最初の 1 回だけ初期化する。
-    pub(crate) fn py_run(&mut self, entries: &[usize], inited: DataId) {
+    /// `sigil_py_run(塊)` 専用スタックの上で動く。塊は `[番号, 要求の番地, 要求の長さ, 結果の配列]`。
+    /// 番号が入口の個数未満なら、要求を `Bytes` にして呼び出し関数 `entries[番号]` を呼び、応答の `Bytes` を
+    /// `結果[0]` に置く。個数ちょうどなら `要求の番地` の `Bytes` を解放する。
+    /// 結果は `[値, 停止の状態（0 なら成功）, 停止の報告の番地, その長さ, 停止の種類]`。
+    /// 大域は最初の 1 回だけ初期化する。
+    pub(crate) fn py_run(&mut self, entries: &[usize], inited: DataId, kinds: DataId) {
         let ps = self.py_head();
         let blk = ps[0];
         let flag = self.data_addr(inited);
@@ -29,32 +31,55 @@ impl Fx<'_, '_> {
         self.b.ins().jump(go, NOARGS);
         self.b.switch_to_block(go);
         let k = self.ld(blk, 0);
-        let args = self.ld(blk, 8);
-        let out = self.ld(blk, 16);
+        let a1 = self.ld(blk, 8);
+        let a2 = self.ld(blk, 16);
+        let out = self.ld(blk, 24);
         for (j, &e) in entries.iter().enumerate() {
             let hit = self.b.create_block();
             let next = self.b.create_block();
             let c = self.b.ins().icmp_imm_s(IntCC::Equal, k, j as i64);
             self.b.ins().brif(c, hit, NOARGS, next, NOARGS);
             self.b.switch_to_block(hit);
-            let n = self.cg.p.funcs[e].params.len();
-            let vs: Vec<Value> = (0..n).map(|i| self.ld(args, 8 * i as i32)).collect();
+            let req = self.rt("bytes_from_raw", &[a1, a2]);
             let fr = self.cg.m.declare_func_in_func(self.cg.fids[e], self.b.func);
-            let inst = self.b.ins().call(fr, &vs);
+            let inst = self.b.ins().call(fr, &[req]);
             let r = self.b.inst_results(inst).to_vec();
             self.st(r[0], out, 0);
             self.st(r[1], out, 8);
+            let stopped = self.b.create_block();
+            let finished = self.b.create_block();
+            self.b.ins().brif(r[1], stopped, NOARGS, finished, NOARGS);
+            self.b.switch_to_block(stopped);
+            let base = self.data_addr(self.cg.msg_table);
+            let idx = self.b.ins().iadd_imm_s(r[1], -1);
+            let off = self.b.ins().imul_imm_s(idx, 16);
+            let ent = self.b.ins().iadd(base, off);
+            let (mp, ml) = (self.ld(ent, 0), self.ld(ent, 8));
+            self.st(mp, out, 16);
+            self.st(ml, out, 24);
+            let kbase = self.data_addr(kinds);
+            let koff = self.b.ins().imul_imm_s(idx, 8);
+            let kent = self.b.ins().iadd(kbase, koff);
+            let kind = self.ld(kent, 0);
+            self.st(kind, out, 32);
+            self.b.ins().jump(finished, NOARGS);
+            self.b.switch_to_block(finished);
             self.b.ins().return_(&[]);
             self.b.switch_to_block(next);
         }
-        self.b.ins().trap(TrapCode::unwrap_user(1));
+        // 番号が入口の個数ちょうど: 取っ手の値（`Bytes`）の解放。
+        self.rt("bytes_free", &[a1]);
+        let z = self.ic(0);
+        self.st(z, out, 0);
+        self.st(z, out, 8);
+        self.b.ins().return_(&[]);
     }
 
-    /// `sigil_py_enter(番号, 引数の配列, 結果の配列) -> i64`。専用スタックを確保して `sigil_py_run` を呼ぶ。
+    /// `sigil_py_enter(番号, 要求の番地, 要求の長さ, 結果の配列) -> i64`。専用スタックを確保して `sigil_py_run` を呼ぶ。
     /// 戻りは 0（実行した。停止の有無は結果の配列）、1（スタックを確保できず、実行していない）。
     pub(crate) fn py_enter(&mut self, run: FuncId, switch: FuncId) {
         let ps = self.py_head();
-        let blk = self.zero_tmp(24);
+        let blk = self.zero_tmp(32);
         for (i, &v) in ps.iter().enumerate() {
             self.st(v, blk, 8 * i as i32);
         }

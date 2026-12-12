@@ -151,7 +151,7 @@ const PY_SWITCH: &[u8] = &[
 ];
 
 /// Python 束縛の共有ライブラリの入口（ADR 0099 決定 1）。`_start`・thunk は作らず、`sigil_py_enter` だけを置く。
-/// 公開する関数は Int の引数・戻りで中断しないものに限る（呼び出し側が検査する）。
+/// `entries` は入口ごとの呼び出し関数（`py_call<k>`）の SIR の番号。
 pub(super) fn define_python(cg: &mut Cg<'_>, entries: &[usize]) -> Result<(), CgError> {
     if let Some(t) = &cg.task {
         if let Some(&e) = entries.iter().find(|&&e| t.susp[e]) {
@@ -175,13 +175,16 @@ pub(super) fn define_python(cg: &mut Cg<'_>, entries: &[usize]) -> Result<(), Cg
     dd.define_zeroinit(8);
     dd.set_align(8);
     cg.m.define_data(flag, &dd).map_err(internal)?;
+    let kinds = cg.m.declare_anonymous_data(false, false).map_err(internal)?;
+    cg.py_kinds = Some(kinds);
     cg.define(run, shim_sig(cc, 1, 'v'), vec![], |fx| {
-        fx.py_run(entries, flag)
+        fx.py_run(entries, flag, kinds)
     })?;
+    // sigil_py_enter(番号, 要求の番地, 要求の長さ, 結果の配列) -> 0（実行した）・1（スタックを確保できない）
     let enter =
-        cg.m.declare_function("sigil_py_enter", Linkage::Export, &shim_sig(cc, 3, 'p'))
+        cg.m.declare_function("sigil_py_enter", Linkage::Export, &shim_sig(cc, 4, 'p'))
             .map_err(internal)?;
-    cg.define(enter, shim_sig(cc, 3, 'p'), vec![], |fx| {
+    cg.define(enter, shim_sig(cc, 4, 'p'), vec![], |fx| {
         fx.py_enter(run, switch)
     })?;
     Ok(())

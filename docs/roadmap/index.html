@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Sigil ロードマップ — 段階 P0〜P7 と一族の部品群の状態</title>
+    <meta name="description" content="プログラミング言語 Sigil の段階計画（ADR 0005 の P0〜P7）と、Sigil 一族の部品群 27 リポジトリの状態を、完了・使える状態・進行中・計画のみに分けて示します。リポジトリの記録に基づき、時期の見通しは書いていません。" />
+    <link rel="canonical" href="https://goodnasubi.github.io/sigil/docs/roadmap/" />
+    <link rel="icon" href="data:," />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:site_name" content="Sigil" />
+    <meta property="og:title" content="Sigil ロードマップ — 段階 P0〜P7 と一族の部品群の状態" />
+    <meta property="og:description" content="段階計画 P0〜P7 と部品群 27 リポジトリの状態を、完了・使える状態・進行中・計画のみに分けて示します。時期の見通しは書いていません。" />
+    <meta property="og:url" content="https://goodnasubi.github.io/sigil/docs/roadmap/" />
+    <meta property="og:image" content="https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg" />
+    <meta property="og:image:alt" content="Sigil のロゴ" />
+    <meta name="twitter:card" content="summary" />
+
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f3f6fc;
+        --panel: #ffffff;
+        --ink: #17233c;
+        --muted: #51617e;
+        --line: #ccd7ea;
+        --accent: #1f4fd8;
+        --accent-soft: #e2eaff;
+        --done: #04663e;
+        --done-soft: #dff4e9;
+        --usable: #0b5c7a;
+        --usable-soft: #dcf0f7;
+        --wip: #8a5200;
+        --wip-soft: #fdeeda;
+        --plan: #43536e;
+        --plan-soft: #e8edf6;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1220;
+          --panel: #121c2f;
+          --ink: #e6edf7;
+          --muted: #a3b2cc;
+          --line: #2a3a57;
+          --accent: #8fb0ff;
+          --accent-soft: #1b2a4d;
+          --done: #6fd9a6;
+          --done-soft: #12352a;
+          --usable: #7fd3ef;
+          --usable-soft: #10303d;
+          --wip: #f4c27a;
+          --wip-soft: #3a2a12;
+          --plan: #b7c4dc;
+          --plan-soft: #1f2a40;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif;
+        line-height: 1.7;
+      }
+      a { color: var(--accent); }
+      main, header, footer { max-width: 960px; margin: 0 auto; padding: 0 20px; }
+      header { padding-top: 32px; }
+      .back { text-align: right; font-size: 0.95rem; }
+      .hero { display: flex; gap: 20px; align-items: center; margin: 12px 0 8px; }
+      .hero img { width: 96px; height: 96px; border-radius: 20px; object-fit: cover; flex: none; }
+      h1 { font-size: 1.9rem; margin: 0; line-height: 1.3; }
+      .tagline { font-size: 1.05rem; color: var(--muted); margin: 6px 0 0; }
+      h2 { margin-top: 36px; font-size: 1.35rem; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+      h3 { font-size: 1.08rem; margin: 20px 0 4px; }
+      section, .note { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 22px 18px; margin: 20px 0; }
+      .note { padding: 14px 22px; background: var(--accent-soft); }
+      .note p { margin: 0; }
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.94rem; }
+      th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+      th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+      td.stage { font-weight: 700; white-space: nowrap; }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+      .tag { display: inline-block; font-size: 0.8rem; font-weight: 700; padding: 1px 9px; border-radius: 999px; white-space: nowrap; }
+      .done { color: var(--done); background: var(--done-soft); }
+      .usable { color: var(--usable); background: var(--usable-soft); }
+      .wip { color: var(--wip); background: var(--wip-soft); }
+      .plan { color: var(--plan); background: var(--plan-soft); }
+      dl.legend { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 12px 0; }
+      dl.legend dt { margin: 0; }
+      dl.legend dd { margin: 0; }
+      .caption { color: var(--muted); font-size: 0.9rem; }
+      .counts { font-weight: 600; }
+      ul { padding-left: 1.3em; }
+      li { margin: 4px 0; }
+      footer { color: var(--muted); font-size: 0.9rem; padding-bottom: 40px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <p class="back"><a href="../../">Sigil のトップ（README）へ戻る</a></p>
+      <div class="hero">
+        <img src="../../sigil-logo-mint.jpg" alt="Sigil のロゴ" width="96" height="96" />
+        <div>
+          <h1>Sigil ロードマップ</h1>
+          <p class="tagline">段階 P0〜P7 の進み具合と、Sigil 一族の部品群の状態</p>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div class="note">
+        <p>このページは、リポジトリの記録（ADR・完了の記録・マージ済みの Pull Request・構成図）を <strong>2026 年 12 月 12 日（日本時間）</strong>時点で確かめて書いたものです。<strong>まだ終わっていない段階の時期の見通しは書いていません。</strong>各段階の範囲は、その段階に入るときに ADR で決める方針です（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md">ADR 0005</a>「規模についての注記」）。</p>
+      </div>
+
+      <section aria-labelledby="legend">
+        <h2 id="legend">状態の見方</h2>
+        <dl class="legend">
+          <dt><span class="tag done">完了</span></dt>
+          <dd>完了の記録がある。段階なら完了条件の達成を記録済み、部品なら計画した全段の実装が完了。</dd>
+          <dt><span class="tag usable">使える状態</span></dt>
+          <dd>計画した実装は済んで使えるが、段階としての完了の記録はない、または改良・連携の作業が残っている。</dd>
+          <dt><span class="tag wip">進行中</span></dt>
+          <dd>設計が決まり、実装が途中まで進んでいる。</dd>
+          <dt><span class="tag plan">計画のみ</span></dt>
+          <dd>計画（または長期目標）とリポジトリの作成までで、実装はまだない。</dd>
+        </dl>
+      </section>
+
+      <section aria-labelledby="stages">
+        <h2 id="stages">段階計画 P0〜P7</h2>
+        <p>段階の順序と内容は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md">ADR 0005</a> の決定 2 によります。P0〜P3 はこのリポジトリ（言語と標準ライブラリ）で、P4 以降はそれぞれ別のリポジトリで Sigil で書くアプリケーションとして開発します（ADR 0005「影響」）。</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>段階</th><th>内容</th><th>状態</th><th>根拠となる記録</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="stage">P0</td>
+                <td>言語の核: コンパイラ（ネイティブ出力）、型・所有権・効果・契約の検査、仕様の抽出と表示、標準ライブラリの最小部分、言語サーバー</td>
+                <td><span class="tag done">完了</span><br />2026-10-26</td>
+                <td><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0006-p0-scope-and-bootstrap.md">ADR 0006</a> の「M6 の完了条件の充足と P0 の完了」</td>
+              </tr>
+              <tr>
+                <td class="stage">P1</td>
+                <td>サーバーと Docker コンテナでのリリース（G5）、Spring の置き換え（G10）: HTTP/1.1 サーバー、サーバーアプリケーションのフレームワーク、PostgreSQL クライアント、認証、コンテナイメージの道具</td>
+                <td><span class="tag done">完了</span><br />2026-11-16</td>
+                <td><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0018-p1-scope.md">ADR 0018</a> の「P1 完了条件の達成記録」（10 項目すべて完了、<a href="https://github.com/goodnasubi/sigil/pull/542">PR #542</a>）。外部公開する前に行う対策（<a href="https://github.com/goodnasubi/sigil/issues/659">Issue #659</a>）は未了で、外部公開の検討を再開した時点で着手すると記録されています。</td>
+              </tr>
+              <tr>
+                <td class="stage">P2</td>
+                <td>Web フルスタック（Java・React・Node.js・G1）と IDE（G8）: JavaScript 出力、UI の記述モデル、フルスタック、WebAssembly 出力、仕様レビュー IDE</td>
+                <td><span class="tag done">完了</span><br />2026-12-11 宣言</td>
+                <td><a href="https://github.com/goodnasubi/sigil/blob/main/docs/p2-completion-check.md">P2 完了条件の検証記録</a>（<a href="https://github.com/goodnasubi/sigil/pull/1092">PR #1092</a>）。完了条件のうち一部の項目を「既知の限界」として明示したうえでの宣言です。範囲は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0038-p2-scope.md">ADR 0038</a>。</td>
+              </tr>
+              <tr>
+                <td class="stage">P3</td>
+                <td>Python の置き換え（G2）と Python 連携: スクリプト実行、対話実行、Python からの呼び出し</td>
+                <td><span class="tag wip">進行中</span></td>
+                <td>範囲は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0095-p3-scope.md">ADR 0095</a>。下の「P3 の内訳」を参照。P3 の完了条件（ADR 0095 決定 4）はまだ満たしていません。</td>
+              </tr>
+              <tr>
+                <td class="stage">P4</td>
+                <td>データベース（G3）・リポジトリ管理（G4）</td>
+                <td><span class="tag usable">使える状態</span><br />別リポジトリ</td>
+                <td>範囲は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0044-p4-scope.md">ADR 0044</a>〜<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0048-p4-4-repository-transfer-and-hosting.md">0048</a>。<a href="https://github.com/goodnasubi/sigil-db">sigil-db</a> と <a href="https://github.com/goodnasubi/sigil-git">sigil-git</a> はどちらも計画した実装が済んだ「使える状態」（構成図の記録）。段階としての完了の記録はありません。</td>
+              </tr>
+              <tr>
+                <td class="stage">P5</td>
+                <td>コンテナ管理（G6）</td>
+                <td><span class="tag usable">使える状態</span><br />別リポジトリ</td>
+                <td>範囲は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0053-p5-container-management.md">ADR 0053</a>。<a href="https://github.com/goodnasubi/sigil-container">sigil-container</a> は「使える状態」（構成図の記録）。OS の仕組みを使う実行方式・マイクロ VM・複数ノード対応などは後続として挙がっているだけで、範囲は未決定です。</td>
+              </tr>
+              <tr>
+                <td class="stage">P6</td>
+                <td>OS（G7）</td>
+                <td><span class="tag wip">進行中</span><br />別リポジトリ</td>
+                <td>範囲は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0054-p6-os.md">ADR 0054</a>。<a href="https://github.com/goodnasubi/sigil-os">sigil-os</a> は「開発中」で、起動まわりの作業を進めています（構成図の記録）。汎用 OS の <a href="https://github.com/goodnasubi/sigil-polis-os">sigil-polis-os</a> は計画のみです。</td>
+              </tr>
+              <tr>
+                <td class="stage">P7</td>
+                <td>Web ブラウザ（G9）</td>
+                <td><span class="tag plan">計画のみ</span><br />別リポジトリ</td>
+                <td>長期目標として ADR 0005 にあり、範囲を決める ADR はまだありません。<a href="https://github.com/goodnasubi/sigil-mirror-pane">sigil-mirror-pane</a> はリポジトリ作成済みで、計画のみです（構成図の記録）。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="caption">P4〜P7 の状態は、このリポジトリの<a href="../architecture-diagram.html">構成図</a>に記録された 2026 年 12 月 12 日時点の状態です。最新の状態は各リポジトリで確かめてください。</p>
+
+        <h3 id="p3">P3 の内訳</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>段</th><th>内容</th><th>状態</th><th>記録</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="stage">P3-1</td>
+                <td>スクリプト実行（実行指定行・引数・標準入出力・終了コード・効果の許可）</td>
+                <td><span class="tag done">実装段はマージ済み</span></td>
+                <td><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0096-p3-1-script-run.md">ADR 0096</a>。段 P3-1a〜P3-1d（入口・終了コード・<code>--allow</code>・速さの測定）がマージ済み。</td>
+              </tr>
+              <tr>
+                <td class="stage">P3-2</td>
+                <td>対話実行（<code>sigil repl</code>。定義と式の評価、失敗した入力でセッションが変わらないこと、値と所有権の保持）</td>
+                <td><span class="tag done">実装段はマージ済み</span></td>
+                <td><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0097-p3-2-repl.md">ADR 0097</a>。段 P3-2a・P3-2b・P3-2c0・P3-2c・P3-2d がマージ済み。入力ごとの固定費は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0098-repl-per-input-cost-and-check-reuse.md">ADR 0098</a> で扱っています。</td>
+              </tr>
+              <tr>
+                <td class="stage">P3-3</td>
+                <td>Python からの呼び出し（共有ライブラリと生成した束縛。境界での検査、効果の既定拒否）</td>
+                <td><span class="tag wip">進行中</span></td>
+                <td><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0099-p3-3-python.md">ADR 0099</a>。段 P3-3a（生成前検査）と P3-3b（共有ライブラリと子プロセス隔離。最初は Int の関数）がマージ済み。P3-3c（値と契約）・P3-3d（効果）・P3-3e（<code>sigil run</code> との一致）はまだです。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="caption">「実装段はマージ済み」は、ADR に挙げた実装段の Pull Request がすべてマージされたことを指します。P3 全体の完了は、P3-1〜P3-3 がそろって完了条件を満たしたときに記録されます。</p>
+      </section>
+
+      <section aria-labelledby="family">
+        <h2 id="family">Sigil 一族の部品群</h2>
+        <p>Sigil 本体を土台に、Sigil で書く部品を別々のリポジトリで開発しています。全 27 リポジトリの内訳は <span class="counts">完了 16／使える状態 7／進行中 2／計画のみ 2</span> です（<a href="../architecture-diagram.html">構成図</a>の 2026 年 12 月 12 日時点の記録。構成図では「進行中」を「開発中」と書いています）。各部品の設計判断は、このリポジトリの ADR にあります。</p>
+
+        <h3>第 1 層: 土台</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>リポジトリ</th><th>役割</th><th>状態</th><th>設計</th></tr></thead>
+            <tbody>
+              <tr><td><a href="https://github.com/goodnasubi/sigil">sigil</a></td><td>言語と標準ライブラリ（このリポジトリ）</td><td><span class="tag wip">進行中</span></td><td>ADR 0001〜</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-db">sigil-db</a></td><td>データベース（組み込みと、PostgreSQL の通信方式で話すサーバー）</td><td><span class="tag usable">使える状態</span></td><td>ADR 0045・0046</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-git">sigil-git</a></td><td>Git の実装（リポジトリ管理）</td><td><span class="tag usable">使える状態</span></td><td>ADR 0047・0048</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-container">sigil-container</a></td><td>コンテナの実行基盤</td><td><span class="tag usable">使える状態</span></td><td>ADR 0053</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-os">sigil-os</a></td><td>OS 本体（信頼基盤を小さく保つ）</td><td><span class="tag wip">進行中</span></td><td>ADR 0054</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-polis-os">sigil-polis-os</a></td><td>汎用 OS（sigil-os が対象外とした機器対応・互換性・GUI を担う）</td><td><span class="tag plan">計画のみ</span></td><td>未起草</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>第 3 層: バックエンド部品</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>リポジトリ</th><th>役割</th><th>状態</th><th>設計</th></tr></thead>
+            <tbody>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-atlas-dns">sigil-atlas-dns</a></td><td>DNS サーバー</td><td><span class="tag done">完了</span></td><td>ADR 0073</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-shield-tls">sigil-shield-tls</a></td><td>TLS 終端と証明書の管理</td><td><span class="tag done">完了</span></td><td>ADR 0063</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-aegis-waf">sigil-aegis-waf</a></td><td>Web アプリケーション・ファイアウォール</td><td><span class="tag done">完了</span></td><td>ADR 0068</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigix">sigix</a></td><td>Web サーバー・リバースプロキシ（一族の中心）</td><td><span class="tag usable">使える状態</span></td><td>ADR 0056</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-rune-auth">sigil-rune-auth</a></td><td>認証・トークン発行・セッション管理</td><td><span class="tag usable">使える状態</span></td><td>ADR 0060</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-summon-functions">sigil-summon-functions</a></td><td>サーバーレス関数の実行環境</td><td><span class="tag done">完了</span></td><td>ADR 0069</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-stash-kv">sigil-stash-kv</a></td><td>key-value ストア・キャッシュ</td><td><span class="tag usable">使える状態</span></td><td>ADR 0059</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-herald-queue">sigil-herald-queue</a></td><td>メッセージキュー</td><td><span class="tag done">完了</span></td><td>ADR 0066</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-raven-mail">sigil-raven-mail</a></td><td>メール配信</td><td><span class="tag done">完了</span></td><td>ADR 0071</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>第 4 層: 横断する役割・セキュリティと信頼</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>リポジトリ</th><th>役割</th><th>状態</th><th>設計</th></tr></thead>
+            <tbody>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-argus-observe">sigil-argus-observe</a></td><td>ログ・メトリクスの監視と収集</td><td><span class="tag done">完了</span></td><td>ADR 0067</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-orchestra">sigil-orchestra</a></td><td>全部品を統合制御するダッシュボード</td><td><span class="tag done">完了</span></td><td>ADR 0072</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-hourglass-time">sigil-hourglass-time</a></td><td>時刻同期</td><td><span class="tag done">完了</span></td><td>ADR 0074</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-vigil-ops">sigil-vigil-ops</a></td><td>障害時の復旧運用（段階制の自律運用）</td><td><span class="tag done">完了</span></td><td>ADR 0079</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-anima-llm">sigil-anima-llm</a></td><td>自律運用の判断を担う自前の LLM 接続層</td><td><span class="tag done">完了</span></td><td>ADR 0070</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-seer-preempt">sigil-seer-preempt</a></td><td>自分たちのコードの先回り監査</td><td><span class="tag done">完了</span></td><td>ADR 0077</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-beacon-intel">sigil-beacon-intel</a></td><td>脅威情報の共有網</td><td><span class="tag done">完了</span></td><td>ADR 0078</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-forge-attest">sigil-forge-attest</a></td><td>ビルド成果物の署名と検証</td><td><span class="tag done">完了</span></td><td>ADR 0076</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>第 5 層: アプリケーション・ツール</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>リポジトリ</th><th>役割</th><th>状態</th><th>設計</th></tr></thead>
+            <tbody>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-lantern-stream">sigil-lantern-stream</a></td><td>動画配信</td><td><span class="tag done">完了</span></td><td>ADR 0080</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-agora-post">sigil-agora-post</a></td><td>SNS</td><td><span class="tag done">完了</span></td><td>ADR 0082</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-atelier-desk">sigil-atelier-desk</a></td><td>IDE（G8。仕様表示・仕様差分・検証結果と、第 2 フェーズ「工房化」）</td><td><span class="tag usable">使える状態</span></td><td>ADR 0081・0083</td></tr>
+              <tr><td><a href="https://github.com/goodnasubi/sigil-mirror-pane">sigil-mirror-pane</a></td><td>Web ブラウザ（P7）</td><td><span class="tag plan">計画のみ</span></td><td>未起草</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>第 2 層: 言語側への追加</h3>
+        <p>部品群の前提として、言語 sigil の標準ライブラリに次を追加しました。どちらも構成図の記録で「使える状態」です。</p>
+        <ul>
+          <li><span class="tag usable">使える状態</span> UDP ソケット（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0057-udp-sockets.md">ADR 0057</a>）。sigil-atlas-dns と sigil-hourglass-time の前提。</li>
+          <li><span class="tag usable">使える状態</span> TLS 1.3 向けの暗号部品（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0058-tls13-crypto-primitives.md">ADR 0058</a>）。sigil-shield-tls の前提。</li>
+        </ul>
+        <p class="caption">部品の状態は構成図に記録された時点のものです。各部品の最新の状態や残りの作業は、それぞれのリポジトリで確かめてください。</p>
+      </section>
+
+      <section aria-labelledby="not-promised">
+        <h2 id="not-promised">このページが約束しないこと</h2>
+        <ul>
+          <li>まだ終わっていない段階・部品について、終わる時期は示していません。各段階の範囲は、その段階に入るときに ADR で決めます。</li>
+          <li>「完了」「使える状態」は、記録された計画の範囲の実装が済んだことを指します。置き換えの対象（PostgreSQL・Git・Kubernetes・Linux・Chromium など）と同じ機能の広さに達したことは意味しません（ADR 0005「規模についての注記」）。</li>
+          <li>外部公開する前に行う対策（<a href="https://github.com/goodnasubi/sigil/issues/659">Issue #659</a>）は未了です。どの段階の完了も、第三者による監査や認証を受けたことを意味しません。</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="sources">
+        <h2 id="sources">もとになった記録</h2>
+        <ul>
+          <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md">ADR 0005 長期目標と段階計画</a></li>
+          <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/README.md">ADR の一覧</a></li>
+          <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/p2-completion-check.md">P2 完了条件の検証記録</a></li>
+          <li><a href="../architecture-diagram.html">Sigil 一族の構成図</a></li>
+          <li><a href="https://github.com/goodnasubi/sigil">GitHub のリポジトリ</a>と <a href="../../">README</a></li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      <p>2026 年 12 月 12 日（日本時間）時点の記録に基づきます。MIT License。</p>
+    </footer>
+  </body>
+</html>

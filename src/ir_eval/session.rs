@@ -168,6 +168,9 @@ struct State {
     carry: Option<Carry>,
     /// 異常停止（スタックの枯渇など）の後で続けられない、または明示終了したあとの理由。
     ended: Option<String>,
+    /// 完了した `let` のうち、値が移動して空になっているもの（局所の番号と名前）。停止した文が移動した分は、
+    /// 次の入力のソースの検査（停止した文を外した全体）に移動の記録がないので、ここで持ち越して拒否する。
+    moved: Vec<(usize, String)>,
 }
 
 /// 下ろしたプログラムが、入口の関数を呼ぶ・値として使う（`Callee::Func`・`Const::Fn`・`MakeClosure`）か。
@@ -220,6 +223,7 @@ impl State {
             done: 0,
             carry: None,
             ended: None,
+            moved: vec![],
         }
     }
 
@@ -322,6 +326,30 @@ impl State {
         Ok(())
     }
 
+    /// 停止した文が移動した `let` の値を、これから実行する文（完了済みより後）が使わないことを確かめる。
+    /// 局所の使用は、各ブロックの `Place { base: N, .. }` の出現で見る（演算数・右辺・終端のどれでも同じ形で出る）。
+    fn check_moved(&self, p: &Program, info: &SessionInfo) -> Result<(), RunError> {
+        if self.moved.is_empty() {
+            return Ok(());
+        }
+        let Some(&from) = info.marks.get(self.done) else {
+            return Ok(());
+        };
+        let func = &p.funcs[p.entry];
+        for (local, name) in &self.moved {
+            let key = format!("base: {local},");
+            if func.blocks[from..]
+                .iter()
+                .any(|b| format!("{b:?}").contains(&key))
+            {
+                return Err(entry_error(format!(
+                    "`{name}` は停止した文で移動済み（移動した値は以降の入力で使えない。ADR 0097 決定 2）"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     fn step(&mut self, src: &str) -> StepOutcome {
         if let Some(why) = &self.ended {
             return self.fail(entry_error(format!("セッションは続けられない: {why}")));
@@ -331,6 +359,9 @@ impl State {
             Err(e) => return self.fail(e),
         };
         if let Err(e) = self.check_prefix(&newp, &info) {
+            return self.fail(e);
+        }
+        if let Err(e) = self.check_moved(&newp, &info) {
             return self.fail(e);
         }
         // 追記（既存の番号は変えない）。
@@ -449,6 +480,17 @@ impl State {
             });
         }
         self.done = new_done;
+        self.moved = self
+            .lets
+            .iter()
+            .filter(|c| {
+                self.kept
+                    .get(c.local)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|s| matches!(&*s.borrow(), super::value::Val::Empty))
+            })
+            .map(|c| (c.local, c.name.clone()))
+            .collect();
         drop(_chunks);
         self.carry = Some(m.into_carry());
 

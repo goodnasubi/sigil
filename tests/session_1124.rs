@@ -446,3 +446,34 @@ fn the_entry_cannot_be_called_from_its_own_body() {
     assert_eq!((o.ran, o.done, o.output.as_str()), (0, 0, ""));
     s.finish();
 }
+
+/// Codex 指摘（#1125）: 停止した文が移動した値は、停止した文を外した次の入力でも移動済みとして拒否する。
+#[test]
+fn a_value_moved_by_a_stopped_statement_stays_moved_in_later_inputs() {
+    let ok = ["let a = make(1);", "let b = make(2);"];
+    let stopping = "let bad = take(a) / (peek(&b) - 2);";
+    let mut s = Session::new(opts(), "main");
+    let mut first: Vec<&str> = ok.to_vec();
+    first.push(stopping);
+    let o = s.step(&src(&first));
+    assert_eq!((o.ran, o.done), (2, 2));
+    assert!(format!("{:?}", o.error.expect("停止する")).contains("Stop"));
+
+    // 停止した文を外して `a` を使うと、実行前に拒否する（空の値を読んで `()` を出さない）。
+    let mut bad: Vec<&str> = ok.to_vec();
+    bad.push("console.log(&peek(&a));");
+    let o = s.step(&src(&bad));
+    let err = format!("{:?}", o.error.expect("拒否される"));
+    assert!(err.contains("移動済み"), "{err}");
+    assert_eq!((o.ran, o.done), (0, 2));
+    assert_eq!(o.output, "");
+
+    // 移動していない `b` は使える。拒否は状態を変えない。
+    let mut good: Vec<&str> = ok.to_vec();
+    good.push("console.log(&peek(&b));");
+    let o = s.step(&src(&good));
+    assert!(o.error.is_none(), "{:?}", o.error);
+    assert_eq!((o.ran, o.done), (1, 3));
+    assert_eq!(o.output, "2\n");
+    assert_eq!(s.finish().drops, ["Probe { id: 2 }"]);
+}

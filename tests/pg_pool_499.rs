@@ -443,9 +443,14 @@ fn sixteen_connections_and_sixty_four_waiters_are_bounded_and_recovered() {
                 .arg("0")
                 .output()
                 .unwrap();
+            // 失敗したとき、終了の仕方（コード・シグナル）と標準出力・標準エラーを残す。CI で 2 回、`mode=4` だけ
+            // 標準エラーが空のまま失敗したが、原因（異常終了か、想定外の終了コードか）が記録から分からなかった
+            // （Issue #1150、#1147 の監査）。
             assert!(
                 out.status.success(),
-                "mode={mode}: {}",
+                "mode={mode}: status={:?}\nstdout={}\nstderr={}",
+                out.status,
+                String::from_utf8_lossy(&out.stdout),
                 String::from_utf8_lossy(&out.stderr)
             );
             assert!(String::from_utf8_lossy(&out.stderr).contains("live: sigil_blocks=0"));

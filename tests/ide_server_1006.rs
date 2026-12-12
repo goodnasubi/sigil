@@ -394,8 +394,15 @@ fn maps_compiler_failure_and_oversized_output() {
     assert!(body.contains("\"code\":\"INVALID_SPEC_JSON\""), "{body}");
     marker(&f, "nonjson", false);
     marker(&f, "big", true);
-    let (st, body) = get(port, "/api/spec?dir=0&path=a.sigil");
-    assert_eq!(st, 502);
+    // 17 MB を読んで上限超過を判定する経路。負荷が高いと全体が 30 秒の時間制限（504）に当たることがある
+    // （CI で約 30.8 秒の失敗が 3 回。Issue #1150、#1147 の監査）。この試験が確かめるのは 502 への写し方で、
+    // 速さではないので、時間切れの 504 だけは 1 回やり直す。ほかの状態は 1 回目のまま判定する。
+    let (mut st, mut body) = get(port, "/api/spec?dir=0&path=a.sigil");
+    if st == 504 && body.contains("\"code\":\"ANALYSIS_TIMEOUT\"") {
+        eprintln!("big: 時間切れ（504）だったので 1 回やり直す");
+        (st, body) = get(port, "/api/spec?dir=0&path=a.sigil");
+    }
+    assert_eq!(st, 502, "{body}");
     assert!(body.contains("\"code\":\"RESPONSE_TOO_LARGE\""), "{body}");
     marker(&f, "big", false);
     assert_eq!(get(port, "/api/spec?dir=0&path=a.sigil").0, 200);

@@ -2,6 +2,8 @@
   <img src="sigil-logo-mint.jpg" alt="Sigil Logo" width="220">
 </div>
 
+<p align="center"><a href="docs/en/" hreflang="en" lang="en">English overview</a>（海外の開発者・評価者向けの英語の概要）</p>
+
 # Sigil
 
 **人間に代わって AI がコーディングするための開発言語。**

@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Sigil: a programming language where AI writes the code and humans review the specification</title>
+    <meta name="description" content="English overview of Sigil, a general-purpose programming language in development, with a compiler written in Rust, in which AI writes the code and humans review only the specification. Covers its purpose, current stage (P0–P2 complete, P3 in progress), what is implemented and what is not, and links to the Japanese source documents." />
+    <link rel="canonical" href="https://goodnasubi.github.io/sigil/docs/en/" />
+    <link rel="alternate" hreflang="en" href="https://goodnasubi.github.io/sigil/docs/en/" />
+    <link rel="alternate" hreflang="ja" href="https://goodnasubi.github.io/sigil/" />
+    <link rel="alternate" hreflang="x-default" href="https://goodnasubi.github.io/sigil/" />
+    <link rel="icon" href="data:," />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="ja_JP" />
+    <meta property="og:site_name" content="Sigil" />
+    <meta property="og:title" content="Sigil: AI writes the code, humans review the specification" />
+    <meta property="og:description" content="A language whose compiler checks that every function's declared intent, preconditions, postconditions and effects match what the code actually does. English overview of its purpose, current stage and limits." />
+    <meta property="og:url" content="https://goodnasubi.github.io/sigil/docs/en/" />
+    <meta property="og:image" content="https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg" />
+    <meta property="og:image:alt" content="Sigil logo" />
+    <meta name="twitter:card" content="summary" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "@id": "https://goodnasubi.github.io/sigil/docs/en/#page",
+            "url": "https://goodnasubi.github.io/sigil/docs/en/",
+            "name": "Sigil: a programming language where AI writes the code and humans review the specification",
+            "description": "English overview of Sigil: purpose, design principles, current stage, implemented and not-yet-implemented features, and links to the Japanese source documents.",
+            "inLanguage": "en",
+            "datePublished": "2026-12-12",
+            "dateModified": "2026-12-12",
+            "isBasedOn": "https://github.com/goodnasubi/sigil#readme",
+            "about": { "@id": "https://github.com/goodnasubi/sigil#code" },
+            "translationOfWork": { "@type": "WebPage", "url": "https://goodnasubi.github.io/sigil/", "inLanguage": "ja" }
+          },
+          {
+            "@type": "SoftwareSourceCode",
+            "@id": "https://github.com/goodnasubi/sigil#code",
+            "name": "Sigil",
+            "description": "Compiler, checker, language server and tooling for Sigil, a general-purpose programming language designed for AI-written code whose specification (intent, preconditions, postconditions, effects) is reviewed by humans and checked by the compiler.",
+            "codeRepository": "https://github.com/goodnasubi/sigil",
+            "programmingLanguage": "Rust",
+            "license": "https://opensource.org/licenses/MIT",
+            "image": "https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg",
+            "keywords": ["programming language", "AI-generated code", "specification review", "effect system", "design by contract", "ownership and borrowing", "Rust", "WebAssembly"]
+          }
+        ]
+      }
+    </script>
+
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f3f6fc;
+        --panel: #ffffff;
+        --ink: #17233c;
+        --muted: #51617e;
+        --line: #ccd7ea;
+        --accent: #1f4fd8;
+        --accent-soft: #e2eaff;
+        --done: #04663e;
+        --done-soft: #dff4e9;
+        --wip: #8a5200;
+        --wip-soft: #fdeeda;
+        --plan: #43536e;
+        --plan-soft: #e8edf6;
+        --code-bg: #0f1a2e;
+        --code-ink: #e6edf7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1220;
+          --panel: #121c2f;
+          --ink: #e6edf7;
+          --muted: #a3b2cc;
+          --line: #2a3a57;
+          --accent: #8fb0ff;
+          --accent-soft: #1b2a4d;
+          --done: #6fd9a6;
+          --done-soft: #12352a;
+          --wip: #f4c27a;
+          --wip-soft: #3a2a12;
+          --plan: #b7c4dc;
+          --plan-soft: #1f2a40;
+          --code-bg: #070d18;
+          --code-ink: #e6edf7;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        line-height: 1.6;
+      }
+      a { color: var(--accent); }
+      main, header, footer { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+      header { padding-top: 32px; }
+      .lang { text-align: right; font-size: 0.95rem; }
+      .hero { display: flex; gap: 20px; align-items: center; margin: 12px 0 8px; }
+      .hero img { width: 96px; height: 96px; border-radius: 20px; object-fit: cover; flex: none; }
+      h1 { font-size: 2rem; margin: 0; line-height: 1.2; }
+      .tagline { font-size: 1.15rem; color: var(--muted); margin: 6px 0 0; }
+      h2 { margin-top: 40px; font-size: 1.4rem; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+      h3 { font-size: 1.1rem; margin-bottom: 4px; }
+      section, .note { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 22px 18px; margin: 20px 0; }
+      .note { padding: 14px 22px; background: var(--accent-soft); }
+      .note p { margin: 0; }
+      pre { background: var(--code-bg); color: var(--code-ink); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-size: 0.9rem; line-height: 1.5; }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; }
+      p code, li code, td code { background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+      table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.95rem; }
+      th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+      th { color: var(--muted); font-weight: 600; }
+      .tag { display: inline-block; font-size: 0.8rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+      .done { color: var(--done); background: var(--done-soft); }
+      .wip { color: var(--wip); background: var(--wip-soft); }
+      .plan { color: var(--plan); background: var(--plan-soft); }
+      .caption { color: var(--muted); font-size: 0.9rem; }
+      ul { padding-left: 1.3em; }
+      li { margin: 4px 0; }
+      footer { color: var(--muted); font-size: 0.9rem; padding-bottom: 40px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <p class="lang"><a href="../../" hreflang="ja" lang="ja">日本語（README）</a></p>
+      <div class="hero">
+        <img src="../../sigil-logo-mint.jpg" alt="Sigil logo" width="96" height="96" />
+        <div>
+          <h1>Sigil</h1>
+          <p class="tagline">A programming language where AI writes the code and humans review only the specification.</p>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div class="note">
+        <p>This page is an English summary of the project's Japanese documents: the <a href="https://github.com/goodnasubi/sigil#readme">README</a>, the <a href="https://github.com/goodnasubi/sigil/tree/main/docs/decisions">architecture decision records (ADRs)</a> and the design documents. The Japanese documents are the authoritative source. Status described here is as of 12 December 2026 (JST).</p>
+      </div>
+
+      <section id="purpose">
+        <h2>Purpose</h2>
+        <p>Sigil is a general-purpose programming language being built for a world in which AI writes, reads and maintains the code. Humans do not read the code; they review the <strong>specification</strong>, and the compiler checks that the code meets it (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0001-vision-and-scope.md">ADR 0001</a>).</p>
+        <p>The project's short form is: <em>turn a program's promises into guarantees</em>. Every function states up front what it intends to do, what it requires, what it ensures and which effects it has, such as reading files, talking to the network or handling secrets. The compiler then checks that this declaration and the code's actual behaviour match exactly. Anything not declared, the program cannot do. The one exception is code in an explicitly declared trust base, where some checks are deliberately lifted (described below).</p>
+        <p>The aim is that however fast and however much an AI writes, what comes out are programs whose behaviour is checked against a specification a human has reviewed.</p>
+      </section>
+
+      <section id="principles">
+        <h2>Design principles</h2>
+        <ul>
+          <li><strong>Specification as first-class syntax.</strong> Every function declares <code>intent</code>, <code>requires</code> (preconditions), <code>ensures</code> (postconditions) and <code>effects</code>.</li>
+          <li><strong>Declared and inferred effects must match exactly.</strong> The compiler infers effects from the code and rejects the program if they differ from the declaration (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0004-effects.md">ADR 0004</a>).</li>
+          <li><strong>Information flow in the type system.</strong> Secret values use a <code>Secret</code> type that is kept separate from types that can be printed or sent out, so leak paths are closed at the type level.</li>
+          <li><strong>Memory safety comparable to Rust, without garbage collection,</strong> through ownership and borrowing checked at compile time (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0003-ownership-and-borrowing.md">ADR 0003</a>).</li>
+          <li><strong>Machine-readable specifications and diagnostics.</strong> <code>sigil spec</code> extracts the specification and <code>sigil check --json</code> emits diagnostics as JSON; the language server uses the same checks.</li>
+          <li><strong>Deterministic representation.</strong> The same meaning should not be expressible in several ways; the syntax has a canonical form enforced by <code>sigil fmt</code>.</li>
+          <li><strong>Verifiability over human readability</strong> of the code body, because humans read the specification, not the code (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/DESIGN.md">DESIGN.md</a>).</li>
+          <li><strong>Security designed for AI-written code</strong>, based on what is known about AI-driven attacks (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0027-ai-era-security-design-principles.md">ADR 0027</a>).</li>
+          <li><strong>Own compiler and runtime.</strong> Sigil does not run on the JVM or Node.js. Places where checks are deliberately lifted are confined to an explicitly declared trust base (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0016-trust-base-declaration.md">ADR 0016</a>).</li>
+        </ul>
+
+        <h3>What the code looks like</h3>
+        <pre><code>// No effects: a pure calculation.
+fn add_tax(price: Int, rate_percent: Int) -&gt; Int
+  intent "税込み価格を返す"
+  requires price &gt;= 0 &amp;&amp; rate_percent &gt;= 0
+  ensures result &gt;= price
+  effects none
+{
+  return price + price * rate_percent / 100;
+}
+
+// With effects: reads a file and writes a log line.
+fn load_prices(path: Path) -&gt; Result&lt;List&lt;Int&gt;, IoError&gt;
+  intent "価格の一覧をファイルから読む"
+  requires !path.is_empty()
+  ensures none
+  effects console, fs.read
+{
+  console.log(&amp;"loading prices");
+  let text = fs.read(&amp;path)?;
+  return Ok(text.lines().map(|line| line.parse_int().unwrap_or(0)));
+}</code></pre>
+        <p class="caption">Excerpt from <a href="https://github.com/goodnasubi/sigil/tree/main/examples/04-effects">examples/04-effects</a>, as shown in the README. The intent strings are Japanese in the original: “return the price including tax” and “read the list of prices from a file”. <code>load_prices</code> declares only <code>console</code> and <code>fs.read</code>; if its body tried to open a network connection, the compiler would report the mismatch.</p>
+      </section>
+
+      <section id="how-it-is-built">
+        <h2>How the project is developed</h2>
+        <p>Sigil is developed largely by AI coding agents from several vendors, following written rules in <a href="https://github.com/goodnasubi/sigil/blob/main/AGENTS.md">AGENTS.md</a>. Agents implement changes in small pull requests; a pull request is merged when CI passes and an agent from a different vendor has approved it. Security-related changes and files listed in CODEOWNERS also need the human owner's recorded approval. Design decisions are recorded as ADRs (99 so far), and the records keep the reasoning so that the owner can review and overturn a decision later.</p>
+        <p>The compiler is written in Rust. Its only direct dependencies are four Cranelift crates for native code generation, pinned to an exact version; with their transitive dependencies, <code>Cargo.lock</code> lists 45 third-party packages. Adding further dependencies requires an ADR, and other components, including JSON handling, are implemented in the project itself.</p>
+      </section>
+
+      <section id="stage">
+        <h2>Current stage</h2>
+        <p>The long-term plan in <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md">ADR 0005</a> is to make Sigil able to replace, step by step, Java/React/Node.js, Spring, Next.js, Python, databases, Git, container platforms, operating systems, IDEs and web browsers. Each stage must deliver something usable on its own.</p>
+        <table>
+          <thead>
+            <tr><th>Stage</th><th>Scope</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>P0</td><td>Language core: compiler, type/ownership/effect/contract checks, specification output, minimal standard library, language server</td><td><span class="tag done">Complete</span></td></tr>
+            <tr><td>P1</td><td>Servers and container release: HTTP/1.1 server library, server framework, PostgreSQL client, bearer-token authentication, container image tool (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0018-p1-scope.md">ADR 0018</a>)</td><td><span class="tag done">Complete</span> Completion milestone closed 16 Nov 2026 (<a href="https://github.com/goodnasubi/sigil/pull/542">PR #542</a>). Measures required before any external publication are still open (see below).</td></tr>
+            <tr><td>P2</td><td>Web full stack and specification-review IDE: JavaScript and WebAssembly output, UI model, typed client–server communication, IDE (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0038-p2-scope.md">ADR 0038</a>)</td><td><span class="tag done">Declared complete</span> 11 Dec 2026, with known limitations listed in the <a href="https://github.com/goodnasubi/sigil/blob/main/docs/p2-completion-check.md">completion record</a>.</td></tr>
+            <tr><td>P3</td><td>Replacing Python and Python interoperability: script execution, interactive execution, calling Sigil from Python (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0095-p3-scope.md">ADR 0095</a>)</td><td><span class="tag wip">In progress</span> Script execution (P3-1) and the REPL (P3-2) are implemented. Calling Sigil from Python (P3-3) has just started.</td></tr>
+            <tr><td>P4–P6</td><td>Database and repository management, container management, operating system</td><td><span class="tag plan">Separate repositories</span> Scoped in ADRs <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0044-p4-scope.md">0044</a>–<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0054-p6-os.md">0054</a> and built as applications in separate repositories (see the <a href="../architecture-diagram.html">repository map</a>). See each repository for its status; this page does not assess it.</td></tr>
+            <tr><td>P7</td><td>Web browser</td><td><span class="tag plan">Planned</span> Long-term goal in ADR 0005.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="implemented">
+        <h2>What is implemented in this repository</h2>
+        <ul>
+          <li>Lexer, parser and canonical formatter (<code>sigil parse</code>, <code>sigil fmt</code>).</li>
+          <li>Checks for types, ownership and borrowing, effects, contract expressions and exhaustive matching (<code>sigil check</code>, with <code>--json</code>).</li>
+          <li>Specification output for humans and machines (<code>sigil spec</code>, <code>sigil spec --json</code>).</li>
+          <li>Execution on the SIR evaluator (<code>sigil run</code>), direct script execution (<code>sigil &lt;file&gt;</code>) and an interactive REPL (<code>sigil repl</code>). Effects are denied by default and granted only with <code>--allow</code>.</li>
+          <li>Native executables via Cranelift (<code>sigil build</code>), currently for Linux x86-64.</li>
+          <li>JavaScript (ES module) and WebAssembly output for browsers, and a full-stack build that produces a browser client and a native server together (<code>sigil build --emit js|wasm</code>, <code>--target fullstack</code>).</li>
+          <li>A language server (<code>sigil lsp</code>) and a browser-based specification-review IDE with specification view, specification diff and verification results (<code>sigil ide</code>).</li>
+          <li>A contract prover for a defined subset of contracts (<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0094-contract-prover-adoption.md">ADR 0094</a>, <a href="https://github.com/goodnasubi/sigil/blob/main/docs/contract-prover-subset.md">scope</a>).</li>
+          <li>Constant-time checks for code that handles secrets (<code>sigil test --ct</code>) and fuzzing workflows in CI.</li>
+          <li>Standard library parts for servers: HTTP/1.1 server, routing framework, PostgreSQL client, bearer-token authentication, and cryptographic primitives (SHA-256, HMAC, PBKDF2, constant-time comparison, ECDSA and ECDH on P-256).</li>
+          <li>Python bindings (<code>sigil build --python</code>), at an early stage: only entry points that take and return <code>Int</code> and have no effects can be bound so far.</li>
+        </ul>
+        <p>Runnable examples are in <a href="https://github.com/goodnasubi/sigil/tree/main/examples">examples/</a>, including an HTTP server, a router, bearer authentication, a PostgreSQL client and the P1 sample service.</p>
+      </section>
+
+      <section id="not-yet">
+        <h2>What is not implemented or not claimed</h2>
+        <ul>
+          <li><strong>No release has been published.</strong> There are no tagged releases, binaries or packages. Sigil is built from source.</li>
+          <li><strong>Not prepared for external deployment.</strong> Measures the project decided to complete before any external publication, such as rate limiting around authentication and removing a fault-injection endpoint from the sample service, are tracked in an open issue (<a href="https://github.com/goodnasubi/sigil/issues/659">#659</a>).</li>
+          <li><strong>No independent audit or certification.</strong> The security reviews recorded in <a href="https://github.com/goodnasubi/sigil/tree/main/docs/security">docs/security</a> were carried out by the project's own AI agent sessions. No third-party security audit, formal certification or standards compliance is claimed.</li>
+          <li><strong>No claim of production use or adoption</strong> by any company or organisation.</li>
+          <li>The contract prover covers only a subset of contracts; native output targets only Linux x86-64 and needs a C compiler (<code>cc</code>) for linking.</li>
+          <li>Python interoperability is limited as described above. Numeric computing and machine-learning libraries are outside the scope of P3 and will be decided in a later ADR.</li>
+          <li>Database, version control, container management, operating system and browser are long-term goals, not delivered features of this repository.</li>
+          <li>Using existing libraries from other ecosystems (npm, Maven and so on) from Sigil is deferred for now; the policy is to rebuild components in Sigil.</li>
+          <li>Almost all documentation, including ADRs, code comments and commit messages, is in Japanese.</li>
+        </ul>
+      </section>
+
+      <section id="getting-started">
+        <h2>Trying it</h2>
+        <pre><code>git clone https://github.com/goodnasubi/sigil
+cd sigil
+cargo build --release
+# the executable is target/release/sigil; put it on PATH
+export PATH="$PWD/target/release:$PATH"</code></pre>
+        <p>The README has a minimal <code>hello.sigil</code> module and the commands to check and run it.</p>
+      </section>
+
+      <section id="links">
+        <h2>Documentation and repository</h2>
+        <p>All linked documents are in Japanese unless noted.</p>
+        <ul>
+          <li><a href="https://github.com/goodnasubi/sigil">Source repository on GitHub</a> and its <a href="https://github.com/goodnasubi/sigil#readme">README</a></li>
+          <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/README.md">ADR index</a>, including <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0001-vision-and-scope.md">0001 vision and scope</a> and <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md">0005 long-term goals</a></li>
+          <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/DESIGN.md">Design document</a></li>
+          <li><a href="../architecture-diagram.html">Repository map</a> (the main repository and related component repositories)</li>
+          <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/p2-completion-check.md">P2 completion record and known limitations</a></li>
+          <li><a href="https://github.com/goodnasubi/sigil/tree/main/examples">Examples</a></li>
+          <li><a href="https://github.com/goodnasubi/sigil/blob/main/AGENTS.md">Rules for AI agents working on the repository</a> and <a href="https://github.com/goodnasubi/sigil/blob/main/REVIEW.md">review rules</a></li>
+          <li><a href="https://github.com/goodnasubi/sigil/issues">Issues</a> and <a href="https://github.com/goodnasubi/sigil/pulls">pull requests</a></li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      <p>Sigil is released under the <a href="https://github.com/goodnasubi/sigil/blob/main/LICENSE">MIT License</a>. This page summarises the Japanese documents as of 12 December 2026 (JST); if they differ, the Japanese documents take precedence.</p>
+    </footer>
+  </body>
+</html>

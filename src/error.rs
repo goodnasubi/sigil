@@ -357,9 +357,6 @@ pub struct Error {
     pub kind: ErrorKind,
     pub message: String,
     pub span: Span,
-    /// `EffectMissing` のとき、`effects` 節に無かった効果の名前（メッセージの文面に頼らず取り出すため。
-    /// ADR 0097 の対話実行が入力の効果を決めるのに使う。Issue #1151 の A7）。
-    pub missing_effect: Option<Box<String>>,
 }
 
 impl Error {
@@ -368,14 +365,7 @@ impl Error {
             kind,
             message: message.into(),
             span,
-            missing_effect: None,
         }
-    }
-
-    /// 足りない効果の名前を持たせる（`EffectMissing` 用）。
-    pub fn with_missing_effect(mut self, effect: impl Into<String>) -> Self {
-        self.missing_effect = Some(Box::new(effect.into()));
-        self
     }
 }
 

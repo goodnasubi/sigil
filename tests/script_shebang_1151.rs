@@ -348,6 +348,8 @@ fn quoted_or_escaped_flags_in_the_shebang_are_rejected_for_direct_execution() {
         format!("#!/usr/bin/env -S {SIGIL} \"--allow\" console"),
         format!("#!/usr/bin/env -S {SIGIL} '--allow' console"),
         format!("#!/usr/bin/env -S {SIGIL} --trust-\"base\" app.main"),
+        // 引用符の外の `\_` は引数の区切り（`--allow` と `console` の 2 語になる）。
+        format!("#!/usr/bin/env -S {SIGIL} --allow\\_console"),
     ]
     .iter()
     .enumerate()

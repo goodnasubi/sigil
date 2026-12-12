@@ -66,8 +66,8 @@
 | `src/ir.rs` | **契約変更**（§7）。レーン C1 の許可がある PR だけ |
 | `Cargo.toml` / `Cargo.lock` | 依存の追加は ADR が必要（自前実装の方針）。単独の PR にする |
 | `.github/workflows/**` | エージェントが通常の PR 手続き（CI が緑 + 別系統のエージェントの承認）で変更できる（2026-11-15 の所有者のルール変更。ADR 0034） |
-| `.github/CODEOWNERS` | 人間のみ変更（ADR 0020） |
-| `src/limits.rs` | CODEOWNERS により人間のみ（`tests/ct_rules.rs` は 2026-11-03 の所有者決定で対象外） |
+| `.github/CODEOWNERS` | 原則として人間のみ変更（ADR 0020）。所有者が個別に委任した場合に限り、その範囲でエージェントが変更できる（AGENTS.md） |
+| `src/stdlib/http_limits.sigil`（上限の既定値） | 所有者承認必須（CODEOWNERS 対象）。エージェントの PR 作成は可、マージには所有者承認の記録が要る（2026-12-12 の所有者の決定、Issue #1142 B4。`tests/ct_rules.rs` は 2026-11-03 の所有者決定で CODEOWNERS 対象外） |
 
 ## 5. 作業の流れ
 

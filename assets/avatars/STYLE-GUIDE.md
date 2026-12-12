@@ -81,7 +81,7 @@ Subject: <モチーフの説明>
 
 ---
 
-## モチーフ一覧表（全27リポジトリ）
+## モチーフ一覧表（全32リポジトリ）
 
 | リポジトリ | モチーフ |
 |---|---|
@@ -112,8 +112,14 @@ Subject: <モチーフの説明>
 | sigil-atelier-desk | 設計図の巻物を抱えた見習いキャラ（IDE、製品名 Atelier）。キービジュアル3点（候補A〜C）を同フォルダに `sigil-atelier-desk-kv-*.png` として保持 |
 | sigil-polis-os | 家々の屋根並みを帽子にした子のキャラ（汎用OS、製品名 Machi）。キービジュアル3点（候補A・B・D）を同フォルダに `sigil-polis-os-kv-*.png` として保持 |
 | sigil-anima-llm | 青い魂の炎の精霊キャラ（LLM）。キービジュアル3点（候補B〜D）を同フォルダに `sigil-anima-llm-kv-*.png` として保持 |
+| sigil-kura-vault | 白壁の蔵とお腹の金庫扉の子（実行金庫、製品名 Kura） |
+| sigil-relay-mesh | 無線機リュックとメッシュの輪を背負う伝令の子（オフライン同期、製品名 Relay） |
+| sigil-sumitsubo-line | 墨壺から墨糸を張る子（CAD、製品名 Sumitsubo） |
+| sigil-karakuri-stage | 色紙レイヤーの舞台で踊る子（2Dアニメーション、製品名 Karakuri） |
+| sigil-kugutsu-puppet | 十字の操り棒と糸の操り人形の子（3D制作、製品名 Kugutsu） |
 
 ## 生成状況（2026-11-23 時点）
 
 - 案2（採用）: 全23点そろい（試作3点＋2026-11-23 に残り20点を追加生成）
 - 案1／agy 版／Codex 版: 試作3点のみ（sigil、sigil-vigil-ops、sigil-lantern-stream）。全点生成は未実施で、必要になったらこのガイドで再生成する
+- 2026-12-12: 新規5件（Kura・Relay・Sumitsubo・Karakuri・Kugutsu）を案2で追加し、一族は全32リポジトリになった

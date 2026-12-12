@@ -323,7 +323,7 @@
       <header class="top">
         <div>
           <h1>Sigil リポジトリ構成図</h1>
-          <p class="intro">プログラミング言語 <strong>Sigil</strong> と、その上で動くサーバー部品の一族、<strong>全27リポジトリ</strong>の構成図です。Webブラウザ <strong>Kagami</strong>（sigil-mirror-pane）と統合開発環境 <strong>Atelier</strong>（sigil-atelier-desk）が新たに加わりました。各部品を選ぶと、下に詳しい説明が表示されます。</p>
+          <p class="intro">プログラミング言語 <strong>Sigil</strong> と、その上で動くサーバー部品の一族、<strong>全29リポジトリ</strong>の構成図です。AIに秘密を見せない実行金庫 <strong>Kura</strong>（sigil-kura-vault）と、民生防災・オフライン状況共有の <strong>Relay</strong>（sigil-relay-mesh）が新たに加わりました（どちらも計画のみ、ADR起草中）。各部品を選ぶと、下に詳しい説明が表示されます。</p>
         </div>
         <aside class="legend" aria-label="凡例">
           <h2>凡例（状態）</h2>
@@ -485,21 +485,31 @@
         <div class="ms-group">
           <div class="ms-head">
             <h3>その先の大きな目標</h3>
-            <span class="ms-pill"><strong>0/2</strong> 件が完了</span>
+            <span class="ms-pill"><strong>0/4</strong> 件が完了</span>
           </div>
           <div class="ms-rows">
             <button type="button" class="ms-row" data-id="mirror">
               <span class="ms-name"><span class="mn-role">Webブラウザ Kagami</span><span class="mn-repo">sigil-mirror-pane</span></span>
-              <span class="ms-track" style="--n:2"><span class="ms-mark plan" style="--i:0"></span></span>
+              <span class="ms-track" style="--n:4"><span class="ms-mark plan" style="--i:0"></span></span>
               <span class="ms-status"><span class="chip plan">計画のみ</span></span>
             </button>
             <button type="button" class="ms-row" data-id="atelier">
               <span class="ms-name"><span class="mn-role">統合開発環境 Atelier</span><span class="mn-repo">sigil-atelier-desk</span></span>
-              <span class="ms-track" style="--n:2"><span class="ms-mark usable" style="--i:1"></span></span>
+              <span class="ms-track" style="--n:4"><span class="ms-mark usable" style="--i:1"></span></span>
               <span class="ms-status"><span class="chip done">使える状態</span></span>
             </button>
+            <button type="button" class="ms-row" data-id="kura">
+              <span class="ms-name"><span class="mn-role">実行金庫 Kura</span><span class="mn-repo">sigil-kura-vault</span></span>
+              <span class="ms-track" style="--n:4"><span class="ms-mark plan" style="--i:2"></span></span>
+              <span class="ms-status"><span class="chip plan">計画のみ</span></span>
+            </button>
+            <button type="button" class="ms-row" data-id="relay">
+              <span class="ms-name"><span class="mn-role">防災状況共有 Relay</span><span class="mn-repo">sigil-relay-mesh</span></span>
+              <span class="ms-track" style="--n:4"><span class="ms-mark plan" style="--i:3"></span></span>
+              <span class="ms-status"><span class="chip plan">計画のみ</span></span>
+            </button>
           </div>
-          <p class="ms-note">Kagami は本体の段階 P7、Atelier は長期目標 G8 に置かれています。どちらのリポジトリも作成済みです。Atelier は現行版に加え、第2フェーズ「工房化」も工房段(iii-b)まで実装済みで、使える状態です。</p>
+          <p class="ms-note">Kagami は本体の段階 P7、Atelier は長期目標 G8 に置かれています。Kura と Relay は2026年12月12日に追加され、どちらも ADR 起草中です。いずれのリポジトリも作成済みです。Atelier は現行版に加え、第2フェーズ「工房化」も工房段(iii-b)まで実装済みで、使える状態です。</p>
         </div>
       </section>
 
@@ -612,7 +622,7 @@
       <!-- 第4層 -->
       <section class="layer" aria-labelledby="l4">
         <div class="layer-head"><span class="layer-tag">LAYER 4</span><h2 class="layer-title" id="l4">横断する役割</h2></div>
-        <p class="layer-sub">特定の経路ではなく、全部品と横断的につながる役割です（点線の枠で示しています）。今回、自律運用 sigil-vigil-ops の判断を担う自前 LLM 部品 sigil-anima-llm を追加しました。</p>
+        <p class="layer-sub">特定の経路ではなく、全部品と横断的につながる役割です（点線の枠で示しています）。セキュリティ・信頼系に、AIに秘密を見せない実行金庫 sigil-kura-vault（製品名 Kura、計画のみ）を追加しました。</p>
         <div class="cross-band">
           <div class="grid-cross">
             <button type="button" class="node st-full" data-id="observe" title="全部品のログ・メトリクスを常時監視">
@@ -642,7 +652,7 @@
             </div>
           </div>
           <div class="sec-group">
-            <h3>セキュリティ・信頼系（3件）</h3>
+            <h3>セキュリティ・信頼系（4件）</h3>
             <div class="grid-sec">
               <button type="button" class="node st-full" data-id="seer" title="AI エージェントが攻撃者の視点で自分たちのコードを先回り監査">
                 <span class="nm">sigil-seer-preempt <span class="chip full">完了</span></span>
@@ -656,6 +666,11 @@
                 <span class="nm">sigil-forge-attest <span class="chip full">完了</span></span>
                 <span class="rl">署名と出所・完全性の検証</span>
               </button>
+              <button type="button" class="node st-plan" data-id="kura" title="AIに秘密を見せない実行金庫（製品名 Kura）">
+                <span class="core-badge">新規追加</span>
+                <span class="nm">sigil-kura-vault <span class="chip plan">計画のみ</span></span>
+                <span class="rl">実行金庫（製品名 Kura）— AIに秘密を見せず、許可された操作だけ代行し監査記録を残す。ADR起草中</span>
+              </button>
             </div>
           </div>
         </div>
@@ -664,7 +679,7 @@
       <!-- 第5層 -->
       <section class="layer" aria-labelledby="l5">
         <div class="layer-head"><span class="layer-tag">LAYER 5</span><h2 class="layer-title" id="l5">アプリケーション・ツール層</h2></div>
-        <p class="layer-sub">インフラ層の上に乗る、部品群を使う側のアプリケーションとツールです。動画配信（製品名 Toro）と SNS（製品名 Buzz）に加え、Webブラウザ Kagami と統合開発環境 Atelier が加わり、4件になりました。動画配信と SNS は部品群の実証（ドッグフーディング）を兼ね、動画配信は将来シジの動画の置き場にもなりえます。</p>
+        <p class="layer-sub">インフラ層の上に乗る、部品群を使う側のアプリケーションとツールです。動画配信（製品名 Toro）と SNS（製品名 Buzz）、Webブラウザ Kagami、統合開発環境 Atelier に加え、民生防災・オフライン状況共有の Relay が加わり、5件になりました。動画配信と SNS は部品群の実証（ドッグフーディング）を兼ね、動画配信は将来シジの動画の置き場にもなりえます。</p>
         <div class="app-band">
           <div class="app-main">
             <button type="button" class="node st-full" data-id="lantern" title="YouTube のような動画配信プラットフォーム。lantern は幻灯機（マジックランタン）">
@@ -720,6 +735,21 @@
               現行版は仕様表示・仕様差分・検証結果の3画面と Docker 配布があります。これに加え、第2フェーズ「工房化」（設計文書 ADR 0083）も、工房段(i)読み取り画面・(ii)設計室・(iii-a)設計書・(iii-b)ガードレール／記録庫／司令塔IF／見習い運転まで実装済みです（PR #8・#10・#12・#14 が 2026-12-07 までにマージ）。使える状態で、開発は続きます。
             </div>
           </div>
+          <div class="app-main">
+            <button type="button" class="node st-plan" data-id="relay" title="民生防災・オフライン状況共有 Relay">
+              <span class="core-badge">新規追加</span>
+              <span class="nm">sigil-relay-mesh <span class="chip plan">計画のみ</span></span>
+              <span class="rl">民生防災・オフライン状況共有（製品名 Relay）— 通信が切れても署名付き状況メッセージを保存し、再接続時に同期する。ADR起草中</span>
+            </button>
+            <div class="app-note">
+              <strong>初期範囲に絞るもの</strong>
+              署名付き状況メッセージ、オフライン保存と再接続時同期、優先度と期限、受領確認まで。平時は自治体の防災・訓練、非常時は通信断でも伝わることを目指します。
+              <ul>
+                <li>位置づけ：民生の防災・行政継続が主目的</li>
+                <li>名前の由来：Relay ＝ 中継して伝える</li>
+              </ul>
+            </div>
+          </div>
           <p class="app-flow">lantern-stream のつながり：変換の実行は <span class="mono">sigil-herald-queue</span> → <span class="mono">sigil-summon-functions</span>／<span class="mono">sigil-container</span>、保存と配信は <span class="mono">sigix</span> の静的配信、メタデータは <span class="mono">sigil-db</span>、認証は <span class="mono">sigil-rune-auth</span> が担います。</p>
           <p class="app-flow" style="margin-top:4px">agora-post のつながり：認証は <span class="mono">sigil-rune-auth</span>、保存は <span class="mono">sigil-db</span>、通知の配送は <span class="mono">sigil-herald-queue</span> → <span class="mono">sigil-raven-mail</span>、メディアは <span class="mono">sigix</span> の静的配信が担います。</p>
         </div>
@@ -742,12 +772,12 @@
         <details class="toggle">
           <summary>数について</summary>
           <div class="body">
-            <p style="margin:0">バックエンド部品は sigix を入れて<strong>17件</strong>（第3層に9件、第4層に8件）です。そこにアプリケーション・ツール層の4件（<strong>sigil-lantern-stream</strong>、<strong>sigil-agora-post</strong>、<strong>sigil-mirror-pane</strong>、<strong>sigil-atelier-desk</strong>）が加わり、土台の6件と合わせて、Sigil 一族は全部で<strong>27リポジトリ</strong>になります。</p>
+            <p style="margin:0">バックエンド部品は sigix を入れて<strong>18件</strong>（第3層に9件、第4層に9件）です。そこにアプリケーション・ツール層の5件（<strong>sigil-lantern-stream</strong>、<strong>sigil-agora-post</strong>、<strong>sigil-mirror-pane</strong>、<strong>sigil-atelier-desk</strong>、<strong>sigil-relay-mesh</strong>）が加わり、土台の6件と合わせて、Sigil 一族は全部で<strong>29リポジトリ</strong>になります。</p>
           </div>
         </details>
       </div>
 
-      <footer class="note">状態は2026年12月12日時点のものです。バックエンド部品17件は、中心の sigix を含め、いずれも完了または使える状態の段階です（全27件の内訳は、完了16件／使える状態7件／開発中2件（sigil、sigil-os）／計画のみ2件）。アプリケーション・ツール層の4件は、sigil-lantern-stream と sigil-agora-post が完了、sigil-mirror-pane は計画のみ（リポジトリ作成済み）、sigil-atelier-desk は現行版に加え第2フェーズ「工房化」も工房段(iii-b)まで実装済みで使える状態です（sigil-lantern-stream は計画下書き §18、sigil-agora-post は §19、sigil-anima-llm は §20、sigil-polis-os は §21 に記録済み）。</footer>
+      <footer class="note">状態は2026年12月12日時点のものです。バックエンド部品18件は、中心の sigix を含め、計画のみの sigil-kura-vault を除き、いずれも完了または使える状態の段階です（全29件の内訳は、完了16件／使える状態7件／開発中2件（sigil、sigil-os）／計画のみ4件）。アプリケーション・ツール層の5件は、sigil-lantern-stream と sigil-agora-post が完了、sigil-mirror-pane と sigil-relay-mesh は計画のみ（リポジトリ作成済み、Relay は ADR 起草中）、sigil-atelier-desk は現行版に加え第2フェーズ「工房化」も工房段(iii-b)まで実装済みで使える状態です（sigil-lantern-stream は計画下書き §18、sigil-agora-post は §19、sigil-anima-llm は §20、sigil-polis-os は §21 に記録済み）。</footer>
     </div>
 
     <script>
@@ -831,6 +861,12 @@
         mirror: { name: "sigil-mirror-pane", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
           desc: "Webブラウザです（製品名 Kagami、正式表記は Sigil Kagami）。Sigil 本体の長期目標 P7 に対応し、HTML・CSS の表示、JavaScript の実行、Sigil の WebAssembly 出力の実行を目指します。WebMCP への対応も目標に含みます。現在は計画のみで、リポジトリは作成済みです。",
           links: "土台は言語 <span class='mono'>sigil</span> 本体（長期目標 P7）です。リポジトリ：<span class='mono'>goodnasubi/sigil-mirror-pane</span>。" },
+        kura: { name: "sigil-kura-vault", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第4層・セキュリティ・信頼系）",
+          desc: "AIエージェントに秘密を見せないまま仕事をさせる実行金庫です（製品名 Kura、正式表記は Sigil Kura。蔵＝大切なものを守って預かる場所）。APIキー・資格情報・個人情報・機密データを預かり、AIには中身を渡さず、人間が決めた上限と承認条件の範囲だけ操作を代行し、誰が何をどの根拠で許可したかを監査記録に残します。初期範囲はAPIキー保管・操作代行・承認フロー・監査ログの4点です。現在は計画のみで、ADR起草中です。",
+          links: "認証は <span class='mono'>sigil-rune-auth</span>、隔離は <span class='mono'>sigil-container</span>、出所証明は <span class='mono'>sigil-forge-attest</span> とつながる想定です。リポジトリ：<span class='mono'>goodnasubi/sigil-kura-vault</span>。" },
+        relay: { name: "sigil-relay-mesh", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
+          desc: "通信が切れても動く、災害・自治体向けの状況共有・伝達基盤です（製品名 Relay、正式表記は Sigil Relay）。平時は自治体の防災・訓練、非常時はオフライン保存と再接続時同期、署名付きメッセージ、優先度付き伝達、受領確認、監査記録を核とします。民生の防災・行政継続が主目的です。初期範囲は署名付き状況メッセージ、オフライン保存と再接続時同期、優先度と期限、受領確認の4点です。現在は計画のみで、ADR起草中です。",
+          links: "伝達は <span class='mono'>sigil-herald-queue</span>、署名・検証は <span class='mono'>sigil-forge-attest</span>、時刻は <span class='mono'>sigil-hourglass-time</span> とつながる想定です。リポジトリ：<span class='mono'>goodnasubi/sigil-relay-mesh</span>。" },
         atelier: { name: "sigil-atelier-desk", chip: "使える状態", chipClass: "done", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
           desc: "Sigil 向けの統合開発環境（IDE）です（製品名 Atelier）。Sigil 本体の長期目標 G8 に対応します。現行版（仕様表示・仕様差分・検証結果の3画面と Docker 配布）に加え、第2フェーズ『工房化』も工房段(i)読み取り画面・(ii)設計室・(iii-a)設計書・(iii-b)ガードレール／記録庫／司令塔IF／見習い運転まで実装済みです（PR #8・#10・#12・#14 が 2026-12-07 までにマージ）。使える状態で、開発は続きます。",
           links: "リポジトリ：<span class='mono'>goodnasubi/sigil-atelier-desk</span>。" }

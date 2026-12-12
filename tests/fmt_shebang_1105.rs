@@ -68,7 +68,7 @@ fn assert_success(output: &Output) {
 #[test]
 fn fmt_preserves_the_first_line_and_passes_check() {
     let expected = PROGRAM.replacen("sigil\n", "sigil  \n", 1);
-    let source = expected.replace("  return 42;", "return 42;");
+    let source = expected.replace("  return n + 1;", "return n+1;");
     let script = Script::new("check", &source);
 
     assert_success(&script.fmt(&[]));
@@ -88,7 +88,8 @@ fn formatted_script_runs_directly() {
         .replace("  console.log(&n);\n", "")
         // 型つきの入口の仮引数は `--allow env.args` を要する（B2）。許可を与えない直接実行では仮引数を持たせない。
         .replace("main(n: Int)", "main()")
-        .replace("return n + 1;", "return 42;");
+        .replace("return n + 1;", "return 42;")
+        .replace("受け取った数に 1 を足す", "42 を返す");
     let source = program.replace("  return 42;", "return 42;");
     let script = Script::new("run", &source);
     let entry = script.root.join(ENTRY);

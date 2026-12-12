@@ -73,10 +73,26 @@ pub fn class_names(types: &Types) -> Vec<String> {
         } else {
             format!("{}_{id}", item.decl)
         };
-        if !python_name(&name) || used.contains(&name) {
+        // 基底名と、列挙型の変種クラス名（`基底_変種`）の全てが未使用であること。
+        let free = |n: &str, used: &HashSet<String>| {
+            python_name(n)
+                && !used.contains(n)
+                && match &item.kind {
+                    Kind::Enum { variants, .. } => variants.iter().all(|(v, _)| {
+                        !used.contains(&format!("{n}_{v}")) && format!("{n}_{v}") != n
+                    }),
+                    _ => true,
+                }
+        };
+        if !free(&name, &used) {
             name = format!("{name}_{id}");
         }
         used.insert(name.clone());
+        if let Kind::Enum { variants, .. } = &item.kind {
+            for (v, _) in variants {
+                used.insert(format!("{name}_{v}"));
+            }
+        }
         out.push(name);
     }
     out

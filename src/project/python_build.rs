@@ -62,7 +62,7 @@ pub fn plan(file: &File, entries: &[Entry]) -> Result<Plan, String> {
 pub fn spec_bytes(entries: &[Entry], plan: &Plan) -> Vec<u8> {
     let mut s = format!("sigil-python-spec {PROTOCOL_VERSION}\n");
     for (i, t) in plan.types.items.iter().enumerate() {
-        s.push_str(&format!("type {i} {}\n", t.sigil));
+        s.push_str(&format!("type {i} {} {:?}\n", t.sigil, t.kind));
     }
     for (i, (e, (params, ret))) in entries.iter().zip(&plan.sigs).enumerate() {
         s.push_str(&format!(

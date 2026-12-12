@@ -196,6 +196,28 @@ class _Reader:
         return struct.unpack(fmt, self.take(struct.calcsize(fmt)))[0]
 
 
+_ZERO_WIDTH_MAX = 1 << 22
+
+
+def _min_size(tid):
+    """型 tid の符号化の最小バイト数（個数の検査に使う。Unit だけの型は 0）。"""
+    kind = _TYPES[tid]
+    tag = kind[0]
+    if tag in ("int", "float", "str", "bytes", "list"):
+        return 8
+    if tag == "bool":
+        return 1
+    if tag == "unit":
+        return 0
+    if tag == "tuple":
+        return sum(_min_size(child) for child in kind[1])
+    if tag == "refined":
+        return _min_size(kind[1])
+    if tag == "struct":
+        return sum(_min_size(child) for child in kind[3])
+    return 4  # enum: 変種の番号
+
+
 def _dec(tid, r):
     kind = _TYPES[tid]
     tag = kind[0]
@@ -219,7 +241,11 @@ def _dec(tid, r):
         return bytes(r.take(r.unpack("<Q")))
     if tag == "list":
         n = r.unpack("<Q")
-        if n > len(r.buf):
+        width = _min_size(kind[1])
+        if width == 0:
+            if n > _ZERO_WIDTH_MAX:
+                raise _Broken("個数が不正")
+        elif n > (len(r.buf) - r.pos) // width:
             raise _Broken("個数が不正")
         return [_dec(kind[1], r) for _ in range(n)]
     if tag == "tuple":

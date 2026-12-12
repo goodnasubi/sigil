@@ -799,10 +799,20 @@ fn shebang_widening_flag(src: &str) -> Option<&'static str> {
     if !first.starts_with("#!") {
         return None;
     }
+    // `env -S` は実行指定行の引用符（`"`・`'`）とエスケープ（`\`）を外してから `sigil` へ渡すので、
+    // `"--allow"` や `--al\low` も旗になる。語から引用符とバックスラッシュを取り除いて比べる（Codex P1）。
+    let words: Vec<String> = first
+        .split_whitespace()
+        .map(|w| {
+            w.chars()
+                .filter(|c| !matches!(c, '"' | '\'' | '\\'))
+                .collect()
+        })
+        .collect();
     ["--allow", "--trust-base"].into_iter().find(|flag| {
-        first
-            .split_whitespace()
-            .any(|w| w == *flag || w.strip_prefix(*flag).is_some_and(|r| r.starts_with('=')))
+        words
+            .iter()
+            .any(|w| w == flag || w.strip_prefix(*flag).is_some_and(|r| r.starts_with('=')))
     })
 }
 

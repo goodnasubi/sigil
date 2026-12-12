@@ -339,3 +339,26 @@ fn repl_goes_through_the_default_deny_path() {
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     assert!(out(&o).contains("hi"), "{}", out(&o));
 }
+
+/// Codex P1: `env -S` は引用符を外して `sigil` へ渡すので、引用付きの旗でも拒否する。
+#[test]
+fn quoted_or_escaped_flags_in_the_shebang_are_rejected_for_direct_execution() {
+    let d = Dir::new("quoted");
+    for (i, line) in [
+        format!("#!/usr/bin/env -S {SIGIL} \"--allow\" console"),
+        format!("#!/usr/bin/env -S {SIGIL} '--allow' console"),
+        format!("#!/usr/bin/env -S {SIGIL} --trust-\"base\" app.main"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let m = format!("q{i}");
+        let f = d.script(
+            &format!("{m}.sigil"),
+            &program_in(&m, line, "console", "console.log(&\"hi\");\n  return 0;"),
+        );
+        let o = direct(&d, &f);
+        assert_eq!(o.status.code(), Some(2), "{line}: {}", err(&o));
+        assert_eq!(out(&o), "", "{line}");
+    }
+}

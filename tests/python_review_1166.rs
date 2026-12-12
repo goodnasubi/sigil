@@ -98,3 +98,43 @@ fn digest_covers_variant_order() {
     let _ = std::fs::remove_dir_all(d1);
     let _ = std::fs::remove_dir_all(d2);
 }
+
+#[test]
+fn an_err_larger_than_the_response_limit_is_a_limit_error() {
+    let Some(p) = python() else { return };
+    let fns = "fn long_err(n: Int) -> Result<Int, String>\n  intent \"t\"\n  requires none\n  ensures none\n  effects none\n{\n  if n > 10 {\n    return Err(\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\");\n  }\n  return Err(\"s\");\n}\n";
+    let dir = std::env::temp_dir().join(format!("sigil_python_1166r_err_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("app")).unwrap();
+    std::fs::write(
+        dir.join("app/main.sigil"),
+        format!("module app.main\n  targets server\n  trust none\n\n{fns}"),
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_sigil"))
+        .current_dir(&dir)
+        .args([
+            "build",
+            "--python",
+            "--response-limit",
+            "long_err=64",
+            "app/main.sigil",
+            "long_err",
+            "-o",
+            "dist/er",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let code = "import er\nS = er.Session()\nfor n in (3, 500):\n    try:\n        S.long_err(n)\n    except BaseException as e:\n        print(n, type(e).__name__, getattr(e, 'kind', ''))\nS.close()";
+    let text = py(&p, &dir.join("dist"), code);
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        ["3 SigilResultError ", "500 SigilLimitError response"]
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

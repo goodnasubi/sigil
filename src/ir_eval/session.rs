@@ -240,16 +240,32 @@ fn statement_sources(src: &str, body: &crate::ast::Block) -> Vec<String> {
         .iter()
         .map(|st| offset(st.span.line, st.span.col))
         .collect();
-    let close = offset(body.end_line, 1).unwrap_or(src.len());
+    let close_line = offset(body.end_line, 1).unwrap_or(src.len());
+    // 最後の文の終わり: 閉じ波括弧が別の行にあればその行の頭、同じ行にあればその行の最後の `}`（本体を
+    // `{ let a = 1; }` のように 1 行で書いても、後で文が増えても、同じ文が同じ文字列になるように）。
+    let last_end = |b: usize| -> usize {
+        if close_line > b {
+            return close_line;
+        }
+        let line_end = src[b..].find('\n').map_or(src.len(), |i| b + i);
+        src[b..line_end].rfind('}').map_or(line_end, |i| b + i)
+    };
     body.stmts
         .iter()
         .enumerate()
-        .map(|(i, st)| {
-            let end = starts.get(i + 1).copied().flatten().unwrap_or(close);
-            match starts[i] {
-                Some(b) if b <= end && end <= src.len() => src[b..end].trim().to_string(),
-                _ => format!("{st:?}"),
+        .map(|(i, st)| match starts[i] {
+            Some(b) => {
+                let end = starts
+                    .get(i + 1)
+                    .copied()
+                    .flatten()
+                    .unwrap_or_else(|| last_end(b));
+                match src.get(b..end) {
+                    Some(t) => t.trim().to_string(),
+                    None => format!("{st:?}"),
+                }
             }
+            None => format!("{st:?}"),
         })
         .collect()
 }

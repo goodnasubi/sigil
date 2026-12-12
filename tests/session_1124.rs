@@ -631,3 +631,20 @@ fn moving_the_lines_does_not_change_a_completed_if_or_match() {
     assert_eq!((o.ran, o.done, o.output.as_str()), (1, 3, "4\n"));
     s.finish();
 }
+
+/// 入口の本体を 1 行（`{ let a = ..; }`）で書いても、文が増えて続けられる（同じ文は同じ文字列になる）。
+#[test]
+fn a_one_line_body_can_be_extended_with_more_statements() {
+    let one_line = |stmts: &[&str]| {
+        let s = src(stmts);
+        let head = &s[..s.rfind("\n{\n").expect("本体の開き") + 1];
+        format!("{head}{{ {} }}\n", stmts.join(" "))
+    };
+    let mut s = Session::new(opts(), "main");
+    let o = s.step(&one_line(&["let a = make(1);"]));
+    assert!(o.error.is_none(), "{:?}", o.error);
+    let o = s.step(&one_line(&["let a = make(1);", "console.log(&peek(&a));"]));
+    assert!(o.error.is_none(), "{:?}", o.error);
+    assert_eq!((o.ran, o.done, o.output.as_str()), (1, 2, "1\n"));
+    s.finish();
+}

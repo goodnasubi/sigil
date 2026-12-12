@@ -14,7 +14,7 @@
 //! - 結合（`link`。モジュールを 1 つの構文木へ書き換えて結ぶ）
 //! - 結んだ全体の型検査（`check::typed_with`。結んだ標準モジュールの分も含む）
 //! - IR への変換（`lower::lower_session`）
-//! - 追記（`Program::append_over`）
+//! - 追記（`Program::append_over`。**2 入力目以降の費用**で、最初の入力では呼ばれない。1 入力目の内訳の合計には入れない）
 //! - 評価器の準備と実行など（`Session::step` 全体 − 上の段の合計。`M::build` と実行を含む。`1 + 1` の実行そのものは数マイクロ秒）
 
 use super::*;
@@ -152,8 +152,8 @@ fn one_run(src: &str, row: &mut Row) {
         + row.user_check.last().unwrap()
         + row.link.last().unwrap()
         + row.typed.last().unwrap()
-        + row.lower.last().unwrap()
-        + row.append.last().unwrap();
+        + row.lower.last().unwrap();
+    // 最初の入力ではプログラムを直接保存し、`append_over` は呼ばない（`ir_eval/session.rs` の `step`）ので、追記は引かない。
     row.rest.push(first - sum);
 }
 
@@ -173,7 +173,7 @@ fn phase_timing_1141() {
     let handle = std::thread::Builder::new()
         .stack_size(512 * 1024 * 1024)
         .spawn(move || {
-            println!("| 関数の文の数 | 関数の数 | 標準の構文解析 | 標準の検査 | 利用者の検査 | 結合 | 全体の型検査 | IR への変換 | 追記 | 準備と実行など | 1 入力目（全体） | 2 入力目（全体） | `link_sources` 全体 |");
+            println!("| 関数の文の数 | 関数の数 | 標準の構文解析 | 標準の検査 | 利用者の検査 | 結合 | 全体の型検査 | IR への変換 | 追記（2 入力目以降） | 準備と実行など（1 入力目） | 1 入力目（全体） | 2 入力目（全体） | `link_sources` 全体 |");
             println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
             for &stmts in &sizes {
                 for &count in &counts {

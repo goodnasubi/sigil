@@ -380,14 +380,22 @@ jobs:
           cargo test --test ide_container_1024 -- --ignored --nocapture
 
   # 全量ジョブ。マージキューと main への push で実行する（Pull Request ではスキップ＝必須チェックでは成功扱い）。
-  # ジョブ名 test は、必須チェック名を変えずに済むよう現行のまま維持する。
+  # 必須チェック名 test は、下の集約ジョブ test が引き継ぐ。
   # マージキューではグループ全体の差分にコードの変更が無ければスキップする（検出に失敗したら実行する）。
-  test:
+  # 全量のテストを nextest の partition（--partition count:N/4）で 4 分割して並列に走らせる（Issue #1198 の短縮候補 1）。
+  # 分割前は 1 ジョブで約 56 分（nextest）だった。分割しても検査の範囲は変わらない: 全テストはどれか 1 つの分割で必ず走る。
+  # 必須チェックの名前 `test` は、下の集約ジョブが引き継ぐ（分割のどれかが失敗・取り消し・スキップされたら `test` も失敗する）。
+  # fmt・clippy・doc テスト・Docker 互換性テスト・キャッシュの保存は、重複を避けて分割 1 だけが行う。
+  test-shard:
     needs: changes
     if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-latest
-    # 暴走の打ち切り。通常は約 1 時間（Issue #1150、#1147 の監査）。
+    # 暴走の打ち切り。分割前は通常約 1 時間だった（Issue #1150、#1147 の監査）。分割後は 1 分割あたり 1/4 程度の見込み。
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
@@ -420,9 +428,11 @@ jobs:
             cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.rustc }}-
 
       - name: fmt
+        if: ${{ matrix.shard == 1 }}
         run: cargo fmt --check
 
       - name: clippy
+        if: ${{ matrix.shard == 1 }}
         run: cargo clippy --all-targets -- -D warnings
 
       - name: cargo-nextest の導入
@@ -436,35 +446,37 @@ jobs:
         id: nextest
         run: |
           rm -f "${CARGO_TARGET_DIR:-target}"/tmp/native-report-*.tsv
-          cargo nextest run --no-fail-fast
+          cargo nextest run --no-fail-fast --partition count:${{ matrix.shard }}/4
 
       # nextest の結果（JUnit XML。.config/nextest.toml の profile.default.junit）。flaky の観測に使う。
       - name: nextest の結果を保存（JUnit）
         if: ${{ !cancelled() && steps.nextest.conclusion != 'skipped' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: nextest-junit
+          name: nextest-junit-${{ matrix.shard }}
           path: target/nextest/default/junit.xml
           if-no-files-found: warn
           retention-days: 30
 
       - name: test（doc）
-        if: ${{ !cancelled() && steps.nextest.conclusion != 'skipped' }}
+        if: ${{ !cancelled() && steps.nextest.conclusion != 'skipped' && matrix.shard == 1 }}
         run: cargo test --doc
 
-      - name: ネイティブの突き合わせ件数（飛ばしの上限を検査）
+      # ネイティブの突き合わせの記録（分割ごとの一部）。件数の検査は全分割の記録を集めて集約ジョブが行う。
+      - name: ネイティブの突き合わせの記録を保存
         if: ${{ !cancelled() && steps.nextest.conclusion != 'skipped' }}
-        run: scripts/native-report.sh
-        env:
-          SIGIL_NATIVE_MAX_SKIP: "9"
-          # キャッシュの古い記録を除いた run 43412110137 の実測は 803 件。
-          SIGIL_NATIVE_MIN_CHECKED: "800"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-report-${{ matrix.shard }}
+          path: target/tmp/native-report-*.tsv
+          if-no-files-found: warn
+          retention-days: 7
 
       # Docker 互換性の確認（ADR 0035 の 6-2e、Issue #475）。対象テストは docker が要るため
       # 通常のテストでは #[ignore] されていて、CI（ubuntu-latest には docker がある）でのみ明示実行する。
       # 他の検査の結果を先に出すため、ジョブの最後に置く。
       - name: Docker 互換性テスト（scratch コンテナで実行）
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.shard == 1 }}
         run: |
           docker --version
           cargo test --test m5_native -- --ignored runs_in_scratch_container
@@ -472,7 +484,7 @@ jobs:
 
       # main への push のときだけ保存する。同じキーが既にあれば保存されない（Cargo.lock かツールチェーンが変わると新しいキーになる）。
       - name: キャッシュの保存
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && matrix.shard == 1 && github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
         with:
           path: |
@@ -480,3 +492,46 @@ jobs:
             ~/.cargo/git
             target
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.rustc }}-${{ hashFiles('Cargo.lock') }}
+
+  # 必須チェック `test` の集約（Issue #1198）。分割した全テストの結果と、ネイティブの突き合わせ件数（全分割の合計）を検査する。
+  # 分割のどれかが成功以外（失敗・取り消し・スキップ）なら失敗にする。`test-shard` 自体が実行条件を満たさないとき
+  # （PR・コードの変更なし）は、このジョブも同じ条件でスキップされ、必須チェックでは成功扱いになる（分割前と同じ）。
+  test:
+    needs: [changes, test-shard]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: 分割したテストの結果を確かめる
+        env:
+          SHARDS_RESULT: ${{ needs.test-shard.result }}
+        run: |
+          echo "test-shard の結果: $SHARDS_RESULT"
+          test "$SHARDS_RESULT" = "success"
+
+      - name: ネイティブの突き合わせの記録を集める
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: native-report-*
+          path: shards
+
+      # 記録のファイル名は「テスト名-プロセス ID」で、分割をまたぐと重なりうる。分割の名前を前に付けて集める（上書きで記録を失わないため）。
+      - name: 記録を 1 か所に集める
+        run: |
+          set -eu
+          mkdir -p target/tmp
+          for f in shards/*/native-report-*.tsv; do
+            [ -e "$f" ] || continue
+            shard="$(basename "$(dirname "$f")")"
+            cp "$f" "target/tmp/native-report-${shard}-$(basename "$f")"
+          done
+          ls target/tmp | wc -l
+
+      - name: ネイティブの突き合わせ件数（飛ばしの上限を検査）
+        run: scripts/native-report.sh
+        env:
+          SIGIL_NATIVE_MAX_SKIP: "9"
+          # キャッシュの古い記録を除いた run 43412110137 の実測は 803 件。
+          SIGIL_NATIVE_MIN_CHECKED: "800"

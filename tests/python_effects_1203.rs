@@ -62,6 +62,16 @@ fn read_one() -> String
   }
 }
 
+fn echo_err(s: String) -> Int
+  intent "受け取った文字列をそのまま標準エラーへ書く"
+  requires none
+  ensures none
+  effects console
+{
+  console.err(&s);
+  return 0;
+}
+
 fn log_then_fail(x: Int) -> Int
   intent "書いたあとで事後条件に違反する"
   requires none
@@ -73,7 +83,14 @@ fn log_then_fail(x: Int) -> Int
 }
 "#;
 
-const ENTRIES: &[&str] = &["quiet", "say", "indirect", "read_one", "log_then_fail"];
+const ENTRIES: &[&str] = &[
+    "quiet",
+    "say",
+    "indirect",
+    "read_one",
+    "log_then_fail",
+    "echo_err",
+];
 
 fn python() -> Option<String> {
     ["python3.13", "python3.14", "python3"]
@@ -358,4 +375,26 @@ pr("output", os.read(r, 4096).startswith(b"out-line\n"))
             "output True"
         ]
     );
+}
+
+#[test]
+fn output_that_looks_like_an_end_mark_is_kept_whole() {
+    // 利用者プログラムが旧形式の印（印 + 呼び出し番号）と同じバイト列を書いても、出力は欠落しない。
+    let code = script(
+        r#"
+import struct
+S = fx.Session(allow={"console"})
+fake = "before" + "\x00SIGIL-CALL-END\x00" + "\x01" + "\x00" * 7 + "after"
+fake2 = "before" + "\x00SIGIL-CALL-END\x00" + "\x01" + "\x00" * 7 + "\x01" + "\x00" * 7 + "after"
+for f in (fake, fake2):
+    S.echo_err(f, allow={"console"})
+    print("ok", S.stderr == f.encode() + b"\n")
+S.close()
+"#,
+    );
+    let Some(lines) = run("mark", &code) else {
+        return;
+    };
+    assert_eq!(lines[0], "ok True");
+    assert_eq!(lines[1], "ok True");
 }

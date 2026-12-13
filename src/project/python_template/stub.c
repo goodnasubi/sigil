@@ -79,11 +79,12 @@ static void wr64(uint8_t *p, uint64_t v) {
 }
 
 /* 1 回の呼び出しが終わったことを、取り込み側へ知らせる印（標準出力・標準エラーの両方へ書く）。 */
-#define MARK_LEN 24
+#define MARK_LEN 32
 static void write_mark(int fd, uint64_t seq) {
     uint8_t m[MARK_LEN];
     memcpy(m, "\0SIGIL-CALL-END\0", 16);
-    wr64(m + 16, seq);
+    wr64(m + 16, session);
+    wr64(m + 24, seq);
     size_t done = 0;
     while (done < MARK_LEN) {
         ssize_t n = write(fd, m + done, MARK_LEN - done);

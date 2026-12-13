@@ -43,7 +43,7 @@ _FAIL_REFERENCE = 7
 _PERMISSIONS = {"console": 1}
 # 呼び出しの終わりに子が標準出力・標準エラーへ書く区切りの印（NUL, 名前, NUL, 呼び出し番号）。
 _MARK = b"\x00SIGIL-CALL-END\x00"
-_MARK_LEN = len(_MARK) + 8
+_MARK_LEN = len(_MARK) + 16  # 印 + セッション番号 u64 + 呼び出し番号 u64
 # 1 回の呼び出しで残す出力の上限。超えた分は読み捨てる（子を止めないため）。
 _CAPTURE_MAX = 1 << 26
 _I64_MIN = -(1 << 63)
@@ -293,8 +293,11 @@ def _permission_mask(allow, what):
 class _Capture:
     """子の標準出力または標準エラーを、別スレッドで読み続けて呼び出しごとに切り分ける。"""
 
-    def __init__(self, fd):
+    def __init__(self, fd, session):
         self._fd = fd
+        # セッション番号は親が乱数で決め、子の中の利用者プログラムからは読めない。
+        # 出力が同じ印の並びを書いても、これと一致しなければ通常の出力として残す。
+        self._tag = _MARK + struct.pack("<Q", session)
         self._cond = threading.Condition()
         self._pending = bytearray()
         self._done = {}
@@ -316,10 +319,10 @@ class _Capture:
                     return
                 self._pending += chunk
                 while True:
-                    at = self._pending.find(_MARK, max(0, scanned - _MARK_LEN))
+                    at = self._pending.find(self._tag, max(0, scanned - _MARK_LEN))
                     if at < 0 or at + _MARK_LEN > len(self._pending):
                         break
-                    (seq,) = struct.unpack("<Q", self._pending[at + len(_MARK) : at + _MARK_LEN])
+                    (seq,) = struct.unpack("<Q", self._pending[at + len(self._tag) : at + _MARK_LEN])
                     self._done[seq] = bytes(self._pending[: min(at, _CAPTURE_MAX)])
                     del self._pending[: at + _MARK_LEN]
                     scanned = 0
@@ -456,7 +459,7 @@ class Session:
         finally:
             os.close(req_r)
             os.close(resp_w)
-        self._captures = (_Capture(self._proc.stdout.fileno()), _Capture(self._proc.stderr.fileno()))
+        self._captures = (_Capture(self._proc.stdout.fileno(), self._id), _Capture(self._proc.stderr.fileno(), self._id))
         os.set_blocking(req_w, False)
         self._to_child = req_w
         self._from_child = resp_r

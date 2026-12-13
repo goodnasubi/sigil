@@ -131,7 +131,7 @@
     <div class="wrap">
       <header class="top">
         <img src="../../sigil-logo-mint.jpg" alt="Sigil のロゴ" />
-        <h1>防衛・安全保障のソフトウェア基盤に Sigil ができること<br /><span class="muted">非公式の提案（2026年12月12日時点）</span></h1>
+        <h1>防衛・安全保障のソフトウェア基盤に Sigil ができること<br /><span class="muted">非公式の提案（2026年12月13日時点）</span></h1>
       </header>
 
       <div class="notice" role="note">
@@ -147,6 +147,7 @@
           <li><strong>AI が書いたコードを人間が統制する仕組み</strong>（リスクを管理した AI 活用）</li>
           <li><strong>監査できる、依存の少ない技術基盤</strong>（防衛生産・技術基盤とサプライチェーン）</li>
         </ol>
+        <p>これに加えて、Sigil 一族には CAD ソフト <strong>Sumitsubo</strong>（墨壺）があります。AI が設計コードを書き、人間は寸法・公差・材料・干渉・製造条件・効果の仕様をレビューし、生成した部品モデルが宣言した仕様と一致しなければ通しません。保守部品の再設計や代替部品の検証、出所の証明といった、汎用製造・保守・防災に共通する作業を、仕様と検査結果の記録付きで進めるための道具です。</p>
         <p>一方、Sigil は開発中の言語であり、防衛分野の認証や運用実績はありません。下で、実装済みのことと将来像を分けて示します。</p>
       </section>
 
@@ -196,6 +197,7 @@
             <tr><td>機械可読の仕様と診断</td><td><span class="tag done">実装済み</span></td><td><code>sigil spec</code> と <code>sigil check --json</code> で仕様と検査結果を JSON で取り出せる（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0019-m6-machine-spec-and-language-server.md">ADR 0019</a>）。</td></tr>
             <tr><td>信頼できない入力の型レベル追跡</td><td><span class="tag future">将来像</span></td><td>汚染（taint）を型で追い、命令への流入を拒否する方針は決定済みだが、型としての実装はこれから（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0027-ai-era-security-design-principles.md">ADR 0027</a> 決定 1）。</td></tr>
             <tr><td>成果物への署名と出所の検証</td><td><span class="tag done">部品は実装済み</span></td><td>別リポジトリ <a href="https://github.com/goodnasubi/sigil-forge-attest">sigil-forge-attest</a> で、署名・検証の核、鍵保管と CLI、依存チェックと CI 連携、観測と検証サービス、公開前の検証の 5 段を実装済み。外部公開の可否の判断と、Sigil 本体の配布物への適用はこれから（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0076-forge-attest.md">ADR 0076</a>）。</td></tr>
+            <tr><td>CAD ソフト Sumitsubo（部品設計の仕様検査）</td><td><span class="tag done">使える状態</span></td><td>別リポジトリ <a href="https://github.com/goodnasubi/sigil-sumitsubo-line">sigil-sumitsubo-line</a>。設計仕様を正本とし、仕様チェッカ、部品モデルの生成と STEP 読み戻し照合、干渉・製造条件の検査、DXF 展開輪郭の書き出し、仕様・検査結果・生成物ハッシュへの署名と検証（sigil-forge-attest）、レビュー画面（Atelier）、複数部品のアセンブリ検査、STEP AP242 の意味的 PMI まで実装済み（段0〜5完了、段6進行中）。対象は汎用製造・保守部品・防災等の一般用途で、特定の装備品の設計実績はありません。検査できない項目は「未検証」と表示し、合格とは扱いません。</td></tr>
             <tr><td>OS・組み込み対象</td><td><span class="tag future">将来像</span></td><td>OS 本体と組み込み対象は長期計画の段階 P6 で、物理的な動作には人間の承認境界を必須にする方針（<a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0054-p6-os.md">ADR 0054</a>、ADR 0027 決定 8）。</td></tr>
           </tbody>
         </table>
@@ -231,6 +233,13 @@
           <p><strong>方針:</strong> 骨太方針2026は無人アセットの導入とデータ・AI の活用による「新しい戦い方」への適応を掲げています。</p>
           <p><strong>Sigil の位置づけ:</strong> この分野に使える実装はまだありません。Sigil の設計原則は、物理的な動作に至る能力に明示の許可と人間の承認境界を必須にする方針を持ちますが、組み込み対象の言語機能は長期計画の段階です。実証や評価の機会があれば、まず小さな非機微の周辺ソフトウェアから検討するのが現実的です。</p>
         </div>
+
+        <div class="panel">
+          <h3>3-5. 保守部品の再設計と代替部品の検証（CAD ソフト Sumitsubo）</h3>
+          <p><strong>方針:</strong> 所信表明は防衛生産基盤・技術基盤の強化を掲げ、骨太方針2026はサプライチェーンの強靱化を明記しています。長く使う装備や設備では、供給が途絶えた部品の再設計や、代替部品が元の仕様を満たすかの確認が、生産基盤の維持に直結します。</p>
+          <p><strong>Sumitsubo で今できること:</strong> 部品の寸法・公差・材料・干渉・製造条件を仕様として宣言し、AI が書いた設計コードから生成した部品モデル（STEP 等）を読み戻して、宣言と一致するか機械的に照合します。隣接部品との干渉や最小すきま、板金の最小穴径・曲げ半径といった製造条件も検査し、結果は合格・不合格・未検証に分けて機械可読な形で出します。仕様、検査結果、生成物のハッシュは署名して出所を証明できるため、「どの仕様で、どの検査を通った部品か」を後から追えます。</p>
+          <p><strong>限界:</strong> 対象は汎用製造・保守部品・防災等の一般用途であり、特定の装備品の設計実績はありません。実際に製造した現物が幾何公差の範囲内かは製造後の検査の領域で、Sumitsubo の検査範囲外です。対応する部品形状は板金ブラケット・平板・フランジ・段付きシャフトなどに限られ、自由形状の設計は未対応です。STEP AP242 の PMI は意味的 PMI のみで、図形 PMI や注記の自由文は非対応であり、他の読み手（他社 CAD 等）での解釈やアセンブリの AP242 往復までは検証できていません。製造機への直接送信は行わず、人間の承認を境界に置いています。</p>
+        </div>
       </section>
 
       <section>
@@ -239,6 +248,7 @@
           <li>Sigil は開発中の言語です。防衛・政府調達に関する認証、評価、運用実績はありません。</li>
           <li>上の「交わる所」は、公式方針の文言と Sigil の設計の対応を示したもので、政府が Sigil を求めている、または検討しているという意味ではありません。</li>
           <li>三文書の改定は検討中です。改定後の内容によって、このページの整理は変わり得ます。</li>
+          <li>Sumitsubo は一般用途の CAD ソフトです。防衛装備品の設計・製造への適用実績はなく、対応形状の限定、現物の公差や他社 CAD での PMI 解釈など未検証の範囲が残っています。</li>
         </ul>
       </section>
 
@@ -256,7 +266,7 @@
       </section>
 
       <footer>
-        <p class="muted">Sigil プロジェクト（<a href="https://github.com/goodnasubi/sigil">GitHub リポジトリ</a>）。ご意見・誤りの指摘は <a href="https://github.com/goodnasubi/sigil/issues">Issues</a> へお寄せください。最終更新: 2026年12月12日。</p>
+        <p class="muted">Sigil プロジェクト（<a href="https://github.com/goodnasubi/sigil">GitHub リポジトリ</a>）。ご意見・誤りの指摘は <a href="https://github.com/goodnasubi/sigil/issues">Issues</a> へお寄せください。最終更新: 2026年12月13日。</p>
       </footer>
     </div>
   </body>

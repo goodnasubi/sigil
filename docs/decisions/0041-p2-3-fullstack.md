@@ -3,6 +3,7 @@
 - **状態**: 承認（[PR #563](https://github.com/goodnasubi/sigil/pull/563#issuecomment-6927299114) は別系統の Codex Cloud によるレビュー承認を経てマージ。起草時の typesafe-ai 正式判定を本文に記録）
 - **日付**: 2026-11-17（JST）
 - **対象**: [Issue #561](https://github.com/goodnasubi/sigil/issues/561)、レーン E
+- **置き換え・補足された記録**: [ADR 0090](0090-ide-client-spec-view.md)（決定 2）。本文は当時の記録として直さない。有効な決定は後の ADR に従う
 
 ## 背景
 

@@ -3,6 +3,7 @@
 - **状態**: 承認（[PR #566](https://github.com/goodnasubi/sigil/pull/566#issuecomment-6930508632) は別系統の Codex Cloud によるレビュー承認を経てマージ。typesafe-ai の正式判定を本文に記録）
 - **日付**: 2026-11-17（JST）
 - **対象**: [Issue #565](https://github.com/goodnasubi/sigil/issues/565)、レーン E
+- **置き換え・補足された記録**: [ADR 0084](0084-shared-cell-nested-and-boundary.md)（対応外は生成前に拒否）。本文は当時の記録として直さない。有効な決定は後の ADR に従う
 
 ## 背景
 

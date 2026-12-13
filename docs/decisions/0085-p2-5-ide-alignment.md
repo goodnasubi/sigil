@@ -3,7 +3,8 @@
 - **状態**: 承認（typesafe-ai 正式判定済み。末尾の「正式判定の記録」を参照）
 - **日付**: 2026-12-09（JST）
 - **対象**: [Issue #993](https://github.com/goodnasubi/sigil/issues/993)、レーン E
-- **補足の対象**: [ADR 0043](0043-p2-5-ide.md)（P2-5 仕様レビュー IDE）、[ADR 0081](0081-atelier-early-use.md)（Atelier 早期利用の段階計画）、[ADR 0083](0083-atelier-phase2-workshop.md)（Atelier 第 2 フェーズ「工房化」）。いずれも本文は直さず、本 ADR で関係を確定する
+- **置き換え・補足の対象**: [ADR 0043](0043-p2-5-ide.md)（P2-5 仕様レビュー IDE）、[ADR 0081](0081-atelier-early-use.md)（Atelier 早期利用の段階計画）、[ADR 0083](0083-atelier-phase2-workshop.md)（Atelier 第 2 フェーズ「工房化」）。いずれも本文は直さず、本 ADR で関係を確定する
+- **置き換え・補足された記録**: [ADR 0087](0087-workshop3-design-record.md)（決定 3 の段 4 開始条件 2）、[ADR 0088](0088-process-run-operation.md)（決定 4 の H4a）、[ADR 0090](0090-ide-client-spec-view.md)（決定 4 の H4b）、[ADR 0091](0091-ide-spec-diff.md)（決定 4 の H4c）、[ADR 0092](0092-ide-verification-view.md)（決定 4 の H4d）、[ADR 0093](0093-ide-cli-docker.md)（決定 4 の H4e）、[ADR 0094](0094-contract-prover-adoption.md)（決定 3・H1）。本文は当時の記録として直さない。有効な決定は後の ADR に従う
 
 ## 背景
 

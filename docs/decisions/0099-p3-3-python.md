@@ -1,6 +1,6 @@
 # 0099: P3-3 Python からの呼び出し
 
-- **状態**: 提案（[Issue #1157](https://github.com/goodnasubi/sigil/issues/1157)、2026-12-12）。7 点とも本案で決定。保留なし。実装はマージ後の別 Issue で行う。
+- **状態**: 承認（[Issue #1157](https://github.com/goodnasubi/sigil/issues/1157)、[PR #1159](https://github.com/goodnasubi/sigil/pull/1159)、2026-12-12）。7 点とも本案で決定。保留なし。実装はマージ後の別 Issue で行う。
 
 ## 背景と暫定案
 

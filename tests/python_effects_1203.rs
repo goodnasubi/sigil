@@ -398,3 +398,36 @@ S.close()
     assert_eq!(lines[0], "ok True");
     assert_eq!(lines[1], "ok True");
 }
+
+#[test]
+fn output_over_the_cap_keeps_the_head_and_drops_the_rest() {
+    // 1 回の出力が上限（64 MiB）を超えたら、先頭を保持し、超えた後続だけを捨てる。
+    let code = script(
+        r#"
+import os, struct, threading
+r, w = os.pipe()
+cap = fx._Capture(r, 5)
+mark = fx._MARK + struct.pack("<Q", 5) + struct.pack("<Q", 1)
+def feed():
+    big = b"A" * (1 << 20)
+    for _ in range(64):
+        view = memoryview(big)
+        while view:
+            view = view[os.write(w, view):]
+    for blob in (b"B" * (1 << 20), mark):
+        view = memoryview(blob)
+        while view:
+            view = view[os.write(w, view):]
+    os.close(w)
+t = threading.Thread(target=feed)
+t.start()
+out = cap.take(1, 60)
+t.join()
+print("len", len(out), "head", out[:4], "tail", out[-4:], "allA", out.count(b"A") == len(out))
+"#,
+    );
+    let Some(lines) = run("cap", &code) else {
+        return;
+    };
+    assert_eq!(lines[0], "len 67108864 head b'AAAA' tail b'AAAA' allA True");
+}

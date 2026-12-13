@@ -300,13 +300,20 @@ class _Capture:
         self._tag = _MARK + struct.pack("<Q", session)
         self._cond = threading.Condition()
         self._pending = bytearray()
+        self._carry = b""
         self._done = {}
         self._eof = False
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
+    def _keep(self, data):
+        """今回の呼び出しの出力として先頭から上限までを保存し、それを超えた分は読み捨てる。"""
+        room = _CAPTURE_MAX - len(self._pending)
+        if room > 0:
+            self._pending += data[:room]
+
     def _run(self):
-        scanned = 0
+        carry = b""  # 印の途中かもしれない末尾（まだ保存しない）
         while True:
             try:
                 chunk = os.read(self._fd, 65536)
@@ -314,22 +321,25 @@ class _Capture:
                 chunk = b""
             with self._cond:
                 if not chunk:
+                    self._carry = carry
                     self._eof = True
                     self._cond.notify_all()
                     return
-                self._pending += chunk
+                data = carry + chunk
                 while True:
-                    at = self._pending.find(self._tag, max(0, scanned - _MARK_LEN))
-                    if at < 0 or at + _MARK_LEN > len(self._pending):
+                    at = data.find(self._tag)
+                    if at < 0 or at + _MARK_LEN > len(data):
                         break
-                    (seq,) = struct.unpack("<Q", self._pending[at + len(self._tag) : at + _MARK_LEN])
-                    self._done[seq] = bytes(self._pending[: min(at, _CAPTURE_MAX)])
-                    del self._pending[: at + _MARK_LEN]
-                    scanned = 0
+                    (seq,) = struct.unpack("<Q", data[at + len(self._tag) : at + _MARK_LEN])
+                    self._keep(data[:at])
+                    self._done[seq] = bytes(self._pending)
+                    self._pending.clear()
+                    data = data[at + _MARK_LEN :]
                     self._cond.notify_all()
-                if len(self._pending) > _CAPTURE_MAX + _MARK_LEN:
-                    del self._pending[: len(self._pending) - _CAPTURE_MAX - _MARK_LEN]
-                scanned = len(self._pending)
+                keep = max(0, len(data) - (_MARK_LEN - 1))
+                self._keep(data[:keep])
+                carry = data[keep:]
+                self._carry = carry
 
     def take(self, seq, timeout):
         """呼び出し番号 seq の出力を取り出す。印が来なければ（子が消えたなど）届いている分を返す。"""
@@ -342,7 +352,7 @@ class _Capture:
                 self._cond.wait(left)
             if seq in self._done:
                 return self._done.pop(seq)
-            data = bytes(self._pending[:_CAPTURE_MAX])
+            data = bytes((self._pending + self._carry)[:_CAPTURE_MAX])
             self._pending.clear()
             return data
 

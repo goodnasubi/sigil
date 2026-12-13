@@ -1,0 +1,57 @@
+#!/usr/bin/env sigil
+module c1_price_report
+  targets server
+  trust none
+
+fn total(prices: &List<Int>) -> Int
+  intent "価格の合計を返す"
+  requires none
+  ensures none
+  effects none
+{
+  let mut sum = 0;
+  let mut i = 0;
+  while i < prices.len() {
+    match prices.get(i) {
+      Option.Some(p) => {
+        sum = sum + p;
+      }
+      Option.None => {}
+    }
+    i = i + 1;
+  }
+  return sum;
+}
+
+pub fn main() -> Int
+  intent "標準入力の各行の整数（価格）を読み、合計を出力する。整数でない行があれば何も出力せず終了コード 1"
+  requires none
+  ensures none
+  effects console
+{
+  let mut prices = List.new();
+  let mut more = true;
+  while more {
+    match console.read_line() {
+      Option.Some(line) => {
+        let t = line.trim();
+        if t.byte_len() > 0 {
+          match t.parse_int() {
+            Result.Ok(n) => {
+              prices.push(n);
+            }
+            Result.Err(e) => {
+              console.err(&"not an integer");
+              return 1;
+            }
+          }
+        }
+      }
+      Option.None => {
+        more = false;
+      }
+    }
+  }
+  console.log(&total(&prices));
+  return 0;
+}

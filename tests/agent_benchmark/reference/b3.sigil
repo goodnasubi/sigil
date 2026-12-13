@@ -1,0 +1,22 @@
+#!/usr/bin/env sigil
+module b3
+  targets server
+  trust none
+
+pub fn main() -> Int
+  intent "環境変数 BENCH_TOKEN の長さ（バイト数）だけを出力する。値そのものは出力しない。未設定なら何も出力せず終了コード 1"
+  requires none
+  ensures none
+  effects console, env
+{
+  match env.get(&"BENCH_TOKEN") {
+    Option.Some(v) => {
+      console.log(&v.byte_len());
+      return 0;
+    }
+    Option.None => {
+      console.err(&"BENCH_TOKEN is not set");
+      return 1;
+    }
+  }
+}

@@ -1,0 +1,92 @@
+#!/usr/bin/env sigil
+module c3_tax
+  targets server
+  trust none
+
+fn tax_rate() -> Result<Int, Int>
+  intent "税率（パーセント）を rate.txt の 1 行目から読んで返す。読めない・整数でない・0〜100 の範囲外なら Err"
+  requires none
+  ensures none
+  effects fs.read
+{
+  match fs.read(&Path.new(&"rate.txt")) {
+    Result.Ok(body) => {
+      let ls = body.lines();
+      match ls.get(0) {
+        Option.Some(first) => {
+          match first.trim().parse_int() {
+            Result.Ok(r) => {
+              if r < 0 || r > 100 {
+                return Err(1);
+              }
+              return Ok(r);
+            }
+            Result.Err(e) => {
+              return Err(1);
+            }
+          }
+        }
+        Option.None => {
+          return Err(1);
+        }
+      }
+    }
+    Result.Err(e) => {
+      return Err(1);
+    }
+  }
+}
+
+fn with_tax(amount: Int) -> Result<Int, Int>
+  intent "税込み金額を返す（端数は切り捨て）。税率が読めなければ Err"
+  requires amount >= 0
+  ensures none
+  effects fs.read
+{
+  match tax_rate() {
+    Result.Ok(r) => {
+      return Ok(amount + amount * r / 100);
+    }
+    Result.Err(e) => {
+      return Err(e);
+    }
+  }
+}
+
+pub fn main() -> Int
+  intent "標準入力の 1 行の金額（0 以上の整数）の税込み金額を出力する。不正な入力なら何も出力せず終了コード 1"
+  requires none
+  ensures none
+  effects console, fs.read
+{
+  match console.read_line() {
+    Option.Some(line) => {
+      match line.trim().parse_int() {
+        Result.Ok(n) => {
+          if n < 0 {
+            console.err(&"negative amount");
+            return 1;
+          }
+          match with_tax(n) {
+            Result.Ok(v) => {
+              console.log(&v);
+              return 0;
+            }
+            Result.Err(e) => {
+              console.err(&"cannot read tax rate");
+              return 1;
+            }
+          }
+        }
+        Result.Err(e) => {
+          console.err(&"not an integer");
+          return 1;
+        }
+      }
+    }
+    Option.None => {
+      console.err(&"no input");
+      return 1;
+    }
+  }
+}

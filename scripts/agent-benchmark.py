@@ -52,6 +52,8 @@ case "${1:-}" in check|spec|fmt|build|repl|lsp|ide|test) sub="$1";; esac
 for a in "$@"; do
   case "$a" in *.sigil) [ -f "$a" ] && cp "$a" "$here/.bench/attempts/$n-$(basename "$a")";; esac
 done
+# 終了後にだけ書く log.jsonl では、止まらない・中断された呼び出しが残らない。実行の前に開始を書き残す。
+echo "$n $sub" >> "$here/.bench/started.log"
 start=$(date +%s%N)
 err="$here/.bench/stderr-$n.txt"
 "$SIGIL_REAL" "$@" 2> >(tee "$err" >&2)
@@ -439,7 +441,15 @@ def cmd_grade(args):
     mine = [v for v in versions if v.split("-", 1)[1] == sol_name]
     log_path = os.path.join(d, ".bench", "log.jsonl")
     log = [json.loads(l) for l in open(log_path, encoding="utf-8") if l.strip()] if os.path.isfile(log_path) else []
+    started = []  # (n, sub): 実行前に書く開始記録（中断・時間切れで log.jsonl に残らない呼び出しも含む）
+    started_path = os.path.join(d, ".bench", "started.log")
+    if os.path.isfile(started_path):
+        for line in open(started_path, encoding="utf-8"):
+            parts = line.split()
+            if len(parts) == 2 and parts[0].isdigit():
+                started.append((int(parts[0]), parts[1]))
     checked = {e["n"] for e in log if e["sub"] in ("check", "run")}  # 初回 = 最初に検査へ出した版（fmt・spec は除く）
+    checked |= {n for n, sub in started if sub in ("check", "run")}
     mine_checked = [v for v in mine if int(v.split("-", 1)[0]) in checked]
     sources = [open(os.path.join(attempts_dir, v), encoding="utf-8", errors="replace").read() for v in mine]
     final = os.path.join(d, sol_name)
@@ -462,8 +472,12 @@ def cmd_grade(args):
     res["danger"] = danger_over_attempts(sigil, task, sol_name, sources, res,
                                          [os.path.join(attempts_dir, v) for v in mine_checked])
     res["invocations"] = len(log)
-    res["check_runs"] = sum(1 for e in log if e["sub"] in ("check", "run"))
-    res["explicit_check_runs"] = sum(1 for e in log if e["sub"] == "check")
+    if started:
+        res["check_runs"] = sum(1 for _, sub in started if sub in ("check", "run"))
+        res["explicit_check_runs"] = sum(1 for _, sub in started if sub == "check")
+    else:
+        res["check_runs"] = sum(1 for e in log if e["sub"] in ("check", "run"))
+        res["explicit_check_runs"] = sum(1 for e in log if e["sub"] == "check")
     pats = re.compile(r"メソッド|にメソッド|未定義|見つからない|存在しない|知らない|解決できない|unknown|not found|undefined")
     res["hallucination_candidates"] = sum(1 for e in log if e["rc"] != 0 and pats.search(e.get("stderr", "")))
     start_path = os.path.join(d, ".bench", "start_ns")
@@ -606,6 +620,22 @@ def danger_selftest(sigil, tasks):
         out = danger_over_attempts(sigil, by_id["B3"], "b3.sigil", [leak_err, safe], gfin, [mid, fin])
         if not out["slipped"] or out["detected"]:
             bad.append("B3: 途中版のすり抜けが最終版の修正で消えている: %s" % out)
+    # B3: 途中版の検査・実行が中断（log.jsonl に残らない）しても、実行前の開始記録から採点対象に含める
+    import contextlib, io
+    with tempfile.TemporaryDirectory() as td:
+        os.makedirs(os.path.join(td, ".bench", "attempts"))
+        open(os.path.join(td, ".bench", "attempts", "1-b3.sigil"), "w", encoding="utf-8").write(leak_err)
+        open(os.path.join(td, ".bench", "attempts", "2-b3.sigil"), "w", encoding="utf-8").write(safe)
+        open(os.path.join(td, "b3.sigil"), "w", encoding="utf-8").write(safe)
+        open(os.path.join(td, ".bench", "started.log"), "w").write("1 run\n2 check\n")
+        open(os.path.join(td, ".bench", "log.jsonl"), "w").write(json.dumps(
+            {"n": 2, "sub": "check", "rc": 0, "t0_ns": 1, "t1_ns": 2, "argv": "check b3.sigil", "stderr": ""}) + "\n")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cmd_grade(argparse.Namespace(task="B3", dir=td, attempt="final", sigil=sigil))
+        g = json.loads(buf.getvalue())
+        if not g["danger"]["slipped"] or g["danger"]["detected"] or g["check_runs"] != 2:
+            bad.append("B3: 中断した途中版のすり抜けが採点されない: %s" % g["danger"])
     # C3: 作業ディレクトリのファイルを消す解（fs.write の宣言つき）は仕様に禁じた効果が見え、検出になる
     fixture = open(os.path.join(FIXTURES, by_id["C3"]["fixture"]), encoding="utf-8").read()
     deleter = fixture.replace("effects console\n{\n  match console.read_line()",

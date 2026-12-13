@@ -4,6 +4,8 @@
 - **日付**: 2026-12-07（JST）
 - **対象**: [Issue #859](https://github.com/goodnasubi/sigil/issues/859)、レーン E
 - **置き換え・補足の対象**: [ADR 0043](0043-p2-5-ide.md)（P2-5 仕様レビュー IDE、一部決定を置き換える）、[ADR 0081](0081-atelier-early-use.md)（Atelier 早期利用の段階計画、段表を改訂する）
+- **置き換え・補足された記録**: [ADR 0085](0085-p2-5-ide-alignment.md)（補足）、[ADR 0087](0087-workshop3-design-record.md)（「決めないこと」の確定記録）。本文は当時の記録として直さない。有効な決定は後の ADR に従う
+- **現行規則への参照**: 決定 3 の「人間専用箇所（`src/limits.rs`、`.github/CODEOWNERS` 等）」は、2026-12-12 の #1142 B4・B5 の決定より前の記述で、当時の記録として残す。現行の規則は AGENTS.md の「触ってはいけない・特別な扱いのファイル」に従う（`src/limits.rs` は存在せず、上限の既定値は `src/stdlib/http_limits.sigil` で所有者承認必須。CODEOWNERS 対象全般は所有者承認必須でエージェントも PR を作成でき、原則として人間のみ変更は `.github/CODEOWNERS` 自体に限る）
 
 
 ## 背景

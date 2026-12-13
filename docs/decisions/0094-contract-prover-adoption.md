@@ -3,7 +3,7 @@
 - **状態**: 承認（typesafe-ai 正式判定は 2026-12-10 に実施済みで、6 問すべて暫定案と一致。判定対象外だった決定 5 と「空虚な証明」の扱いは、別系統のレビュー承認を経た実装で採用を確認。根拠は末尾に記録）
 - **日付**: 2026-12-10（JST）
 - **対象**: [Issue #1040](https://github.com/goodnasubi/sigil/issues/1040)、レーン E
-- **補足の対象**: [ADR 0006](0006-p0-scope-and-bootstrap.md) 決定 5（契約は実行時検査。静的検査は後で加える）、[ADR 0011](0011-type-system-scope.md) 決定 8（篩型の静的証明は見送り）、[ADR 0043](0043-p2-5-ide.md) 決定 1・3（画面 3 の状態の語彙）、[ADR 0085](0085-p2-5-ide-alignment.md) 決定 3・H1、[ADR 0092](0092-ide-verification-view.md)（H4d の検査の単位）
+- **置き換え・補足の対象**: [ADR 0006](0006-p0-scope-and-bootstrap.md) 決定 5（契約は実行時検査。静的検査は後で加える）、[ADR 0011](0011-type-system-scope.md) 決定 8（篩型の静的証明は見送り）、[ADR 0043](0043-p2-5-ide.md) 決定 1・3（画面 3 の状態の語彙）、[ADR 0085](0085-p2-5-ide-alignment.md) 決定 3・H1、[ADR 0092](0092-ide-verification-view.md)（H4d の検査の単位）
 - **決めないこと**: 証明器本体・`src/check_status.rs`・IDE 画面 3 の実装、契約の言語の拡張（ループ不変条件・量化子）、停止性の証明、篩型の条件の静的証明、外部ソルバーの採用（段 6 の別 ADR）、`src/limits.rs`・`.github/CODEOWNERS`・`Cargo.toml` の変更。
 
 ## 背景

@@ -3,7 +3,8 @@
 - **状態**: 承認（実装は同じ PR に入っている。下の「判断の出どころ」を参照）
 - **日付**: 2026-12-10（JST）
 - **対象**: [Issue #1020](https://github.com/goodnasubi/sigil/issues/1020)（H4c）、レーン E
-- **補足の対象**: [ADR 0043](0043-p2-5-ide.md) 決定 1（画面 2）・決定 2（スナップショットと `SpecDiff`）・「実装前に確定すること」2（同一性規則）、[ADR 0085](0085-p2-5-ide-alignment.md) 決定 4（H4c）、[ADR 0090](0090-ide-client-spec-view.md)（H4b の作法）
+- **置き換え・補足の対象**: [ADR 0043](0043-p2-5-ide.md) 決定 1（画面 2）・決定 2（スナップショットと `SpecDiff`）・「実装前に確定すること」2（同一性規則）、[ADR 0085](0085-p2-5-ide-alignment.md) 決定 4（H4c）、[ADR 0090](0090-ide-client-spec-view.md)（H4b の作法）
+- **置き換え・補足された記録**: [ADR 0092](0092-ide-verification-view.md)（H4c）。本文は当時の記録として直さない。有効な決定は後の ADR に従う
 - **決めないこと**: H4d（検証結果の表示）・H4e（`sigil ide`・IDE 用 Docker）、Atelier、Git のリポジトリ操作、モジュールの属性（`uses`・`targets`・信頼基盤）の差分。
 
 ## 判断の出どころ

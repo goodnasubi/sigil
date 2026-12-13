@@ -3,7 +3,8 @@
 - **状態**: 承認（実装は [#1023](https://github.com/goodnasubi/sigil/pull/1023) でマージ済み。[正式判定](#正式判定の記録)は H4d 初版の決定と一致）
 - **日付**: 2026-12-10（JST）
 - **対象**: [Issue #1022](https://github.com/goodnasubi/sigil/issues/1022)（H4d）、レーン E
-- **補足の対象**: [ADR 0043](0043-p2-5-ide.md) 決定 1（画面 3）・決定 3（検査・検証結果の結び付けと状態モデル）、[ADR 0085](0085-p2-5-ide-alignment.md) 決定 4（H4d）、[ADR 0090](0090-ide-client-spec-view.md)（H4b の作法）、[ADR 0091](0091-ide-spec-diff.md)（H4c）
+- **置き換え・補足の対象**: [ADR 0043](0043-p2-5-ide.md) 決定 1（画面 3）・決定 3（検査・検証結果の結び付けと状態モデル）、[ADR 0085](0085-p2-5-ide-alignment.md) 決定 4（H4d）、[ADR 0090](0090-ide-client-spec-view.md)（H4b の作法）、[ADR 0091](0091-ide-spec-diff.md)（H4c）
+- **置き換え・補足された記録**: [ADR 0094](0094-contract-prover-adoption.md)（H4d の検査の単位）。本文は当時の記録として直さない。有効な決定は後の ADR に従う
 - **決めないこと**: H4e（`sigil ide`・Docker）、Atelier、静的証明器の新設、反例探索。
 
 ## 背景

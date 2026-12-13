@@ -3,7 +3,8 @@
 - **状態**: 承認（Atelier の設計書の確定内容の写し。新しい仕様判断を含まない。末尾の「判定の記録」を参照）
 - **日付**: 2026-12-10（JST）
 - **対象**: [Issue #1003](https://github.com/goodnasubi/sigil/issues/1003)、レーン E
-- **補足の対象**: [ADR 0083](0083-atelier-phase2-workshop.md)「決めないこと」（司令塔の席のインタフェース・ガードレールの個別操作分類表・記録庫の実装方式）、[ADR 0085](0085-p2-5-ide-alignment.md) 決定 3 の段 4 開始条件 2。ADR 0083・0085 の本文は直さない
+- **置き換え・補足の対象**: [ADR 0083](0083-atelier-phase2-workshop.md)「決めないこと」（司令塔の席のインタフェース・ガードレールの個別操作分類表・記録庫の実装方式）、[ADR 0085](0085-p2-5-ide-alignment.md) 決定 3 の段 4 開始条件 2。ADR 0083・0085 の本文は直さない
+- **現行規則への参照**: 本文は `sigil-atelier-desk` 設計書の当時の確定内容の写しとして残す（#1142 B8 の方針）。ガードレール分類表の #26・#27 と現行 `AGENTS.md`（#1142 B4・B5）の関係は次のとおり扱う: (1) #26 の契約変更（`src/ast.rs`・`src/ir.rs`）と依存追加（`Cargo.toml`・`package.json`）について、現行 `AGENTS.md` は人間の承認を必須としていないが、Atelier のガードレールでは安全側の**Atelier 独自の厳しい扱い**（[ADR 0083](0083-atelier-phase2-workshop.md) 決定 3 に基づく独自境界）として「親方の所で止まる」を残す位置づけとし、根拠は現行 `AGENTS.md` ではなく Atelier 側の独自決定として解釈する。(2) #27 の `src/limits.rs` は存在せず、現行 `AGENTS.md` では上限の既定値は `src/stdlib/http_limits.sigil`（所有者承認必須）、CODEOWNERS 対象全般は「所有者承認必須」（エージェントによる PR 作成可）、原則として人間のみ変更は `.github/CODEOWNERS` 自体に限る。`sigil-atelier-desk` 側の設計書原本（`docs/workshop3-design.md`）と実装（`src/guardrail.mjs`）は、#26 の根拠欄の整理および #27 の `src/stdlib/http_limits.sigil`・CODEOWNERS 対象への更新を別途合わせる必要がある
 
 ## 背景
 

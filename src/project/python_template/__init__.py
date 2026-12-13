@@ -39,6 +39,13 @@ _FAIL_PERMISSION = 4
 _FAIL_LIMIT = 5
 _FAIL_ABORT = 6
 _FAIL_REFERENCE = 7
+# 許可（決定 5）。初版は console だけ。
+_PERMISSIONS = {"console": 1}
+# 呼び出しの終わりに子が標準出力・標準エラーへ書く区切りの印（NUL, 名前, NUL, 呼び出し番号）。
+_MARK = b"\x00SIGIL-CALL-END\x00"
+_MARK_LEN = len(_MARK) + 16  # 印 + セッション番号 u64 + 呼び出し番号 u64
+# 1 回の呼び出しで残す出力の上限。超えた分は読み捨てる（子を止めないため）。
+_CAPTURE_MAX = 1 << 26
 _I64_MIN = -(1 << 63)
 _I64_MAX = (1 << 63) - 1
 
@@ -270,6 +277,89 @@ def _decode_whole(tid, body):
     return value
 
 
+def _permission_mask(allow, what):
+    """許可の指定（名前の集合）をビット列にする。未知の名前・文字列そのものは拒否する。"""
+    if isinstance(allow, (str, bytes)) or not hasattr(allow, "__iter__"):
+        raise TypeError(f"{what} は許可の名前の集合（例: {{\"console\"}}）")
+    mask = 0
+    for name in allow:
+        bit = _PERMISSIONS.get(name) if isinstance(name, str) else None
+        if bit is None:
+            raise TypeError(f"{what}: 未知の許可 {name!r}（使えるのは {sorted(_PERMISSIONS)}）")
+        mask |= bit
+    return mask
+
+
+class _Capture:
+    """子の標準出力または標準エラーを、別スレッドで読み続けて呼び出しごとに切り分ける。"""
+
+    def __init__(self, fd, session):
+        self._fd = fd
+        # セッション番号は親が乱数で決め、子の中の利用者プログラムからは読めない。
+        # 出力が同じ印の並びを書いても、これと一致しなければ通常の出力として残す。
+        self._tag = _MARK + struct.pack("<Q", session)
+        self._cond = threading.Condition()
+        self._pending = bytearray()
+        self._carry = b""
+        self._done = {}
+        self._eof = False
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _keep(self, data):
+        """今回の呼び出しの出力として先頭から上限までを保存し、それを超えた分は読み捨てる。"""
+        room = _CAPTURE_MAX - len(self._pending)
+        if room > 0:
+            self._pending += data[:room]
+
+    def _run(self):
+        carry = b""  # 印の途中かもしれない末尾（まだ保存しない）
+        while True:
+            try:
+                chunk = os.read(self._fd, 65536)
+            except OSError:
+                chunk = b""
+            with self._cond:
+                if not chunk:
+                    self._carry = carry
+                    self._eof = True
+                    self._cond.notify_all()
+                    return
+                data = carry + chunk
+                while True:
+                    at = data.find(self._tag)
+                    if at < 0 or at + _MARK_LEN > len(data):
+                        break
+                    (seq,) = struct.unpack("<Q", data[at + len(self._tag) : at + _MARK_LEN])
+                    self._keep(data[:at])
+                    self._done[seq] = bytes(self._pending)
+                    self._pending.clear()
+                    data = data[at + _MARK_LEN :]
+                    self._cond.notify_all()
+                keep = max(0, len(data) - (_MARK_LEN - 1))
+                self._keep(data[:keep])
+                carry = data[keep:]
+                self._carry = carry
+
+    def take(self, seq, timeout):
+        """呼び出し番号 seq の出力を取り出す。印が来なければ（子が消えたなど）届いている分を返す。"""
+        end = time.monotonic() + timeout
+        with self._cond:
+            while seq not in self._done and not self._eof:
+                left = end - time.monotonic()
+                if left <= 0:
+                    break
+                self._cond.wait(left)
+            if seq in self._done:
+                return self._done.pop(seq)
+            data = bytes((self._pending + self._carry)[:_CAPTURE_MAX])
+            self._pending.clear()
+            return data
+
+    def join(self):
+        self._thread.join(timeout=2.0)
+
+
 class Handle:
     """子の台帳にある値への取っ手。`to_python()` で全体を複製し、`close()` で解放する。"""
 
@@ -305,7 +395,8 @@ class Handle:
 class Session:
     """子プロセスを一つ持つセッション。同時に一要求だけを扱う（複数スレッドからの呼び出しは直列化する）。"""
 
-    def __init__(self, *, deadline=_DEFAULT_DEADLINE):
+    def __init__(self, *, deadline=_DEFAULT_DEADLINE, allow=()):
+        self._ceiling = _permission_mask(allow, "Session(allow=...)")
         if isinstance(deadline, bool) or not isinstance(deadline, (int, float)):
             raise TypeError("deadline は秒数（数値）")
         if not 0 < deadline < float("inf"):
@@ -319,9 +410,13 @@ class Session:
         self._id = int.from_bytes(os.urandom(8), "little") or 1
         self._handles = {}
         self._end_live = None
+        self._calls = 0
+        self._stdout = b""
+        self._stderr = b""
+        self._captures = ()
         self._spawn()
         try:
-            self._request(_OP_START, struct.pack("<Q", self._id))
+            self._request(_OP_START, struct.pack("<QQ", self._id, self._ceiling))
         except BaseException:
             self.close()
             raise
@@ -340,6 +435,16 @@ class Session:
             pass
 
     @property
+    def stdout(self):
+        """直近の呼び出しが標準出力へ書いた bytes（失敗した呼び出しの分も含む）。"""
+        return self._stdout
+
+    @property
+    def stderr(self):
+        """直近の呼び出しが標準エラーへ書いた bytes（失敗した呼び出しの分も含む）。"""
+        return self._stderr
+
+    @property
     def live_handles(self):
         """この親が持つ、まだ解放していない取っ手の個数。"""
         return len(self._handles)
@@ -353,6 +458,8 @@ class Session:
             self._proc = subprocess.Popen(
                 [sys.executable, "-I", _WORKER, str(req_r), str(resp_w)],
                 stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 pass_fds=(req_r, resp_w),
             )
         except BaseException:
@@ -362,6 +469,7 @@ class Session:
         finally:
             os.close(req_r)
             os.close(resp_w)
+        self._captures = (_Capture(self._proc.stdout.fileno(), self._id), _Capture(self._proc.stderr.fileno(), self._id))
         os.set_blocking(req_w, False)
         self._to_child = req_w
         self._from_child = resp_r
@@ -385,6 +493,13 @@ class Session:
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
+            for capture in self._captures:
+                capture.join()
+            for stream in (proc.stdout, proc.stderr):
+                try:
+                    stream.close()
+                except OSError:
+                    pass
         return proc
 
     def _invalidate(self):
@@ -542,12 +657,21 @@ class Session:
 
     # -- 呼び出し -----------------------------------------------------------
 
-    def _call(self, index, args):
+    def _call(self, index, args, allow=(), stdin=b""):
         name, params, ok_type, _, _ = _ENTRIES[index]
         if len(args) != len(params):
             raise TypeError(f"{name}() は引数を {len(params)} 個取る（{len(args)} 個渡された）")
+        mask = _permission_mask(allow, f"{name}(allow=...)")
+        if isinstance(stdin, (bytes, bytearray, memoryview)):
+            stdin = bytes(stdin)
+        else:
+            raise TypeError(f"{name}(stdin=...) は bytes")
         with self._lock:
-            data = bytearray(struct.pack("<IQ", index, len(params)))
+            self._stdout = self._stderr = b""
+            self._calls += 1
+            seq = self._calls
+            data = bytearray(struct.pack("<IQQQQ", index, len(params), mask, seq, len(stdin)))
+            data += stdin
             try:
                 for i, (tid, value) in enumerate(zip(params, args)):
                     if isinstance(value, Handle):
@@ -559,8 +683,25 @@ class Session:
                     data += struct.pack("<IQ", _ARG_VALUE, len(payload)) + payload
             except RecursionError:
                 raise TypeError(f"{name}(): 値の入れ子が深すぎる") from None
-            body = self._request_locked(_OP_CALL, bytes(data), None)
+            try:
+                body = self._request_locked(_OP_CALL, bytes(data), None)
+            except SigilLimitError as error:
+                if error.kind != "capacity":  # 容量不足は実行前に拒否されるので、出力も印もない
+                    self._collect(seq)
+                raise
+            except BaseException:
+                self._collect(seq)
+                raise
+            self._collect(seq)
             return self._result(name, ok_type, body)
+
+    def _collect(self, seq):
+        """今回の呼び出しの標準出力・標準エラーを取り込む（実行まで進まなかった呼び出しは空）。"""
+        if not self._captures:
+            return
+        out, err = self._captures
+        self._stdout = out.take(seq, 1.0)
+        self._stderr = err.take(seq, 1.0)
 
     def _result(self, name, ok_type, body):
         try:

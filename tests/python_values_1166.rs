@@ -604,7 +604,14 @@ print("T end", T._end_live)
 #[test]
 fn the_native_ledger_rejects_stale_released_and_foreign_keys() {
     let code = r#"
-import ctypes, hashlib, struct, rich
+import ctypes, hashlib, os, struct, rich
+# 開始すると子の標準入出力は呼び出しごとの結び直しになるので、結果の表示用に元の標準出力を退避する。
+_real = os.dup(1)
+_null = os.open(os.devnull, os.O_RDWR)
+os.dup2(_null, 1)
+os.dup2(_null, 2)
+def print(*a):
+    os.write(_real, (" ".join(map(str, a)) + "\n").encode())
 lib = ctypes.CDLL("./rich/libsigil.so")
 fn = lib.sigil_py_v1
 fn.argtypes = [ctypes.c_char_p, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_uint64, ctypes.POINTER(ctypes.c_uint64)]
@@ -620,16 +627,18 @@ def call(op, data=b"", cap=1 << 21):
 def failure(body):
     tag, kind, n = struct.unpack("<IIQ", body[:16])
     return (tag, kind, body[16 : 16 + n].split(b"\n")[1].decode())
+def hdr(f, n):
+    return struct.pack("<IQQQQ", f, n, 0, 1, 0)
 MAKE = 16
 def make(n):
-    args = struct.pack("<IQ", MAKE, 1) + struct.pack("<IQq", 1, 8, n)
+    args = hdr(MAKE, 1) + struct.pack("<IQq", 1, 8, n)
     rc, body = call(2, args)
     assert rc == 0 and struct.unpack("<I", body[:4])[0] == 3, body
     _, ty, slot, gen = struct.unpack("<IIQQ", body)
     return slot, gen
 def key(s, slot, gen):
     return struct.pack("<QQQ", s, slot, gen)
-print("start", call(1, struct.pack("<Q", 7))[0])
+print("start", call(1, struct.pack("<QQ", 7, 0))[0])
 slot, gen = make(3)
 print("copy", call(3, key(7, slot, gen))[0])
 print("foreign session", failure(call(3, key(8, slot, gen))[1]))
@@ -644,7 +653,7 @@ print("old key is stale", failure(call(3, key(7, slot, gen))[1]))
 print("new key copies", call(3, key(7, slot2, gen2))[0])
 slot3, gen3 = make(2)
 print("end", struct.unpack("<IQ", call(5)[1]))
-print("after end", failure(call(2, struct.pack("<IQ", 0, 1) + struct.pack("<IQq", 1, 8, 1))[1]))
+print("after end", failure(call(2, hdr(0, 1) + struct.pack("<IQq", 1, 8, 1))[1]))
 "#;
     let Some(lines) = run("native", code) else {
         eprintln!("python3 がないので省略");

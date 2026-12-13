@@ -29,11 +29,11 @@ impl Ck {
             }
             Ty::Var(_) => self.err(
                 ErrorKind::CannotInfer,
-                format!("{what}の型が決まっていないので、呼べるか分からない"),
+                format!("{what} の型が決まっていないので、呼べるか分からない"),
             ),
             other => self.err(
                 ErrorKind::NotCallable,
-                format!("{what}は `{}` で、呼び出せない", self.sh(&other)),
+                format!("{what} は `{}` で、呼び出せない", self.sh(&other)),
             ),
         }
     }
@@ -416,7 +416,7 @@ impl Ck {
             return self.err(
                 ErrorKind::TypeMismatch,
                 format!(
-                    "{what}の受け手は `{}` だが、`{}` である",
+                    "{what} の受け手は `{}` だが、`{}` である",
                     self.sh(&selfty),
                     self.sh(rt)
                 ),
@@ -629,7 +629,7 @@ impl Ck {
             return self.err(
                 ErrorKind::ArgCount,
                 format!(
-                    "{what}の引数は {} 個だが、{} 個渡している",
+                    "{what} の引数は {} 個だが、{} 個渡している",
                     params.len(),
                     args.len()
                 ),
@@ -701,7 +701,7 @@ impl Ck {
                 return self.err(
                     self.mismatch_kind(p, &t),
                     format!(
-                        "{what}の第 {} 引数は `{}` でなければならないが、`{}` である{hint}",
+                        "{what} の第 {} 引数は `{}` でなければならないが、`{}` である{hint}",
                         i + 1,
                         self.sh(p),
                         self.sh(&t)

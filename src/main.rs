@@ -765,6 +765,17 @@ fn main() -> ExitCode {
                 }
             }
         }
+        // 使い方と版（Issue #1170）。引数がこの 1 語だけのときに限る。入口のファイルの名前は `.sigil` で終わる必要があり
+        // （ADR 0021。`help`・`--help` などは入口になれない）ので、`sigil <ファイル> [引数...]` のスクリプト実行
+        // （ADR 0096）とはぶつからない。後ろに引数があるときは従来どおりファイルとして扱う。
+        Some("--help" | "-h" | "help") if args.len() == 1 => {
+            println!("{USAGE}");
+            ExitCode::SUCCESS
+        }
+        Some("--version" | "version") if args.len() == 1 => {
+            println!("sigil {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
         // 引数が足りないサブコマンドにも従来どおり使い方を表示する。
         None | Some("parse" | "check" | "spec" | "run" | "test" | "verify") => {
             eprintln!("{USAGE}");

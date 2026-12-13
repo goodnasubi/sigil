@@ -323,7 +323,7 @@
       <header class="top">
         <div>
           <h1>Sigil リポジトリ構成図</h1>
-          <p class="intro">プログラミング言語 <strong>Sigil</strong> と、その上で動くサーバー部品の一族、<strong>全32リポジトリ</strong>の構成図です。AIに秘密を見せない実行金庫 <strong>Kura</strong>（sigil-kura-vault）と、民生防災・オフライン状況共有の <strong>Relay</strong>（sigil-relay-mesh）が新たに加わりました（KuraはK1「封筒暗号化の保管庫」が実装され開発中、RelayはADR 0001の実装順序1〜4が完了し開発中で、鍵・権限・失効情報の配布はADR 0002で確定済み）。さらに、CAD部品 <strong>Sumitsubo</strong>（sigil-sumitsubo-line）が加わりました（ADR確定済み・未実装のため計画のみ）。加えて、2Dキャラクターアニメーション部品 <strong>Karakuri</strong>（sigil-karakuri-stage、段0 ADR起草中・未実装のため計画のみ）と、3Dキャラクター・シーン制作部品 <strong>Kugutsu</strong>（sigil-kugutsu-puppet、段0 ADR確定済み・未実装のため計画のみ）が加わり、全32リポジトリになりました。各部品を選ぶと、下に詳しい説明が表示されます。</p>
+          <p class="intro">プログラミング言語 <strong>Sigil</strong> と、その上で動くサーバー部品の一族、<strong>全32リポジトリ</strong>の構成図です。AIに秘密を見せない実行金庫 <strong>Kura</strong>（sigil-kura-vault）と、民生防災・オフライン状況共有の <strong>Relay</strong>（sigil-relay-mesh）が新たに加わりました（KuraはK1「封筒暗号化の保管庫」が実装され開発中、RelayはADR 0001の実装順序1〜4が完了し開発中で、鍵・権限・失効情報の配布はADR 0002で確定済み）。さらに、CADソフト <strong>Sumitsubo</strong>（sigil-sumitsubo-line）が加わりました（段1仕様チェッカと段2生成・読み戻し照合が実装済みで開発中）。加えて、2Dキャラクターアニメーション部品 <strong>Karakuri</strong>（sigil-karakuri-stage、段0 ADR起草中・未実装のため計画のみ）と、3Dキャラクター・シーン制作部品 <strong>Kugutsu</strong>（sigil-kugutsu-puppet、段0 ADR確定済み・未実装のため計画のみ）が加わり、全32リポジトリになりました。各部品を選ぶと、下に詳しい説明が表示されます。</p>
         </div>
         <aside class="legend" aria-label="凡例">
           <h2>凡例（状態）</h2>
@@ -510,8 +510,8 @@
             </button>
             <button type="button" class="ms-row" data-id="sumitsubo">
               <span class="ms-name"><span class="mn-role">CAD Sumitsubo</span><span class="mn-repo">sigil-sumitsubo-line</span></span>
-              <span class="ms-track" style="--n:7"><span class="ms-mark plan" style="--i:4"></span></span>
-              <span class="ms-status"><span class="chip plan">計画のみ</span></span>
+              <span class="ms-track" style="--n:7"><span class="ms-mark cur" style="--i:4"></span></span>
+              <span class="ms-status"><span class="chip dev">開発中</span></span>
             </button>
             <button type="button" class="ms-row" data-id="karakuri">
               <span class="ms-name"><span class="mn-role">2Dキャラクターアニメ Karakuri</span><span class="mn-repo">sigil-karakuri-stage</span></span>
@@ -524,7 +524,7 @@
               <span class="ms-status"><span class="chip plan">計画のみ</span></span>
             </button>
           </div>
-          <p class="ms-note">Kagami は本体の段階 P7、Atelier は長期目標 G8 に置かれています。Kura と Relay は2026年12月12日に追加されました。Kura は K1「封筒暗号化の保管庫」（PR #4）と CI 雛形（PR #6）がマージ済みで開発中です。Relay は ADR 0001 の実装順序1〜4（署名付きメッセージ、永続化と同期、優先度と期限、受領証と逆方向同期）が完了し、鍵・権限・失効情報の配布は ADR 0002（PR #14）で確定済みですが、通信媒体や画面などの運用部分が未実装の開発中です。Atelier は現行版に加え、第2フェーズ「工房化」も工房段(iii-b)まで実装済みで、使える状態です。Sumitsubo は2026年12月12日に追加された CAD 部品で、ADR 確定済み・段0・未実装のため計画のみです。Karakuri（2Dキャラクターアニメーション）と Kugutsu（3Dキャラクター・シーン制作）も2026年12月12日に追加され、いずれも未実装のため計画のみです（Karakuri は段0 ADR起草中、Kugutsu は段0 ADR確定済み）。</p>
+          <p class="ms-note">Kagami は本体の段階 P7、Atelier は長期目標 G8 に置かれています。Kura と Relay は2026年12月12日に追加されました。Kura は K1「封筒暗号化の保管庫」（PR #4）と CI 雛形（PR #6）がマージ済みで開発中です。Relay は ADR 0001 の実装順序1〜4（署名付きメッセージ、永続化と同期、優先度と期限、受領証と逆方向同期）が完了し、鍵・権限・失効情報の配布は ADR 0002（PR #14）で確定済みですが、通信媒体や画面などの運用部分が未実装の開発中です。Atelier は現行版に加え、第2フェーズ「工房化」も工房段(iii-b)まで実装済みで、使える状態です。Sumitsubo は2026年12月12日に追加された CAD ソフトで、段1仕様チェッカと段2生成・読み戻し照合が実装・マージ済み、段3干渉・製造条件検査が進行中のため開発中です。Karakuri（2Dキャラクターアニメーション）と Kugutsu（3Dキャラクター・シーン制作）も2026年12月12日に追加され、いずれも未実装のため計画のみです（Karakuri は段0 ADR起草中、Kugutsu は段0 ADR確定済み）。</p>
         </div>
       </section>
 
@@ -766,10 +766,10 @@
             </div>
           </div>
           <div class="app-main">
-            <button type="button" class="node st-plan" data-id="sumitsubo" title="CAD Sumitsubo。設計仕様を正本とし、宣言と生成物が一致しなければ通さない">
+            <button type="button" class="node st-dev" data-id="sumitsubo" title="CAD Sumitsubo。設計仕様を正本とし、宣言と生成物が一致しなければ通さない">
               <span class="core-badge">新規追加</span>
-              <span class="nm">sigil-sumitsubo-line <span class="chip plan">計画のみ</span></span>
-              <span class="rl">CAD（製品名 Sumitsubo）— AIが設計コードを書き、人間は寸法・公差・材料・干渉・製造条件の仕様をレビューする。ADR確定済み・段0・未実装</span>
+              <span class="nm">sigil-sumitsubo-line <span class="chip dev">開発中</span></span>
+              <span class="rl">CADソフト（製品名 Sumitsubo）— AIが設計コードを書き、人間は寸法・公差・材料・干渉・製造条件の仕様をレビューする。段2完了・段3進行中</span>
             </button>
             <div class="app-note">
               <strong>核に絞るもの</strong>
@@ -837,7 +837,7 @@
         </details>
       </div>
 
-      <footer class="note">状態は2026年12月13日時点のものです。バックエンド部品18件は、中心の sigix を含め、開発中の sigil-kura-vault を除き、いずれも完了または使える状態の段階です（全32件の内訳は、完了16件／使える状態7件／開発中4件（sigil、sigil-os、sigil-relay-mesh、sigil-kura-vault）／計画のみ5件）。アプリケーション・ツール層の8件は、sigil-lantern-stream と sigil-agora-post が完了、sigil-mirror-pane は計画のみ（リポジトリ作成済み）、sigil-relay-mesh は ADR 0001 の実装順序1〜4が完了した開発中（鍵・権限・失効情報の配布は ADR 0002 で確定済み。通信媒体・画面などの運用部分は未実装）、sigil-atelier-desk は現行版に加え第2フェーズ「工房化」も工房段(iii-b)まで実装済みで使える状態、sigil-sumitsubo-line は ADR 確定済み・段0・未実装の計画のみ、sigil-karakuri-stage は段0 ADR起草中・未実装の計画のみ、sigil-kugutsu-puppet は段0 ADR確定済み・未実装の計画のみです（sigil-lantern-stream は計画下書き §18、sigil-agora-post は §19、sigil-anima-llm は §20、sigil-polis-os は §21 に記録済み）。</footer>
+      <footer class="note">状態は2026年12月13日時点のものです。バックエンド部品18件は、中心の sigix を含め、開発中の sigil-kura-vault を除き、いずれも完了または使える状態の段階です（全32件の内訳は、完了16件／使える状態7件／開発中5件（sigil、sigil-os、sigil-relay-mesh、sigil-kura-vault、sigil-sumitsubo-line）／計画のみ4件）。アプリケーション・ツール層の8件は、sigil-lantern-stream と sigil-agora-post が完了、sigil-mirror-pane は計画のみ（リポジトリ作成済み）、sigil-relay-mesh は ADR 0001 の実装順序1〜4が完了した開発中（鍵・権限・失効情報の配布は ADR 0002 で確定済み。通信媒体・画面などの運用部分は未実装）、sigil-atelier-desk は現行版に加え第2フェーズ「工房化」も工房段(iii-b)まで実装済みで使える状態、sigil-sumitsubo-line は段1仕様チェッカと段2生成・読み戻し照合が実装・マージ済みで、段3干渉・製造条件検査が進行中の開発中、sigil-karakuri-stage は段0 ADR起草中・未実装の計画のみ、sigil-kugutsu-puppet は段0 ADR確定済み・未実装の計画のみです（sigil-lantern-stream は計画下書き §18、sigil-agora-post は §19、sigil-anima-llm は §20、sigil-polis-os は §21 に記録済み）。</footer>
     </div>
 
     <script>
@@ -927,8 +927,8 @@
         relay: { name: "sigil-relay-mesh", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
           desc: "通信が切れても動く、災害・自治体向けの状況共有・伝達基盤です（製品名 Relay、正式表記は Sigil Relay）。平時は自治体の防災・訓練、非常時はオフライン保存と再接続時同期、署名付きメッセージ、優先度付き伝達、受領確認、監査記録を核とします。民生の防災・行政継続が主目的です。初期範囲は署名付き状況メッセージ、オフライン保存と再接続時同期、優先度と期限、受領確認の4点で、ADR 0001の実装順序1〜4としてすべて実装と検証まで完了しています。鍵・権限・失効情報の配布は ADR 0002（PR #14、2026年12月13日マージ）で確定済みです。現在は開発中で、通信媒体・画面・運用統合は未実装のため、現場でそのまま使える製品にはまだなっていません。",
           links: "伝達は <span class='mono'>sigil-herald-queue</span>、署名・検証は <span class='mono'>sigil-forge-attest</span>、時刻は <span class='mono'>sigil-hourglass-time</span> とつながる想定です。リポジトリ：<span class='mono'>goodnasubi/sigil-relay-mesh</span>。" },
-        sumitsubo: { name: "sigil-sumitsubo-line", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
-          desc: "CAD 部品です（製品名 Sumitsubo、正式表記は Sigil Sumitsubo。墨壺＝糸を張って正確な線を打つ大工道具で、『宣言した線どおりに作る』という核を表します）。AI が設計コードを書き、人間は寸法・公差・材料・干渉・製造条件・効果からなる設計仕様だけをレビューし、生成した部品モデル（STEP 等）が宣言した仕様と一致しなければ通さない形を目指します。方式は、Sigil 上のパラメトリック設計 DSL／仕様を正本とし、初期の幾何実行は交換可能な既存バックエンドに任せる B案です。対象は汎用製造・保守部品・防災等の一般用途から始めます。現在は ADR 確定済み・段0・未実装のため、計画のみです。",
+        sumitsubo: { name: "sigil-sumitsubo-line", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
+          desc: "CAD ソフトです（製品名 Sumitsubo、正式表記は Sigil Sumitsubo。墨壺＝糸を張って正確な線を打つ大工道具で、『宣言した線どおりに作る』という核を表します）。AI が設計コードを書き、人間は寸法・公差・材料・干渉・製造条件・効果からなる設計仕様だけをレビューし、生成した部品モデル（STEP 等）が宣言した仕様と一致しなければ通さない形を目指します。方式は、Sigil 上のパラメトリック設計 DSL／仕様を正本とし、初期の幾何実行は交換可能な既存バックエンドに任せる B案です。対象は汎用製造・保守部品・防災等の一般用途から始めます。段1仕様チェッカ（Sigil実装）と段2生成・読み戻し照合（build123dバックエンド、STEP/STL書き出しと読み戻し測定の公差照合）が実装・マージ済みで、段3干渉・製造条件検査が進行中のため、開発中です。",
           links: "出所証明は <span class='mono'>sigil-forge-attest</span>、仕様と検査結果のレビュー画面は <span class='mono'>sigil-atelier-desk</span> とつながる想定です。リポジトリ：<span class='mono'>goodnasubi/sigil-sumitsubo-line</span>。" },
         karakuri: { name: "sigil-karakuri-stage", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
           desc: "2Dキャラクターアニメーション基盤です（製品名 Karakuri、正式表記は Sigil Karakuri。からくり＝仕掛けで動く人形・舞台装置）。AI が動きの仕様を書き、人間はパラメータと破綻条件だけをレビューし、宣言した可動範囲で絵が崩れたら通さない形を目指します。方式は、Sigil 上の動き仕様 DSL を正本とし、実行部は交換可能なバックエンド（初期はブラウザ先行）に任せる B案です。Live2D互換はうたわず、既存形式への対応はライセンス調査後に判断します。シジが最初の実証です。現在は段0 ADR起草中・未実装のため、計画のみです。",

@@ -9,6 +9,7 @@ set -u
 task="${1:?課題ID}"; dir="${2:?試行ディレクトリ}"; model="${3:-sonnet}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 sigil="${SIGIL:-$root/target/release/sigil}"
+sigil="$(cd "$(dirname "$sigil")" && pwd)/$(basename "$sigil")"  # 試行ディレクトリへ移る前に絶対化する
 max_checks="${MAX_CHECKS:-25}"; time_limit="${TIME_LIMIT:-1200}"; max_turns="${MAX_TURNS:-60}"
 python3 "$root/scripts/agent-benchmark.py" setup "$task" "$dir" --sigil "$sigil" >/dev/null || exit 2
 export SIGIL_REAL="$sigil"

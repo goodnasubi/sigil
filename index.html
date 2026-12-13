@@ -444,7 +444,7 @@ footer p{max-width:46em;line-height:1.9}
       <p>評価や導入の判断に効くものを挙げます。詳しい根拠は <a href="docs/trust/">信頼性とガバナンス</a> にあります。</p>
     </div>
     <ul class="limits">
-      <li><strong>リリースはまだありません</strong><span>版番号の付いた配布物・タグ・SBOM・署名付き成果物はなく、ソースからビルドして使います。</span></li>
+      <li><strong>リリースはまだありません</strong><span>版番号の付いた配布物・タグ・配布物に付く SBOM・署名付き成果物はなく、ソースからビルドして使います（<code>Cargo.lock</code> から部品表を生成する手順は docs/sbom.md）。</span></li>
       <li><strong>ネイティブ出力は Linux x86-64 だけ</strong><span><code>sigil build</code> のネイティブコードはこの環境向けのみです。</span></li>
       <li><strong>契約の静的証明は一部だけ</strong><span>効果のない関数の整数・真偽値の式など限られた部分集合です。それ以外は実行時の検査です。</span></li>
       <li><strong><code>sigil run</code> は既定拒否の外</strong><span>実行時の効果の許可の検査がなく、既定拒否は効きません。既定拒否を広げる作業は別に計画されています。</span></li>

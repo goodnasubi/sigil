@@ -339,7 +339,7 @@
         <h3>3.4 無いもの</h3>
         <ul>
           <li>リリースとタグは 0 件で、版番号の付いた配布物はありません。利用するにはソースからビルドします。</li>
-          <li>SBOM（ソフトウェア部品表）、署名付きの成果物、ビルドの来歴証明はありません。署名・検証の部品 sigil-forge-attest は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0076-forge-attest.md">ADR 0076</a> で設計し、別リポジトリで実装 5 段の PR がマージ済みです（<a href="https://github.com/goodnasubi/sigil-forge-attest/pull/2">段 1</a>〜<a href="https://github.com/goodnasubi/sigil-forge-attest/pull/12">段 5</a>、2026-12-03 まで）。ただし外部公開の判断（ADR 0020 の G3）はまだで、Sigil 本体の配布物にも適用していません。</li>
+          <li>リリースの配布物に付く SBOM（ソフトウェア部品表）、署名付きの成果物、ビルドの来歴証明はありません。なお <code>Cargo.lock</code> から部品表（CycloneDX 1.5）を生成する手順は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/sbom.md">docs/sbom.md</a> にあります（ライセンス・来歴は含まず、依存の全件を出す）。署名・検証の部品 sigil-forge-attest は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0076-forge-attest.md">ADR 0076</a> で設計し、別リポジトリで実装 5 段の PR がマージ済みです（<a href="https://github.com/goodnasubi/sigil-forge-attest/pull/2">段 1</a>〜<a href="https://github.com/goodnasubi/sigil-forge-attest/pull/12">段 5</a>、2026-12-03 まで）。ただし外部公開の判断（ADR 0020 の G3）はまだで、Sigil 本体の配布物にも適用していません。</li>
           <li>コンパイラ出力の再現可能ビルドを確かめた記録はありません（コンテナイメージ生成の決定性は <a href="https://github.com/goodnasubi/sigil/blob/58a62a3a64a80957c2b9f7df09bb4a17e59b0c88/docs/decisions/0035-p1-container-image-tool.md">ADR 0035</a> の試験で確かめていますが、同じ ELF を入力とした場合に限ります）。</li>
         </ul>
       </section>
@@ -403,7 +403,7 @@
               <tr><td>導入・採用実績</td><td><span class="tag no">なし</span>公表できる実績はありません</td></tr>
               <tr><td>リリース・版番号・サポート期間・保守の約束</td><td><span class="tag no">なし</span>リリースとタグは 0 件。所有者は個人 1 名</td></tr>
               <tr><td>脆弱性の報告窓口</td><td><span class="tag yes">あり</span><a href="https://github.com/goodnasubi/sigil/blob/main/SECURITY.md">SECURITY.md</a> の手順で受け付ける。GitHub の非公開の報告（private vulnerability reporting）は有効化済み。受領確認は数日以内を目安とし、修正時期は約束しない</td></tr>
-              <tr><td>SBOM・署名付き成果物・来歴証明</td><td><span class="tag no">なし</span>3.4 節</td></tr>
+              <tr><td>SBOM・署名付き成果物・来歴証明</td><td><span class="tag no">なし</span>配布物に付くものはなし。<code>Cargo.lock</code> からの生成手順だけあり（3.4 節）</td></tr>
               <tr><td>PR ごとの全量試験・マージキュー</td><td><span class="tag no">なし</span>4 章の既知の課題</td></tr>
               <tr><td>GitHub の機能によるレビュー承認の強制</td><td><span class="tag no">なし</span>1.3 節</td></tr>
               <tr><td><code>sigil run</code> での効果の許可の検査</td><td><span class="tag no">なし</span>2.5 節</td></tr>

@@ -51,7 +51,7 @@
       "inLanguage": "ja",
       "isPartOf": { "@id": "https://goodnasubi.github.io/sigil/#website" },
       "about": { "@id": "https://github.com/goodnasubi/sigil#code" },
-      "dateModified": "2026-12-12",
+      "dateModified": "2026-12-13",
       "hasPart": [
         { "@type": "WebPage", "name": "Sigil の信頼性とガバナンス", "url": "https://goodnasubi.github.io/sigil/docs/trust/" },
         { "@type": "WebPage", "name": "Sigil ロードマップ", "url": "https://goodnasubi.github.io/sigil/docs/roadmap/" },
@@ -188,10 +188,52 @@ nav.site a:hover{color:var(--ink)}
 .track p{font-size:14px;color:var(--mut);margin-top:8px;line-height:1.8}
 .later{margin-top:clamp(40px,5vw,64px);display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:16px 48px;padding-top:28px;border-top:1px solid var(--line)}
 .later h3{font-size:22px}
+.later h3 small{display:block;font-family:var(--sans);font-size:13px;font-weight:400;color:var(--mut);margin-top:10px;letter-spacing:.02em;line-height:1.8}
 .later ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}
-.later li{display:flex;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
-.later li b{font-family:var(--serif);font-weight:600;color:var(--mint);flex:none;width:2em}
+.later li{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:14px 0 14px 26px;border-bottom:1px solid var(--line);font-size:15px;position:relative}
+.later li::before{content:"";position:absolute;left:2px;top:50%;width:10px;height:10px;margin-top:-5px;border:1px solid var(--mint);transform:rotate(45deg)}
+.later li.done::before{background:var(--mint)}
+.later li.now::before{background:var(--shu);border-color:var(--shu);box-shadow:0 0 0 4px rgba(217,71,43,.18)}
+.later li.plan::before{border-color:var(--rule)}
+.later li b{font-family:var(--serif);font-weight:600;color:var(--mint)}
+.later li small{display:block;font-size:13px;color:var(--mut);line-height:1.6}
+.later li em{font-style:normal;font-size:12px;padding:1px 9px;border:1px solid var(--rule);color:var(--mut);white-space:nowrap}
+.later li.done em{border-color:var(--mint);color:var(--mint)}
+.later li.now em{border-color:var(--shu2);color:var(--shu2)}
 .later p{font-size:14px;color:var(--mut)}
+
+/* family */
+.census{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px clamp(24px,5vw,72px);align-items:center}
+.total{display:flex;align-items:baseline;gap:16px;font-family:var(--serif)}
+.total b{font-size:clamp(84px,11vw,140px);line-height:.85;font-weight:600;color:transparent;-webkit-text-stroke:1px var(--mint);text-stroke:1px var(--mint)}
+.total span{font-size:20px;letter-spacing:.04em}
+.total span small{display:block;font-family:var(--sans);font-size:13px;color:var(--mut);letter-spacing:.02em;margin-top:6px}
+.tally{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:18px 0;justify-items:center;padding:6px 0 26px;border-bottom:1px solid var(--line)}
+.tally i,.kinds i{display:block;width:13px;height:13px;border:1px solid var(--mint);transform:rotate(45deg)}
+i.k-done{background:var(--mint)}
+i.k-use{background:linear-gradient(90deg,var(--mint) 50%,transparent 50%)}
+i.k-dev{background:var(--shu);border-color:var(--shu)}
+i.k-plan{border-color:var(--rule)}
+.kinds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 20px;margin:0;padding-top:20px}
+.kinds div{display:grid;gap:6px}
+.kinds dt{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--mut)}
+.kinds i{width:10px;height:10px;flex:none}
+.kinds dd{margin:0;font-family:var(--serif);font-size:clamp(30px,3.4vw,40px);line-height:1}
+.kinds dd small{font-family:var(--sans);font-size:13px;color:var(--mut);margin-left:4px}
+.kin-h{margin-top:clamp(48px,6vw,80px);display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 20px}
+.kin-h h3{font-size:clamp(22px,2.4vw,28px)}
+.kin-h p{font-size:14px;color:var(--mut)}
+.kin{list-style:none;margin:24px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--rule)}
+.kin li{display:grid;grid-template-rows:auto auto 1fr auto;gap:10px;padding:26px 22px 26px 0;border-bottom:1px solid var(--line)}
+.kin li+li{padding-left:22px;border-left:1px solid var(--line)}
+.kin .g{font-family:var(--serif);font-size:56px;line-height:1;color:transparent;-webkit-text-stroke:1px var(--mint);text-stroke:1px var(--mint)}
+.kin h4{font-family:var(--serif);font-size:21px;font-weight:600;margin:0;letter-spacing:.03em}
+.kin h4 small{display:block;font-family:var(--sans);font-size:13px;font-weight:400;color:var(--mut);margin-top:4px;letter-spacing:0}
+.kin p{font-size:14px;color:#d9d2c5;line-height:1.8}
+.kin .st{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:12px;color:var(--mut)}
+.kin .st em{font-style:normal;padding:1px 9px;border:1px solid var(--rule)}
+.kin .st em.dev{border-color:var(--shu2);color:var(--shu2)}
+.kin .st a{color:var(--mut);font-family:var(--mono);overflow-wrap:anywhere}
 
 /* limits */
 .limits{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(24px,5vw,72px)}
@@ -227,14 +269,24 @@ footer p{max-width:46em;line-height:1.9}
 @media (max-width:900px){
   .hero .wrap{grid-template-columns:minmax(0,1fr)}
   .seal{max-width:420px;order:-1;margin-bottom:-8px}
-  .head,.contract,.start,.later{grid-template-columns:minmax(0,1fr)}
+  .head,.contract,.start,.later,.census{grid-template-columns:minmax(0,1fr)}
   .track{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:40px}
+  .kin{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kin li,.kin li+li{padding:24px 18px 24px 0;border-left:0}
+  .kin li:nth-child(even){padding-left:18px;border-left:1px solid var(--line)}
   .lines li{grid-template-columns:clamp(72px,16vw,110px) minmax(0,1fr)}
   .lines li>div:last-child{grid-column:2}
 }
 @media (max-width:600px){
   body{font-size:15px}
-  nav.site ul{gap:0 18px}
+  nav.site ul{flex-wrap:nowrap;white-space:nowrap;gap:0 clamp(10px,3.2vw,18px);font-size:clamp(12px,3.5vw,14px)}
+  nav.site .lg{display:none}
+  .tally{grid-template-columns:repeat(8,minmax(0,1fr))}
+  .kinds{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px}
+  .kin{grid-template-columns:minmax(0,1fr)}
+  .kin li,.kin li+li,.kin li:nth-child(even){grid-template-columns:64px minmax(0,1fr);grid-template-rows:none;padding:22px 0;border-left:0}
+  .kin .g{grid-row:1/4;font-size:48px}
+  .kin li>*:not(.g){grid-column:2}
   .seal{max-width:320px}
   .track{grid-template-columns:minmax(0,1fr)}
   .track li{padding:0 0 0 38px}
@@ -266,7 +318,7 @@ footer p{max-width:46em;line-height:1.9}
       <ul>
         <li><a href="docs/trust/">信頼性</a></li>
         <li><a href="docs/roadmap/">ロードマップ</a></li>
-        <li><a href="docs/defense/">防衛・安全保障</a></li>
+        <li><a href="docs/defense/" aria-label="防衛・安全保障">防衛<span class="lg">・安全保障</span></a></li>
         <li><a href="docs/en/" hreflang="en" lang="en">English</a></li>
         <li><a href="https://github.com/goodnasubi/sigil">GitHub</a></li>
       </ul>
@@ -413,8 +465,8 @@ footer p{max-width:46em;line-height:1.9}
 <section class="band stages" aria-labelledby="t-stages">
   <div class="wrap">
     <div class="head">
-      <h2 id="t-stages"><small>現在地</small>P3 を進めています。</h2>
-      <p>段階は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md">ADR 0005</a> の P0〜P7 です。2026年12月12日時点の記録に基づきます。終わる時期の見通しは書いていません。</p>
+      <h2 id="t-stages"><small>現在地</small>P3 と P6 を進めています。</h2>
+      <p>段階は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md">ADR 0005</a> の P0〜P7 です。P0〜P3 はこのリポジトリで、P4 から先は別のリポジトリで進めています。2026年12月13日時点の記録に基づきます。終わる時期の見通しは書いていません。</p>
     </div>
     <ol class="track">
       <li class="done"><div class="p">P0</div><span class="s">完了 2026-10-26</span><h3>言語の核</h3><p>コンパイラ、型・所有権・効果・契約の検査、仕様の表示、言語サーバー。</p></li>
@@ -423,17 +475,49 @@ footer p{max-width:46em;line-height:1.9}
       <li class="now"><div class="p">P3</div><span class="s">開発中</span><h3>Python の置き換えと連携</h3><p>スクリプト実行と <code>sigil repl</code> はマージ済み。Python からの呼び出しは実装中です。</p></li>
     </ol>
     <div class="later">
-      <h3>その先は、別のリポジトリで</h3>
+      <h3>P4 から先は、別のリポジトリで<small>P4・P5 は完了、P6 は進行中、P7 は計画のみです。</small></h3>
       <div>
         <ul>
-          <li><b>P4</b>データベース・リポジトリ管理</li>
-          <li><b>P5</b>コンテナ管理</li>
-          <li><b>P6</b>OS</li>
-          <li><b>P7</b>Web ブラウザ</li>
+          <li class="done"><b>P4</b><span>データベース・リポジトリ管理<small>sigil-db・sigil-git</small></span><em>完了</em></li>
+          <li class="done"><b>P5</b><span>コンテナ管理<small>sigil-container</small></span><em>完了</em></li>
+          <li class="now"><b>P6</b><span>OS<small>sigil-os。起動まわりを開発中</small></span><em>進行中</em></li>
+          <li class="plan"><b>P7</b><span>Web ブラウザ<small>sigil-mirror-pane</small></span><em>計画のみ</em></li>
         </ul>
-        <p style="margin-top:18px">DNS・TLS・WAF・時刻同期・メールなどの部品も、Sigil 一族として個別のリポジトリで開発しています。どれも置き換え対象と同じ機能の広さに達したという意味ではありません。状態は <a href="docs/roadmap/">ロードマップ</a> にまとめています。</p>
+        <p style="margin-top:18px">P4・P5 は、各リポジトリで計画した実装が済んでいます。完了は、置き換え対象と同じ機能の広さに達したという意味ではありません。詳しい状態は <a href="docs/roadmap/">ロードマップ</a> にまとめています。</p>
       </div>
     </div>
+  </div>
+</section>
+
+<section class="band" id="family" aria-labelledby="t-family">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="t-family"><small>Sigil 一族</small>言語の上に、三十二の部品。</h2>
+      <p>DNS・TLS・WAF・時刻同期・メールなどのサーバー部品と、その上で動くアプリケーションを、Sigil 一族として個別のリポジトリで開発しています。数字は 2026年12月12日時点の <a href="docs/architecture-diagram.html">構成図</a> の記録です。完了や使える状態は、置き換え対象と同じ機能の広さに達したという意味ではありません。</p>
+    </div>
+    <div class="census">
+      <p class="total"><b>32</b><span>リポジトリ<small>うち 23 が完了または使える状態</small></span></p>
+      <div>
+        <div class="tally" aria-hidden="true"><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-done"></i><i class="k-use"></i><i class="k-use"></i><i class="k-use"></i><i class="k-use"></i><i class="k-use"></i><i class="k-use"></i><i class="k-use"></i><i class="k-dev"></i><i class="k-dev"></i><i class="k-dev"></i><i class="k-dev"></i><i class="k-dev"></i><i class="k-plan"></i><i class="k-plan"></i><i class="k-plan"></i><i class="k-plan"></i></div>
+        <dl class="kinds">
+          <div><dt><i class="k-done" aria-hidden="true"></i>完了</dt><dd>16<small>リポジトリ</small></dd></div>
+          <div><dt><i class="k-use" aria-hidden="true"></i>使える状態</dt><dd>7<small>リポジトリ</small></dd></div>
+          <div><dt><i class="k-dev" aria-hidden="true"></i>開発中</dt><dd>5<small>リポジトリ</small></dd></div>
+          <div><dt><i class="k-plan" aria-hidden="true"></i>計画のみ</dt><dd>4<small>リポジトリ</small></dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="kin-h">
+      <h3>新しく加わった五つ</h3>
+      <p>2026年12月12日に一族に加わったリポジトリです。</p>
+    </div>
+    <ul class="kin">
+      <li><span class="g" aria-hidden="true">蔵</span><h4>Kura<small>実行金庫</small></h4><p>AI に秘密を見せず、許可された操作だけを代わりに行います。</p><div class="st"><em class="dev">開発中</em><a href="https://github.com/goodnasubi/sigil-kura-vault">sigil-kura-vault</a></div></li>
+      <li><span class="g" aria-hidden="true">伝</span><h4>Relay<small>防災の状況共有</small></h4><p>通信が途切れても、民生防災の状況を端末どうしで共有します。</p><div class="st"><em class="dev">開発中</em><a href="https://github.com/goodnasubi/sigil-relay-mesh">sigil-relay-mesh</a></div></li>
+      <li><span class="g" aria-hidden="true">墨</span><h4>Sumitsubo<small>CAD</small></h4><p>AI が設計コードを書き、人間は寸法・公差・材料などの仕様をレビューします。</p><div class="st"><em class="dev">開発中</em><a href="https://github.com/goodnasubi/sigil-sumitsubo-line">sigil-sumitsubo-line</a></div></li>
+      <li><span class="g" aria-hidden="true">繰</span><h4>Karakuri<small>2D キャラクターアニメーション</small></h4><p>宣言した動きの範囲で絵が崩れたら通さない部品として、計画しています。</p><div class="st"><em>計画のみ</em><a href="https://github.com/goodnasubi/sigil-karakuri-stage">sigil-karakuri-stage</a></div></li>
+      <li><span class="g" aria-hidden="true">傀</span><h4>Kugutsu<small>3D キャラクター・シーン制作</small></h4><p>人間は寸法・比率・材質・配置の仕様をレビューします。設計は確定し、実装はこれからです。</p><div class="st"><em>計画のみ</em><a href="https://github.com/goodnasubi/sigil-kugutsu-puppet">sigil-kugutsu-puppet</a></div></li>
+    </ul>
   </div>
 </section>
 
@@ -500,7 +584,7 @@ sigil spec hello.sigil       # 人間が読む仕様を表示する</code></pre>
 
 <footer>
   <div class="wrap">
-    <p>Sigil は開発中のプログラミング言語です。このページの記述は 2026年12月12日時点の main ブランチの記録に基づきます。MIT License。</p>
+    <p>Sigil は開発中のプログラミング言語です。このページの記述は 2026年12月13日時点の main ブランチの記録に基づきます。MIT License。</p>
     <p><a href="https://github.com/goodnasubi/sigil">github.com/goodnasubi/sigil</a></p>
   </div>
 </footer>

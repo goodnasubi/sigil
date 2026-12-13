@@ -124,6 +124,7 @@
       .figures div + div { border-left: 1px solid var(--line); padding-left: 22px; }
       .figures dt { font-size: 13px; color: var(--mut); }
       .figures dd { margin: 4px 0 0; font-family: var(--serif); font-size: clamp(26px, 2.6vw, 34px); line-height: 1.25; }
+      .figures dd .nb { white-space: nowrap; }
       .figures dd small { display: block; font-family: var(--sans); font-size: 13px; color: var(--mut); line-height: 1.7; margin-top: 8px; }
       .asof { margin-top: 22px; font-size: 13px; color: var(--mut); }
       .seal { margin: 0; width: 100%; max-width: 540px; justify-self: center; }
@@ -240,7 +241,7 @@
       }
       @media (max-width: 900px) {
         .hero .wrap { grid-template-columns: minmax(0, 1fr); }
-        .seal { max-width: 420px; order: -1; margin-bottom: -8px; }
+        .seal { max-width: 420px; margin-top: 8px; }
         .head { grid-template-columns: minmax(0, 1fr); }
         .key { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
@@ -266,7 +267,7 @@
         .index a { grid-template-columns: minmax(0, 1fr) auto; }
         .index .d { grid-column: 1; grid-row: 2; }
         .index .go { grid-row: 1 / 3; grid-column: 2; align-self: center; }
-        .figures dd { font-size: 28px; }
+        .figures dd { font-size: clamp(20px, 6.6vw, 28px); }
       }
     </style>
   </head>
@@ -301,7 +302,7 @@
             <dl class="figures">
               <div>
                 <dt>段階 P0〜P7</dt>
-                <dd>3 段階が完了<small>P0・P1・P2 が完了。P3 と P6 が開発中です。</small></dd>
+                <dd><span class="nb">3 段階が完了</span><small>P0・P1・P2 が完了。P3 と P6 が開発中です。</small></dd>
               </div>
               <div>
                 <dt>一族のリポジトリ</dt>
@@ -554,7 +555,7 @@
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-seer-preempt">sigil-seer-preempt</a><span class="role">自分たちのコードの先回り監査</span><span class="st done"><i></i>完了<span class="adr">ADR 0077</span></span></li>
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-beacon-intel">sigil-beacon-intel</a><span class="role">脅威情報の共有網</span><span class="st done"><i></i>完了<span class="adr">ADR 0078</span></span></li>
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-forge-attest">sigil-forge-attest</a><span class="role">ビルド成果物の署名と検証</span><span class="st done"><i></i>完了<span class="adr">ADR 0076</span></span></li>
-                <li><a class="repo" href="https://github.com/goodnasubi/sigil-kura-vault">sigil-kura-vault</a><span class="role">AI に秘密を見せず、許可された操作だけを代行する実行金庫（製品名 Kura）</span><span class="st plan"><i></i>計画のみ<span class="adr">実装前</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-kura-vault">sigil-kura-vault</a><span class="role">AI に秘密を見せず、許可された操作だけを代行する実行金庫（製品名 Kura）</span><span class="st dev"><i></i>開発中<span class="adr">ADR 確定・K1〜K3 実装進行中</span></span></li>
               </ul>
             </div>
 
@@ -568,7 +569,7 @@
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-relay-mesh">sigil-relay-mesh</a><span class="role">民生防災・オフライン状況共有（製品名 Relay）。実装順序 1〜4 は完了、通信媒体・鍵配布・画面などの運用部分は未実装</span><span class="st dev"><i></i>開発中<span class="adr">同リポジトリの ADR 0001</span></span></li>
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-mirror-pane">sigil-mirror-pane</a><span class="role">Web ブラウザ（製品名 Kagami、段階 P7）</span><span class="st plan"><i></i>計画のみ<span class="adr">ADR 未起草</span></span></li>
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-sumitsubo-line">sigil-sumitsubo-line</a><span class="role">CAD 部品（製品名 Sumitsubo）</span><span class="st plan"><i></i>計画のみ<span class="adr">ADR 確定・未実装</span></span></li>
-                <li><a class="repo" href="https://github.com/goodnasubi/sigil-karakuri-stage">sigil-karakuri-stage</a><span class="role">2D キャラクターアニメーション（製品名 Karakuri）</span><span class="st plan"><i></i>計画のみ<span class="adr">段 0 の ADR 起草中</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-karakuri-stage">sigil-karakuri-stage</a><span class="role">2D キャラクターアニメーション（製品名 Karakuri）</span><span class="st dev"><i></i>開発中<span class="adr">段 0 の ADR 確定・段 1 仕様チェッカ完了</span></span></li>
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-kugutsu-puppet">sigil-kugutsu-puppet</a><span class="role">3D キャラクター・シーン制作（製品名 Kugutsu）</span><span class="st plan"><i></i>計画のみ<span class="adr">段 0 の ADR 確定・未実装</span></span></li>
               </ul>
             </div>

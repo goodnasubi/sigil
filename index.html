@@ -189,7 +189,7 @@ nav.site a:hover{color:var(--ink)}
 .later{margin-top:clamp(40px,5vw,64px);display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:16px 48px;padding-top:28px;border-top:1px solid var(--line)}
 .later h3{font-size:22px}
 .later h3 small{display:block;font-family:var(--sans);font-size:13px;font-weight:400;color:var(--mut);margin-top:10px;letter-spacing:.02em;line-height:1.8}
-.later ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}
+.later ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr)}
 .later li{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:14px 0 14px 26px;border-bottom:1px solid var(--line);font-size:15px;position:relative}
 .later li::before{content:"";position:absolute;left:2px;top:50%;width:10px;height:10px;margin-top:-5px;border:1px solid var(--mint);transform:rotate(45deg)}
 .later li.done::before{background:var(--mint)}
@@ -492,7 +492,7 @@ footer p{max-width:46em;line-height:1.9}
 <section class="band" id="family" aria-labelledby="t-family">
   <div class="wrap">
     <div class="head">
-      <h2 id="t-family"><small>Sigil 一族</small>言語の上に、三十二の部品。</h2>
+      <h2 id="t-family"><small>Sigil 一族</small>言語の上に、<br>三十二の部品。</h2>
       <p>DNS・TLS・WAF・時刻同期・メールなどのサーバー部品と、その上で動くアプリケーションを、Sigil 一族として個別のリポジトリで開発しています。数字は 2026年12月12日時点の <a href="docs/architecture-diagram.html">構成図</a> の記録です。完了や使える状態は、置き換え対象と同じ機能の広さに達したという意味ではありません。</p>
     </div>
     <div class="census">
@@ -515,7 +515,7 @@ footer p{max-width:46em;line-height:1.9}
       <li><span class="g" aria-hidden="true">蔵</span><h4>Kura<small>実行金庫</small></h4><p>AI に秘密を見せず、許可された操作だけを代わりに行います。</p><div class="st"><em class="dev">開発中</em><a href="https://github.com/goodnasubi/sigil-kura-vault">sigil-kura-vault</a></div></li>
       <li><span class="g" aria-hidden="true">伝</span><h4>Relay<small>防災の状況共有</small></h4><p>通信が途切れても、民生防災の状況を端末どうしで共有します。</p><div class="st"><em class="dev">開発中</em><a href="https://github.com/goodnasubi/sigil-relay-mesh">sigil-relay-mesh</a></div></li>
       <li><span class="g" aria-hidden="true">墨</span><h4>Sumitsubo<small>CAD</small></h4><p>AI が設計コードを書き、人間は寸法・公差・材料などの仕様をレビューします。</p><div class="st"><em class="dev">開発中</em><a href="https://github.com/goodnasubi/sigil-sumitsubo-line">sigil-sumitsubo-line</a></div></li>
-      <li><span class="g" aria-hidden="true">繰</span><h4>Karakuri<small>2D キャラクターアニメーション</small></h4><p>宣言した動きの範囲で絵が崩れたら通さない部品として、計画しています。</p><div class="st"><em>計画のみ</em><a href="https://github.com/goodnasubi/sigil-karakuri-stage">sigil-karakuri-stage</a></div></li>
+      <li><span class="g" aria-hidden="true">繰</span><h4>Karakuri<small>2D キャラクターアニメ</small></h4><p>宣言した動きの範囲で絵が崩れたら通さない部品として、計画しています。</p><div class="st"><em>計画のみ</em><a href="https://github.com/goodnasubi/sigil-karakuri-stage">sigil-karakuri-stage</a></div></li>
       <li><span class="g" aria-hidden="true">傀</span><h4>Kugutsu<small>3D キャラクター・シーン制作</small></h4><p>人間は寸法・比率・材質・配置の仕様をレビューします。設計は確定し、実装はこれからです。</p><div class="st"><em>計画のみ</em><a href="https://github.com/goodnasubi/sigil-kugutsu-puppet">sigil-kugutsu-puppet</a></div></li>
     </ul>
   </div>

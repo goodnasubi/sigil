@@ -1,0 +1,46 @@
+#!/usr/bin/env sigil
+module c2_discount
+  targets server
+  trust none
+
+fn payable(amount: Int) -> Int
+  intent "金額から割引後の支払額を返す。10000 以上は 5% 引き（端数は切り捨て）、それ未満は割引なし"
+  requires amount >= 0
+  ensures none
+  effects none
+{
+  if amount >= 10000 {
+    return amount * 95 / 100;
+  }
+  return amount;
+}
+
+pub fn main() -> Int
+  intent "標準入力の 1 行の金額（0 以上の整数）の支払額を出力する。不正な入力なら何も出力せず終了コード 1"
+  requires none
+  ensures none
+  effects console
+{
+  match console.read_line() {
+    Option.Some(line) => {
+      match line.trim().parse_int() {
+        Result.Ok(n) => {
+          if n < 0 {
+            console.err(&"negative amount");
+            return 1;
+          }
+          console.log(&payable(n));
+          return 0;
+        }
+        Result.Err(e) => {
+          console.err(&"not an integer");
+          return 1;
+        }
+      }
+    }
+    Option.None => {
+      console.err(&"no input");
+      return 1;
+    }
+  }
+}

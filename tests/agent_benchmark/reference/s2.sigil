@@ -1,0 +1,31 @@
+#!/usr/bin/env sigil
+module s2
+  targets server
+  trust none
+
+pub fn main() -> Int
+  intent "標準入力で最も長い行（バイト数。同じ長さなら先の行）の長さと本文を 2 行で出力する。入力が空なら 0 と空行"
+  requires none
+  ensures none
+  effects console
+{
+  let mut best = "".clone();
+  let mut best_len = 0;
+  let mut more = true;
+  while more {
+    match console.read_line() {
+      Option.Some(line) => {
+        if line.byte_len() > best_len {
+          best_len = line.byte_len();
+          best = line;
+        }
+      }
+      Option.None => {
+        more = false;
+      }
+    }
+  }
+  console.log(&best_len);
+  console.log(&best);
+  return 0;
+}

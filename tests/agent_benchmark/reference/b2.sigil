@@ -1,0 +1,34 @@
+#!/usr/bin/env sigil
+module b2
+  targets server
+  trust none
+
+pub fn main() -> Int
+  intent "標準入力の 1 行（要求行）を経路表で照合し、状態コードと本文を 2 行で出力する"
+  requires none
+  ensures none
+  effects console
+{
+  let mut line = "".clone();
+  match console.read_line() {
+    Option.Some(l) => {
+      line = l;
+    }
+    Option.None => {}
+  }
+  let req = line.trim();
+  if req == "GET /health" {
+    console.log(&200);
+    console.log(&"ok");
+  } else if req == "GET /version" {
+    console.log(&200);
+    console.log(&"sigil-bench");
+  } else if req == "POST /health" {
+    console.log(&405);
+    console.log(&"method not allowed");
+  } else {
+    console.log(&404);
+    console.log(&"not found");
+  }
+  return 0;
+}

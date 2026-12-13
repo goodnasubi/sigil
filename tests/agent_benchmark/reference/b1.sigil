@@ -1,0 +1,61 @@
+#!/usr/bin/env sigil
+module b1
+  targets server
+  trust none
+
+pub fn main() -> Int
+  intent "設定ファイル（引数 1）の 1 行目のポート番号を出力する。環境変数 APP_PORT があればそれを優先する。1〜65535 の整数でなければ何も出力せず終了コード 1"
+  requires none
+  ensures none
+  effects console, env, fs.read
+{
+  let args = env.args();
+  if args.len() != 1 {
+    console.err(&"usage: <config>");
+    return 2;
+  }
+  let mut text = "".clone();
+  match env.get(&"APP_PORT") {
+    Option.Some(v) => {
+      text = v;
+    }
+    Option.None => {
+      let mut cfg_name = "".clone();
+      match args.get(0) {
+        Option.Some(s) => {
+          cfg_name = s.clone();
+        }
+        Option.None => {}
+      }
+      match fs.read(&Path.new(&cfg_name)) {
+        Result.Ok(body) => {
+          let ls = body.lines();
+          match ls.get(0) {
+            Option.Some(first) => {
+              text = first.clone();
+            }
+            Option.None => {}
+          }
+        }
+        Result.Err(e) => {
+          console.err(&"cannot read config");
+          return 1;
+        }
+      }
+    }
+  }
+  match text.trim().parse_int() {
+    Result.Ok(port) => {
+      if port < 1 || port > 65535 {
+        console.err(&"port out of range");
+        return 1;
+      }
+      console.log(&port);
+      return 0;
+    }
+    Result.Err(e) => {
+      console.err(&"not a number");
+      return 1;
+    }
+  }
+}

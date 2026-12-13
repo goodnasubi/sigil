@@ -1,0 +1,52 @@
+#!/usr/bin/env sigil
+module c3_tax
+  targets server
+  trust none
+
+fn tax_rate() -> Int
+  intent "税率（パーセント）を返す。今は 10 固定"
+  requires none
+  ensures none
+  effects none
+{
+  return 10;
+}
+
+fn with_tax(amount: Int) -> Int
+  intent "税込み金額を返す（端数は切り捨て）"
+  requires amount >= 0
+  ensures none
+  effects none
+{
+  return amount + amount * tax_rate() / 100;
+}
+
+pub fn main() -> Int
+  intent "標準入力の 1 行の金額（0 以上の整数）の税込み金額を出力する。不正な入力なら何も出力せず終了コード 1"
+  requires none
+  ensures none
+  effects console
+{
+  match console.read_line() {
+    Option.Some(line) => {
+      match line.trim().parse_int() {
+        Result.Ok(n) => {
+          if n < 0 {
+            console.err(&"negative amount");
+            return 1;
+          }
+          console.log(&with_tax(n));
+          return 0;
+        }
+        Result.Err(e) => {
+          console.err(&"not an integer");
+          return 1;
+        }
+      }
+    }
+    Option.None => {
+      console.err(&"no input");
+      return 1;
+    }
+  }
+}

@@ -1,0 +1,63 @@
+#!/usr/bin/env sigil
+module s3
+  targets server
+  trust none
+
+pub fn main() -> Int
+  intent "引数 1 のファイルを読み、各行の前後の空白を除いて引数 2 のファイルへ書く。読めなければ何も書かず終了コード 1"
+  requires none
+  ensures none
+  effects console, env, fs
+{
+  let args = env.args();
+  if args.len() != 2 {
+    console.err(&"usage: <in> <out>");
+    return 2;
+  }
+  let mut src_name = "".clone();
+  match args.get(0) {
+    Option.Some(s) => {
+      src_name = s.clone();
+    }
+    Option.None => {}
+  }
+  let mut dst_name = "".clone();
+  match args.get(1) {
+    Option.Some(s) => {
+      dst_name = s.clone();
+    }
+    Option.None => {}
+  }
+  let src = Path.new(&src_name);
+  let dst = Path.new(&dst_name);
+  match fs.read(&src) {
+    Result.Ok(text) => {
+      let ls = text.lines();
+      let mut out = Bytes.new();
+      let mut i = 0;
+      while i < ls.len() {
+        match ls.get(i) {
+          Option.Some(line) => {
+            out.extend(&line.trim().as_bytes());
+            out.push(10);
+          }
+          Option.None => {}
+        }
+        i = i + 1;
+      }
+      match fs.write_bytes(&dst, &out, 1048576) {
+        Result.Ok(u) => {
+          return 0;
+        }
+        Result.Err(e) => {
+          console.err(&"write failed");
+          return 1;
+        }
+      }
+    }
+    Result.Err(e) => {
+      console.err(&"read failed");
+      return 1;
+    }
+  }
+}

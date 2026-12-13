@@ -11,7 +11,7 @@ Python 3.11 以上の標準ライブラリだけで動き、ネットワーク�
 ## 何が出るか
 
 - Sigil 本体（`sigil`、アプリケーション）と、`Cargo.lock` にあるレジストリ由来の依存（名前・版・`pkg:cargo/…` の識別子・crates.io の URL・SHA-256）。
-- 出力は決定的です（時刻・乱数を含まない）。同じ `Cargo.lock` なら同じ出力になります。
+- 出力は決定的です（時刻・乱数を含まない）。同じ `Cargo.lock` なら同じ出力になります。確かめるには、2 回出力して `python3 scripts/gen-sbom.py | sha256sum` の値が一致することを見ます。
 - 依存クレートの追加は人間の承認が要ります（`Cargo.toml` の注記。Cranelift の導入は [ADR 0015](decisions/0015-m5-native-output.md)）。
 
 ## これは何ではないか

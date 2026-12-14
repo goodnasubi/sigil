@@ -1,0 +1,37 @@
+{
+  "model": "jev-1.13.0",
+  "state": "評価軸を固定する。ADR 0001・0005・0027 に従い、AI が実装し人間が仕様をレビューできる明示的な契約、安全な既定値（fail-closed）、既存の標準部品・既存決定の再利用による最小の信頼基盤、証明が保証しないことを偽らない（過大な保証を書かない）こと、を優先する。所有者方針: ADR 0076 の既存決定（署名方式・鍵保管・結果 7 分類・失敗時の扱い・CI 3 段階）は変えない。追補は連携束（karakuri-bundle）を扱うための最小の追加に限る。背景: ADR 0076 の証明エンベロープ v1 は artifact_kind を識別子文字列（64 文字以内、閉じた列挙ではない）として持ち、初版の署名対象種別は『ネイティブ実行バイナリ』『コンテナイメージ・配布アーカイブ』『ソース・マニフェスト・依存ロック表』の 3 つ。メトリクスのラベル norm_kind は固定 7 値（native-binary / container-image / archive / source-bundle / manifest / dep-lock / release-bundle）で、これ以外は other に集約される。連携束は、仕様（spec.json）・検査結果（check-result.json）・マニフェスト（bundle.json）の 3 ファイルから成り、証明の対象はマニフェスト 1 つ（bundle.json.attest.json）。マニフェストは仕様と検査結果の SHA-256 を列挙し、書き出し器・チェッカのバイナリの SHA-256、参照実装の識別子、ソース（リポジトリとコミット。無いときは空）を持つ。ADR 0076 のペイロードの dependencies は『依存名・出所・SHA-256』の一覧で、source_commit は hex 40 文字の必須項目。連携束の検証は、マニフェストの結び付け（3 ファイルのダイジェスト一致）の確認を別途要する。",
+  "questions": {
+    "kind": {
+      "type": "choice",
+      "criteria": {
+        "new_kind_karakuri_bundle": "artifact_kind に新しい識別子 karakuri-bundle を追補で足す。エンベロープ v1 の形は変えず、検証器は未知の識別子でもペイロード検証は通す。連携束固有の確認（3 ファイルの結び付け）は Karakuri 側の束の検証が受け持つ。",
+        "reuse_manifest": "連携束のマニフェストを既存の『ソース・マニフェスト・依存ロック表』種別（manifest）として扱い、新しい識別子は足さない。",
+        "reuse_release_bundle": "連携束を既存のリリース束（release-bundle）として扱い、新しい識別子は足さない。"
+      }
+    },
+    "empty_source": {
+      "type": "choice",
+      "criteria": {
+        "refuse_signing_unsigned": "ソース（リポジトリ・コミット）が空の束は署名側が署名を拒否する。結果として検証側では Unsigned になり、既存の決定どおりに扱う。ADR 0076 の source_commit 必須（hex 40 文字）を変えない。",
+        "allow_zero_commit": "ソースが空の束には、全て 0 のコミットなどの代用値を入れて署名を許す。",
+        "relax_source_commit": "source_commit を任意項目に緩めるようエンベロープ v1 を改める。"
+      }
+    },
+    "dependencies_without_hash": {
+      "type": "choice",
+      "criteria": {
+        "list_hashed_only": "SHA-256 を持つ依存（書き出し器・チェッカのバイナリ、仕様のダイジェスト）だけを dependencies に載せる。ビルド成果物の SHA-256 を持たない依存（参照実装・Sigil 処理系の固定コミット）は載せず、証明が覆わない範囲として限界に明記する。参照実装の識別子はマニフェストに入っているため、マニフェストの SHA-256 を通して証明に含まれる。",
+        "source_tree_digest": "SHA-256 を持たない依存には、固定コミットのソース一式から作る新しいダイジェストの定義を追補で与え、dependencies に載せる。",
+        "placeholder_hash": "SHA-256 を持たない依存には、全て 0 などの代用値を入れて dependencies に載せる。"
+      }
+    },
+    "metrics_follow_up": {
+      "type": "choice",
+      "criteria": {
+        "add_norm_kind": "forge-attest 側の実装追随として、メトリクスの norm_kind に karakuri-bundle を 1 値足す（固定・有界のまま 8 値）。追随の Issue は forge-attest 側で別に起こし、本追補は要求だけを置く。",
+        "other_bucket": "追随を行わず、連携束は other に集約されたままとする。"
+      }
+    }
+  }
+}

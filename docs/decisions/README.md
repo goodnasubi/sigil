@@ -118,7 +118,7 @@ AGENTS.md のとおり、ADR の PR は ADR だけにする（実装を混ぜな
 | [0073](0073-atlas-dns.md) | DNS サーバー（sigil-atlas-dns） | 承認（予約: Issue #805、typesafe-ai 正式判定は 2026-12-01 03:45 JST に実施済み・7 問すべて採用案と一致。入出力を ADR 内に記録） |
 | [0074](0074-hourglass-time.md) | 時刻同期部品（sigil-hourglass-time） | 承認（予約: Issue #808、正式判定を ADR 内に記録。補足: Issue #810 でレビュー推奨 9 件を反映） |
 | [0075](0075-stdlib-subsecond-clock-and-adjustment.md) | サブ秒壁時計とホスト時計補正の入口（std.os.clock 拡張） | 承認（予約: Issue #814、しきい値初版値等の typesafe-ai 正式判定は未実施・問いと仮値を ADR 内に記録） |
-| [0076](0076-forge-attest.md) | 署名・検証部品（sigil-forge-attest） | 承認（予約: Issue #820、typesafe-ai 正式判定は未実施・問いと理由を ADR 内に記録） |
+| [0076](0076-forge-attest.md) | 署名・検証部品（sigil-forge-attest） | 承認（予約: Issue #820、typesafe-ai 正式判定は未実施・問いと理由を ADR 内に記録。補足: ADR 0100） |
 | [0077](0077-seer-preempt.md) | 先回り監査部品（sigil-seer-preempt） | 承認（予約: Issue #840、typesafe-ai 正式判定は 2026-12-04 に実施済み・6 問すべて採用案と一致。結果を ADR 内に記録） |
 | [0078](0078-beacon-intel.md) | 脅威インテリジェンス共有網部品（sigil-beacon-intel） | 承認（予約: Issue #843、typesafe-ai 正式判定は未実施・問いと材料を ADR 内に記録し見張り側へ委任） |
 | [0079](0079-vigil-ops.md) | 障害時の復旧運用部品（sigil-vigil-ops / Mamoru） | 承認（予約: Issue #846、正式判定を ADR 内に記録） |
@@ -142,3 +142,4 @@ AGENTS.md のとおり、ADR の PR は ADR だけにする（実装を混ぜな
 | [0097](0097-p3-2-repl.md) | P3-2 対話実行（入力の単位・セッションの状態・効果の許可・結果の報告・実装段・速さの測り方。ADR 0095 決定 1・2・4 の具体化） | 承認（Issue #1116。typesafe-ai 正式判定は実施済みで、7 問のうち 6 問が暫定案と一致。`ExitCode` は判定が不一致で、所有者が暫定案どおり確定。入出力を records/ に記録）。Issue #1122 で決定 7（値の保持の方式。評価器の再開できる実行、段 P3-2c0）を追加（typesafe-ai 正式判定で案 A に確定、0.86） |
 | [0098](0098-repl-per-input-cost-and-check-reuse.md) | 対話実行の入力ごとの固定費と検査結果の再利用（内訳の測り方・再利用の採否と鍵・効果の確かめ方・使い方別の基準。ADR 0096 決定 4・ADR 0097 決定 2・6 の具体化） | 承認（Issue #1137。typesafe-ai 正式判定は実施済みで、4 問とも暫定案と一致。判定で確定。決定 4 の数値は目安） |
 | [0099](0099-p3-3-python.md) | P3-3 Python からの呼び出し（共有ライブラリ・生成束縛・境界検査・効果・取っ手・実装段） | 承認（Issue #1157、[PR #1159](https://github.com/goodnasubi/sigil/pull/1159)。typesafe-ai の初回・追加・補足判定の入出力を records/ に記録、保留なし） |
+| [0100](0100-forge-attest-bundle-kind.md) | 連携束（`karakuri-bundle`）の `artifact_kind`（ADR 0076 補足） | 提案（Issue #1240。信頼基盤に触れるため要承認。typesafe-ai 正式判定は実施済み、入出力を records/ に記録） |

@@ -24,21 +24,31 @@ Karakuri 段 4 は、仕様・検査結果・マニフェストの 3 ファイ�
 - エンベロープ v1 の形・項目・上限は変えない。`artifact_kind` は閉じた列挙でないため、識別子を 1 つ足すだけで済む。ADR 0076 の既存決定（署名方式・鍵保管・結果 7 分類・失敗時の扱い・CI 3 段階）は変えない。
 - 識別子は小文字英数字とハイフンだけで、64 文字以内の固定文字列とする（現行の 15 文字）。
 
-## 決定 2　ペイロード対応は Karakuri ADR 0004 決定 4 を正とする
+## 決定 2　ペイロード対応は Karakuri ADR 0004 決定 4 を正とし、束との一致は消費側が確かめる
 
-本 ADR は対応を再定義しない。要点だけを固定する。
+対応の項目は次のとおり固定する（Karakuri ADR 0004 決定 4 の表現を、検証が必要とする形へ具体化したもの）。
 
 | ペイロードの項目 | 連携束での値 |
 |---|---|
 | `artifact_kind` | `karakuri-bundle` |
 | `artifact_sha256` | `bundle.json` の SHA-256 |
-| `artifact_name` | 仕様名 |
-| `artifact_version` | 仕様のダイジェスト |
-| `source_repo`・`source_commit` | 束を作った Karakuri のソース（`source` が空の束は署名しない。決定 3） |
-| `built_at` | 束の作成時刻（UTC RFC 3339） |
+| `artifact_name` | 仕様名（`bundle.json` の `spec_name`） |
+| `artifact_version` | 仕様のダイジェスト（`spec_digest`） |
+| `source_repo`・`source_commit` | `bundle.json` の `source.repo`・`source.commit`（`source` が空の束は署名しない。決定 3） |
+| `built_at` | **署名ジョブが署名した時刻**（UTC RFC 3339）。決定 2.1 のとおり。束の作成時刻ではない |
 | `dependencies` | 決定 4 のとおり |
 
-証明の対象は `bundle.json` のバイト列だけである。`spec.json`・`check-result.json` は、マニフェストが列挙する SHA-256 を通して間接的に結ばれる。この結び付けは Karakuri 側の束の検証（`karakuri-bundle` v1 の検証手順）が確かめ、forge-attest は確かめない。
+**`built_at` の意味**: `bundle.json` v1 に作成時刻の欄は無く（Karakuri `docs/spec-format.md` §6.2。形式は変えない）、署名ジョブは束を作るジョブと分離している。署名側は束だけから作成時刻を導けないため、`built_at` は forge-attest の CI 雛形と同じく署名時に付ける時刻とし、意味は「作成」ではなく「署名」とする。束の作成時刻を証明が保証することはない。
+
+**束との一致の確認（消費側の義務）**: 証明が `bundle.json` の SHA-256 に合っていても、別の束・別の種別の正規の証明を添えただけの束は forge-attest の検証を通り得る（現行の `verify --kind` は観測・メトリクス用の任意引数で、ペイロードの `artifact_kind` との照合には使われない）。したがって、連携束の証明を使う側（Karakuri の CI の検証ゲート、Atelier）は、forge-attest の検証が `Verified` を返したあとに、次の一致を確かめる。
+
+1. ペイロードの `artifact_kind` が `karakuri-bundle` である。
+2. `artifact_name` が `spec_name`、`artifact_version` が `spec_digest`、`source_repo`・`source_commit` が `source.repo`・`source.commit` と一致する（いずれも `bundle.json` の値）。
+3. `dependencies` が決定 4 の一覧と一致する。
+
+1 つでも合わなければ、結果は `PolicyError` と同じ扱い（`warn` でも遮断）とする。この確認は Karakuri 側の仕様の補足（Karakuri ADR 0004 決定 5 への追記、sigil-karakuri-stage 側の別 Issue）で規範として足す必要がある。forge-attest 側で `verify` が種別を照合するようになった場合は、その照合に置き換えてよい（決定 5）。
+
+証明の対象は `bundle.json` のバイト列だけである。`spec.json`・`check-result.json` は、マニフェストが列挙する SHA-256 を通して間接的に結ばれる。この結び付けは Karakuri 側の束の検証が確かめ、forge-attest は確かめない。
 
 ## 決定 3　`source` が空の束は署名しない
 
@@ -47,27 +57,36 @@ Karakuri 段 4 は、仕様・検査結果・マニフェストの 3 ファイ�
 - 全て 0 などの代用コミットを入れて署名を許すこと（出所を偽る）。
 - `source_commit` を任意項目に緩めること（エンベロープ v1 の変更になる。本追補の範囲外）。
 
-## 決定 4　SHA-256 を持たない依存は `dependencies` に載せない
+## 決定 4　`dependencies` の写し方: 固定名の 3 件だけを載せ、SHA-256 を持たない依存は載せない
 
-`dependencies` には、実際の SHA-256 を持つものだけを載せる。
+現行の forge-attest の依存は `name`・`source`・`pin`・`sha256` の 4 欄で、検証は各依存について許可表（`source_prefix` と `pins`）・ロック表・実測ハッシュの 3 点を照合し、1 つでも欠ければ `UnverifiedDependency` になる（レビューでの静的確認による。forge-attest の実装は本セッションから読めていない）。値を署名側が発明しないよう、次のとおり固定する。識別子の文字集合（英数字と `. _ / @ + : -`）に収まらない日本語・空白を含む値（仕様名など）は依存の欄に使わない。
 
-- 載せる: 書き出し器・チェッカのバイナリ（名前・出所＝ソースのリポジトリとコミット・SHA-256）、仕様（`spec_name`・`bundle.json` 内の `spec.json`・仕様のダイジェスト）。
-- 載せない: ビルド成果物の SHA-256 を持たない依存（参照実装、Sigil 処理系の固定コミット）。代用の 0 値も、新しいダイジェストの定義も置かない。
-- 参照実装の識別子はマニフェストの `generator.reference_impl` に入っており、マニフェストの SHA-256 を通して証明に含まれる。Sigil 処理系の固定コミットは束に入っていないため、証明に含まれない。
+| 依存 | `name` | `source` | `pin` | `sha256` |
+|---|---|---|---|---|
+| 書き出し器 | `karakuri-exporter` | `bundle.json` の `source.repo` | `source.commit`（hex 40 文字） | `generator.exporter.sha256` |
+| チェッカ | `karakuri-checker` | 同上 | 同上 | `generator.checker.sha256` |
+| 仕様 | `karakuri-spec` | `karakuri-bundle/spec.json`（固定の識別子） | `spec-v` + `generator.spec_version`（現行 `spec-v3`） | `spec_digest` |
 
-この載せない範囲は、ADR 0076 の依存チェック（決定 4）の対象外であり、証明が保証しないこととして限界に明記する。将来、これらの依存がビルド成果物の SHA-256 を持つようになった時点で、別 ADR で `dependencies` へ足す。
+- 書き出し器・チェッカの `source`・`pin` は、束を作った Karakuri のソース（`source`）であり、Sigil 処理系ではない（バイナリは Karakuri のソースを Sigil 処理系でビルドしたもの。SHA-256 が成果物を固定し、`source`・`pin` は Karakuri 側の出所を申告する）。許可表には `karakuri-exporter`・`karakuri-checker` の取得元の接頭辞とピンを登録する（運用側の作業。所有者または forge-attest 側）。
+- 仕様の `sha256` に入れる `spec_digest` は、`digest` 欄を除いた正規 JSON のハッシュで、`spec.json` ファイル自体の SHA-256 とは別物である。実測値（`--measured`）は、ファイルのハッシュではなく、`spec.json` から `spec_digest` を再計算した値を渡す（再計算の定義は Karakuri の `docs/spec-format.md`）。ロック表の行と実測値は束ごとに同じ `spec.json` から作るため、この照合が確かめるのは束の内部の整合であり、仕様の独立した出所ではない。
+- 載せない: ビルド成果物の SHA-256 を持たない依存（参照実装、Sigil 処理系の固定コミット）。代用の 0 値も、新しいダイジェストの定義も置かない。参照実装の識別子はマニフェストの `generator.reference_impl` に入っており、マニフェストの SHA-256 を通して証明に含まれる。Sigil 処理系の固定コミットは束に入っておらず、証明に含まれない。
+
+載せない範囲は ADR 0076 の依存チェック（決定 4）の対象外であり、証明が保証しないこととして限界に明記する。将来、これらの依存がビルド成果物の SHA-256 を持つようになった時点で、別 ADR で足す。
 
 ## 決定 5　forge-attest 側の実装追随は必須としない
 
-- 検証器は `artifact_kind` を識別子として扱うため、新しい識別子の追加に検証器の変更は要らない見込みである（**未確認**。sigil-forge-attest を本セッションから読めていないため、forge-attest 側で確かめる）。
+- 検証器は `artifact_kind` を識別子として扱うため、新しい識別子の追加に検証器の変更は要らない見込みである（静的確認のみ、実行時は**未確認**）。
+- `verify` がペイロードの `artifact_kind` を `--kind` と照合するかどうかは forge-attest 側の実装次第である。照合する変更は必須としないが、入れるなら決定 2 の消費側の確認の 1 を置き換えられる。
 - メトリクスの `norm_kind` は `other` への集約のままとする。連携束の検証件数は `other` に混ざり、連携束だけの件数は取れない。typesafe-ai 判定は `other` 集約を採った（確率 0.80、confidence 0.60 と低め）ので、連携束の運用量が増え、`other` では不足と分かった時点で、forge-attest 側が `norm_kind` に 1 値を足す（固定・有界のまま 8 値）別 PR を起こす。その場合の追随内容は本 ADR が置いた識別子 `karakuri-bundle` をそのまま使うことである。
-- したがって、本 ADR の時点では forge-attest 側に起票は要らない。確認が要る点（検証器が未知の識別子を拒否しないこと）は、Karakuri 段 4-3 の実署名の前に forge-attest 側で確かめる。
+- したがって、本 ADR の時点では forge-attest 側に起票は要らない。別系統レビューは現行コードの静的確認で「エンベロープの読み取りは識別子の形と 64 文字上限だけを見る」ことを確かめた（実行時の確認は未実施）。実署名の前に、この確認結果と実行時の確認を **Karakuri Issue #37 に記録する**（記録先をここで固定する）。
 
 ## 限界（保証しないこと・未検証の範囲）
 
 - 証明は `bundle.json` の完全性と、信頼束に登録され有効期間内で未失効の鍵による署名であることだけを保証する。仕様が正しいこと・検査が十分なこと・署名鍵を持つ CI 基盤の非侵害は保証しない（ADR 0076 決定 6.1）。検査結果の 3 値（`verified`／`counterexample`／`unverified`）と証明は独立である。
 - 参照実装・Sigil 処理系の固定コミットは、証明のペイロードの `dependencies` に含まれない（決定 4）。
-- sigil-forge-attest の実装は確認していない。決定 5 の見込みは未検証である。
+- sigil-forge-attest の実装は本セッションから読めていない。決定 5 の見込みと決定 4 の 4 欄・3 点照合の記述は、別系統レビューの静的確認（動的検証なし）に依る。
+- `built_at` は署名時刻であり、束の作成時刻ではない（決定 2）。
+- 決定 2 の「束との一致の確認」は、Karakuri 側の仕様に規範として足すまで、実装・試験が存在しない。
 - 本 ADR は種別と対応の決定だけで、実装・署名・鍵の作成や配置・信頼束の変更はしない。
 
 ## 影響
@@ -91,5 +110,7 @@ Karakuri 段 4 は、仕様・検査結果・マニフェストの 3 ファイ�
 | `empty_source` | `refuse_signing_unsigned` | 0.99（`relax_source_commit` 0.01 / `allow_zero_commit` 0.00） | 0.98 |
 | `dependencies_without_hash` | `list_hashed_only` | 0.97（`source_tree_digest` 0.03 / `placeholder_hash` 0.00） | 0.96 |
 | `metrics_follow_up` | `other_bucket` | 0.80（`add_norm_kind` 0.20） | 0.60 |
+
+判定の対象外: 決定 2 の `built_at`・消費側の一致確認、決定 4 の 4 欄の写し方（`name`・`source`・`pin`・`sha256` の固定値）は、別系統レビュー（PR #1241）の指摘で足した細目であり、typesafe-ai の判定にかけていない。判定は再実施しない（軸を変えての再実施をしない方針）。種別・空 `source`・SHA-256 を持たない依存の扱い・追随の要否の 4 問の結論は変わらない。
 
 覆す条件: 連携束を `manifest` と同じ検証の流れで扱う運用が必要になったとき（決定 1）。`other` では連携束の観測が足りなくなったとき（決定 5）。

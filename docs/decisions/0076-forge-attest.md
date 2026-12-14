@@ -5,6 +5,7 @@
 - **対象**: [Issue #820](https://github.com/goodnasubi/sigil/issues/820)、レーン E
 - **仕様基準**: sigil の `main`、`7427ef2`
 - **関連**: [ADR 0020](0020-p1-security-addendum.md)（セキュリティ追補・G1〜G3）、[ADR 0024](0024-crypto-primitives.md)（暗号の基本部品）、[ADR 0027](0027-ai-era-security-design-principles.md)（安全設計原則・サプライチェーン層）、[ADR 0044](0044-p4-scope.md)（仕様と実装の分離）、[ADR 0049](0049-common-fs-boundary.md)（共通 fs 境界）、[ADR 0060](0060-rune-auth.md)（認証・セッション管理）、[ADR 0063](0063-shield-tls.md)（TLS 終端）、[ADR 0064](0064-ecdsa-p256.md)（ECDSA P-256 署名）、[ADR 0067](0067-argus-observe.md)（監視・ログ収集）、[ADR 0072](0072-orchestra.md)（オーケストレーション）、[ADR 0074](0074-hourglass-time.md)（時刻同期）
+- **置き換え・補足された記録**: [ADR 0100](0100-forge-attest-bundle-kind.md)（決定 2.1 の `artifact_kind` に連携束 `karakuri-bundle` を足す補足）
 
 ## 背景と範囲
 

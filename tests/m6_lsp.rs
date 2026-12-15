@@ -557,9 +557,22 @@ fn lsp_follows_use_only_inside_the_workspace_root() {
     let mut c = Client::start(&[]);
     c.initialize_root(&root);
     c.open(&pm, main);
-    let got = c.publishes(2);
-    let d = by_uri(&got, &root.join("lib/a.sigil"));
+    let got = c.publishes(1);
+    // 診断の位置の方針（ADR 0019 追記、U1-1）: 原因は取り込んだ `use`。報告は `use` を書いたファイルの `use` の行（0:0 でも依存先のファイルでもない）。
+    let d = by_uri(&got, &pm);
     assert_eq!((d.len(), code(&d[0])), (1, "ModulePathMismatch"), "{d:?}");
+    let use_line = main
+        .lines()
+        .position(|l| l.starts_with("use lib.a"))
+        .unwrap() as i64;
+    assert_eq!(
+        d[0].get("range")
+            .and_then(|r| r.get("start"))
+            .and_then(|s| s.get("line"))
+            .and_then(Value::as_i64),
+        Some(use_line),
+        "{d:?}"
+    );
     assert_eq!(c.finish().1, 0);
 }
 

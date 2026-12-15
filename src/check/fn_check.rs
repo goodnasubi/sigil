@@ -190,6 +190,7 @@ impl Ck {
         self.ret = sig.ret.clone();
         // 契約の式は効果の推論に数えない（捨てる枠で検査する）
         self.eff_stack.push(vec![]);
+        let origin_mark = self.eff_origin.len();
         self.track = false;
         self.contract = true;
         let mut contract_res: R<()> = Ok(());
@@ -205,6 +206,8 @@ impl Ck {
         }
         self.contract = false;
         self.track = true;
+        // 捨てる枠の効果の位置は、本体の診断の原因として使わない
+        self.eff_origin.truncate(origin_mark);
         contract_res?;
         self.eff_stack.pop();
         self.block(&f.body)?;

@@ -363,7 +363,7 @@ pub fn load_full(
     between: &mut dyn FnMut(),
     sink: &mut dyn FnMut(&str),
 ) -> Result<(String, crate::ast::File), LoadError> {
-    let mut h = open_nonblocking(file).map_err(|e| LoadError::Io(e.to_string()))?;
+    let mut h = open_nonblocking(file).map_err(|e| LoadError::Io(open_error_text(&e)))?;
     // 読む前に種類を確かめる（FIFO・デバイスなど通常ファイル以外は読まない。`/dev/zero` への symlink もここで拒否）。
     check_regular(&h, file).map_err(LoadError::Io)?;
     // 根の外の確認も読む前に行う（外のファイルの中身は一切読まない）。
@@ -380,6 +380,15 @@ pub fn load_full(
     let f = crate::parse(&src).map_err(LoadError::Lang)?;
     verify_parsed(&f, root, file, Some(&h)).map_err(LoadError::Lang)?;
     Ok((src, f))
+}
+
+/// ファイルを開けなかった理由を、日本語の短い文言にする（OS の英語の文言とパスは出さない。診断の方針 U1-1）。
+fn open_error_text(e: &std::io::Error) -> String {
+    match e.kind() {
+        std::io::ErrorKind::NotFound => "ファイルが見つからない".to_string(),
+        std::io::ErrorKind::PermissionDenied => "読む権限がない".to_string(),
+        _ => "ファイルを開けない".to_string(),
+    }
 }
 
 /// 標準名と衝突するため、モジュール名の先頭に使えない名前か。

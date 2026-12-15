@@ -155,7 +155,7 @@ pub(super) fn desugar(mut file: File, entry_path: &Path) -> R<File> {
         if let Some(n) = crate::project::decl::item_name(it) {
             if n.starts_with(PREFIX) {
                 return Err(fail(
-                    Span::default(),
+                    crate::project::decl::item_span(it).unwrap_or(Span { line: 1, col: 1 }),
                     format!("名前 `{n}` は `server.*` の生成する名前の接頭辞 `{PREFIX}` で始まり、使えない"),
                 ));
             }
@@ -202,6 +202,7 @@ pub(super) fn desugar(mut file: File, entry_path: &Path) -> R<File> {
         gen: Gen::default(),
         counter: 0,
         err: None,
+        cur: Span { line: 1, col: 1 },
         used: HashSet::new(),
     };
     for it in &mut file.items {
@@ -267,6 +268,8 @@ struct Cx<'a> {
     gen: Gen,
     counter: usize,
     err: Option<(Span, String)>,
+    /// いま調べている文の位置（式の中の誤りが、その文を指すため。U1-1）。
+    cur: Span,
     #[allow(dead_code)]
     used: HashSet<String>,
 }
@@ -337,12 +340,16 @@ impl Cx<'_> {
                         unreachable!()
                     };
                     let name = server_callee(&callee).unwrap_or("").to_string();
+                    let outer = std::mem::replace(&mut self.cur, span);
                     let new = self.register_stmts(&name, args, span);
+                    self.cur = outer;
                     out.extend(new);
                     continue;
                 }
             }
+            let outer = std::mem::replace(&mut self.cur, s.span);
             self.stmt(&mut s);
+            self.cur = outer;
             out.push(s);
         }
         b.stmts = out;
@@ -425,7 +432,7 @@ impl Cx<'_> {
                 Some(op @ ("handle" | "handle_auth" | "static_dir")) => {
                     let op = op.to_string();
                     self.fail(
-                        Span::default(),
+                        self.cur,
                         format!(
                             "`server.{op}` は文として呼ぶ（`server.{op}(...);`。値を使わない）"
                         ),

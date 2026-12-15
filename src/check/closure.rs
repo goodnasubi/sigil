@@ -141,6 +141,7 @@ impl Ck {
         }
         let defer = std::mem::take(&mut self.defer);
         self.eff_stack.push(vec![]);
+        let origin_mark = self.eff_origin.len();
         self.scopes.push(HashMap::new());
         // 本体の中の流れは捨てる。外側への影響は、本体を調べ終えてから、とらえ方に従って足す。
         let outer_flow = self.flow.clone();
@@ -254,6 +255,8 @@ impl Ck {
         let frame = self.frames.pop();
         let effs = self.eff_stack.pop().unwrap_or_default();
         if defer {
+            // 置ける位置のクロージャの効果は外側へ足されないので、その位置も原因にしない
+            self.eff_origin.truncate(origin_mark);
             self.last_closure = effs;
         } else {
             for a in effs {

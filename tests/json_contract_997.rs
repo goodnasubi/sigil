@@ -442,6 +442,7 @@ const DIAG: &[(&str, T)] = &[
     ("actual", T::SN),
     ("missingEffects", T::A),
     ("extraEffects", T::A),
+    ("recipes", T::A),
 ];
 
 const CHECK_ENTRY: &[(&str, T)] = &[
@@ -528,6 +529,7 @@ fn check_json_top_level_diagnostics_and_checks_have_the_documented_fields() {
                     ("actual", T::N),
                     ("missingEffects", T::A),
                     ("extraEffects", T::A),
+                    ("recipes", T::A),
                 ],
             );
         } else {

@@ -260,6 +260,19 @@ impl Error {
             ("actual".to_string(), opt(&d.actual)),
             ("missingEffects".to_string(), strs(&d.missing_effects)),
             ("extraEffects".to_string(), strs(&d.extra_effects)),
+            (
+                "recipes".to_string(),
+                Value::Arr(
+                    crate::diag_recipes::recipes_for(
+                        self.code(),
+                        &format!("{:?}", self.kind),
+                        &d.missing_effects,
+                    )
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
+                ),
+            ),
         ]);
         Value::Obj(base)
     }
@@ -488,6 +501,7 @@ pub fn read_error_json(file: &str, message: &str) -> Value {
         ("actual", Value::Null),
         ("missingEffects", Value::Arr(vec![])),
         ("extraEffects", Value::Arr(vec![])),
+        ("recipes", Value::Arr(vec![])),
     ])
 }
 

@@ -130,6 +130,8 @@ pub struct Generic {
 pub struct StructDecl {
     /// `pub` を付けた宣言（ADR 0021 の決定 4。付けなければ非公開）。
     pub is_pub: bool,
+    /// `pub opaque struct` の印（ADR 0101 の決定 1。`is_pub` が真のときだけ立つ）。
+    pub is_opaque: bool,
     pub name: String,
     pub generics: Vec<Generic>,
     pub fields: Vec<Field>,

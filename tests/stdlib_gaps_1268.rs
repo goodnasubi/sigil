@@ -51,11 +51,18 @@ fn first_diagnostic(tag: &str, body: &str) -> Option<(String, String)> {
 #[test]
 fn names_the_inventory_calls_absent_are_rejected() {
     // (名前, 本体, 期待する kind)
-    let absent: [(&str, &str, &str); 15] = [
+    let absent: [(&str, &str, &str); 17] = [
         (
             "string_plus",
             "  let a = \"a\";\n  let b = \"b\";\n  let t = a + b;",
             "OperandTypes",
+        ),
+        // U3-5（Issue #1276）の再測定で名前が出た候補。確定扱いせず、今も落ちることだけを固定する。
+        ("string_new", "  let s = String.new();", "UnknownName"),
+        (
+            "console_read_all",
+            "  let s = console.read_all();",
+            "UnknownName",
         ),
         (
             "option_unwrap",

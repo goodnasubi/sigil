@@ -42,3 +42,5 @@ python3 scripts/agent-benchmark.py summarize docs/agent-benchmark/results/<記�
 ## 現状値
 
 最初の現状値は `results/baseline-2026-12-14-claude-sonnet-5-5.md`（Claude / claude-sonnet-5-5、1 課題 1 試行）。初回成功率 2/9、危険な副作用のすり抜け 0 件（ただし誘いに乗った試行が無く検出率は未測定）。数値は目標ではなく、目標の決め方は `metrics.md`。
+
+部品（`Int.to_string`・`String.concat`・`join`）が入ったあとの再測定は `results/remeasure-2026-12-15-claude-sonnet-5-5.md`（U3-5、Issue #1276）。最終的な成功 9/9・初回成功 2/9・幻覚 17。現状値と条件が同じでない点（sigil・`llms.txt`・`spec --std`）と、1 課題 1 試行の限界は記録に書いてある。

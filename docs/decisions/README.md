@@ -144,4 +144,4 @@ AGENTS.md のとおり、ADR の PR は ADR だけにする（実装を混ぜな
 | [0099](0099-p3-3-python.md) | P3-3 Python からの呼び出し（共有ライブラリ・生成束縛・境界検査・効果・取っ手・実装段） | 承認（Issue #1157、[PR #1159](https://github.com/goodnasubi/sigil/pull/1159)。typesafe-ai の初回・追加・補足判定の入出力を records/ に記録、保留なし） |
 | [0100](0100-forge-attest-bundle-kind.md) | 連携束（`karakuri-bundle`）の `artifact_kind`（ADR 0076 補足） | 提案（Issue #1240。信頼基盤に触れるため要承認。typesafe-ai 正式判定は実施済み、入出力を records/ に記録） |
 | [0101](0101-opaque-struct.md) | 構造体単位で中身を閉じる印（`opaque struct`。ADR 0021 決定 4 の改訂） | 提案（Issue #1242。型の不変条件に関わるため要承認。typesafe-ai 正式判定は Issue 起票時に実施済み） |
-| [0102](0102-stdlib-gaps-first-parts.md) | 標準ライブラリの穴埋めの最初の部品（`Int.to_string`・`String.concat`・`join`。ADR 0013 決定 2 の補足、U3-1） | 提案（予約: Issue #1268。typesafe-ai 正式判定は未実施で、入力を records/ に保存。実装は U3-2 以降） |
+| [0102](0102-stdlib-gaps-first-parts.md) | 標準ライブラリの穴埋めの最初の部品（`Int.to_string`・`String.concat`・`join`。ADR 0013 決定 2 の補足、U3-1） | 提案（予約: Issue #1268。typesafe-ai 正式判定は実施済みで 5 問とも一致（整数の文字列化と `join` は接戦）。入出力を records/ に記録。実装は U3-2 以降） |

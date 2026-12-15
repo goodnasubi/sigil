@@ -51,7 +51,7 @@ fn first_diagnostic(tag: &str, body: &str) -> Option<(String, String)> {
 #[test]
 fn names_the_inventory_calls_absent_are_rejected() {
     // (名前, 本体, 期待する kind)
-    let absent: [(&str, &str, &str); 14] = [
+    let absent: [(&str, &str, &str); 18] = [
         (
             "int_to_string",
             "  let n = 5;\n  let t = n.to_string();",
@@ -115,6 +115,26 @@ fn names_the_inventory_calls_absent_are_rejected() {
         (
             "string_to_upper",
             "  let s = \"ab\";\n  let t = s.to_upper();",
+            "NoSuchMember",
+        ),
+        (
+            "string_substring",
+            "  let s = \"ab\";\n  let t = s.substring(0, 1);",
+            "NoSuchMember",
+        ),
+        (
+            "path_from",
+            "  let a = \"a\";\n  let t = Path.from(&a);",
+            "NoSuchMember",
+        ),
+        (
+            "option_expect",
+            "  let o = Option.Some(1);\n  let t = o.expect(&\"x\");",
+            "NoSuchMember",
+        ),
+        (
+            "result_expect",
+            "  let r = Result.Ok(1);\n  let t = r.expect(&\"x\");",
             "NoSuchMember",
         ),
         (

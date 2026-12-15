@@ -1,6 +1,6 @@
 # 0102: 標準ライブラリの穴埋めの最初の部品（`Int.to_string`・`String.concat`・`join`。U3-1）
 
-- **状態**: 提案（[Issue #1268](https://github.com/goodnasubi/sigil/issues/1268)。typesafe-ai 正式判定は**未実施**: この実装環境に `TYPESAFE_API_KEY` が無く、AGENTS.md の「キーが無い環境」の規則に従い、入力を [records/](records/typesafe-u3-1-stdlib-gaps-20261215-input.json) に保存して所有者・見張りへ報告する。判定が下と食い違えば、決定を覆す。実装は別段 U3-2 以降）
+- **状態**: 提案（[Issue #1268](https://github.com/goodnasubi/sigil/issues/1268)。typesafe-ai 正式判定は実施済み（実装環境にキーが無かったため、入力を [records/](records/typesafe-u3-1-stdlib-gaps-20261215-input.json) に保存し、別系統レビュー（クマ）が実行。5 問とも本 ADR の決定と一致。うち整数の文字列化と `join` は接戦）。実装は別段 U3-2 以降）
 - **日付**: 2026-12-15（JST）
 - **対象**: [Issue #1268](https://github.com/goodnasubi/sigil/issues/1268)、レーン D2
 - **置き換え・補足の対象**: [ADR 0013](0013-termination-stdlib-and-function-values.md) 決定 2（標準ライブラリの一覧）に部品を足す補足。0013 の「停止する取り出しを置かない」と [ADR 0055](0055-string-bytes-length-names.md) の長さの名前は**変えない**。0013・0055 の本文は直さない。
@@ -50,4 +50,14 @@ ADR 0055 を維持する。`len` は文字数かバイト数かが読み手に�
 
 ## typesafe-ai 正式判定
 
-未実施（上の状態の注記のとおり）。入力: [records/typesafe-u3-1-stdlib-gaps-20261215-input.json](records/typesafe-u3-1-stdlib-gaps-20261215-input.json)（問い 5 つ: 整数の文字列化・連結・join・unwrap・`String.len`）。キーのある環境で実行し、応答を同名の `-output.json` で保存する。暫定案（本 ADR の各決定）と食い違った問いは、ここに追記して決め直す。
+2026-12-15 に実施（モデル `jev-1.13.0`）。入力: [records/typesafe-u3-1-stdlib-gaps-20261215-input.json](records/typesafe-u3-1-stdlib-gaps-20261215-input.json)。結果: [records/typesafe-u3-1-stdlib-gaps-20261215-output.json](records/typesafe-u3-1-stdlib-gaps-20261215-output.json)（応答の原本は見張り側に保存。リポジトリのファイルは [PR #1269 のレビューコメント](https://github.com/goodnasubi/sigil/pull/1269#issuecomment-7733470701) からの**転記**で、ファイル内に明記。原本が得られたら置き換える）。
+
+| 問い | 判定 | 確率 | confidence | 決定との一致 |
+|---|---|---|---|---|
+| IntToString | method（`Int.to_string` を足す） | 0.52（none 0.47、display_fn 0.01） | 0.28 | 一致（決定 1）。**接戦** |
+| Concat | method（`String.concat` を足す） | 0.64（none 0.33、operator 0.03） | 0.46 | 一致（決定 2） |
+| Join | list_join（`join` を足す） | 0.52（none 0.48） | 0.04 | 一致（決定 3）。**ほぼ同点** |
+| Unwrap | absent（足さない） | 0.99 | 0.98 | 一致（決定 4） |
+| StringLen | absent（別名を足さない） | 0.95 | 0.90 | 一致（決定 5） |
+
+5 問とも選択は決定と一致し、結論は変えない。ただし決定 1（文字列化）と決定 3（`join`）は「足さない」との差が小さい（confidence 0.28・0.04）。したがって U3-2・U3-4 の着手時と U3-5 の再測定で、この 2 つは根拠（U0 の記録）を見直し、足さない場合の回避策（recipe.join-text）で十分かを確かめる。確率は証明でなく設計判断の補助である。

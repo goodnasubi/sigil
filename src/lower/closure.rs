@@ -163,6 +163,8 @@ impl<'a> L<'a> {
         );
         let mut nfb = nfb;
         nfb.during = self.fb.during.clone();
+        // クロージャは持ち主の関数が書かれたモジュールのもの（ADR 0101 決定 5）。
+        nfb.module = self.fb.module.clone();
         let outer = std::mem::replace(&mut self.fb, nfb);
         let r = self.closure_body(params, &pts, &caps, &cap_tys, &by_ref, body);
         let cfb = std::mem::replace(&mut self.fb, outer);

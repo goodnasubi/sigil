@@ -401,6 +401,8 @@ fn global_only(globals: Vec<Global>, types: Vec<TypeDef>) -> Program {
 
 fn pt_type() -> TypeDef {
     TypeDef {
+        module: String::new(),
+        opaque: false,
         name: "Pt".into(),
         kind: TypeKind::Struct {
             fields: vec![("x".into(), Ty::Int), ("ok".into(), Ty::Bool)],
@@ -465,6 +467,8 @@ fn global_init_shape_mismatches_are_caught() {
     // (e) 列挙型は大域の型にできない
     let tag = lowered("f").types.len();
     let en = TypeDef {
+        module: String::new(),
+        opaque: false,
         name: "En".into(),
         kind: TypeKind::Enum {
             variants: vec![VariantDef {
@@ -492,6 +496,8 @@ fn global_init_shape_mismatches_are_caught() {
     );
     assert!(has_err(&p, BAD_TY), "{:?}", errs(&p));
     let bad_struct = TypeDef {
+        module: String::new(),
+        opaque: false,
         name: "Bad".into(),
         kind: TypeKind::Struct {
             fields: vec![("x".into(), Ty::Int), ("s".into(), Ty::Str)],

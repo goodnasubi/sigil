@@ -18,7 +18,13 @@ impl<'a> L<'a> {
             .get(&(decl as *const a::FnDecl as usize))
             .cloned()
             .unwrap_or_else(|| decl.name.clone());
-        let fb = Fb::new(&ename, ret_ty, job.mono, decl.span.line);
+        let mut fb = Fb::new(&ename, ret_ty, job.mono, decl.span.line);
+        // 本体が書かれたモジュール（総称関数の具体化も、具体化した先でなく宣言のモジュール。ADR 0101 決定 5）。
+        fb.module = self
+            .decl_module
+            .get(&(decl as *const a::FnDecl as usize))
+            .cloned()
+            .unwrap_or_default();
         let saved = std::mem::replace(&mut self.fb, fb);
         let r = self.fn_body(decl);
         let fb = std::mem::replace(&mut self.fb, saved);
@@ -122,7 +128,12 @@ impl<'a> L<'a> {
         let fid = self.funcs.len();
         self.funcs.push(None);
         self.checks.insert(tname.to_string(), fid);
-        let nfb = Fb::new(tname, ir::Ty::Adt(opt), HashMap::new(), td.span.line);
+        let mut nfb = Fb::new(tname, ir::Ty::Adt(opt), HashMap::new(), td.span.line);
+        nfb.module = self
+            .decl_module
+            .get(&(td as *const a::TypeDecl as usize))
+            .cloned()
+            .unwrap_or_default();
         let outer = std::mem::replace(&mut self.fb, nfb);
         let r = self.check_body(td, &base, opt);
         let cfb = std::mem::replace(&mut self.fb, outer);

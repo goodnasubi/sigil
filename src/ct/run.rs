@@ -236,6 +236,7 @@ fn with_call_entry(mut p: Program, target: &str) -> Result<Program, String> {
     });
     let stop = p.stop_sites.len() - 1;
     let entry = Func {
+        module: String::new(),
         name: "main".into(),
         params: vec![],
         ret: Ty::Int,

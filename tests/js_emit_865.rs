@@ -1135,6 +1135,8 @@ fn adt_types() -> Vec<TypeDef> {
     vec![
         // 0: struct Pt { name: String, x: Int }
         TypeDef {
+            module: String::new(),
+            opaque: false,
             name: "Pt".into(),
             kind: TypeKind::Struct {
                 fields: vec![("name".into(), Ty::Str), ("x".into(), Ty::Int)],
@@ -1143,6 +1145,8 @@ fn adt_types() -> Vec<TypeDef> {
         },
         // 1: enum Shape { Circle(Float), Tagged(String, Pt), Unit }
         TypeDef {
+            module: String::new(),
+            opaque: false,
             name: "Shape".into(),
             kind: TypeKind::Enum {
                 variants: vec![
@@ -1167,6 +1171,8 @@ fn adt_types() -> Vec<TypeDef> {
         },
         // 2: Option<String>（標準の `Option` は腕名だけで表示する）
         TypeDef {
+            module: String::new(),
+            opaque: false,
             name: "Option".into(),
             kind: TypeKind::Enum {
                 variants: vec![
@@ -1309,6 +1315,7 @@ fn display_program(strs: &[&str]) -> Program {
         term: Term::Resume,
     });
     let main = Func {
+        module: String::new(),
         name: "main".into(),
         params: vec![],
         ret: Ty::Unit,

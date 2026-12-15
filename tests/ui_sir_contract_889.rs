@@ -16,6 +16,7 @@ fn ui_program() -> Program {
     let node = Ty::Ui(UiKind::Node, vec![Ty::Int]);
     Program {
         funcs: vec![Func {
+            module: String::new(),
             name: "f".into(),
             params: vec![],
             ret: node.clone(),
@@ -106,6 +107,8 @@ fn ui_types_in_declarations_are_detected() {
     p.funcs[0].ret = Ty::Unit;
     p.funcs[0].locals[0].ty = Ty::Unit;
     p.types.push(TypeDef {
+        module: String::new(),
+        opaque: false,
         name: "Holder".into(),
         kind: TypeKind::Struct {
             fields: vec![(

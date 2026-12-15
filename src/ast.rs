@@ -10,6 +10,10 @@ pub struct File {
     /// `use a.b.name;`（ADR 0021 の決定 3。`module` の宣言の直後に 1 名ずつ、文字の順）。
     pub uses: Vec<UseDecl>,
     pub items: Vec<Item>,
+    /// 結んだ後のプログラム（`project::link`）で、`items` の各項目が書かれたモジュールの名前（同じ順）。
+    /// 構文解析した 1 ファイルでは空（全項目が `module` のもの）。短いときは、足りない項目は入口のモジュールのもの
+    /// （ADR 0101 決定 5。SIR の関数ごと・型ごとのモジュールの印の元）。
+    pub origins: Vec<String>,
 }
 
 /// `use app.http.server.handle;`。`path` の最後が使う名前、手前がモジュール名。

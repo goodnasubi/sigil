@@ -7,6 +7,7 @@ use sigil::verify::verify;
 fn program() -> Program {
     let ty = Ty::Adt(0);
     let func = Func {
+        module: String::new(),
         name: "main".into(),
         params: vec![],
         ret: Ty::Unit,
@@ -40,6 +41,8 @@ fn program() -> Program {
     Program {
         funcs: vec![func],
         types: vec![TypeDef {
+            module: String::new(),
+            opaque: false,
             name: "P".into(),
             kind: TypeKind::Struct {
                 fields: vec![("x".into(), Ty::Int)],
@@ -129,6 +132,8 @@ fn an_outer_type_over_a_different_inner_type_is_not_shared() {
     let defs = |p_field: Ty| {
         vec![
             TypeDef {
+                module: String::new(),
+                opaque: false,
                 name: "P".into(),
                 kind: TypeKind::Struct {
                     fields: vec![("x".into(), p_field)],
@@ -136,6 +141,8 @@ fn an_outer_type_over_a_different_inner_type_is_not_shared() {
                 secret: false,
             },
             TypeDef {
+                module: String::new(),
+                opaque: false,
                 name: "Wrap".into(),
                 kind: TypeKind::Struct {
                     fields: vec![("p".into(), Ty::Adt(0))],
@@ -171,6 +178,8 @@ fn wrap_program(inner: Ty, init: GlobalInit) -> Program {
     let mut p = program();
     p.types = vec![
         TypeDef {
+            module: String::new(),
+            opaque: false,
             name: "P".into(),
             kind: TypeKind::Struct {
                 fields: vec![("x".into(), inner)],
@@ -178,6 +187,8 @@ fn wrap_program(inner: Ty, init: GlobalInit) -> Program {
             secret: false,
         },
         TypeDef {
+            module: String::new(),
+            opaque: false,
             name: "Wrap".into(),
             kind: TypeKind::Struct {
                 fields: vec![("p".into(), Ty::Adt(0))],
@@ -218,6 +229,8 @@ fn outer_candidates_survive_while_inner_candidates_are_settled() {
     let appended = || {
         let mut p = wrap_program(Ty::Bool, GlobalInit::Struct(vec![GlobalInit::Bool(false)]));
         p.types.push(TypeDef {
+            module: String::new(),
+            opaque: false,
             name: "Outer".into(),
             kind: TypeKind::Struct {
                 fields: vec![("w".into(), Ty::Adt(1))],
@@ -249,6 +262,8 @@ fn outer_candidates_survive_while_inner_candidates_are_settled() {
 #[test]
 fn an_inner_type_is_shared_even_when_the_outer_type_cannot_be() {
     let pdef = || TypeDef {
+        module: String::new(),
+        opaque: false,
         name: "P".into(),
         kind: TypeKind::Struct {
             fields: vec![("x".into(), Ty::Int)],
@@ -256,6 +271,8 @@ fn an_inner_type_is_shared_even_when_the_outer_type_cannot_be() {
         secret: false,
     };
     let wrap = |a: usize, b: usize| TypeDef {
+        module: String::new(),
+        opaque: false,
         name: "Wrap".into(),
         kind: TypeKind::Struct {
             fields: vec![("a".into(), Ty::Adt(a)), ("b".into(), Ty::Adt(b))],
@@ -283,6 +300,8 @@ fn same_shape_types_keep_the_correspondence_with_existing_globals() {
     let build = || {
         let mut p = program();
         let pdef = || TypeDef {
+            module: String::new(),
+            opaque: false,
             name: "P".into(),
             kind: TypeKind::Struct {
                 fields: vec![("x".into(), Ty::Int)],

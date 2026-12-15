@@ -56,6 +56,7 @@ impl Ck {
                 .filter(|i| !item_is_embedded(i))
                 .cloned()
                 .collect(),
+            origins: vec![],
         };
         if let Some((span, msg)) = crate::project::private_in_public(&non_embedded) {
             self.span = span;

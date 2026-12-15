@@ -32,6 +32,7 @@ impl Proj<'_> {
             }
         }
         let mut items: Vec<Item> = vec![];
+        let mut origins: Vec<String> = vec![];
         for m in &self.order {
             let (_, f) = &self.mods[m];
             let map: HashMap<String, Result<String, String>> = self.cands[m]
@@ -61,6 +62,7 @@ impl Proj<'_> {
                 let mut it = it.clone();
                 w.item(&mut it);
                 items.push(it);
+                origins.push(m.clone());
             }
         }
         let (entry_path, ef) = &self.mods[entry];
@@ -68,6 +70,7 @@ impl Proj<'_> {
             module: ef.module.clone(),
             uses: vec![],
             items,
+            origins,
         };
         // ADR 0041 決定 3・5: `server.*` を、型ごとの JSON 変換つきの登録へ書き換える（再検査は呼び出し側）。
         if !rewrite {

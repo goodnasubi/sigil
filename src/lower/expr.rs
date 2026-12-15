@@ -67,7 +67,8 @@ impl<'a> L<'a> {
         self.funcs.push(None);
         self.checks.insert(key, fid);
         let line = self.fb.line;
-        let nfb = Fb::new(name, ret.clone(), HashMap::new(), line);
+        let mut nfb = Fb::new(name, ret.clone(), HashMap::new(), line);
+        nfb.module = self.fb.module.clone();
         let outer = std::mem::replace(&mut self.fb, nfb);
         self.start();
         let mut ops = vec![];

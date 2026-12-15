@@ -254,6 +254,13 @@ impl Ck {
                 if let Ty::Named(tn, targs) = &rt {
                     if let Some(TypeDef::Struct { params, fields }) = self.types.get(tn).cloned() {
                         if let Some((_, fty)) = fields.iter().find(|(f, _)| f == name) {
+                            // 印のある型の欄は、関数の欄でも定義モジュールの外では呼べない（ADR 0101 決定 2。`field` と同じ診断）。
+                            if self.extern_opaque.contains(tn) {
+                                return self.err(
+                                    ErrorKind::PrivateField,
+                                    format!("構造体 `{tn}` は中身が閉じられている（`pub opaque struct`）ので、定義したモジュールの外ではフィールド `{name}` を読み取れず、代入もできない（定義したモジュールが `pub` で出すメソッドや関数を使う。ADR 0101 の決定 2）"),
+                                );
+                            }
                             let m: HashMap<String, Ty> =
                                 params.iter().cloned().zip(targs.iter().cloned()).collect();
                             let ft = self.zonk(&substitute(fty, &m));

@@ -136,6 +136,8 @@ pub enum ErrorKind {
     PrivateInPublic,
     /// 他のモジュールの構造体を構造体リテラルで作った（ADR 0021 の決定 4）。
     PrivateConstruction,
+    /// 印のある型（`pub opaque struct`）の欄を、定義モジュールの外で読み取る・代入した（ADR 0101 の決定 2・4）。
+    PrivateField,
     DuplicateDefinition,
     TypeMismatch,
     OperandTypes,
@@ -274,6 +276,7 @@ impl ErrorKind {
             | TargetMismatch
             | PrivateInPublic
             | PrivateConstruction
+            | PrivateField
             | DuplicateDefinition
             | TypeMismatch
             | OperandTypes

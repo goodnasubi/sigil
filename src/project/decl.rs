@@ -130,6 +130,8 @@ pub fn private_in_public(file: &File) -> Option<(Span, String)> {
                 fn_sig_heads(f, &[], &mut hs);
                 hit(format!("関数 `{}`", f.name), f.span, hs)
             }
+            // 印のある構造体（`pub opaque struct`）の欄は外から見えないので、欄の型は名指しの対象にしない（ADR 0101 決定 2）。
+            Item::Struct(s) if s.is_pub && s.is_opaque => None,
             Item::Struct(s) if s.is_pub => {
                 let mut hs = vec![];
                 decl_type_heads(i, &mut hs);

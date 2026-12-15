@@ -625,6 +625,12 @@ impl Ck {
         match self.val(&t) {
             Ty::Named(n, args) => match self.types.get(&n).cloned() {
                 Some(TypeDef::Struct { params, fields }) => {
+                    if self.extern_opaque.contains(&n) {
+                        return self.err(
+                            ErrorKind::PrivateField,
+                            format!("構造体 `{n}` は中身が閉じられている（`pub opaque struct`）ので、定義したモジュールの外ではフィールド `{name}` を読み取れず、代入もできない（定義したモジュールが `pub` で出すメソッドや関数を使う。ADR 0101 の決定 2）"),
+                        );
+                    }
                     match fields.iter().find(|(f, _)| f == name) {
                         Some((_, ft)) => {
                             let m = params.into_iter().zip(args).collect();

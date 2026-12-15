@@ -689,7 +689,7 @@ impl<'a> L<'a> {
     /// （`NetError`。実体は `std.os.net.NetError`）も含める（型そのものの寄せは `adt` が行う）。
     pub(super) fn is_enum_name(&self, n: &str) -> bool {
         self.enums.contains_key(n)
-            || n == "HttpMethod"
+            || matches!(n, "Option" | "Result" | "HttpMethod")
             || (self.ui_mode && matches!(n, "UiTag" | "UiInputKind" | "UiError" | "ClientError"))
             || (crate::stdlib::OPAQUE_TYPES.iter().any(|(t, _, _)| *t == n)
                 && self

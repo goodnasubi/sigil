@@ -110,7 +110,12 @@ impl<'a> Printer<'a> {
     fn struct_decl(&mut self, s: &StructDecl) {
         self.top_comments(s.span.line, true, false);
         self.nl(0, s.span.line);
-        self.w(&format!("{}struct {}", pub_kw(s.is_pub), s.name));
+        self.w(&format!(
+            "{}{}struct {}",
+            pub_kw(s.is_pub),
+            if s.is_opaque { "opaque " } else { "" },
+            s.name
+        ));
         self.generics(&s.generics);
         if s.fields.is_empty() && !self.pending_before(s.end_line) {
             self.w(" {}");

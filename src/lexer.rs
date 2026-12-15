@@ -83,6 +83,8 @@ pub const KEYWORDS: &[&str] = &[
     "for",
     "global",
     "properties",
+    // ADR 0101 の決定 1: `pub opaque struct`。
+    "opaque",
 ];
 
 /// 将来のために予約する語。P0 では使えば字句エラー。

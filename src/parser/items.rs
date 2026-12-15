@@ -22,6 +22,20 @@ impl Parser {
                     let pub_span = self.span();
                     self.bump();
                     let item = match self.tok() {
+                        Tok::Kw("opaque") => {
+                            let opaque_span = self.span();
+                            self.bump();
+                            if !matches!(self.tok(), Tok::Kw("struct")) {
+                                return Err(Error::new(
+                                    ErrorKind::PubTarget,
+                                    opaque_span,
+                                    "`opaque` は `pub struct` にだけ付けられる（`enum`・`type`・`trait` には付けられない。ADR 0101 の決定 1）",
+                                ));
+                            }
+                            let mut d = self.struct_decl()?;
+                            d.is_opaque = true;
+                            Item::Struct(d)
+                        }
                         Tok::Kw("type") => Item::Type(self.type_decl()?),
                         Tok::Kw("struct") => Item::Struct(self.struct_decl()?),
                         Tok::Kw("enum") => Item::Enum(self.enum_decl()?),
@@ -73,6 +87,12 @@ impl Parser {
                     return Err(self.err(
                         ErrorKind::ModuleDuplicate,
                         "`module` の宣言はファイルに 1 つだけ書ける",
+                    ));
+                }
+                Tok::Kw("opaque") => {
+                    return Err(self.err(
+                        ErrorKind::PubTarget,
+                        "`opaque` は `pub opaque struct` の形でだけ書ける（`pub` のない `opaque struct` は書けない。ADR 0101 の決定 1）",
                     ));
                 }
                 Tok::Kw("type") => items.push(Item::Type(self.type_decl()?)),
@@ -415,6 +435,7 @@ impl Parser {
         let end_line = self.toks[self.pos - 1].span.line;
         Ok(StructDecl {
             is_pub: false,
+            is_opaque: false,
             name,
             generics,
             fields,

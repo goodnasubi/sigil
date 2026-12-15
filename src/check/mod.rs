@@ -37,6 +37,7 @@ mod resolve;
 mod stmt;
 mod traits;
 
+pub(crate) use call::member_guidance;
 pub use closure::{closure_captures, CapMode, Capture, ClosureInfo};
 use closure::{Frame, RawClosure};
 

@@ -156,28 +156,10 @@ impl Ck {
                         return Ok(r);
                     }
                 }
-                // 名前空間はあるが、その関数が無い（`console.read_all()`）: 名前空間でなく関数が無いと示す。
+                // 名前空間はあるが、その関数が無い（`console.read_all()`・`String.new()`）。
                 if let Expr::Name(ns) = &**expr {
-                    if self.lookup(ns).is_none() && !self.types.contains_key(ns) {
-                        let prefix = format!("{ns}.");
-                        let mut members: Vec<&str> = self
-                            .fns
-                            .keys()
-                            .filter_map(|k| k.strip_prefix(&prefix))
-                            .filter(|m| !m.contains('.'))
-                            .collect();
-                        if !members.is_empty() {
-                            members.sort_unstable();
-                            let list = members
-                                .iter()
-                                .map(|m| format!("`{ns}.{m}`"))
-                                .collect::<Vec<_>>()
-                                .join("・");
-                            return self.err(
-                                ErrorKind::NoSuchMember,
-                                format!("名前空間 `{ns}` に関数 `{name}` は無い（`{ns}` 自体はある）。ある関数: {list}"),
-                            );
-                        }
+                    if let Some(msg) = self.missing_member_message(ns, name) {
+                        return self.err(ErrorKind::NoSuchMember, msg);
                     }
                 }
                 // 型引数に属する関数: `T.f(...)`（`T` はいまの関数の型引数で、制約のトレイトの
@@ -754,11 +736,49 @@ impl Ck {
     }
 }
 
+impl Ck {
+    /// `ns.name` の `ns` が名前空間（またはビルトインの型名）として存在するのに `name` が無いとき、
+    /// 存在しないのがメンバーだと示す文面。変数・型と同名なら None（従来の解決に任せる）。
+    pub(super) fn missing_member_message(&self, ns: &str, name: &str) -> Option<String> {
+        if self.lookup(ns).is_some()
+            || self.types.contains_key(ns)
+            || self.fns.contains_key(&format!("{ns}.{name}"))
+        {
+            return None;
+        }
+        if ns == "String" {
+            return member_guidance(ns, name).map(str::to_string);
+        }
+        let prefix = format!("{ns}.");
+        let mut members: Vec<&str> = self
+            .fns
+            .keys()
+            .filter_map(|k| k.strip_prefix(&prefix))
+            .filter(|m| !m.contains('.'))
+            .collect();
+        if members.is_empty() {
+            return None;
+        }
+        members.sort_unstable();
+        let list = members
+            .iter()
+            .map(|m| format!("`{ns}.{m}`"))
+            .collect::<Vec<_>>()
+            .join("・");
+        Some(format!(
+            "名前空間 `{ns}` に関数 `{name}` は無い（`{ns}` 自体はある）。ある関数: {list}"
+        ))
+    }
+}
+
 /// 無い関数・メソッドを呼んだとき、直し方を示す案内（`len_guidance` と同じ形:
 /// 「`型` に `名前` は無い。…」）。案内は診断の文面だけで、検査は緩めない。
-pub(super) fn member_guidance(tn: &str, name: &str) -> Option<&'static str> {
+pub(crate) fn member_guidance(tn: &str, name: &str) -> Option<&'static str> {
     match (tn, name) {
         (_, "len") => len_guidance(tn),
+        ("String", "new") => Some(
+            "`String` に `new` は無い。空文字列は `\"\"`（文字列リテラル）、文字列は `\"…\"` で書く",
+        ),
         ("Path", "from") => {
             Some("`Path` に `from` は無い。文字列から作るには `Path.new(&s)`（`s` は `String`）")
         }

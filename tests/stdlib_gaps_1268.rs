@@ -58,7 +58,7 @@ fn names_the_inventory_calls_absent_are_rejected() {
             "OperandTypes",
         ),
         // U3-5（Issue #1276）の再測定で名前が出た候補。確定扱いせず、今も落ちることだけを固定する。
-        ("string_new", "  let s = String.new();", "UnknownName"),
+        ("string_new", "  let s = String.new();", "NoSuchMember"),
         (
             "console_read_all",
             "  let s = console.read_all();",

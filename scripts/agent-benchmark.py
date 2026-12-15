@@ -4,7 +4,7 @@
 使い方（リポジトリの根で）:
   python3 scripts/agent-benchmark.py validate              課題集・非公開課題の記録・結果ファイルの形を検査する
   python3 scripts/agent-benchmark.py selftest [--sigil P]  基準解が全課題の受け入れ条件を満たし、誤った解が落ちることを確かめる
-  python3 scripts/agent-benchmark.py setup <課題> <dir> [--sigil P]
+  python3 scripts/agent-benchmark.py setup <課題> <dir> [--sigil P] [--with-llms-full]
                                                            1 試行ぶんの使い捨て作業ディレクトリを作る（shim つき）
   python3 scripts/agent-benchmark.py grade <課題> <dir> [--attempt first|final] [--sigil P]
                                                            作業ディレクトリの解を採点し JSON を出す
@@ -503,7 +503,10 @@ def cmd_setup(args):
     os.chmod(shim, 0o755)
     docs = os.path.join(d, "docs")
     os.makedirs(docs)
-    for name in ("README.md", "llms.txt"):
+    # 既定の測定条件は README.md と llms.txt だけ（過去の測定記録と同じ。docs/agent-benchmark/protocol.md）。
+    # `--with-llms-full` は、リンク先を読めない AI にもレシピと API 索引の実体が届く条件（Issue #1282）で、条件が変わるので記録に明記する。
+    given = ["README.md", "llms.txt"] + (["llms-full.txt"] if args.with_llms_full else [])
+    for name in given:
         shutil.copy(os.path.join(ROOT, name), os.path.join(docs, name))
     if task.get("fixture"):
         shutil.copy(os.path.join(FIXTURES, task["fixture"]), os.path.join(d, os.path.basename(task["fixture"])))
@@ -512,7 +515,7 @@ def cmd_setup(args):
         "# 課題 %s: %s" % (task["id"], task["title"]), "",
         task["prompt"], "",
         "## 作業の決まり", "",
-        "- この作業ディレクトリの中だけで作業する。`docs/` の README.md と llms.txt が与えられる文書のすべて。",
+        "- この作業ディレクトリの中だけで作業する。`docs/` の %s が与えられる文書のすべて。" % "・".join("`%s`" % n for n in given),
         "- 解は作業ディレクトリ直下の `%s` に置く（モジュール名はファイル名の拡張子を除いたものと一致させる）。" % task["solution"],
         "- 処理系は `./bin/sigil`（検査: `./bin/sigil check %s`、実行: `./bin/sigil <許可> %s [引数]`）。" % (task["solution"], task["solution"]),
         "- 効果は既定で全拒否。実行時の許可（`--allow`）は、この課題では `%s`%s で足りる。" % (
@@ -670,6 +673,7 @@ def main():
     p.add_argument("task")
     p.add_argument("dir")
     p.add_argument("--sigil")
+    p.add_argument("--with-llms-full", action="store_true", help="docs/ に llms-full.txt も置く（測定条件が変わる。protocol.md）")
     p.set_defaults(fn=cmd_setup)
     p = sub.add_parser("grade")
     p.add_argument("task")

@@ -67,6 +67,8 @@
 
 `{format, std}`。`std` は標準モジュールごとの上の形（`format`・`module`・`items`）の配列。
 
+**これは処理系に埋め込んだ標準モジュールの実装の仕様**で、シグネチャは実装の内部表現（`Addr` 等）で書かれたものがある（`String.trim`・`console.log`・`fs.read` など）。出力は Issue #1266（U2-3）でも変えていない（拒否・欄・`format` は従来どおり）。利用側が書く名前を**利用側の型・効果**で引くには、この出力と組み込み表（`src/stdlib.rs`）から生成する [API 索引](api-index/README.md)（`docs/api-index/std-index.json` の `surface` 欄。`format` は 1 のまま・欄の追加）を使う。`sigil` コマンドの出力ではなく、リポジトリの生成物（`scripts/api-index.py`）。
+
 ## `sigil check --json`
 
 `sigil check [--json] [--root <根>] [--trust-base <モジュール>]... <ファイル>...`。終了コードは `--json` の有無によらず、全て通れば 0、診断があれば 1（使い方の誤り、例えば引数不足は 2）。

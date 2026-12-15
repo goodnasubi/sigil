@@ -1,14 +1,52 @@
 # 索引の欠け（生成物）
 
-**このファイルは `python3 scripts/api-index.py gen` が、[surface-names.tsv](surface-names.tsv)（処理系の組み込み表から出した、利用側が書く名前）と [std-index.json](std-index.json)（`sigil spec --std --json` の生成物）から作る。手で直さない。**意味と読み方は [README.md](README.md)。
+**このファイルは `python3 scripts/api-index.py gen` が [std-index.json](std-index.json) から作る。手で直さない。**意味と読み方は [README.md](README.md)。
 
-利用側が書く名前 459 件のうち、索引に利用側の型で載るもの 363 件、**内部表現（`Addr`）でしか載らないもの 31 件、索引に全く無いもの 65 件**。
+## 解消した欠け（U2-3）
 
-「載る」は、同じ名前の公開項目があること（`ns.fn` は同じ名前空間の関数、`型.メソッド` は同名のメソッド、`String`・`Int`・`List`・`Bytes`・`Path`・`Float` は対応する `std.core.*` の同名の関数）。シグネチャの一致までは見ない。
+利用側が書く名前 459 件は、すべて [std-index.json](std-index.json) の `surface`（と [std-index.md](std-index.md) の先頭の表）から**利用側の型・効果で引ける**。シグネチャと効果の正本は処理系の組み込み表（`src/stdlib.rs`）で、[surface-names.tsv](surface-names.tsv) はそこから試験が出す生成物。埋め込み標準モジュール（`sigil spec --std --json`）は実装の仕様で、対応する実装があれば `surface[].embedded` に結ぶ。
 
-## 索引に全く無いもの（65 件）
+| 区分 | 件数 | 意味 |
+|---|---|---|
+| 利用側の型で実装に結べるもの | 363 | 同名の公開項目があり、そのシグネチャが内部表現（`Addr`）を含まない |
+| 実装は内部表現（`Addr`）だけのもの | 31 | 例 `String.trim`・`console.log`・`fs.read`。`items[]` のシグネチャは `Addr` で、利用側が書く型は `surface[]` にある |
+| 組み込みで実装に結べないもの | 65 | 処理系が内蔵する名前（`spec --std` に実装が無い）。`surface[]` のシグネチャと効果が唯一の記述 |
 
-`spec --std` に現れない。利用側のシグネチャと効果は、下の表（処理系の組み込み表）が正本。
+「載る」の判定: 利用側が書く名前（組み込み表の 1 行）ごとに `surface[]` に 1 項目あり、シグネチャ・効果は表のとおり。実装との対応（`embedded`）は**名前の一致**（`ns.fn` は同じ名前空間の関数、`型.メソッド` は同名のメソッド、`String`・`Int`・`List`・`Bytes`・`Path`・`Float` は対応する `std.core.*` の同名の関数、型は同名の構造体・列挙型）で、実装のシグネチャが表と一致するかまでは見ない（実装は `Addr` で書かれていて一致しない）。
+
+## 残る欠け
+
+### 実装はあるが利用側が書く名前ではないもの（158 件）
+
+`spec --std` の公開項目のうち、組み込み表のどの名前にも対応しないもの。標準モジュールの内部の部品（記憶域・スケジューラ・入出力ループ・暗号の内部関数など）で、`Addr` 等の内部表現で書かれており、利用側のプログラムからは書けない・書く名前ではない。意図的に利用側の索引に載せない（`items[]` には実装の仕様として残る）。
+
+| モジュール | 件数 | 名前 |
+|---|---|---|
+| `std.core.bytes` | 10 | `clone`, `cmp`, `create`, `ct_equal`, `data`, `empty`, `eq`, `free`, `from_raw`, `len` |
+| `std.core.list` | 5 | `create`, `create_with_cap`, `free`, `sum_float`, `sum_int` |
+| `std.core.string` | 12 | `bytes`, `clone`, `cmp`, `concat`, `data`, `eq`, `free`, `from_utf8`, `len`, `new`, `new_lossy`, `valid_utf8` |
+| `std.crypto` | 2 | `sha256_compress`, `sha512_compress` |
+| `std.http.limits` | 1 | `defaults` |
+| `std.os.alloc` | 4 | `alloc`, `enable_mt`, `free`, `live_blocks` |
+| `std.os.clock` | 1 | `os_clock_realtime_seconds` |
+| `std.os.env` | 1 | `lookup` |
+| `std.os.io` | 21 | `io_cancel`, `io_count`, `io_forget_fd`, `io_free`, `io_loop`, `io_new`, `io_now`, `io_set_hook`, `io_sleep`, `io_sleep_until`, `io_stop`, `io_take`, `io_take_wait`, `io_wait_fd`, `shutdown_block`, `shutdown_close`, `shutdown_open`, `shutdown_prepare`, `shutdown_read`, `shutdown_restore`, `shutdown_seal` |
+| `std.os.net` | 1 | `close_fd` |
+| `std.os.sched` | 60 | `blocked`, `cancel_next`, `chan_new`, `chan_recv`, `chan_send`, `collect_garbage`, `deadlock_root`, `defer_drop`, `fail`, `finish_task`, `garbage_free`, `garbage_pop`, `group_cancel_next`, `group_closed`, `has_resume`, `idle`, `io_main`, `io_wait`, `lock_acquire`, `lock_new`, `lock_release`, `next_task`, `note_yield`, `op_dead`, `release`, `reserve`, `root_abort`, `root_abort_end`, `root_cancel_next`, `root_done`, `root_launch`, `root_new`, `root_result`, `roots_begin`, `roots_end`, `scope_begin`, `scope_cancel_next`, `scope_end`, `select_begin`, `select_discard`, `select_done`, `select_finish`, `select_result`, `select_wait`, `sleep`, `slot_release`, `start`, `step_end`, `stopped`, `take_resume`, `task_join`, `task_spawn`, `timeout_wait`, `tmo_cancel_next`, `tmo_fired`, `workers_join`, `workers_start`, `yield_plain`, `yield_val`, `yielded` |
+| `std.os.thread` | 3 | `join`, `spawn`, `thread_main` |
+| `std.pg` | 21 | `PgBackend`, `PgBudget`, `PgDecoder`, `PgFrame`, `PgIdle`, `PgPooled`, `PgProgress`, `PgBudget.accept`, `PgDecoder.feed`, `PgDecoder.finish`, `backend`, `bind`, `budget`, `decode_value`, `decoder`, `describe`, `encode_value`, `execute`, `frame`, `parse`, `sync` |
+| `std.pg_scram` | 10 | `ScramError`, `ScramReply`, `credential`, `ct_base64`, `ct_proof`, `ct_signature`, `first`, `respond`, `respond_text`, `verify` |
+| `std.web` | 6 | `StaticDir`, `StaticFile`, `StaticMount`, `WebParam`, `WebRoute`, `load_static` |
+
+### そもそも標準に無いもの（U3 の範囲。ここでは直さない）
+
+`String` どうしの連結（`+` は `OperandTypes`、`concat` は `NoSuchMember`）、`Int` から `String` への変換（`to_string` は `NoSuchMember`）、`Option.unwrap`（`NoSuchMember`）、`String.len`（文字数は `char_count`、バイト数は `byte_len`）。組み込み表にも埋め込み実装にも無いので、索引にも無い（あるように書かない）。回避の書き方は [recipe.join-text](../recipes/join-text/recipe.md)・[recipe.stdin-sum](../recipes/stdin-sum/recipe.md)。
+
+## 実装に結べない・内部表現だけの名前の一覧
+
+利用側のシグネチャと効果は、組み込み表が正本（`surface[]` と同じ内容）。
+
+### 組み込みで実装に結べないもの（65 件）
 
 | 名前 | 利用側のシグネチャ | 効果 |
 |---|---|---|
@@ -55,32 +93,30 @@
 | `String.as_bytes` | `as_bytes(self: &String) -> Bytes` | none |
 | `env.args` | `args() -> List<String>` | env |
 | `process.exit` | `exit(code: Int) -> Unit` | process |
-| `Addr` | `Addr（型引数 0 個）` | なし |
-| `Atomic` | `Atomic（型引数 1 個）` | なし |
-| `BinaryIoError` | `BinaryIoError（型引数 0 個）` | なし |
-| `Bytes` | `Bytes（型引数 0 個）` | なし |
-| `Capacity` | `Capacity（型引数 0 個）` | なし |
-| `CapacityPermit` | `CapacityPermit（型引数 0 個）` | なし |
-| `Cell` | `Cell（型引数 1 個）` | なし |
-| `IoError` | `IoError（型引数 0 個）` | なし |
-| `List` | `List（型引数 1 個）` | なし |
-| `Lock` | `Lock（型引数 1 個）` | なし |
-| `LockBroken` | `LockBroken（型引数 0 個）` | なし |
-| `LockGuard` | `LockGuard（型引数 1 個）` | なし |
-| `ParseError` | `ParseError（型引数 0 個）` | なし |
-| `Path` | `Path（型引数 0 個）` | なし |
-| `Receiver` | `Receiver（型引数 1 個）` | なし |
-| `RootGroup` | `RootGroup（型引数 0 個）` | なし |
-| `RootSlot` | `RootSlot（型引数 0 個）` | なし |
-| `Scope` | `Scope（型引数 0 個）` | なし |
-| `Sender` | `Sender（型引数 1 個）` | なし |
-| `Shared` | `Shared（型引数 1 個）` | なし |
-| `SyncShared` | `SyncShared（型引数 1 個）` | なし |
-| `TaskHandle` | `TaskHandle（型引数 1 個）` | なし |
+| `Addr` | `型（型引数 0 個）` | なし |
+| `Atomic` | `型（型引数 1 個）` | なし |
+| `BinaryIoError` | `型（型引数 0 個）` | なし |
+| `Bytes` | `型（型引数 0 個）` | なし |
+| `Capacity` | `型（型引数 0 個）` | なし |
+| `CapacityPermit` | `型（型引数 0 個）` | なし |
+| `Cell` | `型（型引数 1 個）` | なし |
+| `IoError` | `型（型引数 0 個）` | なし |
+| `List` | `型（型引数 1 個）` | なし |
+| `Lock` | `型（型引数 1 個）` | なし |
+| `LockBroken` | `型（型引数 0 個）` | なし |
+| `LockGuard` | `型（型引数 1 個）` | なし |
+| `ParseError` | `型（型引数 0 個）` | なし |
+| `Path` | `型（型引数 0 個）` | なし |
+| `Receiver` | `型（型引数 1 個）` | なし |
+| `RootGroup` | `型（型引数 0 個）` | なし |
+| `RootSlot` | `型（型引数 0 個）` | なし |
+| `Scope` | `型（型引数 0 個）` | なし |
+| `Sender` | `型（型引数 1 個）` | なし |
+| `Shared` | `型（型引数 1 個）` | なし |
+| `SyncShared` | `型（型引数 1 個）` | なし |
+| `TaskHandle` | `型（型引数 1 個）` | なし |
 
-## 内部表現（`Addr`）でしか載らないもの（31 件）
-
-`spec --std` には載るが、引数・戻り値が `Addr` で、利用側が書く型ではない。利用側のシグネチャは下の表が正本。
+### 実装は内部表現（`Addr`）だけのもの（31 件）
 
 | 名前 | 利用側のシグネチャ | 効果 |
 |---|---|---|

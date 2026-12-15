@@ -22,7 +22,7 @@ AI が Sigil を書くときの「探せば正解がある」状態を作るた�
 
 | ファイル | 内容 |
 |---|---|
-| `recipe.json` | 識別子・題・題材・宣言する効果（`effects`）・実行時の許可（`allow`。`{dir}` は使い捨てのディレクトリ）・受け入れ条件（`cases`: 引数・標準入力・環境変数・ファイル・期待する終了コードと出力）・よくある誤り（`mistakes`: 例のディレクトリ・診断コード・`kind`・直し方）。引数を読む入口は `"raw_argv": true` |
+| `recipe.json` | 識別子・題・題材・宣言する効果（`effects`）・実行時の許可（`allow`。`{dir}` は使い捨てのディレクトリ）・受け入れ条件（`cases`: 引数・標準入力・環境変数・ファイル・期待する終了コードと出力）・よくある誤り（`mistakes`: 例のディレクトリ・診断コード・`kind`・直し方。効果の誤りは任意の `effects` で、書き漏れた効果の名前・カテゴリに絞れる）。引数を読む入口は `"raw_argv": true` |
 | `main.sigil` | 動くコード。`module main`（`--root` を付けずにこのディレクトリで実行できる） |
 | `recipe.md` | 次の節を持つ説明。「コード」「仕様表示」「実行手順」「よくある誤りとその診断」は `scripts/recipes.py sync` が埋める生成部分で、手で直さない |
 | `mistakes/<名前>/main.sigil` | よくある誤りの例。`sigil check` が `recipe.json` の診断コードで必ず落ちる |
@@ -45,11 +45,19 @@ AI が Sigil を書くときの「探せば正解がある」状態を作るた�
 ### 識別子
 
 - 形式: `recipe.<小文字・数字・ハイフン>`（例 `recipe.stdin-sum`）。ディレクトリ名は `recipe.` を除いた部分と同じ。
-- **一度決めたら変えない。再利用しない。** 後段（診断から関連レシピへの導線、U1 の残り）が、この識別子を指す。題や中身を直しても識別子は同じ。
+- **一度決めたら変えない。再利用しない。** 診断の `recipes` 欄（`sigil check --json`、U2-2）が、この識別子を指す。題や中身を直しても識別子は同じ。
 - 登録簿 [ids.json](ids.json) に、これまで付けた識別子を `active`・`retired` で全て記録する（追記だけ）。レシピを廃止するときはディレクトリを消し、登録簿の `status` を `retired` にする。`retired` の識別子は再び使わない。登録簿との矛盾は `check` が落とす。
+
+## 診断からの導線（U2-2）
+
+`sigil check --json` の診断の `recipes` 欄が、その診断に関連するレシピ識別子を返す（欄の意味は [json-output.md](../json-output.md)、決め方は ADR 0019 の追記「診断から関連レシピ識別子への導線（U2-2）」）。
+
+- **対応の正本は各レシピの `recipe.json` の `mistakes`**（診断コード・`kind`）。そこに書いた誤りの診断にだけ、そのレシピを結ぶ。それ以外の診断では空。推測では結ばない。
+- 対応表 [`src/diag_recipes.rs`](../../src/diag_recipes.rs) は `python3 scripts/recipes.py sync` が `recipe.json` から作る**生成物**で、手で直さない。`recipe.json` を変えて `sync` を忘れる・登録簿で `active` でない識別子を指す、と `recipes.py check`（試験 `recipes_1260`）と試験 `diagnostic_recipes_1264` が落ちる。
+- 同じコードが複数レシピに現れるとき: `EffectMissing`（E3082）は、診断の書き漏れた効果（`missingEffects`）が、その誤りの `effects` に当たるレシピだけ（`console` なら `recipe.stdin-sum`、`env` なら `recipe.env-args`、`fs.read` なら `recipe.file-trim-lines`）。`effects` を持たない誤りは、コードと `kind` が合えば結ぶ。複数に当たれば、識別子の昇順で全て返す（例: `NoSuchMember`（E3034）は受け手の型を構造化して持たないので `recipe.join-text` と `recipe.stdin-sum` の両方）。
+- レシピの誤りの例を足すときは `mistakes` に書き（必要なら `effects` も）、`sync` する。
 
 ## 範囲と限界
 
 - 最初の 5 件は、AI 実測の現状値（[baseline](../agent-benchmark/results/baseline-2026-12-14-claude-sonnet-5-5.md)）で失敗が多かった題材から選んだ。網羅ではない。
-- 診断からレシピ識別子への導線（診断の欄の追加）は、この段に含めない。
 - 標準ライブラリの部品の不足（`String` の連結・`Int` の文字列化が無い、など）は直さず、[索引の欠け](../api-index/gaps.md)に記録し、回避の書き方をレシピに書く。

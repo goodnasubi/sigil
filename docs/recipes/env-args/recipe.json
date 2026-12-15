@@ -53,7 +53,10 @@
    "what": "`env.args()` を呼ぶのに `effects` 節へ `env` を書かない",
    "code": "E3082",
    "kind": "EffectMissing",
-   "fix": "`effects console, env` と書く"
+   "fix": "`effects console, env` と書く",
+   "effects": [
+    "env"
+   ]
   }
  ],
  "raw_argv": true

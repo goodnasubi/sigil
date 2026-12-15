@@ -48,7 +48,10 @@
    "what": "標準入力を読む・出力するのに `effects` 節へ `console` を書かない",
    "code": "E3082",
    "kind": "EffectMissing",
-   "fix": "診断の `suggestions` のとおり `effects console` と書く（効果は推論されず、書き漏れは誤り）"
+   "fix": "診断の `suggestions` のとおり `effects console` と書く（効果は推論されず、書き漏れは誤り）",
+   "effects": [
+    "console"
+   ]
   },
   {
    "dir": "mistakes/for-in-loop",

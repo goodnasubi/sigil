@@ -95,8 +95,9 @@
 | `suggestions` | 配列 | 修正候補（Issue #1256・U1-3）。要素は `{message, applicability, edits}`。`applicability` は `auto`（そのまま適用してよい）か `confirm`（人の確認が要る）。`edits` は `{file, line, col, endLine, endCol, newText}` の並びで、`[line:col, endLine:endCol)` を `newText` に置き換える（`file` は診断と同じファイル、列は文字数）。候補がなければ空。`sigil check` はファイルを書き換えない（提示のみ）。候補を出す診断は `EffectMissing`（`confirm`）・`EffectExtra`（`auto`） |
 | `expected`・`actual` | 文字列／null | 期待したものと実際に書かれたもの。型の食い違いの主な経路では、`expected` は要求される型・`actual` は書かれた式の型。`EffectMissing`・`EffectExtra` では、`expected` は本体が起こす効果（推論）・`actual` は `effects` 節に書かれた効果（`effects` 節の書き方で、無ければ `none`）。他は null |
 | `missingEffects`・`extraEffects` | 文字列の配列 | `EffectMissing` の書き漏れた効果、`EffectExtra` の余分な効果（原子の名前）。他は空 |
+| `recipes` | 文字列の配列 | 関連するレシピ識別子（Issue #1264・U2-2。`recipe.<名前>`、昇順・重複なし）。対応が無い診断・読めないファイル（`read`）は空。対応は各レシピの `recipe.json` の `mistakes`（診断コード・`kind`、効果の誤りは書き漏れた効果）から生成した表で、そこに無い診断には結ばない。識別子は [recipes/README.md](recipes/README.md) の登録簿（`ids.json`）で `active` なもの。人間向けの `sigil check` 出力には出さない（`--json` だけ）。`format` は 1 のまま |
 
-`code` 以降の欄は Issue #1254（U1-2）で足した。欄の追加なので `format` は 1 のまま。複数件になっても各診断が上の全欄を持つ（U1-4。`format` は 1 のまま）。同じ種別・位置・文面の診断は 1 件にまとめる。`sigil check` の人間向け出力は 1 診断 1 行（`ファイル:行:列: 文面`）。
+`code` 以降の欄は Issue #1254（U1-2）で足した（`recipes` は Issue #1264 で後から足した）。欄の追加なので `format` は 1 のまま。複数件になっても各診断が上の全欄を持つ（U1-4。`format` は 1 のまま）。同じ種別・位置・文面の診断は 1 件にまとめる。`sigil check` の人間向け出力は 1 診断 1 行（`ファイル:行:列: 文面`）。
 
 ### 検査の種類ごとの状態（`checks` の要素）
 

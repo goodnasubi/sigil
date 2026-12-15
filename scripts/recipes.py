@@ -28,6 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECIPES = os.path.join(ROOT, "docs", "recipes")
 IDS_JSON = os.path.join(RECIPES, "ids.json")
 README = os.path.join(RECIPES, "README.md")
+RUST_TABLE = os.path.join(ROOT, "src", "diag_recipes.rs")
 ID_RE = re.compile(r"^recipe\.[a-z0-9]+(-[a-z0-9]+)*$")
 CASE_TIMEOUT = 20
 RECIPE_KEYS = ("id", "title", "theme", "effects", "allow", "cases", "mistakes")
@@ -196,6 +197,62 @@ def gen_readme_table(items):
     return "\n".join(lines) + "\n"
 
 
+# ---- 診断 → レシピ識別子の対応表（src/diag_recipes.rs。U2-2、Issue #1264） ----
+
+RUST_TEMPLATE = """//! 診断から関連レシピ識別子への対応表（生成物。U2-2、Issue #1264）。
+//!
+//! **手で直さない。** `python3 scripts/recipes.py sync` が `docs/recipes/*/recipe.json` の `mistakes`（診断コード・`kind`・
+//! 効果の絞り込み）から作る。古くなる・識別子が登録簿（`docs/recipes/ids.json`）で `active` でなくなると、
+//! `python3 scripts/recipes.py check`（試験 `tests/diagnostic_recipes_1264.rs`）が落ちる。対応の決め方は ADR 0019 の追記（U2-2）。
+
+/// 対応 1 件: 診断コードと `kind` が一致し、`effects` が空か、診断の書き漏れた効果（`missingEffects`）に当たるとき、
+/// その診断に `recipe` を結ぶ。
+pub struct Link {
+    pub code: &'static str,
+    pub kind: &'static str,
+    pub recipe: &'static str,
+    /// 空なら絞らない。あれば、`missingEffects` の原子のどれかが一致する（原子がこの名前そのもの、または `名前.` で始まる）とき。
+    pub effects: &'static [&'static str],
+}
+
+pub const LINKS: &[Link] = &[
+{rows}];
+
+/// 診断に結ぶレシピ識別子（識別子の昇順・重複なし）。対応が無ければ空。推測で識別子を出さない。
+pub fn recipes_for(code: &str, kind: &str, missing_effects: &[String]) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = LINKS
+        .iter()
+        .filter(|l| l.code == code && l.kind == kind)
+        .filter(|l| {
+            l.effects.is_empty()
+                || missing_effects.iter().any(|a| {
+                    l.effects
+                        .iter()
+                        .any(|e| a == e || a.strip_prefix(e).is_some_and(|r| r.starts_with('.')))
+                })
+        })
+        .map(|l| l.recipe)
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+"""
+
+
+def rust_table(items):
+    rows = []
+    for name, r in items:
+        for m in r["mistakes"]:
+            rows.append((m["code"], m["kind"], r["id"], sorted(m.get("effects") or [])))
+    rows.sort()
+    text = ""
+    for code, kind, rid, effs in rows:
+        text += '    Link {\n        code: "%s",\n        kind: "%s",\n        recipe: "%s",\n        effects: &[%s],\n    },\n' % (
+            code, kind, rid, ", ".join('"%s"' % e for e in effs))
+    return RUST_TEMPLATE.replace("{rows}", text)
+
+
 # ---- 検査 ----
 
 def check_ids(items, errs):
@@ -315,9 +372,13 @@ def main():
         new = pat.sub(lambda _m: block("index", gen_readme_table(items)), text, count=1)
         with open(README, "w", encoding="utf-8", newline="\n") as f:
             f.write(new)
+        with open(RUST_TABLE, "w", encoding="utf-8", newline="\n") as f:
+            f.write(rust_table(items))
         print("同期した: %d 件" % len(items))
         return
     errs = []
+    if read(RUST_TABLE) != rust_table(items):
+        errs.append("src/diag_recipes.rs が recipe.json の mistakes と一致しない（python3 scripts/recipes.py sync）")
     if len(items) < 4:
         errs.append("レシピが 4 件未満（%d 件）" % len(items))
     check_ids(items, errs)

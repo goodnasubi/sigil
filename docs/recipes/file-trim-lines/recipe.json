@@ -61,7 +61,10 @@
    "what": "`fs.read` を呼ぶのに `effects` 節へ `fs` を書かない",
    "code": "E3082",
    "kind": "EffectMissing",
-   "fix": "`effects console, env, fs`（正規形では `fs.read` と `fs.write` は `fs` にまとまる）"
+   "fix": "`effects console, env, fs`（正規形では `fs.read` と `fs.write` は `fs` にまとまる）",
+   "effects": [
+    "fs"
+   ]
   },
   {
    "dir": "mistakes/string-as-path",

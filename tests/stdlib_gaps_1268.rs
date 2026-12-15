@@ -62,7 +62,7 @@ fn names_the_inventory_calls_absent_are_rejected() {
         (
             "console_read_all",
             "  let s = console.read_all();",
-            "UnknownName",
+            "NoSuchMember",
         ),
         (
             "option_unwrap",

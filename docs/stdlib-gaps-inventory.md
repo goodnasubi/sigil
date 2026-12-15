@@ -54,7 +54,7 @@
 - 数値計算・ML の部品（`sqrt`・`exp`・テンソル等）: [ADR 0095](decisions/0095-p3-scope.md) で別 ADR に送られている。
 - `for … in`・`loop`（予約語の誤用）・効果の宣言での `env.args`・`env.get`: 標準ライブラリの穴ではなく、言語の書き方と宣言の誤り。診断・レシピ（[recipe.env-args](recipes/env-args/recipe.md)）の領域。
 - 診断から API 索引への導線: U2 の後段で、本段に含めない。
-- 再測定で見えた診断の材料不足（部品の追加ではなく診断の領域。U3-5 は修正しない）: `Path.from`・`List.first` の診断が直し方（`Path.new`・`get`）を示さない。`Option.unwrap` の診断が `match`・`unwrap_or` を示さない。`console.read_all` のような存在しないメンバーが「名前 `console` が見つからない」と出て、存在しないのがメンバーであることが分かりにくい（S2 の AI が「誤誘導で数回余計にかかった」と報告）。いずれも U1 の延長として別 Issue で扱う案。
+- 再測定で見えた診断の材料不足（部品の追加ではなく診断の領域。U3-5 は修正しない。**Issue #1278 で実施済み**。下の「診断側の対応」）: `Path.from`・`List.first` の診断が直し方（`Path.new`・`get`）を示さない。`Option.unwrap` の診断が `match`・`unwrap_or` を示さない。`console.read_all` のような存在しないメンバーが「名前 `console` が見つからない」と出て、存在しないのがメンバーであることが分かりにくい（S2 の AI が「誤誘導で数回余計にかかった」と報告）。いずれも U1 の延長として別 Issue で扱う案。
 
 ## 次段の順序（一意）
 
@@ -67,9 +67,20 @@
 
 ### U3-5 のあとの次段の提案（実装はしない）
 
-- **部品の追加は提案しない**。再測定で連結・文字列化で止まる試行は 0 件になり、残った標準の名前の幻覚（`Path.from`・`List.first`・`Option.unwrap`・`String.len`・`String.new`・`console.read_all`）は、別名を足さず、**診断が直し方を示す**方向（U1 の延長）が規則に合う。起票するなら診断の Issue。
+- **部品の追加は提案しない**。再測定で連結・文字列化で止まる試行は 0 件になり、残った標準の名前の幻覚（`Path.from`・`List.first`・`Option.unwrap`・`String.len`・`String.new`・`console.read_all`）は、別名を足さず、**診断が直し方を示す**方向（U1 の延長）が規則に合う。起票するなら診断の Issue（**実施済み**: Issue #1278。下の「診断側の対応」）。
 - 数値の判断（初回成功率・幻覚数の目標）には、**同じ条件で 3 回以上の繰り返し**が要る（[metrics.md](agent-benchmark/metrics.md)）。再測定は 1 回なので、改善の大きさは断定しない。
 - 再測定の `llms.txt` のリンク先（レシピ・API 索引）は AI が読めなかった。索引・レシピが AI に届いた条件での測定は別の段で扱う。
+
+### 診断側の対応（実施済み、Issue #1278）
+
+部品・別名は足さず、診断の文面だけで直し方を示した（`String.len` の案内と同じ形。`src/check/call.rs` の `member_guidance`）。試験は `tests/diagnostic_hints_1278.rs`。
+
+- `Path.from(&s)` → 「`Path` に `from` は無い。文字列から作るには `Path.new(&s)`」
+- `l.first()` → 「`List` に `first` は無い。先頭の要素は `get(0)`（`Option<&T>`。空なら `None`）」
+- `o.unwrap()`・`o.expect(…)`（`Option`・`Result`）→ 「…は無い。値の取り出しは `match`、既定値があるなら `unwrap_or`」
+- `console.read_all()` のように名前空間はあるが関数が無い呼び出し → 種別 `NoSuchMember`（従来は `UnknownName`）、「名前空間 `console` に関数 `read_all` は無い（`console` 自体はある）。ある関数: …」。存在しない名前そのもの（`nosuch`）は従来どおり `UnknownName`。
+
+範囲外として扱ったもの: `String.new`・`Int.parse` 等の他の幻覚名への案内、メソッド呼びでない `console.read_all`（値として参照）の文面、`diag_recipes` への導線の追加。
 
 各段は、部品の追加・組み込み表の更新・`surface-names.tsv` と索引の再生成・レシピ・試験・[gaps.md](api-index/gaps.md) の「そもそも標準に無いもの」の更新を 1 組で行う。安全性の上限（`src/limits.rs` 等）には触れない。
 
@@ -78,3 +89,4 @@
 - 2026-12-15: 初版（Issue #1268）。
 - 2026-12-15: U3-2〜U3-4 の実装済みを反映（Issue #1270・#1272・#1274）。
 - 2026-12-15: U3-5（Issue #1276）。再測定を記録し、順位 4〜6・候補を再評価（維持）、次段の提案を追記。
+- 2026-12-15: 診断側の対応を実施（Issue #1278）。

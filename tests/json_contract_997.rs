@@ -432,6 +432,15 @@ const DIAG: &[(&str, T)] = &[
     ("line", T::I),
     ("col", T::I),
     ("message", T::S),
+    // U1-2（Issue #1254）で足した欄。既存の欄は変えていない
+    ("code", T::S),
+    ("endLine", T::I),
+    ("endCol", T::I),
+    ("related", T::A),
+    ("expected", T::SN),
+    ("actual", T::SN),
+    ("missingEffects", T::A),
+    ("extraEffects", T::A),
 ];
 
 const CHECK_ENTRY: &[(&str, T)] = &[
@@ -509,6 +518,14 @@ fn check_json_top_level_diagnostics_and_checks_have_the_documented_fields() {
                     ("line", T::N),
                     ("col", T::N),
                     ("message", T::S),
+                    ("code", T::S),
+                    ("endLine", T::N),
+                    ("endCol", T::N),
+                    ("related", T::A),
+                    ("expected", T::N),
+                    ("actual", T::N),
+                    ("missingEffects", T::A),
+                    ("extraEffects", T::A),
                 ],
             );
         } else {

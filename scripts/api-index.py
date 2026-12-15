@@ -288,7 +288,7 @@ def render_gaps(idx):
         "",
         "`String` への `+`（`OperandTypes`。連結は `concat`）、"
         "`Option.unwrap`（`NoSuchMember`）、`String.len`（文字数は `char_count`、バイト数は `byte_len`）。"
-        "組み込み表にも埋め込み実装にも無いので、索引にも無い（あるように書かない）。穴の順位と仕様判断は [標準ライブラリの穴の棚卸し](../stdlib-gaps-inventory.md)・[ADR 0102](../decisions/0102-stdlib-gaps-first-parts.md)。回避の書き方は "
+        "組み込み表にも埋め込み実装にも無いので、索引にも無い（あるように書かない）。U3-5 の再測定（[記録](../agent-benchmark/results/remeasure-2026-12-15-claude-sonnet-5-5.md)）でも、部品が入った状態で残る幻覚の名前（`Path.from`・`List.first`・`Option.unwrap`・`String.len` など）は、別名を足さない方針のまま。穴の順位と仕様判断は [標準ライブラリの穴の棚卸し](../stdlib-gaps-inventory.md)・[ADR 0102](../decisions/0102-stdlib-gaps-first-parts.md)。回避の書き方は "
         "[recipe.join-text](../recipes/join-text/recipe.md)・[recipe.stdin-sum](../recipes/stdin-sum/recipe.md)。",
         "",
         "## 実装に結べない・内部表現だけの名前の一覧",

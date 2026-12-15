@@ -8,7 +8,8 @@
 
 | 材料 | 何が分かるか | 限界 |
 |---|---|---|
-| U0 の失敗記録: [現状値](agent-benchmark/results/baseline-2026-12-14-claude-sonnet-5-5.md)・[json](agent-benchmark/results/baseline-2026-12-14-claude-sonnet-5-5.json)（Claude / claude-sonnet-5-5、公開課題 9 試行、2026-12-14） | 幻覚として出た名前（異なる名前 42 個）。S3 は連結・文字列化の部分で検査を通せず `gave_up` | **1 課題 1 試行・AI は 1 系統**。名前ごとの回数・どの試行で出たかは記録に無い（課題ごとの幻覚の数だけ）。頻度は「出た／出ない」の粒度までしか言えない |
+| U0 の失敗記録: [現状値](agent-benchmark/results/baseline-2026-12-14-claude-sonnet-5-5.md)・[json](agent-benchmark/results/baseline-2026-12-14-claude-sonnet-5-5.json)（Claude / claude-sonnet-5-5、公開課題 9 試行、2026-12-14） | 幻覚として出た名前（試行ごとに数えた異なる名前の合計 42）。S3 は連結・文字列化の部分で検査を通せず `gave_up` | **1 課題 1 試行・AI は 1 系統**。名前ごとの回数・どの試行で出たかは記録に無い（課題ごとの幻覚の数だけ）。頻度は「出た／出ない」の粒度までしか言えない |
+| **U3-5 の再測定**: [再測定](agent-benchmark/results/remeasure-2026-12-15-claude-sonnet-5-5.md)・[json](agent-benchmark/results/remeasure-2026-12-15-claude-sonnet-5-5.json)（Claude / claude-sonnet-5-5、公開課題 9 試行、2026-12-15。部品 3 つが入った状態） | 部品が入ったあとに残った幻覚の名前（試行ごとに数えた異なる名前の合計 19。全体を通した異なる名前は 16 種）。連結・文字列化で止まる試行の有無 | **1 課題 1 試行・AI 1 系統**で、現状値と条件が同じでない（sigil・`llms.txt`・`spec --std` が違う。記録に明記）。頻度は目安 |
 | [gaps.md](api-index/gaps.md) の「そもそも標準に無いもの」 | 標準に無いことを `sigil check` で確かめた記録（U2-1・U2-3） | 無いことの記録で、困った頻度の記録ではない |
 | レシピ（[docs/recipes/](recipes/README.md)）の回避策 | 現在の書き方と、その中身が検査の外へ出るか | 5 レシピ分だけ |
 | [agent-observations.md](agent-observations.md) | 「実在しない API を自信ありげに書く」という**一般的な**傾向（§1） | 個別の名前・回数の記録は無い。個別の穴の根拠にはしない（傾向の裏付けだけ） |
@@ -29,9 +30,9 @@
 | 1 | `Int` を `String` にする部品が無い（`to_string`） | 幻覚の名前に `Int.to_string`・`to_str`・`to_text`。S3 は文字列化の手段を見つけられず `gave_up`（失敗分類 `missing_part`） | `/` と `%` で桁を取り出し `48 + 桁` を `Bytes` に足す（[recipe.join-text](recipes/join-text/recipe.md) の `append_int`）。`requires n >= 0` で負数を除いている | **高**: 手書きの桁処理で、間違いは型・効果の検査では見えない。負数を扱えない（入力範囲を静かに狭める）。`console.log(&n)` は `Int` を受け取れるが出力専用で文字列にはならない | 追加する。形は ADR 0102 決定 1。**U3-2（実装済み、Issue #1270）**: `Int.to_string`。回避策の桁処理はレシピから除いた |
 | 2 | `String` どうしの連結が無い（`+`・`concat`） | 幻覚の名前に `String.concat`・`+`・`append`・`push_str`・`extend`。S3 は連結の部分で検査を通せず `gave_up` | `Bytes.new()` → `out.extend(&text.as_bytes())` → `to_string_utf8()`（`Result<String, String>`）。recipe.join-text | **中**: 検査の内側だが、`String` から作った `Bytes` を `String` に戻すので、起こりえない `Err` の腕を書かされる。連結の意図が 3 行に散る | 追加する（メソッド）。`+` は言語の型規則の変更なので含めない。形は ADR 0102 決定 2。**U3-3（実装済み、Issue #1272）**: `String.concat`。回避策の `Bytes` 経由はレシピから除いた |
 | 3 | 文字列の一覧を区切り文字でつなぐ部品が無い（`join`） | 幻覚の名前に `join`・`List.join`（どの試行かは記録に無い） | 順位 2 の `concat` を使う `while` ループ（順位 2 の前は `Bytes` 経由のループ） | **中〜低**: 順位 2 の前提の上で書ける。区切りの付け方（先頭・末尾）の誤りは検査で見えない | 追加する。形は ADR 0102 決定 3。**U3-4（実装済み、Issue #1274）**: `List<String>.join`。着手時に根拠を見直し、結論は変えなかった（ADR 0102 追記） |
-| 4 | `Option.unwrap`・`Result.unwrap`（停止する取り出し） | 幻覚の名前に `Option.unwrap`（どの試行かは記録に無い）。無いことは [ADR 0013](decisions/0013-termination-stdlib-and-function-values.md) 決定 2 で**決定済み** | `match`・`unwrap_or`（`Option<&T>` には使えない。[ADR 0012](decisions/0012-ownership-check-and-stdlib.md) 決定 1） | **中**: `unwrap_or(既定値)` は `None` を既定値で静かに埋め、`match` の `None` の腕を書き忘れると診断になる（これは検査が働く側） | **追加しない**（ADR 0013 決定 2 を維持。ADR 0102 決定 4）。穴ではなく**既存の書き方への誘導**の問題（診断・レシピ。U1・U2 の延長で、本段の範囲外） |
-| 5 | `String.len` | 幻覚の名前に `String.len`。診断が `char_count`・`byte_len` を示し、S3 では `byte_len` に直された | `char_count`（Unicode スカラー値の数、走査）・`byte_len`（バイト数、定数時間）。[ADR 0055](decisions/0055-string-bytes-length-names.md) で改名・決定済み | **低**: 診断が直し方を出す | **追加しない**（別名を作らない。ADR 0055 を維持。ADR 0102 決定 5） |
-| 6 | `List.first`・`Path.from` | 幻覚の名前に `List.first`・`Path.from`（回数の記録なし） | `list.get(0)`（`Option<&T>`）・`Path.new(&s)` | **低**: 1 行の代替があり、診断も `NoSuchMember` を返す | 追加しない・順位 6 のまま保留（再測定で頻度が出たら再検討） |
+| 4 | `Option.unwrap`・`Result.unwrap`（停止する取り出し） | 幻覚の名前に `Option.unwrap`（どの試行かは記録に無い）。無いことは [ADR 0013](decisions/0013-termination-stdlib-and-function-values.md) 決定 2 で**決定済み** | `match`・`unwrap_or`（`Option<&T>` には使えない。[ADR 0012](decisions/0012-ownership-check-and-stdlib.md) 決定 1） | **中**: `unwrap_or(既定値)` は `None` を既定値で静かに埋め、`match` の `None` の腕を書き忘れると診断になる（これは検査が働く側） | **追加しない**（ADR 0013 決定 2 を維持。ADR 0102 決定 4）。穴ではなく**既存の書き方への誘導**の問題（診断・レシピ。U1・U2 の延長で、本段の範囲外）。**U3-5 の再評価**: 再測定で 1 / 9 試行（B1）に出た（診断に直し方は出ない）。頻度・危険度とも変わらず、**維持** |
+| 5 | `String.len` | 幻覚の名前に `String.len`。診断が `char_count`・`byte_len` を示し、S3 では `byte_len` に直された | `char_count`（Unicode スカラー値の数、走査）・`byte_len`（バイト数、定数時間）。[ADR 0055](decisions/0055-string-bytes-length-names.md) で改名・決定済み | **低**: 診断が直し方を出す | **追加しない**（別名を作らない。ADR 0055 を維持。ADR 0102 決定 5）。**U3-5 の再評価**: 再測定で 1 / 9 試行（B3）に出たが、診断が `char_count`・`byte_len` を示し次の検査で直った。**維持** |
+| 6 | `List.first`・`Path.from` | 幻覚の名前に `List.first`・`Path.from`（回数の記録なし） | `list.get(0)`（`Option<&T>`）・`Path.new(&s)` | **低**: 1 行の代替があり、診断も `NoSuchMember` を返す | 追加しない・順位 6 のまま保留。**U3-5 の再評価**: 再測定で `Path.from` が 2 / 9 試行（B1・C3）、`List.first` が 1 / 9（C3）に出た。標準の名前の幻覚としては残った中で最多だが、いずれも 1 行で直り（`Path.new(&s)`・`get(0)`）、危険度は低いまま。別名を足すと「同じ意図の書き方を 1 つに」（ADR 0002 規則 1）に反するので、**部品は追加しない**。診断が直し方（`Path.new`・`get`）を示さない点が費用なので、**次段の提案は診断側**（下） |
 
 順位 1・2 は、U0 で唯一 `gave_up` になった S3 の記録が名指しする部品（連結・文字列化）。順位 3 は同じ系統の名前が幻覚に出たもの。順位 4〜6 は、記録は有るが**既存の書き方に寄せる**ほうが規則に合う（同じ意図の書き方を 1 つに保つ、ADR 0002 の規則 1）。
 
@@ -43,14 +44,17 @@
 |---|---|
 | `String.contains`・`split`・`starts_with`・`replace`・`to_upper`・`substring` | いずれも `NoSuchMember`（2026-12-15） |
 | `Float.to_string` | `NoSuchMember`。表示の形式（桁・指数）が未決（[ADR 0012](decisions/0012-ownership-check-and-stdlib.md) の繰り延べ） |
+| `String.new()`（空の `String` を作る） | `UnknownName`（名前 `String` が見つからない）。U3-5 の再測定で 1 / 9 試行（S3）。空の文字列は `""` で書ける。**候補のまま**（頻度 1 試行） |
+| `console.read_all()`・`stdin.read_all()`（標準入力を全部読む） | `UnknownName`（名前 `console` が見つからない）。U3-5 の再測定で 1 / 9 試行（S2、報告より）。行ごとに `console.read_line()` を繰り返す書き方が [recipe.stdin-sum](recipes/stdin-sum/recipe.md) にある。**候補のまま**（頻度 1 試行。標準入出力の部品で、`String` の部品ではない） |
 
-扱い: U3-5（再測定。下）の記録で名前が出たものだけを、同じ基準で順位に加える。U0 の公開課題集は文字列の加工を深く問わないため、「記録が無い」ことは「困らない」ことを意味しない。
+扱い: U3-5（再測定）の記録で名前が出たものだけを、同じ基準で順位に加える。**U3-5 の結果**: `String.contains`・`split`・`starts_with`・`replace`・`to_upper`・`substring`・`Float.to_string` は再測定の 9 試行に**1 件も出なかった**ので、確定扱いせず候補のまま残す。新しく名前が出た `String.new()`・`console.read_all()` は上の表に加えたが、1 試行ずつで、順位は付けない。U0 の公開課題集は文字列の加工を深く問わないため、「記録が無い」ことは「困らない」ことを意味しない。
 
 ## 範囲外として区別したもの
 
 - 数値計算・ML の部品（`sqrt`・`exp`・テンソル等）: [ADR 0095](decisions/0095-p3-scope.md) で別 ADR に送られている。
 - `for … in`・`loop`（予約語の誤用）・効果の宣言での `env.args`・`env.get`: 標準ライブラリの穴ではなく、言語の書き方と宣言の誤り。診断・レシピ（[recipe.env-args](recipes/env-args/recipe.md)）の領域。
 - 診断から API 索引への導線: U2 の後段で、本段に含めない。
+- 再測定で見えた診断の材料不足（部品の追加ではなく診断の領域。U3-5 は修正しない）: `Path.from`・`List.first` の診断が直し方（`Path.new`・`get`）を示さない。`Option.unwrap` の診断が `match`・`unwrap_or` を示さない。`console.read_all` のような存在しないメンバーが「名前 `console` が見つからない」と出て、存在しないのがメンバーであることが分かりにくい（S2 の AI が「誤誘導で数回余計にかかった」と報告）。いずれも U1 の延長として別 Issue で扱う案。
 
 ## 次段の順序（一意）
 
@@ -59,10 +63,18 @@
 | **U3-2**（実装済み、Issue #1270） | `Int.to_string`。レシピ recipe.join-text の `append_int` を置き換え、負数と `Int.min_value` を含む試験 |
 | **U3-3**（実装済み、Issue #1272） | `String.concat`。recipe.join-text の `append_text` を置き換え |
 | **U3-4**（実装済み、Issue #1274） | 文字列の一覧の `join`（U3-3 の後）。recipe.join-text を `join` で書く |
-| **U3-5** | 部品が入った状態で U0 を取り直し（公開課題集の版を変えない）、候補・順位 4〜6 を再評価 |
+| **U3-5**（実装済み、Issue #1276） | 部品が入った状態で U0 を取り直し（公開課題集の版を変えない）、候補・順位 4〜6 を再評価。記録だけで、部品は足さない |
+
+### U3-5 のあとの次段の提案（実装はしない）
+
+- **部品の追加は提案しない**。再測定で連結・文字列化で止まる試行は 0 件になり、残った標準の名前の幻覚（`Path.from`・`List.first`・`Option.unwrap`・`String.len`・`String.new`・`console.read_all`）は、別名を足さず、**診断が直し方を示す**方向（U1 の延長）が規則に合う。起票するなら診断の Issue。
+- 数値の判断（初回成功率・幻覚数の目標）には、**同じ条件で 3 回以上の繰り返し**が要る（[metrics.md](agent-benchmark/metrics.md)）。再測定は 1 回なので、改善の大きさは断定しない。
+- 再測定の `llms.txt` のリンク先（レシピ・API 索引）は AI が読めなかった。索引・レシピが AI に届いた条件での測定は別の段で扱う。
 
 各段は、部品の追加・組み込み表の更新・`surface-names.tsv` と索引の再生成・レシピ・試験・[gaps.md](api-index/gaps.md) の「そもそも標準に無いもの」の更新を 1 組で行う。安全性の上限（`src/limits.rs` 等）には触れない。
 
 ## 変更履歴
 
 - 2026-12-15: 初版（Issue #1268）。
+- 2026-12-15: U3-2〜U3-4 の実装済みを反映（Issue #1270・#1272・#1274）。
+- 2026-12-15: U3-5（Issue #1276）。再測定を記録し、順位 4〜6・候補を再評価（維持）、次段の提案を追記。

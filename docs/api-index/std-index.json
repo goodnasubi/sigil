@@ -1,0 +1,6520 @@
+{
+ "format": 1,
+ "source": "sigil spec --std --json",
+ "count": 552,
+ "items": [
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "byte_len",
+   "line": 124,
+   "signature": "byte_len(b: Addr) -> Int",
+   "effects": [],
+   "intent": "バイト数を返す（定数時間）。バイト位置を要求する API にはこの値を使う",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "clone",
+   "line": 94,
+   "signature": "clone(b: Addr) -> Addr",
+   "effects": [],
+   "intent": "内容を写した新しい Bytes（cap = len）を返す",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "cmp",
+   "line": 373,
+   "signature": "cmp(a: Addr, b: Addr) -> Int",
+   "effects": [],
+   "intent": "バイト列の辞書順で比べる（-1・0・1。Rust の [u8]::cmp と同じ）。早く抜けてよい（秘密の値の比較には使わない）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "concat",
+   "line": 315,
+   "signature": "concat(a: Addr, b: Addr) -> Addr",
+   "effects": [],
+   "intent": "a の後に b を並べた新しい Bytes（cap = len）を返す",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "create",
+   "line": 40,
+   "signature": "create(cap: Int) -> Addr",
+   "effects": [],
+   "intent": "len = 0 で cap バイトの領域を持つ Bytes を作る。cap <= 0 は領域を確保しない",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "ct_equal",
+   "line": 351,
+   "signature": "ct_equal(a: Addr, b: Addr) -> Bool",
+   "effects": [],
+   "intent": "同じ長さで全バイトが等しいか。長さが違えば偽。同じ長さなら途中で抜けず、全バイトの x ^ y を | で積んで最後に 0 と比べる（秘密の値に依存する分岐・添字がない。ADR 0023 決定 4 の 2）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "data",
+   "line": 104,
+   "signature": "data(b: Addr) -> Addr",
+   "effects": [],
+   "intent": "領域の先頭の番地を返す。長さ 0 のときは空番地のことがある（読む側は長さ 0 で番地を使わない）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "empty",
+   "line": 26,
+   "signature": "empty() -> Addr",
+   "effects": [],
+   "intent": "空の Bytes（頭だけ。領域は確保しない）を作る",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "eq",
+   "line": 409,
+   "signature": "eq(a: Addr, b: Addr) -> Bool",
+   "effects": [],
+   "intent": "バイト列が等しいか。早く抜ける（秘密の値の比較には ct_equal を使う）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "extend",
+   "line": 335,
+   "signature": "extend(a: Addr, b: Addr)",
+   "effects": [],
+   "intent": "a の末尾へ b の内容を追加する",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "free",
+   "line": 55,
+   "signature": "free(b: Addr)",
+   "effects": [],
+   "intent": "Bytes（cap > 0 のとき領域、続いて頭）を解放する。空番地は何もしない",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "from_raw",
+   "line": 72,
+   "signature": "from_raw(p: Addr, n: Int) -> Addr",
+   "effects": [],
+   "intent": "p..p+n を写した Bytes（cap = len = n）を作る。n < 0 は異常停止。n == 0 なら p を読まない",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "get",
+   "line": 144,
+   "signature": "get(b: Addr, i: Int, out: Addr) -> Int",
+   "effects": [],
+   "intent": "位置 i が範囲内なら out に値（0..=255）を書いて 1 を返し、範囲外は out を変えずに 0 を返す",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "is_empty",
+   "line": 134,
+   "signature": "is_empty(b: Addr) -> Bool",
+   "effects": [],
+   "intent": "バイト数が 0 か",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "len",
+   "line": 114,
+   "signature": "len(b: Addr) -> Int",
+   "effects": [],
+   "intent": "バイト数を返す",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "push",
+   "line": 204,
+   "signature": "push(b: Addr, v: Int)",
+   "effects": [],
+   "intent": "v & 255 を末尾へ追加する",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "push_u16_be",
+   "line": 235,
+   "signature": "push_u16_be(b: Addr, v: Int)",
+   "effects": [],
+   "intent": "v の下位 16 ビットをビッグエンディアンで末尾へ追加する",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "push_u32_be",
+   "line": 245,
+   "signature": "push_u32_be(b: Addr, v: Int)",
+   "effects": [],
+   "intent": "v の下位 32 ビットをビッグエンディアンで末尾へ追加する",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "push_u32_le",
+   "line": 265,
+   "signature": "push_u32_le(b: Addr, v: Int)",
+   "effects": [],
+   "intent": "v の下位 32 ビットをリトルエンディアンで末尾へ追加する",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "push_u64_be",
+   "line": 255,
+   "signature": "push_u64_be(b: Addr, v: Int)",
+   "effects": [],
+   "intent": "v の 64 ビットをビッグエンディアンで末尾へ追加する",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "read_u32_be",
+   "line": 283,
+   "signature": "read_u32_be(b: Addr, off: Int, out: Addr) -> Int",
+   "effects": [],
+   "intent": "off から 4 バイトをビッグエンディアンで読んで out に書き 1 を返す。範囲外（off < 0 または off + 4 > len）は out を変えずに 0",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "set",
+   "line": 158,
+   "signature": "set(b: Addr, i: Int, v: Int) -> Int",
+   "effects": [],
+   "intent": "位置 i を v に書き換える。0 = 成功、1 = 添字が範囲外、2 = 値が 0..=255 の範囲外（添字を先に調べる）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.bytes",
+   "namespace": "bytes",
+   "kind": "fn",
+   "name": "slice",
+   "line": 301,
+   "signature": "slice(b: Addr, s: Int, e: Int) -> Addr",
+   "effects": [],
+   "intent": "[s, e) を写した新しい Bytes を返す。0 <= s <= e <= len でなければ空番地",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.int",
+   "namespace": "int",
+   "kind": "fn",
+   "name": "rotl",
+   "line": 44,
+   "signature": "rotl(x: Int, n: Int, w: Int) -> Int",
+   "effects": [],
+   "intent": "x を幅 w（32 以外は 64）で n ビット左へ回した値を返す（分岐なし）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.int",
+   "namespace": "int",
+   "kind": "fn",
+   "name": "rotr",
+   "line": 55,
+   "signature": "rotr(x: Int, n: Int, w: Int) -> Int",
+   "effects": [],
+   "intent": "x を幅 w（32 以外は 64）で n ビット右へ回した値を返す（分岐なし）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.int",
+   "namespace": "int",
+   "kind": "fn",
+   "name": "rotr32",
+   "line": 67,
+   "signature": "rotr32(x: Int, n: Int) -> Int",
+   "effects": [],
+   "intent": "x を幅 32 で n ビット右へ回した値を返す（分岐なし）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.list",
+   "namespace": "list",
+   "kind": "fn",
+   "name": "create",
+   "line": 26,
+   "signature": "create(elem: Int) -> Addr",
+   "effects": [],
+   "intent": "空の一覧（頭だけ。領域は確保しない）を作る。要素の大きさ elem は 8 だけを受け付け、それ以外は異常停止",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.list",
+   "namespace": "list",
+   "kind": "fn",
+   "name": "create_with_cap",
+   "line": 44,
+   "signature": "create_with_cap(elem: Int, cap: Int) -> Addr",
+   "effects": [],
+   "intent": "初期容量 cap の空の一覧を作る（cap <= 0 は領域を確保しない）。要素の大きさ elem は 8 だけを受け付け、それ以外は異常停止",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.list",
+   "namespace": "list",
+   "kind": "fn",
+   "name": "free",
+   "line": 67,
+   "signature": "free(l: Addr)",
+   "effects": [],
+   "intent": "一覧の入れ物（cap > 0 のとき領域、続いて頭）を解放する。要素は呼び出し側が先に捨てる。空番地は何もしない",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.list",
+   "namespace": "list",
+   "kind": "fn",
+   "name": "get",
+   "line": 94,
+   "signature": "get(l: Addr, i: Int) -> Addr",
+   "effects": [],
+   "intent": "位置 i の要素の番地を返す。範囲外（i < 0 または i >= len）は空番地。返した番地は次の push で無効になりうる",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.list",
+   "namespace": "list",
+   "kind": "fn",
+   "name": "len",
+   "line": 84,
+   "signature": "len(l: Addr) -> Int",
+   "effects": [],
+   "intent": "要素の数を返す",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.list",
+   "namespace": "list",
+   "kind": "fn",
+   "name": "push",
+   "line": 107,
+   "signature": "push(l: Addr, e: Addr)",
+   "effects": [],
+   "intent": "e の指す語（8 バイト）を末尾へ写す。満ちていれば領域を（0 → 4 → 2 倍に）取り直し、古い領域を返す",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.list",
+   "namespace": "list",
+   "kind": "fn",
+   "name": "sum_float",
+   "line": 163,
+   "signature": "sum_float(l: Addr) -> Float",
+   "effects": [],
+   "intent": "Float の一覧の合計を先頭から順に求める。空は 0.0。最初の要素を初期値にするので [-0.0] の和は -0.0",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.list",
+   "namespace": "list",
+   "kind": "fn",
+   "name": "sum_int",
+   "line": 135,
+   "signature": "sum_int(l: Addr, out: Addr) -> Int",
+   "effects": [],
+   "intent": "Int の一覧の合計を求める。あふれるなら足す前に検出して 1 を返し（out は変えない）、成功なら 0 を返して out に合計を書く（空は 0）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.path",
+   "namespace": "path",
+   "kind": "fn",
+   "name": "file_name",
+   "line": 88,
+   "signature": "file_name(p: Addr, n: Int) -> Addr",
+   "effects": [],
+   "intent": "Path.file_name: 最後の成分が通常の名前ならその文字列、根・空・\".\"・\"..\" なら空番地",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.path",
+   "namespace": "path",
+   "kind": "fn",
+   "name": "join",
+   "line": 55,
+   "signature": "join(ap: Addr, al: Int, bp: Addr, bl: Int) -> Addr",
+   "effects": [],
+   "intent": "Path.join: b が根（'/' で始まる）なら b、a が空なら b、そうでなければ a と b を '/' で（a が '/' で終わるなら区切りを足さずに）つなぐ",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.path",
+   "namespace": "path",
+   "kind": "fn",
+   "name": "parent",
+   "line": 110,
+   "signature": "parent(p: Addr, n: Int) -> Addr",
+   "effects": [],
+   "intent": "Path.parent: 最後の成分を取り除いた文字列。根と空は空番地（親なし）。成分が 1 つだけの相対パスは空文字列",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "byte_len",
+   "line": 294,
+   "signature": "byte_len(s: Addr) -> Int",
+   "effects": [],
+   "intent": "UTF-8 のバイト数を返す（定数時間）。バイト位置を要求する API にはこの値を使う",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "bytes",
+   "line": 251,
+   "signature": "bytes(s: Addr) -> Int",
+   "effects": [],
+   "intent": "バイト数を返す",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "char_count",
+   "line": 284,
+   "signature": "char_count(s: Addr) -> Int",
+   "effects": [],
+   "intent": "Unicode のスカラー値の数を走査して数える（長さに比例）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "clone",
+   "line": 231,
+   "signature": "clone(s: Addr) -> Addr",
+   "effects": [],
+   "intent": "文字列の複製を返す（cap = len の新しい 2 つの塊）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "cmp",
+   "line": 465,
+   "signature": "cmp(a: Addr, b: Addr) -> Int",
+   "effects": [],
+   "intent": "バイト列の辞書順で比べる（-1・0・1。Rust の str::cmp と同じ）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "concat",
+   "line": 392,
+   "signature": "concat(a: Addr, b: Addr) -> Addr",
+   "effects": [],
+   "intent": "a の後ろに b をつないだ新しい文字列を返す",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "data",
+   "line": 241,
+   "signature": "data(s: Addr) -> Addr",
+   "effects": [],
+   "intent": "中身の先頭の番地を返す（長さ 0 のときは空番地でありうる。読む側は長さ 0 なら使わない）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "eq",
+   "line": 501,
+   "signature": "eq(a: Addr, b: Addr) -> Bool",
+   "effects": [],
+   "intent": "バイト列が等しいか",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "free",
+   "line": 214,
+   "signature": "free(s: Addr)",
+   "effects": [],
+   "intent": "文字列の中身（cap > 0 のとき）と頭を解放する。空番地は何もしない",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "from_utf8",
+   "line": 140,
+   "signature": "from_utf8(p: Addr, n: Int, info: Addr) -> Addr",
+   "effects": [],
+   "intent": "p から n バイトが正しい UTF-8 なら new(p, n)。不正なら null を返し、info[+0] に valid_up_to、info[+8] に error_len（末尾で切れた列は 0）を書く（Rust の FromUtf8Error と同じ）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "is_empty",
+   "line": 304,
+   "signature": "is_empty(s: Addr) -> Bool",
+   "effects": [],
+   "intent": "バイト数が 0 か",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "len",
+   "line": 263,
+   "signature": "len(s: Addr) -> Int",
+   "effects": [],
+   "intent": "Unicode のスカラー値の数を返す（続きのバイト 0b10xxxxxx でないバイトの数）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "lines",
+   "line": 528,
+   "signature": "lines(s: Addr) -> Addr",
+   "effects": [],
+   "intent": "LF で分けた行の一覧（List<String>）を返す。最後の空の行は落とし、各行の末尾の CR を 1 つ外す（src/shared/text.rs の lines と同じ）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "new",
+   "line": 42,
+   "signature": "new(p: Addr, n: Int) -> Addr",
+   "effects": [],
+   "intent": "p から n バイトを複写して文字列を作る（UTF-8 の検証をしない。n < 0 は異常停止）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "new_lossy",
+   "line": 166,
+   "signature": "new_lossy(p: Addr, n: Int) -> Addr",
+   "effects": [],
+   "intent": "p から n バイトで文字列を作る。不正な列は置換文字 U+FFFD にする（Rust の from_utf8_lossy と同じ）。n < 0 は異常停止",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "parse_int",
+   "line": 415,
+   "signature": "parse_int(s: Addr, out: Addr) -> Int",
+   "effects": [],
+   "intent": "先頭の - と数字だけを整数として読む。成功なら 1 を返して out に値を書き、失敗（空・符号だけ・数字以外・i64 の範囲外）なら 0 を返して out を変えない",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "trim",
+   "line": 349,
+   "signature": "trim(s: Addr) -> Addr",
+   "effects": [],
+   "intent": "前後の White_Space を除いた新しい文字列を返す（Rust の str::trim と同じ）",
+   "internal_types": true
+  },
+  {
+   "module": "std.core.string",
+   "namespace": "string",
+   "kind": "fn",
+   "name": "valid_utf8",
+   "line": 122,
+   "signature": "valid_utf8(p: Addr, n: Int) -> Bool",
+   "effects": [],
+   "intent": "p から n バイトが正しい UTF-8（過長・サロゲート・U+10FFFF 超を含まない）か",
+   "internal_types": true
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "enum",
+   "name": "AeadError",
+   "line": 1207,
+   "variants": [
+    "InvalidKeyLength",
+    "InvalidNonceLength",
+    "InputTooShort",
+    "InputTooLong",
+    "AuthenticationFailed"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "Aes128GcmKey",
+   "line": 1215,
+   "opaque": false,
+   "fields": [
+    "key: Secret"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "Aes256GcmKey",
+   "line": 1697,
+   "opaque": false,
+   "fields": [
+    "key: Secret"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "ChaCha20Poly1305Key",
+   "line": 1795,
+   "opaque": false,
+   "fields": [
+    "key: Secret"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "enum",
+   "name": "EcdhP256Error",
+   "line": 4798,
+   "variants": [
+    "InvalidPrivateKey",
+    "InvalidPublicKey"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "EcdhP256PrivateKey",
+   "line": 4803,
+   "opaque": false,
+   "fields": [
+    "key: Secret"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "EcdhP256PublicKey",
+   "line": 4807,
+   "opaque": false,
+   "fields": [
+    "bytes: Bytes"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "enum",
+   "name": "EcdsaP256Error",
+   "line": 4168,
+   "variants": [
+    "InvalidPrivateKey",
+    "InvalidPublicKey",
+    "InvalidSignature",
+    "SigningFailed"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "EcdsaP256PrivateKey",
+   "line": 4175,
+   "opaque": false,
+   "fields": [
+    "key: Secret"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "EcdsaP256PublicKey",
+   "line": 4179,
+   "opaque": false,
+   "fields": [
+    "bytes: Bytes"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "EcdsaP256Signature",
+   "line": 4183,
+   "opaque": false,
+   "fields": [
+    "r: Bytes",
+    "s: Bytes"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "HkdfSha256Prk",
+   "line": 601,
+   "opaque": false,
+   "fields": [
+    "key: Secret"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "HkdfSha384Prk",
+   "line": 1094,
+   "opaque": false,
+   "fields": [
+    "key: Secret"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "Nonce96",
+   "line": 1219,
+   "opaque": false,
+   "fields": [
+    "bytes: Bytes"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "Secret",
+   "line": 26,
+   "opaque": false,
+   "fields": [
+    "data: Bytes"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "Sha256",
+   "line": 87,
+   "opaque": false,
+   "fields": [
+    "state: List<Int>",
+    "buffer: Bytes",
+    "total_len: Int"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "Sha384",
+   "line": 712,
+   "opaque": false,
+   "fields": [
+    "state: List<Int>",
+    "buffer: Bytes",
+    "total_len: Int"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "X25519Error",
+   "line": 2277,
+   "opaque": false,
+   "fields": [
+    "invalid_key_length: Bool"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "X25519PrivateKey",
+   "line": 2269,
+   "opaque": false,
+   "fields": [
+    "key: Secret"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "struct",
+   "name": "X25519PublicKey",
+   "line": 2273,
+   "opaque": false,
+   "fields": [
+    "bytes: Bytes"
+   ]
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "Aes128GcmKey.from_secret",
+   "line": 1225,
+   "signature": "Aes128GcmKey.from_secret(key: Secret) -> Result<Aes128GcmKey, AeadError>",
+   "effects": [],
+   "intent": "16 バイトの秘密から AES-128-GCM の鍵を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "Aes256GcmKey.from_secret",
+   "line": 1703,
+   "signature": "Aes256GcmKey.from_secret(key: Secret) -> Result<Aes256GcmKey, AeadError>",
+   "effects": [],
+   "intent": "32 バイトの秘密から AES-256-GCM の鍵を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "ChaCha20Poly1305Key.from_secret",
+   "line": 1801,
+   "signature": "ChaCha20Poly1305Key.from_secret(key: Secret) -> Result<ChaCha20Poly1305Key, AeadError>",
+   "effects": [],
+   "intent": "32 バイトの秘密から ChaCha20-Poly1305 の鍵を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "EcdhP256PrivateKey.from_secret",
+   "line": 4824,
+   "signature": "EcdhP256PrivateKey.from_secret(key: Secret) -> Result<EcdhP256PrivateKey, EcdhP256Error>",
+   "effects": [],
+   "intent": "32 バイトの秘密を 1 以上 n 未満のスカラーとして取り込む",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "EcdhP256PublicKey.from_bytes",
+   "line": 4842,
+   "signature": "EcdhP256PublicKey.from_bytes(encoded: &Bytes) -> Result<EcdhP256PublicKey, EcdhP256Error>",
+   "effects": [],
+   "intent": "SEC 1 の非圧縮点（65 バイト）を曲線上の点として検査して取り込む",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "EcdhP256PublicKey.to_bytes",
+   "line": 4851,
+   "signature": "EcdhP256PublicKey.to_bytes(self: &EcdhP256PublicKey) -> Bytes",
+   "effects": [],
+   "intent": "公開鍵を SEC 1 の非圧縮点（65 バイト）で返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "EcdsaP256PrivateKey.from_secret",
+   "line": 4485,
+   "signature": "EcdsaP256PrivateKey.from_secret(key: Secret) -> Result<EcdsaP256PrivateKey, EcdsaP256Error>",
+   "effects": [],
+   "intent": "32 バイトの秘密を 1 以上 n 未満のスカラーとして取り込む",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "EcdsaP256PublicKey.from_bytes",
+   "line": 4536,
+   "signature": "EcdsaP256PublicKey.from_bytes(encoded: &Bytes) -> Result<EcdsaP256PublicKey, EcdsaP256Error>",
+   "effects": [],
+   "intent": "SEC 1 の非圧縮点（65 バイト）を検査して公開鍵として取り込む",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "EcdsaP256PublicKey.to_bytes",
+   "line": 4545,
+   "signature": "EcdsaP256PublicKey.to_bytes(self: &EcdsaP256PublicKey) -> Bytes",
+   "effects": [],
+   "intent": "公開鍵を SEC 1 の非圧縮点（65 バイト）で返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "EcdsaP256Signature.from_der",
+   "line": 4726,
+   "signature": "EcdsaP256Signature.from_der(encoded: &Bytes) -> Result<EcdsaP256Signature, EcdsaP256Error>",
+   "effects": [],
+   "intent": "DER の署名を厳密に読み、r と s が 1 以上 n 未満であることを確かめる",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "EcdsaP256Signature.to_der",
+   "line": 4735,
+   "signature": "EcdsaP256Signature.to_der(self: &EcdsaP256Signature) -> Bytes",
+   "effects": [],
+   "intent": "署名を最短の DER（最大 72 バイト）で返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "Nonce96.from_slice",
+   "line": 1240,
+   "signature": "Nonce96.from_slice(b: &Bytes) -> Result<Nonce96, AeadError>",
+   "effects": [],
+   "intent": "12 バイトのバイト列から nonce を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "Secret.byte_len",
+   "line": 56,
+   "signature": "Secret.byte_len(self: &Secret) -> Int",
+   "effects": [],
+   "intent": "中身のバイト列の長さを返す（定数時間）。バイト位置を要求する API にはこの値を使う",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "Secret.expose",
+   "line": 47,
+   "signature": "Secret.expose(self: &Secret) -> Bytes",
+   "effects": [],
+   "intent": "中身のバイト列の複製を返す（秘密の明示的な取り出し）",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "Secret.from_bytes",
+   "line": 32,
+   "signature": "Secret.from_bytes(b: Bytes) -> Secret",
+   "effects": [],
+   "intent": "バイト列を取り込んで秘密にする",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "Sha256.finalize",
+   "line": 136,
+   "signature": "Sha256.finalize(self: &mut Sha256) -> Bytes",
+   "effects": [],
+   "intent": "パディングを適用し 32 バイトのダイジェストを返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "Sha256.new",
+   "line": 95,
+   "signature": "Sha256.new() -> Sha256",
+   "effects": [],
+   "intent": "SHA-256 コンテキストを初期化する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "Sha256.update",
+   "line": 116,
+   "signature": "Sha256.update(self: &mut Sha256, data: &Bytes)",
+   "effects": [],
+   "intent": "バイト列を追加して状態を更新する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "Sha384.finalize",
+   "line": 760,
+   "signature": "Sha384.finalize(self: &mut Sha384) -> Bytes",
+   "effects": [],
+   "intent": "パディングを適用し 48 バイトのダイジェストを返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "Sha384.new",
+   "line": 720,
+   "signature": "Sha384.new() -> Sha384",
+   "effects": [],
+   "intent": "SHA-384 コンテキストを初期化する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "Sha384.update",
+   "line": 740,
+   "signature": "Sha384.update(self: &mut Sha384, data: &Bytes)",
+   "effects": [],
+   "intent": "バイト列を追加して状態を更新する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "X25519Error.is_all_zero_shared_secret",
+   "line": 2291,
+   "signature": "X25519Error.is_all_zero_shared_secret(self: &X25519Error) -> Bool",
+   "effects": [],
+   "intent": "共有値が全ゼロだったか確かめる",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "X25519Error.is_invalid_key_length",
+   "line": 2282,
+   "signature": "X25519Error.is_invalid_key_length(self: &X25519Error) -> Bool",
+   "effects": [],
+   "intent": "鍵長の誤りか確かめる",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "X25519PrivateKey.from_secret",
+   "line": 2302,
+   "signature": "X25519PrivateKey.from_secret(key: Secret) -> Result<X25519PrivateKey, X25519Error>",
+   "effects": [],
+   "intent": "32 バイトの秘密を X25519 秘密鍵に取り込む",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "X25519PublicKey.as_bytes",
+   "line": 2328,
+   "signature": "X25519PublicKey.as_bytes(self: &X25519PublicKey) -> Bytes",
+   "effects": [],
+   "intent": "X25519 公開鍵の 32 バイトを返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "method",
+   "name": "X25519PublicKey.from_bytes",
+   "line": 2316,
+   "signature": "X25519PublicKey.from_bytes(bytes: Bytes) -> Result<X25519PublicKey, X25519Error>",
+   "effects": [],
+   "intent": "32 バイトのバイト列を X25519 公開鍵に取り込む",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "aes128_gcm_open",
+   "line": 1657,
+   "signature": "aes128_gcm_open(key: &Aes128GcmKey, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>",
+   "effects": [],
+   "intent": "AES-128-GCM のタグを検証し、成功したときだけ復号した平文を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "aes128_gcm_seal",
+   "line": 1635,
+   "signature": "aes128_gcm_seal(key: &Aes128GcmKey, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>",
+   "effects": [],
+   "intent": "AES-128-GCM で暗号化し、暗号文にタグ 16 バイトを連結して返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "aes256_gcm_open",
+   "line": 1746,
+   "signature": "aes256_gcm_open(key: &Aes256GcmKey, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>",
+   "effects": [],
+   "intent": "AES-256-GCM のタグを検証し、成功したときだけ復号した平文を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "aes256_gcm_seal",
+   "line": 1726,
+   "signature": "aes256_gcm_seal(key: &Aes256GcmKey, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>",
+   "effects": [],
+   "intent": "AES-256-GCM で暗号化し、暗号文にタグ 16 バイトを連結して返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "chacha20_poly1305_open",
+   "line": 2242,
+   "signature": "chacha20_poly1305_open(key: &ChaCha20Poly1305Key, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>",
+   "effects": [],
+   "intent": "ChaCha20-Poly1305 のタグを検証し、成功したときだけ復号した平文を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "chacha20_poly1305_seal",
+   "line": 2226,
+   "signature": "chacha20_poly1305_seal(key: &ChaCha20Poly1305Key, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>",
+   "effects": [],
+   "intent": "ChaCha20-Poly1305 で暗号化し、暗号文にタグ 16 バイトを連結して返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "ecdh_p256_public_key",
+   "line": 4861,
+   "signature": "ecdh_p256_public_key(private: &EcdhP256PrivateKey) -> EcdhP256PublicKey",
+   "effects": [],
+   "intent": "秘密鍵から公開鍵を導出する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "ecdh_p256_shared_secret",
+   "line": 4870,
+   "signature": "ecdh_p256_shared_secret(private: &EcdhP256PrivateKey, peer: &EcdhP256PublicKey) -> Secret",
+   "effects": [],
+   "intent": "共有点の X 座標を 32 バイトの秘密として返す（検証済みの点と範囲内の鍵だけが入口）",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "ecdsa_p256_public_key",
+   "line": 4572,
+   "signature": "ecdsa_p256_public_key(private: &EcdsaP256PrivateKey) -> EcdsaP256PublicKey",
+   "effects": [],
+   "intent": "秘密鍵から公開鍵を導出する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "ecdsa_p256_sign",
+   "line": 4417,
+   "signature": "ecdsa_p256_sign(private: &EcdsaP256PrivateKey, message: &Bytes) -> Result<EcdsaP256Signature, EcdsaP256Error>",
+   "effects": [],
+   "intent": "メッセージを SHA-256 でハッシュし、RFC 6979 の決定的な nonce で署名する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "ecdsa_p256_verify",
+   "line": 4745,
+   "signature": "ecdsa_p256_verify(public: &EcdsaP256PublicKey, message: &Bytes, signature: &EcdsaP256Signature) -> Bool",
+   "effects": [],
+   "intent": "署名を検証する（形が正しくても照合に失敗すれば false）",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "hkdf_expand_sha256",
+   "line": 663,
+   "signature": "hkdf_expand_sha256(prk: &HkdfSha256Prk, info: &Bytes, out_len: Int) -> Secret",
+   "effects": [],
+   "intent": "HKDF-SHA-256 の Expand で出力鍵素材 OKM を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "hkdf_expand_sha384",
+   "line": 1153,
+   "signature": "hkdf_expand_sha384(prk: &HkdfSha384Prk, info: &Bytes, out_len: Int) -> Secret",
+   "effects": [],
+   "intent": "HKDF-SHA-384 の Expand で出力鍵素材 OKM を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "hkdf_extract_sha256",
+   "line": 645,
+   "signature": "hkdf_extract_sha256(salt: Option<Secret>, ikm: &Secret) -> HkdfSha256Prk",
+   "effects": [],
+   "intent": "HKDF-SHA-256 の Extract で擬似乱数鍵 PRK を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "hkdf_extract_sha384",
+   "line": 1138,
+   "signature": "hkdf_extract_sha384(salt: Option<Secret>, ikm: &Secret) -> HkdfSha384Prk",
+   "effects": [],
+   "intent": "HKDF-SHA-384 の Extract で擬似乱数鍵 PRK を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "hmac_sha256",
+   "line": 361,
+   "signature": "hmac_sha256(key: &Secret, message: &Bytes) -> Secret",
+   "effects": [],
+   "intent": "HMAC-SHA-256 を計算する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "pbkdf2_sha256",
+   "line": 482,
+   "signature": "pbkdf2_sha256(password: &Secret, salt: &Bytes, iterations: Int, dk_len: Int) -> Secret",
+   "effects": [
+    "task.suspend"
+   ],
+   "intent": "PBKDF2-HMAC-SHA-256 で鍵を導出する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "sha256",
+   "line": 170,
+   "signature": "sha256(data: &Bytes) -> Bytes",
+   "effects": [],
+   "intent": "データ全体の SHA-256 ダイジェスト (32 バイト) を計算する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "sha256_compress",
+   "line": 210,
+   "signature": "sha256_compress(st: &List<Int>, data: &Bytes, block_count: Int) -> List<Int>",
+   "effects": [],
+   "intent": "64 バイトブロックを block_count 個圧縮した次の状態を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "sha384",
+   "line": 788,
+   "signature": "sha384(data: &Bytes) -> Bytes",
+   "effects": [],
+   "intent": "データ全体の SHA-384 ダイジェスト (48 バイト) を計算する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "sha512_compress",
+   "line": 852,
+   "signature": "sha512_compress(st: &List<Int>, data: &Bytes, block_count: Int) -> List<Int>",
+   "effects": [],
+   "intent": "128 バイトブロックを block_count 個圧縮した次の状態を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "verify_hmac_sha256",
+   "line": 401,
+   "signature": "verify_hmac_sha256(key: &Secret, message: &Bytes, expected: &Bytes) -> Bool",
+   "effects": [],
+   "intent": "HMAC-SHA-256 を定数時間で照合する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "x25519_public_key",
+   "line": 2882,
+   "signature": "x25519_public_key(private: &X25519PrivateKey) -> X25519PublicKey",
+   "effects": [],
+   "intent": "X25519 の秘密鍵から公開鍵を導出する",
+   "internal_types": false
+  },
+  {
+   "module": "std.crypto",
+   "namespace": "crypto",
+   "kind": "fn",
+   "name": "x25519_shared_secret",
+   "line": 2898,
+   "signature": "x25519_shared_secret(private: &X25519PrivateKey, peer: &X25519PublicKey) -> Result<Secret, X25519Error>",
+   "effects": [],
+   "intent": "X25519 の共有値を導出し、全ゼロなら失敗する",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "struct",
+   "name": "HttpConn",
+   "line": 61,
+   "opaque": false,
+   "fields": [
+    "stream: TcpStream",
+    "stage: Atomic<Int>"
+   ]
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "enum",
+   "name": "HttpError",
+   "line": 87,
+   "variants": [
+    "BadRequest",
+    "UriTooLong",
+    "HeadersTooLarge",
+    "BodyTooLarge",
+    "NotImplemented",
+    "VersionNotSupported",
+    "ExpectationFailed",
+    "Timeout"
+   ]
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "struct",
+   "name": "HttpHeader",
+   "line": 39,
+   "opaque": false,
+   "fields": [
+    "h_name: String",
+    "h_value: Bytes"
+   ]
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "struct",
+   "name": "HttpParser",
+   "line": 106,
+   "opaque": false,
+   "fields": [
+    "lim_line: Int",
+    "lim_head: Int",
+    "lim_count: Int",
+    "lim_body: Int",
+    "lim_chunk: Int",
+    "lim_encoded: Int",
+    "phase: Int",
+    "failed: Int",
+    "used: Int",
+    "line: Bytes",
+    "line_len: Int",
+    "spaces: Int",
+    "head_bytes: Int",
+    "count: Int",
+    "stored: Int",
+    "method: String",
+    "target: Bytes",
+    "query_pos: Int",
+    "version: Int",
+    "headers: List<HttpHeader>",
+    "body: Bytes",
+    "cl: Int",
+    "te: Bool",
+    "hosts: Int",
+    "expect: Int",
+    "remaining: Int",
+    "encoded: Int",
+    "digits: Int",
+    "size: Int",
+    "lead_zero: Bool",
+    "chunk_len: Int",
+    "trailer: Bool"
+   ]
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "enum",
+   "name": "HttpProgress",
+   "line": 98,
+   "variants": [
+    "NeedMore",
+    "Done(HttpRequest, Int)"
+   ]
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "struct",
+   "name": "HttpRequest",
+   "line": 52,
+   "opaque": false,
+   "fields": [
+    "req_method: String",
+    "req_target: Bytes",
+    "req_query_pos: Int",
+    "req_version: Int",
+    "req_headers: List<HttpHeader>",
+    "req_body: Bytes"
+   ]
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "struct",
+   "name": "HttpRequestHead",
+   "line": 44,
+   "opaque": false,
+   "fields": [
+    "head_method: String",
+    "head_target: Bytes",
+    "head_query_pos: Int",
+    "head_version: Int",
+    "head_headers: List<HttpHeader>"
+   ]
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "struct",
+   "name": "HttpResponse",
+   "line": 81,
+   "opaque": false,
+   "fields": [
+    "res_status: Int",
+    "res_headers: List<HttpHeader>",
+    "res_body: Bytes"
+   ]
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpError.status",
+   "line": 911,
+   "signature": "HttpError.status(self: &HttpError) -> Int",
+   "effects": [],
+   "intent": "応答の状態コード（表で固定。ADR 0032 決定 2-2）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpHeader.name",
+   "line": 1196,
+   "signature": "HttpHeader.name(self: &HttpHeader) -> String",
+   "effects": [],
+   "intent": "見出しの名前（小文字）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpHeader.value",
+   "line": 1205,
+   "signature": "HttpHeader.value(self: &HttpHeader) -> Bytes",
+   "effects": [],
+   "intent": "見出しの値（前後の OWS を除いた生のバイト列）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpParser.consumed",
+   "line": 377,
+   "signature": "HttpParser.consumed(self: &HttpParser) -> Int",
+   "effects": [],
+   "intent": "いまの要求のために消費したバイト数（feed をまたいだ合計。失敗のときは失敗の前まで）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpParser.feed",
+   "line": 319,
+   "signature": "HttpParser.feed(self: &mut HttpParser, data: &Bytes, start: Int) -> Result<HttpProgress, HttpError>",
+   "effects": [],
+   "intent": "data の start 以降を解釈の状態に足す。要求が完成したら、その要求と data の中の次の位置を返す（残りは写さない）。足りなければ NeedMore。解釈の失敗は Err で、以後も同じ Err",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpParser.head",
+   "line": 431,
+   "signature": "HttpParser.head(self: &HttpParser) -> Option<HttpRequestHead>",
+   "effects": [],
+   "intent": "パーサーが検証した要求ヘッド（リクエスト行・ヘッダー）を取り出す（見出し検証完了前は None）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpParser.held",
+   "line": 386,
+   "signature": "HttpParser.held(self: &HttpParser) -> Int",
+   "effects": [],
+   "intent": "保持しているバイト数（未完の行・解釈した要求の行と見出し・復号した本文の和）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpParser.in_body",
+   "line": 395,
+   "signature": "HttpParser.in_body(self: &HttpParser) -> Bool",
+   "effects": [],
+   "intent": "見出しを読み終え、本文を読んでいるか（時間の上限の段階を分けるため）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpParser.request_head",
+   "line": 413,
+   "signature": "HttpParser.request_head(self: &HttpParser) -> Option<HttpRequestHead>",
+   "effects": [],
+   "intent": "パーサーが検証した要求ヘッド（リクエスト行・ヘッダー）を取り出す（見出し検証完了前は None）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpParser.wants_continue",
+   "line": 404,
+   "signature": "HttpParser.wants_continue(self: &HttpParser) -> Bool",
+   "effects": [],
+   "intent": "HTTP/1.1 の Expect: 100-continue の要求の見出しを上限の検査まで通し、本文を読んでいるか（100 Continue を送ってよいか）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequest.body",
+   "line": 1030,
+   "signature": "HttpRequest.body(self: &HttpRequest) -> Bytes",
+   "effects": [],
+   "intent": "復号した本文",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequest.body_len",
+   "line": 1039,
+   "signature": "HttpRequest.body_len(self: &HttpRequest) -> Int",
+   "effects": [],
+   "intent": "復号した本文の長さ",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequest.head",
+   "line": 1048,
+   "signature": "HttpRequest.head(self: &HttpRequest) -> HttpRequestHead",
+   "effects": [],
+   "intent": "検証済みの要求ヘッド（リクエスト行・ヘッダー）を取り出す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequest.header",
+   "line": 1007,
+   "signature": "HttpRequest.header(self: &HttpRequest, name: &String) -> Option<Bytes>",
+   "effects": [],
+   "intent": "名前（大文字小文字を区別しない）が一致する最初の見出しの値",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequest.headers",
+   "line": 998,
+   "signature": "HttpRequest.headers(self: &HttpRequest) -> List<HttpHeader>",
+   "effects": [],
+   "intent": "見出しの並び（届いた順。名前は小文字。トレーラーは含まない）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequest.method",
+   "line": 947,
+   "signature": "HttpRequest.method(self: &HttpRequest) -> String",
+   "effects": [],
+   "intent": "メソッド（token。大文字小文字はそのまま）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequest.path",
+   "line": 965,
+   "signature": "HttpRequest.path(self: &HttpRequest) -> Bytes",
+   "effects": [],
+   "intent": "対象の `?` の前（百分率の符号は解かず、正規化もしない。`OPTIONS *` は `*`）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequest.query",
+   "line": 977,
+   "signature": "HttpRequest.query(self: &HttpRequest) -> Bytes",
+   "effects": [],
+   "intent": "対象の最初の `?` の後（無ければ空）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequest.request_head",
+   "line": 1063,
+   "signature": "HttpRequest.request_head(self: &HttpRequest) -> HttpRequestHead",
+   "effects": [],
+   "intent": "検証済みの要求ヘッド（リクエスト行・ヘッダー）を取り出す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequest.target",
+   "line": 956,
+   "signature": "HttpRequest.target(self: &HttpRequest) -> Bytes",
+   "effects": [],
+   "intent": "要求対象（request-target。正規化せずそのまま。`OPTIONS *` は `*`）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequest.version",
+   "line": 989,
+   "signature": "HttpRequest.version(self: &HttpRequest) -> Int",
+   "effects": [],
+   "intent": "版（HTTP/1.0 は 10、HTTP/1.1 は 11）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequestHead.bytes",
+   "line": 1157,
+   "signature": "HttpRequestHead.bytes(self: &HttpRequestHead) -> Bytes",
+   "effects": [],
+   "intent": "リクエスト行と全見出しをワイヤ形式のバイト列として返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequestHead.header",
+   "line": 1134,
+   "signature": "HttpRequestHead.header(self: &HttpRequestHead, name: &String) -> Option<Bytes>",
+   "effects": [],
+   "intent": "名前（大文字小文字を区別しない）が一致する最初の見出しの値",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequestHead.headers",
+   "line": 1125,
+   "signature": "HttpRequestHead.headers(self: &HttpRequestHead) -> List<HttpHeader>",
+   "effects": [],
+   "intent": "見出しの並び（届いた順。名前は小文字。トレーラーは含まない）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequestHead.method",
+   "line": 1074,
+   "signature": "HttpRequestHead.method(self: &HttpRequestHead) -> String",
+   "effects": [],
+   "intent": "メソッド（token。大文字小文字はそのまま）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequestHead.path",
+   "line": 1092,
+   "signature": "HttpRequestHead.path(self: &HttpRequestHead) -> Bytes",
+   "effects": [],
+   "intent": "対象の `?` の前（百分率の符号は解かず、正規化もしない。`OPTIONS *` は `*`）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequestHead.query",
+   "line": 1104,
+   "signature": "HttpRequestHead.query(self: &HttpRequestHead) -> Bytes",
+   "effects": [],
+   "intent": "対象の最初の `?` の後（無ければ空）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequestHead.target",
+   "line": 1083,
+   "signature": "HttpRequestHead.target(self: &HttpRequestHead) -> Bytes",
+   "effects": [],
+   "intent": "要求対象（request-target。正規化せずそのまま。`OPTIONS *` は `*`）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpRequestHead.version",
+   "line": 1116,
+   "signature": "HttpRequestHead.version(self: &HttpRequestHead) -> Int",
+   "effects": [],
+   "intent": "版（HTTP/1.0 は 10、HTTP/1.1 は 11）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpResponse.body",
+   "line": 1263,
+   "signature": "HttpResponse.body(self: &HttpResponse) -> Bytes",
+   "effects": [],
+   "intent": "本文",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpResponse.headers",
+   "line": 1254,
+   "signature": "HttpResponse.headers(self: &HttpResponse) -> List<HttpHeader>",
+   "effects": [],
+   "intent": "見出しの並び（足した順）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpResponse.new",
+   "line": 1216,
+   "signature": "HttpResponse.new(status: Int, body: Bytes) -> HttpResponse",
+   "effects": [],
+   "intent": "状態と本文から応答を作る（見出しの検査・Content-Length・Connection の付与は送る側。6-3g-c）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpResponse.status",
+   "line": 1245,
+   "signature": "HttpResponse.status(self: &HttpResponse) -> Int",
+   "effects": [],
+   "intent": "状態コード",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "method",
+   "name": "HttpResponse.with_header",
+   "line": 1225,
+   "signature": "HttpResponse.with_header(self: HttpResponse, name: &String, value: &Bytes) -> HttpResponse",
+   "effects": [],
+   "intent": "見出しを 1 つ足した応答を返す（名前・値の検査は送る側。ADR 0032 決定 6）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "fn",
+   "name": "abort_conn",
+   "line": 1757,
+   "signature": "abort_conn(c: HttpConn, limits: &HttpLimits)",
+   "effects": [
+    "clock",
+    "net.server",
+    "task"
+   ],
+   "intent": "異常停止した接続の後始末。読み取り中・ハンドラ中は固定の 500（Connection: close、本文なし）を書いて閉じ、送信中・待ちは何も書かずに閉じる（ADR 0032 決定 3-2）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "fn",
+   "name": "conn",
+   "line": 1275,
+   "signature": "conn(s: TcpStream) -> HttpConn",
+   "effects": [],
+   "intent": "接続を HttpConn に包む（送信の段階は待ち）。ルートへ移して serve_conn・abort_conn で使う",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "fn",
+   "name": "default_limits",
+   "line": 141,
+   "signature": "default_limits() -> HttpLimits",
+   "effects": [],
+   "intent": "上限の既定値（std.http.limits の defaults）を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "fn",
+   "name": "parser",
+   "line": 150,
+   "signature": "parser(limits: &HttpLimits) -> HttpParser",
+   "effects": [],
+   "intent": "limits の解釈の上限を持つ、空の増分の解釈器を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.http",
+   "namespace": "http",
+   "kind": "fn",
+   "name": "serve_conn",
+   "line": 1641,
+   "signature": "serve_conn(c: &HttpConn, limits: &HttpLimits, h: call fn(&HttpRequest) -> HttpResponse)",
+   "effects": [
+    "of(h)",
+    "clock",
+    "net.server",
+    "task"
+   ],
+   "intent": "1 つの接続の要求を順に読み、ハンドラを呼び、応答を送る（持続接続・パイプライン・100-continue・時間と回数の上限・応答の検査）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "struct",
+   "name": "HttpLimits",
+   "line": 17,
+   "opaque": false,
+   "fields": [
+    "lim_request_line: Int",
+    "lim_head: Int",
+    "lim_headers: Int",
+    "lim_body: Int",
+    "lim_chunk_line: Int",
+    "lim_encoded_body: Int",
+    "lim_conns: Int",
+    "lim_backlog: Int",
+    "lim_head_ms: Int",
+    "lim_body_ms: Int",
+    "lim_handler_ms: Int",
+    "lim_send_ms: Int",
+    "lim_idle_ms: Int",
+    "lim_requests: Int",
+    "lim_response_body: Int"
+   ]
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.backlog",
+   "line": 201,
+   "signature": "HttpLimits.backlog(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "待ち行列（net.listen の backlog。6-3g-c）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.body",
+   "line": 121,
+   "signature": "HttpLimits.body(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "本文の大きさ（Content-Length、または分割した転送の復号した長さの合計。バイト）。超えたら 413",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.body_ms",
+   "line": 241,
+   "signature": "HttpLimits.body_ms(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "本文を読み終えるまでの時間（ミリ秒。6-3g-c）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.chunk_line",
+   "line": 141,
+   "signature": "HttpLimits.chunk_line(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "分割した転送の大きさの行の長さ（CRLF を含む。バイト）。超えたら 400",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.conns",
+   "line": 181,
+   "signature": "HttpLimits.conns(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "同時の接続の数（task.roots の limit。6-3g-c）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.encoded_body",
+   "line": 161,
+   "signature": "HttpLimits.encoded_body(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "符号化した本文の大きさ（本文の部分として受け取ったバイト数。大きさの行・塊の後の CRLF・最後の塊・トレーラーを含む）。超えたら 413",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.handler_ms",
+   "line": 261,
+   "signature": "HttpLimits.handler_ms(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "ハンドラの時間（ミリ秒。6-3g-c）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.head",
+   "line": 81,
+   "signature": "HttpLimits.head(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "見出しの部分の大きさ（バイト。要求の行を除き、トレーラーを含む。各行の CRLF を数え、終わりの空行は数えない）。超えたら 431",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.head_ms",
+   "line": 221,
+   "signature": "HttpLimits.head_ms(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "見出しを読み終えるまでの時間（ミリ秒。6-3g-c）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.headers",
+   "line": 101,
+   "signature": "HttpLimits.headers(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "見出しの数（トレーラーを含む）。超えたら 431",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.idle_ms",
+   "line": 301,
+   "signature": "HttpLimits.idle_ms(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "接続を保ったまま次の要求の最初のバイトを待つ時間（ミリ秒。6-3g-c）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.memory_bound",
+   "line": 361,
+   "signature": "HttpLimits.memory_bound(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "同時の接続がすべて上限いっぱいのときの最悪のメモリ（バイト。ADR 0032 決定 4-4・補足 B-1: 接続数 × (2 × (要求の行 + 見出しの部分 + 本文 + 応答の本文) + 読みのバッファ 64 KiB + S_http 16 KiB)。2 × は要求の完成時の写しと、応答の組み立て（render）の写しの分）。起動の時に標準エラーへ出す行の値（出す側は 6-4）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.request_line",
+   "line": 61,
+   "signature": "HttpLimits.request_line(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "要求の行（メソッド・対象・版。CRLF を除く）の長さ（バイト）。超えたら 414（対象が長い）か 400",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.requests",
+   "line": 321,
+   "signature": "HttpLimits.requests(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "1 つの接続の要求の数（6-3g-c）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.response_body",
+   "line": 341,
+   "signature": "HttpLimits.response_body(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "応答の本文の大きさ（バイト。6-3g-c）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.send_ms",
+   "line": 281,
+   "signature": "HttpLimits.send_ms(self: &HttpLimits) -> Int",
+   "effects": [],
+   "intent": "応答を送り終えるまでの時間（ミリ秒。6-3g-c）",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_backlog",
+   "line": 210,
+   "signature": "HttpLimits.with_backlog(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "backlog だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_body",
+   "line": 130,
+   "signature": "HttpLimits.with_body(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "body だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_body_ms",
+   "line": 250,
+   "signature": "HttpLimits.with_body_ms(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "body_ms だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_chunk_line",
+   "line": 150,
+   "signature": "HttpLimits.with_chunk_line(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "chunk_line だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_conns",
+   "line": 190,
+   "signature": "HttpLimits.with_conns(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "conns だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_encoded_body",
+   "line": 170,
+   "signature": "HttpLimits.with_encoded_body(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "encoded_body だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_handler_ms",
+   "line": 270,
+   "signature": "HttpLimits.with_handler_ms(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "handler_ms だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_head",
+   "line": 90,
+   "signature": "HttpLimits.with_head(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "head だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_head_ms",
+   "line": 230,
+   "signature": "HttpLimits.with_head_ms(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "head_ms だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_headers",
+   "line": 110,
+   "signature": "HttpLimits.with_headers(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "headers だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_idle_ms",
+   "line": 310,
+   "signature": "HttpLimits.with_idle_ms(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "idle_ms だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_request_line",
+   "line": 70,
+   "signature": "HttpLimits.with_request_line(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "request_line だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_requests",
+   "line": 330,
+   "signature": "HttpLimits.with_requests(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "requests だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_response_body",
+   "line": 350,
+   "signature": "HttpLimits.with_response_body(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "response_body だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "method",
+   "name": "HttpLimits.with_send_ms",
+   "line": 290,
+   "signature": "HttpLimits.with_send_ms(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": [],
+   "intent": "send_ms だけを v に変えた値を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.http.limits",
+   "namespace": "limits",
+   "kind": "fn",
+   "name": "defaults",
+   "line": 35,
+   "signature": "defaults() -> HttpLimits",
+   "effects": [],
+   "intent": "上限の既定値（ADR 0020 決定 4、ADR 0032 決定 4-1）を持つ HttpLimits を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.json",
+   "namespace": "json",
+   "kind": "struct",
+   "name": "JsonField",
+   "line": 21,
+   "opaque": false,
+   "fields": [
+    "field_name: String",
+    "field_index: Int"
+   ]
+  },
+  {
+   "module": "std.json",
+   "namespace": "json",
+   "kind": "enum",
+   "name": "JsonNode",
+   "line": 11,
+   "variants": [
+    "Null",
+    "Bool(Bool)",
+    "Int(Int)",
+    "Float(Float)",
+    "Str(String)",
+    "Array(List<Int>)",
+    "Object(List<JsonField>)"
+   ]
+  },
+  {
+   "module": "std.json",
+   "namespace": "json",
+   "kind": "struct",
+   "name": "JsonValue",
+   "line": 26,
+   "opaque": false,
+   "fields": [
+    "value_nodes: List<JsonNode>",
+    "value_root: Int"
+   ]
+  },
+  {
+   "module": "std.json",
+   "namespace": "json",
+   "kind": "method",
+   "name": "JsonField.index",
+   "line": 80,
+   "signature": "JsonField.index(self: &JsonField) -> Int",
+   "effects": [],
+   "intent": "子のインデックスを読む",
+   "internal_types": false
+  },
+  {
+   "module": "std.json",
+   "namespace": "json",
+   "kind": "method",
+   "name": "JsonField.name",
+   "line": 71,
+   "signature": "JsonField.name(self: &JsonField) -> String",
+   "effects": [],
+   "intent": "キーを写す",
+   "internal_types": false
+  },
+  {
+   "module": "std.json",
+   "namespace": "json",
+   "kind": "method",
+   "name": "JsonField.new",
+   "line": 62,
+   "signature": "JsonField.new(name: String, index: Int) -> JsonField",
+   "effects": [],
+   "intent": "キーと子のインデックスを組にする",
+   "internal_types": false
+  },
+  {
+   "module": "std.json",
+   "namespace": "json",
+   "kind": "method",
+   "name": "JsonValue.new",
+   "line": 91,
+   "signature": "JsonValue.new(nodes: List<JsonNode>, root: Int) -> JsonValue",
+   "effects": [],
+   "intent": "平坦表を所有する。検証は stringify で行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.json",
+   "namespace": "json",
+   "kind": "method",
+   "name": "JsonValue.nodes",
+   "line": 100,
+   "signature": "JsonValue.nodes(self: &JsonValue) -> List<JsonNode>",
+   "effects": [],
+   "intent": "再帰しないノード表を写す",
+   "internal_types": false
+  },
+  {
+   "module": "std.json",
+   "namespace": "json",
+   "kind": "method",
+   "name": "JsonValue.root",
+   "line": 109,
+   "signature": "JsonValue.root(self: &JsonValue) -> Int",
+   "effects": [],
+   "intent": "根のインデックスを読む",
+   "internal_types": false
+  },
+  {
+   "module": "std.json",
+   "namespace": "json",
+   "kind": "fn",
+   "name": "parse",
+   "line": 606,
+   "signature": "parse(data: &Bytes) -> Result<JsonValue, Int>",
+   "effects": [],
+   "intent": "深さ64までの JSON を明示フレームで読む",
+   "internal_types": false
+  },
+  {
+   "module": "std.json",
+   "namespace": "json",
+   "kind": "fn",
+   "name": "stringify",
+   "line": 903,
+   "signature": "stringify(value: &JsonValue) -> Result<Bytes, Int>",
+   "effects": [],
+   "intent": "不正な参照・循環・深さ65・非有限数・重複キーを拒否し反復で書く",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.alloc",
+   "namespace": "alloc",
+   "kind": "fn",
+   "name": "alloc",
+   "line": 486,
+   "signature": "alloc(size: Int, align: Int) -> Addr",
+   "effects": [],
+   "intent": "size バイト・align 境界の領域を確保する（ネイティブの raw.alloc の実体）。複数スレッド時は排他の下で行う",
+   "internal_types": true
+  },
+  {
+   "module": "std.os.alloc",
+   "namespace": "alloc",
+   "kind": "fn",
+   "name": "enable_mt",
+   "line": 35,
+   "signature": "enable_mt()",
+   "effects": [],
+   "intent": "複数スレッドが動き始める前に呼び、確保器の排他を有効にする",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.alloc",
+   "namespace": "alloc",
+   "kind": "fn",
+   "name": "free",
+   "line": 579,
+   "signature": "free(a: Addr, size: Int, align: Int)",
+   "effects": [],
+   "intent": "alloc で得た領域を返す（ネイティブの raw.free の実体）。複数スレッド時は排他の下で行う",
+   "internal_types": true
+  },
+  {
+   "module": "std.os.alloc",
+   "namespace": "alloc",
+   "kind": "fn",
+   "name": "live_blocks",
+   "line": 638,
+   "signature": "live_blocks() -> Int",
+   "effects": [],
+   "intent": "生きているブロックの数（SIGIL_RT_LIVE の sigil_blocks=）。複数スレッド時は排他の下で読む",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.clock",
+   "namespace": "clock",
+   "kind": "enum",
+   "name": "ClockAdjustError",
+   "line": 136,
+   "variants": [
+    "PermissionDenied",
+    "InvalidArg",
+    "OutOfRange",
+    "Unsupported",
+    "Other(Int)"
+   ]
+  },
+  {
+   "module": "std.os.clock",
+   "namespace": "clock",
+   "kind": "struct",
+   "name": "ClockSlewStatus",
+   "line": 144,
+   "opaque": false,
+   "fields": [
+    "clock_state: Int",
+    "applied_rate_ppb: Int"
+   ]
+  },
+  {
+   "module": "std.os.clock",
+   "namespace": "clock",
+   "kind": "fn",
+   "name": "monotonic_nanos",
+   "line": 49,
+   "signature": "monotonic_nanos() -> Option<Int>",
+   "effects": [],
+   "intent": "clock_gettime(CLOCK_MONOTONIC = 1) の時刻を整数ナノ秒で返す。取得失敗または Int の範囲外は None",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.clock",
+   "namespace": "clock",
+   "kind": "fn",
+   "name": "monotonic_resolution_nanos",
+   "line": 127,
+   "signature": "monotonic_resolution_nanos() -> Option<Int>",
+   "effects": [
+    "clock"
+   ],
+   "intent": "単調時計の分解能を正の整数ナノ秒で取得する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.clock",
+   "namespace": "clock",
+   "kind": "fn",
+   "name": "os_clock_realtime_seconds",
+   "line": 7,
+   "signature": "os_clock_realtime_seconds() -> Result<Int, Int>",
+   "effects": [
+    "clock"
+   ],
+   "intent": "clock_gettime(CLOCK_REALTIME = 0) を発行し、Unix 秒を取得する。失敗時は負の errno を Err で返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.clock",
+   "namespace": "clock",
+   "kind": "fn",
+   "name": "realtime_resolution_nanos",
+   "line": 118,
+   "signature": "realtime_resolution_nanos() -> Option<Int>",
+   "effects": [
+    "clock"
+   ],
+   "intent": "壁時計の分解能を正の整数ナノ秒で取得する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.clock",
+   "namespace": "clock",
+   "kind": "fn",
+   "name": "slew_realtime",
+   "line": 198,
+   "signature": "slew_realtime(rate_ppb: Int) -> Result<ClockSlewStatus, ClockAdjustError>",
+   "effects": [
+    "clock_adjust"
+   ],
+   "intent": "CAP_SYS_TIME を持つ補正主体が壁時計の周波数補正を ±500 ppm 以内で設定する。0 で解除する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.clock",
+   "namespace": "clock",
+   "kind": "fn",
+   "name": "step_realtime",
+   "line": 177,
+   "signature": "step_realtime(unix_sec: Int, nsec: Int) -> Result<Unit, ClockAdjustError>",
+   "effects": [
+    "clock_adjust"
+   ],
+   "intent": "CAP_SYS_TIME を持つ補正主体が稼働前に壁時計を設定する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.clock",
+   "namespace": "clock",
+   "kind": "fn",
+   "name": "unix_nanos",
+   "line": 109,
+   "signature": "unix_nanos() -> Option<Int>",
+   "effects": [
+    "clock"
+   ],
+   "intent": "Unix エポックからの壁時計を整数ナノ秒で取得する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.clock",
+   "namespace": "clock",
+   "kind": "fn",
+   "name": "unix_seconds",
+   "line": 28,
+   "signature": "unix_seconds() -> Option<Int>",
+   "effects": [
+    "clock"
+   ],
+   "intent": "OS 壁時計から Unix 秒を取得し、有効範囲内の場合のみ Some で返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.console",
+   "namespace": "console",
+   "kind": "fn",
+   "name": "err",
+   "line": 56,
+   "signature": "err(message: &String)",
+   "effects": [
+    "console"
+   ],
+   "intent": "診断メッセージの UTF-8 バイト列と末尾の改行を標準エラー（fd 2）に書く。失敗は返さない",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.console",
+   "namespace": "console",
+   "kind": "fn",
+   "name": "log",
+   "line": 42,
+   "signature": "log(buf: Addr, len: Int)",
+   "effects": [
+    "console"
+   ],
+   "intent": "標準出力（fd 1）へ buf の len バイトと改行を書く。失敗は返さない",
+   "internal_types": true
+  },
+  {
+   "module": "std.os.console",
+   "namespace": "console",
+   "kind": "fn",
+   "name": "read_line",
+   "line": 101,
+   "signature": "read_line() -> Option<String>",
+   "effects": [
+    "console"
+   ],
+   "intent": "標準入力から改行を除いた UTF-8 の1行を返す。EOF は None、読み取り失敗・不正 UTF-8・上限超過は異常停止",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.env",
+   "namespace": "env",
+   "kind": "fn",
+   "name": "get",
+   "line": 79,
+   "signature": "get(np: Addr, nl: Int) -> Addr",
+   "effects": [],
+   "intent": "環境変数 np..np+nl の値を文字列にして返す。無ければ空番地。起動の処理が書いた ENVP を読む",
+   "internal_types": true
+  },
+  {
+   "module": "std.os.env",
+   "namespace": "env",
+   "kind": "fn",
+   "name": "lookup",
+   "line": 46,
+   "signature": "lookup(envp: Addr, np: Addr, nl: Int) -> Addr",
+   "effects": [],
+   "intent": "envp の配列から名前 np..np+nl の最初の一致の値を、文字列（不正な UTF-8 は U+FFFD）にして返す。無ければ空番地",
+   "internal_types": true
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "struct",
+   "name": "Dir",
+   "line": 1373,
+   "opaque": false,
+   "fields": [
+    "fd: Int",
+    "dir_path: Path",
+    "buf: Addr"
+   ]
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "struct",
+   "name": "DirEntry",
+   "line": 977,
+   "opaque": false,
+   "fields": [
+    "ent_name: String",
+    "ent_is_dir: Bool",
+    "ent_is_file: Bool",
+    "ent_is_symlink: Bool"
+   ]
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "struct",
+   "name": "File",
+   "line": 561,
+   "opaque": false,
+   "fields": [
+    "fd: Int",
+    "file_path: Path",
+    "append_mode: Bool"
+   ]
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "struct",
+   "name": "OpenOptions",
+   "line": 1022,
+   "opaque": false,
+   "fields": [
+    "opt_read: Bool",
+    "opt_write: Bool",
+    "opt_create: Bool",
+    "opt_create_new: Bool",
+    "opt_truncate: Bool",
+    "opt_append: Bool",
+    "opt_follow_symlinks: Bool"
+   ]
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "Dir.close",
+   "line": 2012,
+   "signature": "Dir.close(self: Dir) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリハンドルを明示的に閉じる。破棄フックでの二重 close を防止する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "Dir.create_file",
+   "line": 1618,
+   "signature": "Dir.create_file(self: &Dir, subpath: &Path) -> Result<File, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリ起点で排他的にファイルを作成する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "Dir.file_mode",
+   "line": 1729,
+   "signature": "Dir.file_mode(self: &Dir, subpath: &Path) -> Result<Int, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリ起点の相対パスでファイルのモードを取得する（ADR 0049 決定 7）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "Dir.open",
+   "line": 1380,
+   "signature": "Dir.open(p: &Path) -> Result<Dir, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリを開いて Dir ハンドルを得る（中間および末尾の symlink 追従は拒否）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "Dir.open_file",
+   "line": 1514,
+   "signature": "Dir.open_file(self: &Dir, subpath: &Path, options: &OpenOptions) -> Result<File, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリ起点の相対パスでファイルを開く（中間 symlink および .. 脱出は拒否）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "Dir.read_entries",
+   "line": 1892,
+   "signature": "Dir.read_entries(self: &Dir, max_entries: Int) -> Result<List<DirEntry>, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリのエントリを最大 max_entries 件（上限 1024）列挙する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "Dir.read_link",
+   "line": 1763,
+   "signature": "Dir.read_link(self: &Dir, subpath: &Path, max_len: Int) -> Result<Bytes, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリ起点の相対パスで symlink のリンク文字列をバイト列として上限付きで読む（リンク先は辿らず、中間 symlink と .. 脱出は拒否。通常ファイル・ディレクトリ等の非 symlink は InvalidInput、上限超過は LimitExceeded。ADR 0049）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "Dir.remove_file",
+   "line": 1628,
+   "signature": "Dir.remove_file(self: &Dir, subpath: &Path) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリ起点の相対パスでファイルを削除する（中間 symlink は拒否）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "Dir.set_file_mode",
+   "line": 1746,
+   "signature": "Dir.set_file_mode(self: &Dir, subpath: &Path, mode: Int) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリ起点の相対パスでファイルのモードを設定する（ADR 0049 決定 7）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "Dir.sync",
+   "line": 1995,
+   "signature": "Dir.sync(self: &Dir) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリのエントリ（作成・削除・rename）を永続媒体へ同期する（ディレクトリ fd への fsync。ADR 0049 決定 4.2）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "DirEntry.is_dir",
+   "line": 994,
+   "signature": "DirEntry.is_dir(self: &DirEntry) -> Bool",
+   "effects": [],
+   "intent": "エントリがディレクトリか判定する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "DirEntry.is_file",
+   "line": 1003,
+   "signature": "DirEntry.is_file(self: &DirEntry) -> Bool",
+   "effects": [],
+   "intent": "エントリが通常ファイルか判定する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "DirEntry.is_symlink",
+   "line": 1012,
+   "signature": "DirEntry.is_symlink(self: &DirEntry) -> Bool",
+   "effects": [],
+   "intent": "エントリがシンボリックリンクか判定する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "DirEntry.name",
+   "line": 985,
+   "signature": "DirEntry.name(self: &DirEntry) -> String",
+   "effects": [],
+   "intent": "エントリの名前を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.byte_len",
+   "line": 861,
+   "signature": "File.byte_len(self: &File) -> Result<Int, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "開いているファイルの現在のバイト長（st_size）を取得する。ディレクトリは IsADirectory、通常ファイル以外は InvalidInput（ADR 0049 決定 8）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.close",
+   "line": 957,
+   "signature": "File.close(self: File) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ファイルを明示的に閉じる。破棄フックでの二重 close を防止する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.mode",
+   "line": 833,
+   "signature": "File.mode(self: &File) -> Result<Int, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "既存ファイルの権限ビット（0o000〜0o777）を取得する。ディレクトリは IsADirectory、通常ファイル以外は InvalidInput（ADR 0049 決定 7）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.mtime",
+   "line": 890,
+   "signature": "File.mtime(self: &File) -> Result<Int, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "開いているファイルの最終更新時刻（st_mtime）を Unix 秒で取得する。ディレクトリは IsADirectory、通常ファイル以外は InvalidInput（ADR 0049 決定 8）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.read",
+   "line": 675,
+   "signature": "File.read(self: &mut File, buf: &mut Bytes) -> Result<Int, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ストリーム読み込み。実際の処理長を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.read_at",
+   "line": 568,
+   "signature": "File.read_at(self: &File, buf: &mut Bytes, offset: Int) -> Result<Int, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "位置指定読み込み。実際の処理長を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.read_exact_at",
+   "line": 591,
+   "signature": "File.read_exact_at(self: &File, buf: &mut Bytes, offset: Int) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "位置指定読み込み。完全充足しEOF/進捗なしをOtherで返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.set_mode",
+   "line": 919,
+   "signature": "File.set_mode(self: &File, mode: Int) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "既存ファイルの権限ビットを設定する。0o000〜0o777 のみ受け付け、ディレクトリは IsADirectory、通常ファイル以外は InvalidInput（ADR 0049 決定 7）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.sync_all",
+   "line": 799,
+   "signature": "File.sync_all(self: &File) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ファイルのデータとメタデータを永続媒体へ同期する（fsync）。成功するまで持続性を名乗らない（close の成功は持続性ではない。ADR 0049 決定 4.2）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.sync_data",
+   "line": 816,
+   "signature": "File.sync_data(self: &File) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ファイルのデータを永続媒体へ同期する（fdatasync）。ファイル長が変わる更新ではメタデータも必要な範囲で同期される（ADR 0049 決定 4.2）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.try_lock_exclusive",
+   "line": 742,
+   "signature": "File.try_lock_exclusive(self: &File) -> Result<Bool, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "非ブロッキング排他ロック（LOCK_EX|LOCK_NB）を取得する。成功は Ok(true)、競合中は Ok(false)",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.try_lock_shared",
+   "line": 762,
+   "signature": "File.try_lock_shared(self: &File) -> Result<Bool, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "非ブロッキング共有ロック（LOCK_SH|LOCK_NB）を取得する。成功は Ok(true)、競合中は Ok(false)",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.unlock",
+   "line": 782,
+   "signature": "File.unlock(self: &File) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ロックを明示的に解除する（LOCK_UN）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.write",
+   "line": 697,
+   "signature": "File.write(self: &mut File, buf: &Bytes) -> Result<Int, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ストリーム書き込み。実際の処理長を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.write_all",
+   "line": 719,
+   "signature": "File.write_all(self: &mut File, buf: &Bytes) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ストリーム書き込み。完全充足しEOF/進捗なしをOtherで返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.write_all_at",
+   "line": 651,
+   "signature": "File.write_all_at(self: &File, buf: &Bytes, offset: Int) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "位置指定書き込み。完全充足しEOF/進捗なしをOtherで返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "File.write_at",
+   "line": 627,
+   "signature": "File.write_at(self: &File, buf: &Bytes, offset: Int) -> Result<Int, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "位置指定書き込み。実際の処理長を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "OpenOptions.append",
+   "line": 1135,
+   "signature": "OpenOptions.append(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": [],
+   "intent": "末尾追記を設定する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "OpenOptions.create",
+   "line": 1084,
+   "signature": "OpenOptions.create(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": [],
+   "intent": "ファイル作成を設定する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "OpenOptions.create_new",
+   "line": 1101,
+   "signature": "OpenOptions.create_new(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": [],
+   "intent": "排他的ファイル作成を設定する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "OpenOptions.follow_symlinks",
+   "line": 1152,
+   "signature": "OpenOptions.follow_symlinks(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": [],
+   "intent": "symlink 追従可否を設定する（既定: false）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "OpenOptions.new",
+   "line": 1033,
+   "signature": "OpenOptions.new() -> OpenOptions",
+   "effects": [],
+   "intent": "既定のオープン設定（読み取りのみ、symlink追従なし）を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "OpenOptions.open",
+   "line": 1169,
+   "signature": "OpenOptions.open(self: &OpenOptions, p: &Path) -> Result<File, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "設定に従ってファイルを開く（symlink 追従無効時は中間 symlink も拒否）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "OpenOptions.read",
+   "line": 1050,
+   "signature": "OpenOptions.read(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": [],
+   "intent": "読み取り可否を設定する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "OpenOptions.truncate",
+   "line": 1118,
+   "signature": "OpenOptions.truncate(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": [],
+   "intent": "切り詰めを設定する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "method",
+   "name": "OpenOptions.write",
+   "line": 1067,
+   "signature": "OpenOptions.write(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": [],
+   "intent": "書き込み可否を設定する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "fn",
+   "name": "create_dir",
+   "line": 2041,
+   "signature": "create_dir(p: &Path) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリを作成する（既定モード 0o777）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "fn",
+   "name": "create_dir_all",
+   "line": 2065,
+   "signature": "create_dir_all(p: &Path) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリとその親を再帰的に作成する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "fn",
+   "name": "open_dir",
+   "line": 2032,
+   "signature": "open_dir(p: &Path) -> Result<Dir, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリを開いて Dir ハンドルを得る",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "fn",
+   "name": "open_options",
+   "line": 1331,
+   "signature": "open_options() -> OpenOptions",
+   "effects": [],
+   "intent": "既定の OpenOptions を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "fn",
+   "name": "read",
+   "line": 64,
+   "signature": "read(pp: Addr, pl: Int, kind: Addr) -> Addr",
+   "effects": [
+    "fs"
+   ],
+   "intent": "path のファイルを全部読んで文字列にする。失敗なら空番地を返し、kind に IoError の腕の番号を書く。UTF-8 でなければ Other",
+   "internal_types": true
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "fn",
+   "name": "read_bytes",
+   "line": 236,
+   "signature": "read_bytes(pp: Addr, pl: Int, max: Int, kind: Addr) -> Addr",
+   "effects": [
+    "fs"
+   ],
+   "intent": "上限付きで通常ファイルを読み、EOFとclose成功後だけ所有Bytesを返す。失敗は空番地",
+   "internal_types": true
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "fn",
+   "name": "remove_dir",
+   "line": 2153,
+   "signature": "remove_dir(p: &Path) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ディレクトリを削除する（空でない場合は失敗）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "fn",
+   "name": "remove_file",
+   "line": 2208,
+   "signature": "remove_file(p: &Path) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "ファイルを削除する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "fn",
+   "name": "rename",
+   "line": 2177,
+   "signature": "rename(from: &Path, to: &Path) -> Result<Unit, IoError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "同一ファイルシステム内で from を to へ原子的に置換する（renameat）。to が既にあれば欠落区間なしに置き換わる。異なるファイルシステムは NotSameFileSystem で即座に失敗し、コピーして消す代替は行わない（ADR 0049 決定 4.3）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "fn",
+   "name": "write",
+   "line": 117,
+   "signature": "write(pp: Addr, pl: Int, dp: Addr, dl: Int, kind: Addr) -> Int",
+   "effects": [
+    "fs"
+   ],
+   "intent": "path のファイルを作る（あれば切り詰める）。data の dl バイトを全部書く。成功は 0、失敗は 1 で kind に IoError の腕の番号を書く",
+   "internal_types": true
+  },
+  {
+   "module": "std.os.fs",
+   "namespace": "fs",
+   "kind": "fn",
+   "name": "write_bytes",
+   "line": 306,
+   "signature": "write_bytes(pp: Addr, pl: Int, dp: Addr, dl: Int, max: Int, kind: Addr) -> Int",
+   "effects": [
+    "fs"
+   ],
+   "intent": "借用Bytesを通常ファイルへ全量書き、close成功でのみ0を返す。失敗1、途中出力は残す",
+   "internal_types": true
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_cancel",
+   "line": 723,
+   "signature": "io_cancel(s: Int, token: Int) -> Int",
+   "effects": [],
+   "intent": "token の登録（記述子は epoll から外す）・期限・取り出していない完了を外す。外した数を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_count",
+   "line": 803,
+   "signature": "io_count(s: Int, which: Int) -> Int",
+   "effects": [],
+   "intent": "数を返す（0 期限の数・1 記述子の登録の数・2 取り出していない完了の数・3 epoll の記述子・4 eventfd）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_forget_fd",
+   "line": 680,
+   "signature": "io_forget_fd(s: Int, fd: Int) -> Int",
+   "effects": [],
+   "intent": "記述子 fd の登録を外す（記述子を閉じる前に呼ぶ）。外したら 1、登録がなければ 0",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_free",
+   "line": 622,
+   "signature": "io_free(s: Int)",
+   "effects": [],
+   "intent": "I/O の状態を返す（記述子を閉じ、ヒープ・登録の表・完了の列・受け取り領域を返す）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_loop",
+   "line": 898,
+   "signature": "io_loop(s: Int)",
+   "effects": [],
+   "intent": "I/O スレッドの本体。io_stop が呼ばれるまで epoll_wait を回し、準備完了と届いた期限を完了の列へ積む",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_new",
+   "line": 585,
+   "signature": "io_new() -> Int",
+   "effects": [],
+   "intent": "I/O の状態を作る（epoll と eventfd を作り、eventfd を epoll に結ぶ）。失敗なら 0",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_now",
+   "line": 640,
+   "signature": "io_now() -> Int",
+   "effects": [],
+   "intent": "実時間の単調な時計（ナノ秒）。決定的モードの仮想の時計とは別",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_set_hook",
+   "line": 611,
+   "signature": "io_set_hook(s: Int, hook: Int)",
+   "effects": [],
+   "intent": "完了を列に積んだら、この番地の語（8 バイト整列の futex 語）に 1 を足して眠っている全員を起こす（結線。ADR 0031 決定 2）。0 で解除",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_sleep",
+   "line": 712,
+   "signature": "io_sleep(s: Int, ms: Int, token: Int) -> Int",
+   "effects": [],
+   "intent": "いまから ms ミリ秒後に token を起こす期限を足し、その期限を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_sleep_until",
+   "line": 698,
+   "signature": "io_sleep_until(s: Int, deadline: Int, token: Int)",
+   "effects": [],
+   "intent": "実時間の時刻 deadline（io_now の単位）に token を完了の列へ積む期限を足す。最も近い期限になるなら I/O スレッドを起こす",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_stop",
+   "line": 820,
+   "signature": "io_stop(s: Int)",
+   "effects": [],
+   "intent": "I/O スレッドと io_take_wait に停止を知らせる（その後 I/O スレッドを join し、io_free を呼ぶ）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_take",
+   "line": 776,
+   "signature": "io_take(s: Int, out: Int) -> Int",
+   "effects": [],
+   "intent": "完了の列の先頭を out（4 語: トークン・種類 1=記述子 2=期限・値 = 準備完了の印・時刻）に書いて外す。待たない。なければ 0、あれば 1",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_take_wait",
+   "line": 788,
+   "signature": "io_take_wait(s: Int, out: Int) -> Int",
+   "effects": [],
+   "intent": "完了が来るまで futex で眠り、先頭を out に書いて外す。io_stop の後で列が空なら 0、取れたら 1",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "io_wait_fd",
+   "line": 649,
+   "signature": "io_wait_fd(s: Int, fd: Int, events: Int, token: Int) -> Int",
+   "effects": [],
+   "intent": "記述子 fd が events（EPOLLIN=1・EPOLLOUT=4）の準備完了になったら、token を完了の列に 1 度だけ積む（EPOLLONESHOT）。登録し直しもこれで行う。成功は 0、失敗は負の errno",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "shutdown_block",
+   "line": 950,
+   "signature": "shutdown_block() -> Int",
+   "effects": [],
+   "intent": "SIGTERM と SIGINT をブロックし、変更前の二つのビットか負の errno を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "shutdown_close",
+   "line": 1014,
+   "signature": "shutdown_close(fd: Int)",
+   "effects": [],
+   "intent": "shutdown_open が返した fd を閉じる",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "shutdown_open",
+   "line": 983,
+   "signature": "shutdown_open() -> Int",
+   "effects": [
+    "net.server"
+   ],
+   "intent": "SIGTERM と SIGINT のみを受ける非ブロッキング close-on-exec の signalfd を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "shutdown_prepare",
+   "line": 925,
+   "signature": "shutdown_prepare() -> Int",
+   "effects": [],
+   "intent": "終了合図を使うプログラムだけ、ワーカー起動前に主スレッドでマスクを準備する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "shutdown_read",
+   "line": 997,
+   "signature": "shutdown_read(fd: Int) -> Int",
+   "effects": [
+    "net.server"
+   ],
+   "intent": "終了の合図を一つ読み、SIGTERM(15)・SIGINT(2) または負の errno を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "shutdown_restore",
+   "line": 969,
+   "signature": "shutdown_restore(previous: Int) -> Int",
+   "effects": [],
+   "intent": "shutdown_block が変更した二つのシグナルだけを元に戻す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.io",
+   "namespace": "io",
+   "kind": "fn",
+   "name": "shutdown_seal",
+   "line": 939,
+   "signature": "shutdown_seal()",
+   "effects": [],
+   "intent": "ワーカー生成前に終了合図の新規設定を封じる",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "enum",
+   "name": "NetError",
+   "line": 81,
+   "variants": [
+    "AddrInUse",
+    "PermissionDenied",
+    "Closed",
+    "Other"
+   ]
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "struct",
+   "name": "ShutdownSignal",
+   "line": 31,
+   "opaque": false,
+   "fields": [
+    "fd: Int"
+   ]
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "struct",
+   "name": "TcpClient",
+   "line": 77,
+   "opaque": false,
+   "fields": [
+    "fd: Int"
+   ]
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "struct",
+   "name": "TcpListener",
+   "line": 68,
+   "opaque": false,
+   "fields": [
+    "fd: Int"
+   ]
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "struct",
+   "name": "TcpStream",
+   "line": 72,
+   "opaque": false,
+   "fields": [
+    "fd: Int"
+   ]
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "struct",
+   "name": "UdpClient",
+   "line": 1179,
+   "opaque": false,
+   "fields": [
+    "fd: Int"
+   ]
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "enum",
+   "name": "UdpReceiveError",
+   "line": 1183,
+   "variants": [
+    "DatagramTooLarge",
+    "AddrInUse",
+    "PermissionDenied",
+    "Closed",
+    "Other"
+   ]
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "struct",
+   "name": "UdpSocket",
+   "line": 1174,
+   "opaque": false,
+   "fields": [
+    "fd: Int"
+   ]
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "ShutdownSignal.wait",
+   "line": 51,
+   "signature": "ShutdownSignal.wait(self: &ShutdownSignal) -> Result<Unit, NetError>",
+   "effects": [
+    "net.server",
+    "task.suspend"
+   ],
+   "intent": "SIGTERM/INT の到着まで通常の fd として待つ",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "TcpClient.read",
+   "line": 1107,
+   "signature": "TcpClient.read(self: &mut TcpClient, max: Int) -> Result<Bytes, NetError>",
+   "effects": [
+    "net.client",
+    "task.suspend"
+   ],
+   "intent": "1 バイト以上読めるか、相手が書き込みを終えるまで中断して、最大 max バイトを返す。空の Bytes は相手の終了（EOF）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "TcpClient.write_all",
+   "line": 1130,
+   "signature": "TcpClient.write_all(self: &mut TcpClient, data: &Bytes) -> Result<Unit, NetError>",
+   "effects": [
+    "net.client",
+    "task.suspend"
+   ],
+   "intent": "data を全部書き終えるまで繰り返す。書けないときは中断する。戻るのは全部をカーネルに渡したとき",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "TcpListener.accept",
+   "line": 638,
+   "signature": "TcpListener.accept(self: &TcpListener) -> Result<TcpStream, NetError>",
+   "effects": [
+    "net.server",
+    "task.suspend"
+   ],
+   "intent": "接続を 1 つ受け付ける。来るまで中断する。得た TcpStream も非ブロッキング",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "TcpListener.local_port",
+   "line": 629,
+   "signature": "TcpListener.local_port(self: &TcpListener) -> Int",
+   "effects": [
+    "net.server"
+   ],
+   "intent": "実際の待ち受けの番号を返す（port に 0 を渡したときに要る）。読めなければ 0",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "TcpStream.local_addr",
+   "line": 940,
+   "signature": "TcpStream.local_addr(self: &TcpStream) -> Result<(String, Int), NetError>",
+   "effects": [
+    "net.server"
+   ],
+   "intent": "接続自身のローカルアドレス（数値表記の文字列）とポート番号を返す（getsockname）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "TcpStream.peer_addr",
+   "line": 931,
+   "signature": "TcpStream.peer_addr(self: &TcpStream) -> Result<(String, Int), NetError>",
+   "effects": [
+    "net.server"
+   ],
+   "intent": "接続相手のアドレス（数値表記の文字列）とポート番号を返す（getpeername）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "TcpStream.read",
+   "line": 868,
+   "signature": "TcpStream.read(self: &TcpStream, max: Int) -> Result<Bytes, NetError>",
+   "effects": [
+    "net.server",
+    "task.suspend"
+   ],
+   "intent": "1 バイト以上読めるか、相手が書き込みを終えるまで中断して、最大 max バイトを返す。空の Bytes は相手の終了（EOF）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "TcpStream.shutdown",
+   "line": 917,
+   "signature": "TcpStream.shutdown(self: &TcpStream) -> Result<Unit, NetError>",
+   "effects": [
+    "net.server"
+   ],
+   "intent": "書き込み側を閉じる（SHUT_WR）。読み込み側は開いたまま",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "TcpStream.write_all",
+   "line": 891,
+   "signature": "TcpStream.write_all(self: &TcpStream, data: &Bytes) -> Result<Unit, NetError>",
+   "effects": [
+    "net.server",
+    "task.suspend"
+   ],
+   "intent": "data を全部書き終えるまで繰り返す。書けないときは中断する。戻るのは全部をカーネルに渡したとき",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "UdpClient.local_port",
+   "line": 1519,
+   "signature": "UdpClient.local_port(self: &UdpClient) -> Int",
+   "effects": [
+    "net.client"
+   ],
+   "intent": "bind した番号を返す（getsockname）。bind 後は変わらない",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "UdpClient.recv_from",
+   "line": 1557,
+   "signature": "UdpClient.recv_from(self: &mut UdpClient, max: Int) -> Result<(Bytes, String, Int), UdpReceiveError>",
+   "effects": [
+    "net.client",
+    "task.suspend"
+   ],
+   "intent": "1 データグラムを受ける（ペイロード、送信元アドレス、送信元ポート）。来るまで中断する。max を超えるものは全体を消費して DatagramTooLarge（断片は渡さない）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "UdpClient.send_to",
+   "line": 1528,
+   "signature": "UdpClient.send_to(self: &mut UdpClient, data: &Bytes, host: &String, port: Int) -> Result<Unit, NetError>",
+   "effects": [
+    "net.client",
+    "task.suspend"
+   ],
+   "intent": "data を 1 データグラムとして host（IPv4 数値）の port へ送る。成功は OS が全体を受け付けたこと（配送は保証しない）。EAGAIN は書き込み可能まで待ってやり直す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "UdpSocket.local_port",
+   "line": 1383,
+   "signature": "UdpSocket.local_port(self: &UdpSocket) -> Int",
+   "effects": [
+    "net.server"
+   ],
+   "intent": "bind した番号を返す（getsockname）。bind 後は変わらない",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "UdpSocket.recv_from",
+   "line": 1421,
+   "signature": "UdpSocket.recv_from(self: &mut UdpSocket, max: Int) -> Result<(Bytes, String, Int), UdpReceiveError>",
+   "effects": [
+    "net.server",
+    "task.suspend"
+   ],
+   "intent": "1 データグラムを受ける（ペイロード、送信元アドレス、送信元ポート）。来るまで中断する。max を超えるものは全体を消費して DatagramTooLarge（断片は渡さない）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "method",
+   "name": "UdpSocket.send_to",
+   "line": 1392,
+   "signature": "UdpSocket.send_to(self: &mut UdpSocket, data: &Bytes, host: &String, port: Int) -> Result<Unit, NetError>",
+   "effects": [
+    "net.server",
+    "task.suspend"
+   ],
+   "intent": "data を 1 データグラムとして host（IPv4 数値）の port へ送る。成功は OS が全体を受け付けたこと（配送は保証しない）。EAGAIN は書き込み可能まで待ってやり直す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "fn",
+   "name": "close_fd",
+   "line": 618,
+   "signature": "close_fd(fd: Int)",
+   "effects": [
+    "net.server"
+   ],
+   "intent": "fd を閉じる（close。失敗は捨てる）。TcpListener・TcpStream・TcpClient の破棄からだけ呼ぶ（ネイティブの破棄の関数が呼ぶ）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "fn",
+   "name": "connect",
+   "line": 1040,
+   "signature": "connect(host: &String, port: Int) -> Result<TcpClient, NetError>",
+   "effects": [
+    "net.client",
+    "task.suspend"
+   ],
+   "intent": "数値 IPv4 または IPv6 へ非ブロッキング接続する。writable だけを成功とせず SO_ERROR を検査する。DNS と自動再試行は行わない",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "fn",
+   "name": "listen",
+   "line": 448,
+   "signature": "listen(host: &String, port: Int, backlog: Int) -> Result<TcpListener, NetError>",
+   "effects": [
+    "net.server"
+   ],
+   "intent": "host（IPv4 または IPv6 の数値表記）と port で TCP の待ち受けを始める。port が 0 なら空いている番号を選ぶ",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "fn",
+   "name": "shutdown_signal",
+   "line": 35,
+   "signature": "shutdown_signal() -> Result<ShutdownSignal, NetError>",
+   "effects": [
+    "net.server"
+   ],
+   "intent": "終了の合図 SIGTERM/INT を受ける所有 fd を作る（マスクはワーカー起動前に準備される）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "fn",
+   "name": "udp_bind",
+   "line": 1264,
+   "signature": "udp_bind(host: &String, port: Int) -> Result<UdpSocket, NetError>",
+   "effects": [
+    "net.server"
+   ],
+   "intent": "host（IPv4 の数値表記）と port で UDP ソケットを bind する。port が 0 なら OS が空き番号を選ぶ。DNS は引かない",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.net",
+   "namespace": "net",
+   "kind": "fn",
+   "name": "udp_open",
+   "line": 1290,
+   "signature": "udp_open() -> Result<UdpClient, NetError>",
+   "effects": [
+    "net.client"
+   ],
+   "intent": "IPv4 のワイルドカードのポート 0 に bind した UDP ソケットを作る（OS が番号を選ぶ）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.process",
+   "namespace": "process",
+   "kind": "struct",
+   "name": "EnvPair",
+   "line": 35,
+   "opaque": false,
+   "fields": [
+    "name: String",
+    "value: String"
+   ]
+  },
+  {
+   "module": "std.os.process",
+   "namespace": "process",
+   "kind": "enum",
+   "name": "ProcessError",
+   "line": 25,
+   "variants": [
+    "NotAllowed",
+    "BadArgument",
+    "Busy",
+    "Timeout",
+    "OutputTooLarge",
+    "Signaled(Int, Bool)",
+    "SpawnFailed"
+   ]
+  },
+  {
+   "module": "std.os.process",
+   "namespace": "process",
+   "kind": "struct",
+   "name": "ProcessOutput",
+   "line": 47,
+   "opaque": false,
+   "fields": [
+    "code: Int",
+    "stdout: Bytes",
+    "stderr: Bytes",
+    "descendants_killed: Bool"
+   ]
+  },
+  {
+   "module": "std.os.process",
+   "namespace": "process",
+   "kind": "struct",
+   "name": "RunOptions",
+   "line": 40,
+   "opaque": false,
+   "fields": [
+    "cwd: String",
+    "env: List<EnvPair>",
+    "timeout_ms: Int",
+    "max_output: Int"
+   ]
+  },
+  {
+   "module": "std.os.process",
+   "namespace": "process",
+   "kind": "fn",
+   "name": "run",
+   "line": 950,
+   "signature": "run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<ProcessOutput, ProcessError>",
+   "effects": [
+    "process"
+   ],
+   "intent": "許可された実行ファイルを、シェルなし・空の環境・明示した作業ディレクトリで起動し、終了まで待って結果を返す（ADR 0088・0089）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.random",
+   "namespace": "random",
+   "kind": "fn",
+   "name": "bytes",
+   "line": 7,
+   "signature": "bytes(len: Int) -> Option<Bytes>",
+   "effects": [
+    "random"
+   ],
+   "intent": "getrandom で len バイトを全部取得する。部分読みと EINTR を処理し、失敗なら None。SCRAM nonce の 24 バイトもこの入口で取得する",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "blocked",
+   "line": 2512,
+   "signature": "blocked() -> Int",
+   "effects": [],
+   "intent": "排他の下で blocked を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "cancel_next",
+   "line": 2832,
+   "signature": "cancel_next() -> Int",
+   "effects": [],
+   "intent": "排他の下で cancel_next を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "chan_new",
+   "line": 2760,
+   "signature": "chan_new() -> Int",
+   "effects": [],
+   "intent": "排他の下で chan_new を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "chan_recv",
+   "line": 2784,
+   "signature": "chan_recv(id: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で chan_recv を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "chan_send",
+   "line": 2772,
+   "signature": "chan_send(id: Int, v: Int, dropfn: Int)",
+   "effects": [],
+   "intent": "排他の下で chan_send を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "collect_garbage",
+   "line": 2867,
+   "signature": "collect_garbage()",
+   "effects": [],
+   "intent": "排他の下で collect_garbage を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "deadlock_root",
+   "line": 2950,
+   "signature": "deadlock_root() -> Int",
+   "effects": [],
+   "intent": "排他の下で deadlock_root を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "defer_drop",
+   "line": 2844,
+   "signature": "defer_drop(v: Int, dropfn: Int)",
+   "effects": [],
+   "intent": "排他の下で defer_drop を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "fail",
+   "line": 3135,
+   "signature": "fail(code: Int)",
+   "effects": [],
+   "intent": "最初の停止を記録し、ワーカー全員に知らせる。失敗した枠は生成コードが破棄済み",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "finish_task",
+   "line": 2668,
+   "signature": "finish_task(v: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で finish_task を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "garbage_free",
+   "line": 2476,
+   "signature": "garbage_free(n: Int)",
+   "effects": [],
+   "intent": "排他の下で garbage_free を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "garbage_pop",
+   "line": 2464,
+   "signature": "garbage_pop() -> Int",
+   "effects": [],
+   "intent": "排他の下で garbage_pop を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "group_cancel_next",
+   "line": 2986,
+   "signature": "group_cancel_next(gid: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で group_cancel_next を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "group_closed",
+   "line": 2902,
+   "signature": "group_closed(gid: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で group_closed を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "has_resume",
+   "line": 2536,
+   "signature": "has_resume() -> Int",
+   "effects": [],
+   "intent": "排他の下で has_resume を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "idle",
+   "line": 2548,
+   "signature": "idle() -> Int",
+   "effects": [],
+   "intent": "排他の下で idle を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "io_main",
+   "line": 2693,
+   "signature": "io_main(io: Int)",
+   "effects": [],
+   "intent": "I/O スレッドの本体（生成コードのスレッドの入口が、引数が空でないときに呼ぶ）。io_stop まで epoll_wait を回す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "io_wait",
+   "line": 2681,
+   "signature": "io_wait(fd: Int, events: Int) -> Int",
+   "effects": [],
+   "intent": "io.wait_fd: 現在のタスクを fd の準備完了まで待たせる。ブロックしたら 0（起床の値が準備のできたイベントの印）、登録の失敗はブロックせず負の errno",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "lock_acquire",
+   "line": 2808,
+   "signature": "lock_acquire(id: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で lock_acquire を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "lock_new",
+   "line": 2796,
+   "signature": "lock_new(v: Int, dropfn: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で lock_new を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "lock_release",
+   "line": 2820,
+   "signature": "lock_release(l: Int)",
+   "effects": [],
+   "intent": "排他の下で lock_release を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "next_task",
+   "line": 2500,
+   "signature": "next_task() -> Int",
+   "effects": [],
+   "intent": "排他の下で next_task を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "note_yield",
+   "line": 2583,
+   "signature": "note_yield(fp: Int)",
+   "effects": [],
+   "intent": "排他の下で note_yield を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "op_dead",
+   "line": 2998,
+   "signature": "op_dead() -> Int",
+   "effects": [],
+   "intent": "直前の通信路・Lock の操作が回収済みに当たったか（1 / 0）。読むと印を消す（ワーカー専用の語）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "release",
+   "line": 3032,
+   "signature": "release()",
+   "effects": [],
+   "intent": "全ワーカー合流後、主スレッドが状態を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "reserve",
+   "line": 2914,
+   "signature": "reserve(gid: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で reserve を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "root_abort",
+   "line": 2938,
+   "signature": "root_abort(code: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で root_abort を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "root_abort_end",
+   "line": 2974,
+   "signature": "root_abort_end(r: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で root_abort_end を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "root_cancel_next",
+   "line": 2962,
+   "signature": "root_cancel_next(r: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で root_cancel_next を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "root_done",
+   "line": 2595,
+   "signature": "root_done() -> Int",
+   "effects": [],
+   "intent": "排他の下で root_done を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "root_launch",
+   "line": 3021,
+   "signature": "root_launch(r: Int, frame: Int, retdrop: Int)",
+   "effects": [],
+   "intent": "排他の下で root_launch を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "root_new",
+   "line": 2926,
+   "signature": "root_new(gid: Int, conn: Int, conndrop: Int, oa: Int, oadrop: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で root_new を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "root_result",
+   "line": 2607,
+   "signature": "root_result() -> Int",
+   "effects": [],
+   "intent": "排他の下で root_result を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "roots_begin",
+   "line": 2878,
+   "signature": "roots_begin(limit: Int, grace: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で roots_begin を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "roots_end",
+   "line": 2890,
+   "signature": "roots_end(gid: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で roots_end を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "scope_begin",
+   "line": 2619,
+   "signature": "scope_begin() -> Int",
+   "effects": [],
+   "intent": "排他の下で scope_begin を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "scope_cancel_next",
+   "line": 2855,
+   "signature": "scope_cancel_next(sid: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で scope_cancel_next を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "scope_end",
+   "line": 2631,
+   "signature": "scope_end(sid: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で scope_end を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "select_begin",
+   "line": 1060,
+   "signature": "select_begin(mode: Int) -> Int",
+   "effects": [],
+   "intent": "選択する範囲を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "select_discard",
+   "line": 1142,
+   "signature": "select_discard(sid: Int)",
+   "effects": [],
+   "intent": "all_ok が蓄えた成功値を入力順の逆に捨てる",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "select_done",
+   "line": 1176,
+   "signature": "select_done(sid: Int) -> Int",
+   "effects": [],
+   "intent": "all_ok が全成功済みかを返す（取り消された親の再開で結果を構成するため）",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "select_finish",
+   "line": 1155,
+   "signature": "select_finish(sid: Int)",
+   "effects": [],
+   "intent": "敗者の巻き戻しが終わってから選択の待ち手を起こす",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "select_result",
+   "line": 1106,
+   "signature": "select_result(sid: Int, index: Int) -> Int",
+   "effects": [],
+   "intent": "入力順 index の成功した子の結果の所有権を渡す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "select_wait",
+   "line": 1073,
+   "signature": "select_wait(sid: Int) -> Int",
+   "effects": [],
+   "intent": "最初の完了または全成功を待つ。選択した子の番号 + 1、全成功なら 0",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "sleep",
+   "line": 2749,
+   "signature": "sleep(ms: Int)",
+   "effects": [],
+   "intent": "排他の下で sleep を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "slot_release",
+   "line": 3010,
+   "signature": "slot_release(gid: Int)",
+   "effects": [],
+   "intent": "排他の下で、起動せずに捨てた RootSlot のスロットを返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "start",
+   "line": 2487,
+   "signature": "start(frame: Int, retdrop: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で start を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "step_end",
+   "line": 3101,
+   "signature": "step_end()",
+   "effects": [],
+   "intent": "枠の保存・破棄・指紋の計算が終わってから、他のワーカーへの受け渡しを許す",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "stopped",
+   "line": 3121,
+   "signature": "stopped() -> Int",
+   "effects": [],
+   "intent": "停止の符号、または正常完了なら -1 を返す。実行中は 0",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "take_resume",
+   "line": 2524,
+   "signature": "take_resume() -> Int",
+   "effects": [],
+   "intent": "排他の下で take_resume を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "task_join",
+   "line": 2656,
+   "signature": "task_join(tid: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で join を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "task_spawn",
+   "line": 2643,
+   "signature": "task_spawn(sid: Int, frame: Int, retdrop: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で spawn を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "timeout_wait",
+   "line": 2702,
+   "signature": "timeout_wait(tid: Int, ms: Int) -> Int",
+   "effects": [],
+   "intent": "task.timeout: 排他の下で timeout_wait を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "tmo_cancel_next",
+   "line": 2714,
+   "signature": "tmo_cancel_next(sid: Int) -> Int",
+   "effects": [],
+   "intent": "排他の下で tmo_cancel_next を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "tmo_fired",
+   "line": 2726,
+   "signature": "tmo_fired() -> Int",
+   "effects": [],
+   "intent": "排他の下で tmo_fired を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "workers_join",
+   "line": 3225,
+   "signature": "workers_join()",
+   "effects": [],
+   "intent": "全ワーカーが実行の輪を離れてからハンドルを回収する。共有状態の解放はこの後だけ",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "workers_start",
+   "line": 3203,
+   "signature": "workers_start()",
+   "effects": [],
+   "intent": "主スレッドを含めて指定数のワーカーを起こす。作成失敗は exit_group(70)",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "yield_plain",
+   "line": 2560,
+   "signature": "yield_plain()",
+   "effects": [],
+   "intent": "排他の下で yield_plain を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "yield_val",
+   "line": 2738,
+   "signature": "yield_val(v: Int)",
+   "effects": [],
+   "intent": "排他の下で yield_val を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.sched",
+   "namespace": "sched",
+   "kind": "fn",
+   "name": "yielded",
+   "line": 2571,
+   "signature": "yielded() -> Int",
+   "effects": [],
+   "intent": "排他の下で yielded を行う",
+   "internal_types": false
+  },
+  {
+   "module": "std.os.thread",
+   "namespace": "thread",
+   "kind": "fn",
+   "name": "join",
+   "line": 91,
+   "signature": "join(h: Addr)",
+   "effects": [],
+   "intent": "スレッドが終わるのを待ち、そのスタックとハンドルを返す",
+   "internal_types": true
+  },
+  {
+   "module": "std.os.thread",
+   "namespace": "thread",
+   "kind": "fn",
+   "name": "spawn",
+   "line": 51,
+   "signature": "spawn(arg: Addr) -> Addr",
+   "effects": [],
+   "intent": "新しいスレッドを作り、body(arg) を実行させる。ハンドルを返す。失敗なら空番地",
+   "internal_types": true
+  },
+  {
+   "module": "std.os.thread",
+   "namespace": "thread",
+   "kind": "fn",
+   "name": "thread_main",
+   "line": 115,
+   "signature": "thread_main(h: Addr)",
+   "effects": [],
+   "intent": "新しいスレッドの入口（生成コードの sigil_thread_entry が呼ぶ）。body(引数) を実行して戻る",
+   "internal_types": true
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "enum",
+   "name": "PgBackend",
+   "line": 78,
+   "variants": [
+    "RowDescription(List<PgColumn>)",
+    "DataRow(List<Option<PgValue>>)",
+    "CommandComplete(String)",
+    "ErrorResponse(String)",
+    "NoticeResponse",
+    "ParameterStatus(String, String)",
+    "BackendKeyData",
+    "ReadyForQuery(Int)",
+    "ParseComplete",
+    "BindComplete",
+    "NoData",
+    "EmptyQueryResponse"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgBudget",
+   "line": 66,
+   "opaque": false,
+   "fields": [
+    "wire: Int",
+    "rows: Int",
+    "max_wire: Int",
+    "max_rows: Int"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgColumn",
+   "line": 45,
+   "opaque": false,
+   "fields": [
+    "name: String",
+    "oid: Int"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgConfig",
+   "line": 845,
+   "opaque": false,
+   "fields": [
+    "host: String",
+    "port: Int",
+    "user: String",
+    "database: String",
+    "password: Secret"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgConn",
+   "line": 840,
+   "opaque": false,
+   "fields": [
+    "stream: Option<TcpClient>",
+    "ready_status: Int"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgConnectLimits",
+   "line": 853,
+   "opaque": false,
+   "fields": [
+    "timeout_ms: Int"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgDecoder",
+   "line": 60,
+   "opaque": false,
+   "fields": [
+    "data: Bytes",
+    "failed: Bool",
+    "max: Int"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "enum",
+   "name": "PgError",
+   "line": 19,
+   "variants": [
+    "UnsupportedCredential",
+    "SqlState(String)",
+    "OutcomeUnknown",
+    "Authentication",
+    "Connection",
+    "Timeout",
+    "Protocol",
+    "LimitExceeded",
+    "TypeMismatch",
+    "UnsupportedType",
+    "LockBroken"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgFrame",
+   "line": 50,
+   "opaque": false,
+   "fields": [
+    "tag: Int",
+    "body: Bytes"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgIdle",
+   "line": 1293,
+   "opaque": false,
+   "fields": [
+    "slot0: Option<PgPooled>",
+    "slot1: Option<PgPooled>",
+    "slot2: Option<PgPooled>",
+    "slot3: Option<PgPooled>",
+    "slot4: Option<PgPooled>",
+    "slot5: Option<PgPooled>",
+    "slot6: Option<PgPooled>",
+    "slot7: Option<PgPooled>",
+    "slot8: Option<PgPooled>",
+    "slot9: Option<PgPooled>",
+    "slot10: Option<PgPooled>",
+    "slot11: Option<PgPooled>",
+    "slot12: Option<PgPooled>",
+    "slot13: Option<PgPooled>",
+    "slot14: Option<PgPooled>",
+    "slot15: Option<PgPooled>"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgLease",
+   "line": 1332,
+   "opaque": false,
+   "fields": [
+    "held: Option<PgPooled>",
+    "pool: PgPool"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgParam",
+   "line": 40,
+   "opaque": false,
+   "fields": [
+    "oid: Int",
+    "value: Option<PgValue>"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgPool",
+   "line": 1321,
+   "opaque": false,
+   "fields": [
+    "config: Lock<PgConfig>",
+    "idle: SyncShared<Lock<PgIdle>>",
+    "connections: Capacity",
+    "waiters: Capacity",
+    "connect_ms: Int",
+    "query_ms: Int",
+    "cleanup_ms: Int",
+    "acquire_ms: Int"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgPoolLimits",
+   "line": 1312,
+   "opaque": false,
+   "fields": [
+    "connections: Int",
+    "waiters: Int",
+    "connect_ms: Int",
+    "query_ms: Int",
+    "cleanup_ms: Int",
+    "acquire_ms: Int"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgPooled",
+   "line": 1287,
+   "opaque": false,
+   "fields": [
+    "conn: PgConn",
+    "permit: CapacityPermit"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "enum",
+   "name": "PgProgress",
+   "line": 55,
+   "variants": [
+    "NeedMore(Int)",
+    "Done(PgFrame, Int)"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgQueryLimits",
+   "line": 1058,
+   "opaque": false,
+   "fields": [
+    "timeout_ms: Int",
+    "max_wire: Int",
+    "max_rows: Int"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "struct",
+   "name": "PgResult",
+   "line": 1051,
+   "opaque": false,
+   "fields": [
+    "result_cols: List<PgColumn>",
+    "result_rows: List<List<Option<PgValue>>>",
+    "command_tag: String",
+    "ready_status: Int"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "enum",
+   "name": "PgValue",
+   "line": 33,
+   "variants": [
+    "Boolean(Bool)",
+    "Integer(Int)",
+    "Text(String)",
+    "Binary(Bytes)"
+   ]
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgBudget.accept",
+   "line": 391,
+   "signature": "PgBudget.accept(self: &mut PgBudget, f: &PgFrame) -> Result<Bool, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgColumn.column_name",
+   "line": 819,
+   "signature": "PgColumn.column_name(self: &PgColumn) -> String",
+   "effects": [],
+   "intent": "列名を写す",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgColumn.type_oid",
+   "line": 828,
+   "signature": "PgColumn.type_oid(self: &PgColumn) -> Int",
+   "effects": [],
+   "intent": "列のOIDを読む",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgConn.is_closed",
+   "line": 1140,
+   "signature": "PgConn.is_closed(self: &PgConn) -> Bool",
+   "effects": [],
+   "intent": "同期不明や期限切れで破棄された接続を識別する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgConn.query",
+   "line": 1147,
+   "signature": "PgConn.query(self: &mut PgConn, sql: &String, params: &List<PgParam>, limits: &PgQueryLimits) -> Result<PgResult, PgError>",
+   "effects": [
+    "clock",
+    "net.client",
+    "task.spawn",
+    "task.suspend"
+   ],
+   "intent": "単一文を期限内に実行し同期できた接続だけを保持する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgConnectLimits.with_timeout",
+   "line": 888,
+   "signature": "PgConnectLimits.with_timeout(self: PgConnectLimits, ms: Int) -> Result<PgConnectLimits, PgError>",
+   "effects": [],
+   "intent": "期限を10秒以下に狭める",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgDecoder.feed",
+   "line": 309,
+   "signature": "PgDecoder.feed(self: &mut PgDecoder, input: &Bytes) -> Result<PgProgress, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgDecoder.finish",
+   "line": 345,
+   "signature": "PgDecoder.finish(self: &mut PgDecoder) -> Result<Bool, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgLease.query",
+   "line": 1541,
+   "signature": "PgLease.query(self: &mut PgLease, sql: &String, params: &List<PgParam>, limits: &PgQueryLimits) -> Result<PgResult, PgError>",
+   "effects": [
+    "clock",
+    "net.client",
+    "task.spawn",
+    "task.suspend"
+   ],
+   "intent": "leaseの接続を操作の子へ移し取消では接続と容量を一緒に捨てる",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgLease.release",
+   "line": 1560,
+   "signature": "PgLease.release(self: PgLease) -> Result<Bool, PgError>",
+   "effects": [
+    "clock",
+    "net.client",
+    "task"
+   ],
+   "intent": "正常な明示返却だけを期限付き清掃しidleへ戻す",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgPool.acquire",
+   "line": 1414,
+   "signature": "PgPool.acquire(self: &PgPool) -> Result<PgLease, PgError>",
+   "effects": [
+    "clock",
+    "net.client",
+    "random",
+    "task"
+   ],
+   "intent": "期限内に排他所有する接続を一つだけ借り出す",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgPool.clone",
+   "line": 1405,
+   "signature": "PgPool.clone(self: &PgPool) -> PgPool",
+   "effects": [],
+   "intent": "同じ接続保管庫と容量を参照するプールの持ち手を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgPoolLimits.max_result_wire",
+   "line": 1367,
+   "signature": "PgPoolLimits.max_result_wire(self: &PgPoolLimits) -> Int",
+   "effects": [],
+   "intent": "全接続の一回の結果wire保持上限を値で返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgPoolLimits.with_capacity",
+   "line": 1347,
+   "signature": "PgPoolLimits.with_capacity(self: PgPoolLimits, connections: Int, waiters: Int) -> Result<PgPoolLimits, PgError>",
+   "effects": [],
+   "intent": "接続と待機の容量をADRの上限以下へ狭める",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgPoolLimits.with_timeouts",
+   "line": 1357,
+   "signature": "PgPoolLimits.with_timeouts(self: PgPoolLimits, connect_ms: Int, query_ms: Int, cleanup_ms: Int, acquire_ms: Int) -> Result<PgPoolLimits, PgError>",
+   "effects": [],
+   "intent": "接続と操作と清掃と借出の期限を最大値以下へ狭める",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgQueryLimits.with_result_bounds",
+   "line": 1084,
+   "signature": "PgQueryLimits.with_result_bounds(self: PgQueryLimits, wire: Int, rows: Int) -> Result<PgQueryLimits, PgError>",
+   "effects": [],
+   "intent": "結果の累積wireと行数の上限を狭める",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgQueryLimits.with_timeout",
+   "line": 1074,
+   "signature": "PgQueryLimits.with_timeout(self: PgQueryLimits, ms: Int) -> Result<PgQueryLimits, PgError>",
+   "effects": [],
+   "intent": "一操作の期限を30秒以下に狭める",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgResult.column",
+   "line": 1110,
+   "signature": "PgResult.column(self: &PgResult, index: Int) -> Option<&PgColumn>",
+   "effects": [],
+   "intent": "列情報を借用して返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgResult.columns",
+   "line": 1096,
+   "signature": "PgResult.columns(self: &PgResult) -> Int",
+   "effects": [],
+   "intent": "列数を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgResult.command",
+   "line": 1124,
+   "signature": "PgResult.command(self: &PgResult) -> String",
+   "effects": [],
+   "intent": "完了タグを返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgResult.row",
+   "line": 1117,
+   "signature": "PgResult.row(self: &PgResult, index: Int) -> Option<&List<Option<PgValue>>>",
+   "effects": [],
+   "intent": "行を借用して返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgResult.rows",
+   "line": 1103,
+   "signature": "PgResult.rows(self: &PgResult) -> Int",
+   "effects": [],
+   "intent": "行数を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "method",
+   "name": "PgResult.status",
+   "line": 1131,
+   "signature": "PgResult.status(self: &PgResult) -> Int",
+   "effects": [],
+   "intent": "同期時のトランザクション状態を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "backend",
+   "line": 581,
+   "signature": "backend(f: &PgFrame, cols: &List<PgColumn>) -> Result<PgBackend, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "bind",
+   "line": 711,
+   "signature": "bind(params: &List<PgParam>, max: Int) -> Result<Bytes, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "budget",
+   "line": 378,
+   "signature": "budget(max_wire: Int, max_rows: Int) -> Result<PgBudget, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "config",
+   "line": 857,
+   "signature": "config(host: String, port: Int, user: String, database: String, password: Secret) -> Result<PgConfig, PgError>",
+   "effects": [],
+   "intent": "接続前に資格情報と設定を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "connect",
+   "line": 899,
+   "signature": "connect(config: PgConfig, limits: &PgConnectLimits) -> Result<PgConn, PgError>",
+   "effects": [
+    "clock",
+    "net.client",
+    "random",
+    "task.spawn",
+    "task.suspend"
+   ],
+   "intent": "SCRAMとStartupを期限内に完了しidle接続を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "decode_value",
+   "line": 233,
+   "signature": "decode_value(oid: Int, data: &Bytes) -> Result<PgValue, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "decoder",
+   "line": 296,
+   "signature": "decoder(max: Int) -> Result<PgDecoder, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "default_connect_limits",
+   "line": 878,
+   "signature": "default_connect_limits() -> PgConnectLimits",
+   "effects": [],
+   "intent": "認証全体の上限を10秒にする",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "default_pool_limits",
+   "line": 1337,
+   "signature": "default_pool_limits() -> PgPoolLimits",
+   "effects": [],
+   "intent": "プール16接続と64待機および各期限の最大値を選ぶ",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "default_query_limits",
+   "line": 1064,
+   "signature": "default_query_limits() -> PgQueryLimits",
+   "effects": [],
+   "intent": "一操作30秒と結果の固定上限を選ぶ",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "describe",
+   "line": 756,
+   "signature": "describe(max: Int) -> Result<Bytes, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "encode_value",
+   "line": 130,
+   "signature": "encode_value(p: &PgParam) -> Result<Option<Bytes>, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "execute",
+   "line": 768,
+   "signature": "execute(max: Int) -> Result<Bytes, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "frame",
+   "line": 359,
+   "signature": "frame(tag: Int, body: Bytes, max: Int) -> Result<Bytes, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "param",
+   "line": 111,
+   "signature": "param(oid: Int, value: Option<PgValue>) -> Result<PgParam, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "parse",
+   "line": 665,
+   "signature": "parse(sql: &String, params: &List<PgParam>, max: Int) -> Result<Bytes, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "pool",
+   "line": 1375,
+   "signature": "pool(config: PgConfig, limits: &PgPoolLimits) -> Result<PgPool, PgError>",
+   "effects": [],
+   "intent": "明示上限の未接続プールを作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg",
+   "namespace": "pg",
+   "kind": "fn",
+   "name": "sync",
+   "line": 780,
+   "signature": "sync(max: Int) -> Result<Bytes, PgError>",
+   "effects": [],
+   "intent": "上限と形式を検査する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg_scram",
+   "namespace": "pg_scram",
+   "kind": "enum",
+   "name": "ScramError",
+   "line": 6,
+   "variants": [
+    "Protocol",
+    "LimitExceeded",
+    "UnsupportedCredential"
+   ]
+  },
+  {
+   "module": "std.pg_scram",
+   "namespace": "pg_scram",
+   "kind": "struct",
+   "name": "ScramReply",
+   "line": 7,
+   "opaque": false,
+   "fields": [
+    "message: Bytes",
+    "signature: Secret"
+   ]
+  },
+  {
+   "module": "std.pg_scram",
+   "namespace": "pg_scram",
+   "kind": "fn",
+   "name": "credential",
+   "line": 8,
+   "signature": "credential(password: &Bytes) -> Bool",
+   "effects": [],
+   "intent": "SCRAM の形式と上限を検査して認証する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg_scram",
+   "namespace": "pg_scram",
+   "kind": "fn",
+   "name": "ct_base64",
+   "line": 38,
+   "signature": "ct_base64(data: &Bytes) -> Bytes",
+   "effects": [],
+   "intent": "SCRAM の形式と上限を検査して認証する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg_scram",
+   "namespace": "pg_scram",
+   "kind": "fn",
+   "name": "ct_proof",
+   "line": 185,
+   "signature": "ct_proof(key: &Bytes, signature: &Bytes) -> Bytes",
+   "effects": [],
+   "intent": "SCRAM の形式と上限を検査して認証する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg_scram",
+   "namespace": "pg_scram",
+   "kind": "fn",
+   "name": "ct_signature",
+   "line": 202,
+   "signature": "ct_signature(signature: &Bytes, expected: &Bytes) -> Bool",
+   "effects": [],
+   "intent": "SCRAM の形式と上限を検査して認証する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg_scram",
+   "namespace": "pg_scram",
+   "kind": "fn",
+   "name": "first",
+   "line": 111,
+   "signature": "first(nonce: &Bytes) -> Result<Bytes, ScramError>",
+   "effects": [],
+   "intent": "SCRAM の形式と上限を検査して認証する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg_scram",
+   "namespace": "pg_scram",
+   "kind": "fn",
+   "name": "respond",
+   "line": 211,
+   "signature": "respond(password: &Secret, nonce: &Bytes, server_first: &Bytes) -> Result<ScramReply, ScramError>",
+   "effects": [
+    "task.suspend"
+   ],
+   "intent": "SCRAM の形式と上限を検査して認証する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg_scram",
+   "namespace": "pg_scram",
+   "kind": "fn",
+   "name": "respond_text",
+   "line": 221,
+   "signature": "respond_text(password: &Secret, nonce: &Bytes, server_first: &Bytes) -> Result<ScramReply, ScramError>",
+   "effects": [
+    "task.suspend"
+   ],
+   "intent": "SCRAM の形式と上限を検査して認証する",
+   "internal_types": false
+  },
+  {
+   "module": "std.pg_scram",
+   "namespace": "pg_scram",
+   "kind": "fn",
+   "name": "verify",
+   "line": 256,
+   "signature": "verify(signature: &Secret, server_final: &Bytes) -> Result<Bool, ScramError>",
+   "effects": [],
+   "intent": "SCRAM の形式と上限を検査して認証する",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "AfterHook",
+   "line": 295,
+   "opaque": false,
+   "fields": [
+    "run: fn(&AppRequest, HttpResponse) -> HttpResponse effects clock, console, db, env, random, task"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "AppConfig",
+   "line": 11,
+   "opaque": false,
+   "fields": [
+    "config_host: String",
+    "config_port: Int",
+    "config_http: HttpLimits",
+    "config_app: AppLimits"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "enum",
+   "name": "AppError",
+   "line": 660,
+   "variants": [
+    "BadRequest",
+    "NotFound",
+    "Conflict",
+    "Internal"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "AppLimits",
+   "line": 18,
+   "opaque": false,
+   "fields": [
+    "lim_query: Int",
+    "lim_json: Int",
+    "lim_shutdown: Int"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "AppRequest",
+   "line": 324,
+   "opaque": false,
+   "fields": [
+    "app_method: String",
+    "app_path: String",
+    "app_query: List<WebParam>",
+    "app_params: List<WebParam>",
+    "app_headers: List<HttpHeader>",
+    "app_body: Bytes",
+    "app_identity: Option<AuthIdentity>"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "AuthIdentity",
+   "line": 308,
+   "opaque": false,
+   "fields": [
+    "identity_subject: String"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "enum",
+   "name": "AuthPolicy",
+   "line": 303,
+   "variants": [
+    "Required",
+    "Public"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "AuthVerifier",
+   "line": 299,
+   "opaque": false,
+   "fields": [
+    "verify: fn(&AppRequest) -> Result<AuthIdentity, HttpResponse> effects clock, console, db, env, random, task"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "BearerConfig",
+   "line": 1802,
+   "opaque": false,
+   "fields": [
+    "bearer_key: Secret",
+    "bearer_audience: String"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "BeforeHook",
+   "line": 291,
+   "opaque": false,
+   "fields": [
+    "run: fn(&AppRequest) -> Option<HttpResponse> effects clock, console, db, env, random, task"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "ConfigError",
+   "line": 24,
+   "opaque": false,
+   "fields": [
+    "config_name: String",
+    "config_kind: String"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "RouteHandler",
+   "line": 287,
+   "opaque": false,
+   "fields": [
+    "handle: fn(&AppRequest) -> HttpResponse effects clock, console, db, env, random, task"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "Router",
+   "line": 347,
+   "opaque": false,
+   "fields": [
+    "router_routes: List<WebRoute>",
+    "router_before: List<BeforeHook>",
+    "router_after: List<AfterHook>",
+    "router_verifier: Option<AuthVerifier>",
+    "router_query_max: Int",
+    "router_invalid: Bool",
+    "router_mounts: List<StaticMount>",
+    "router_files: List<StaticFile>",
+    "router_wasm: Bool"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "enum",
+   "name": "ServerError",
+   "line": 667,
+   "variants": [
+    "Config",
+    "Static",
+    "Bind"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "StaticDir",
+   "line": 359,
+   "opaque": false,
+   "fields": [
+    "dir_url: String",
+    "dir_path: String"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "StaticFile",
+   "line": 341,
+   "opaque": false,
+   "fields": [
+    "file_url: String",
+    "file_mime: String",
+    "file_body: Bytes"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "StaticMount",
+   "line": 336,
+   "opaque": false,
+   "fields": [
+    "mount_prefix: String",
+    "mount_dir: String"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "WebParam",
+   "line": 312,
+   "opaque": false,
+   "fields": [
+    "param_name: String",
+    "param_value: String"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "struct",
+   "name": "WebRoute",
+   "line": 317,
+   "opaque": false,
+   "fields": [
+    "route_method: String",
+    "route_path: String",
+    "route_handler: RouteHandler",
+    "route_auth: AuthPolicy"
+   ]
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppConfig.app_limits",
+   "line": 165,
+   "signature": "AppConfig.app_limits(self: &AppConfig) -> AppLimits",
+   "effects": [],
+   "intent": "検証済みのアプリ上限を写す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppConfig.host",
+   "line": 122,
+   "signature": "AppConfig.host(self: &AppConfig) -> String",
+   "effects": [],
+   "intent": "待ち受け先 IPv4 の文字列を写す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppConfig.http_limits",
+   "line": 140,
+   "signature": "AppConfig.http_limits(self: &AppConfig) -> HttpLimits",
+   "effects": [],
+   "intent": "検証済みの HTTP 上限を写す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppConfig.log_memory_bound",
+   "line": 174,
+   "signature": "AppConfig.log_memory_bound(self: &AppConfig)",
+   "effects": [
+    "console"
+   ],
+   "intent": "起動時に最悪の HTTP メモリ見積もりを定型の一行で出す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppConfig.port",
+   "line": 131,
+   "signature": "AppConfig.port(self: &AppConfig) -> Int",
+   "effects": [],
+   "intent": "環境変数のポートは 1 から 65535、未設定は 8080",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppLimits.json_max_depth",
+   "line": 196,
+   "signature": "AppLimits.json_max_depth(self: &AppLimits) -> Int",
+   "effects": [],
+   "intent": "検証済みのアプリ上限を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppLimits.query_params_max",
+   "line": 187,
+   "signature": "AppLimits.query_params_max(self: &AppLimits) -> Int",
+   "effects": [],
+   "intent": "検証済みのアプリ上限を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppLimits.shutdown_grace_ms",
+   "line": 205,
+   "signature": "AppLimits.shutdown_grace_ms(self: &AppLimits) -> Int",
+   "effects": [],
+   "intent": "検証済みのアプリ上限を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.body",
+   "line": 1264,
+   "signature": "AppRequest.body(self: &AppRequest) -> Bytes",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.header",
+   "line": 1286,
+   "signature": "AppRequest.header(self: &AppRequest, name: &String) -> Option<Bytes>",
+   "effects": [],
+   "intent": "前段ヘッダーも未検証の生値としてのみ返す。名前は大文字小文字無視",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.header_count",
+   "line": 1308,
+   "signature": "AppRequest.header_count(self: &AppRequest, name: &String) -> Int",
+   "effects": [],
+   "intent": "ヘッダーの全出現件数を取得する（大文字小文字無視）",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.identity",
+   "line": 1273,
+   "signature": "AppRequest.identity(self: &AppRequest) -> Option<AuthIdentity>",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.json",
+   "line": 1367,
+   "signature": "AppRequest.json(self: &AppRequest) -> Result<JsonValue, HttpResponse>",
+   "effects": [],
+   "intent": "JSONモジュールの深さ64・構文検査を適用し失敗を固定の400へ写す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.json_int",
+   "line": 1392,
+   "signature": "AppRequest.json_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>",
+   "effects": [],
+   "intent": "JSON の値を型付きで読み、欠落・型違いは400にする",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.json_string",
+   "line": 1376,
+   "signature": "AppRequest.json_string(self: &AppRequest, name: &String) -> Result<String, HttpResponse>",
+   "effects": [],
+   "intent": "JSON の値を型付きで読み、欠落・型違いは400にする",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.method",
+   "line": 1246,
+   "signature": "AppRequest.method(self: &AppRequest) -> String",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.param",
+   "line": 1331,
+   "signature": "AppRequest.param(self: &AppRequest, name: &String) -> Result<String, HttpResponse>",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.param_int",
+   "line": 1349,
+   "signature": "AppRequest.param_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.path",
+   "line": 1255,
+   "signature": "AppRequest.path(self: &AppRequest) -> String",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.query",
+   "line": 1340,
+   "signature": "AppRequest.query(self: &AppRequest, name: &String) -> Result<String, HttpResponse>",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AppRequest.query_int",
+   "line": 1358,
+   "signature": "AppRequest.query_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AuthIdentity.new",
+   "line": 1160,
+   "signature": "AuthIdentity.new(subject: String) -> AuthIdentity",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "AuthIdentity.subject",
+   "line": 1169,
+   "signature": "AuthIdentity.subject(self: &AuthIdentity) -> String",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "BearerConfig.into_verifier",
+   "line": 1864,
+   "signature": "BearerConfig.into_verifier(self: BearerConfig) -> Result<AuthVerifier, ConfigError>",
+   "effects": [
+    "clock"
+   ],
+   "intent": "待受前に時計を確認し不変設定を所有する検証クロージャを作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "ConfigError.kind",
+   "line": 216,
+   "signature": "ConfigError.kind(self: &ConfigError) -> String",
+   "effects": [],
+   "intent": "設定値を含まない固定分類を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "ConfigError.name",
+   "line": 225,
+   "signature": "ConfigError.name(self: &ConfigError) -> String",
+   "effects": [],
+   "intent": "不正な設定の変数名だけを返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "Router.after",
+   "line": 1624,
+   "signature": "Router.after(self: Router, hook: AfterHook) -> Router",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "Router.before",
+   "line": 1613,
+   "signature": "Router.before(self: Router, hook: BeforeHook) -> Router",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "Router.dispatch",
+   "line": 1672,
+   "signature": "Router.dispatch(self: &Router, req: &HttpRequest) -> HttpResponse",
+   "effects": [
+    "clock",
+    "console",
+    "db",
+    "env",
+    "random",
+    "task"
+   ],
+   "intent": "ソケットなしで境界検査・認証・フックを適用する。内部の一覧不整合は安全な500にする",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "Router.needs_auth",
+   "line": 1572,
+   "signature": "Router.needs_auth(self: &Router) -> Bool",
+   "effects": [],
+   "intent": "認証が必要な経路があるか",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "Router.new",
+   "line": 1410,
+   "signature": "Router.new() -> Router",
+   "effects": [],
+   "intent": "認証検証器なし・問い合わせ上限100で既定拒否のルーターを作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "Router.public_route",
+   "line": 1439,
+   "signature": "Router.public_route(self: Router, method: String, path: String, handler: RouteHandler) -> Result<Router, HttpResponse>",
+   "effects": [],
+   "intent": "明示した公開経路だけを認証から外す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "Router.public_routes",
+   "line": 1646,
+   "signature": "Router.public_routes(self: &Router) -> List<String>",
+   "effects": [],
+   "intent": "認証を外した経路を登録順で METHOD PATH の一覧として監査可能にする",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "Router.register",
+   "line": 1534,
+   "signature": "Router.register(self: &mut Router, method: String, path: String, handler: RouteHandler, public: Bool)",
+   "effects": [],
+   "intent": "経路を所有したままその場で登録する。形の誤り・重なりはルーターを無効にし、serve が起動を拒否する",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "Router.register_static",
+   "line": 1555,
+   "signature": "Router.register_static(self: &mut Router, url_prefix: String, fs_path: String)",
+   "effects": [],
+   "intent": "静的配信のディレクトリを紐付ける。形の誤りはルーターを無効にし、serve が起動を拒否する",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "Router.route",
+   "line": 1430,
+   "signature": "Router.route(self: Router, method: String, path: String, handler: RouteHandler) -> Result<Router, HttpResponse>",
+   "effects": [],
+   "intent": "通常の経路は必ず認証必須として登録する",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "Router.with_auth",
+   "line": 1635,
+   "signature": "Router.with_auth(self: Router, verifier: AuthVerifier) -> Router",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "method",
+   "name": "Router.with_limits",
+   "line": 1419,
+   "signature": "Router.with_limits(self: Router, limits: &AppLimits) -> Router",
+   "effects": [],
+   "intent": "入力を検査して安全な結果を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "app_error_response",
+   "line": 673,
+   "signature": "app_error_response(e: AppError) -> HttpResponse",
+   "effects": [],
+   "intent": "ハンドラの誤りを固定文の応答へ写す（内部の詳細・秘密を返さない）",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "error_response",
+   "line": 235,
+   "signature": "error_response(status: Int) -> HttpResponse",
+   "effects": [],
+   "intent": "フレームワークのエラー本文は固定文のみ。未対応コードは安全な 500 にする",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "json_find",
+   "line": 714,
+   "signature": "json_find(fields: &List<JsonField>, name: &String) -> Option<Int>",
+   "effects": [],
+   "intent": "オブジェクトの欄の値の位置を名前で引く（重複は解釈の段階で拒否済み）",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "json_input",
+   "line": 688,
+   "signature": "json_input(req: &AppRequest, limit: Int) -> Result<JsonValue, HttpResponse>",
+   "effects": [],
+   "intent": "型付きの要求の JSON を読む。GET は req クエリ、それ以外は本文。上限超過 413・構文と深さ 400",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "json_int_ok",
+   "line": 739,
+   "signature": "json_int_ok(value: Int) -> Bool",
+   "effects": [],
+   "intent": "JSON の Int は絶対値が 2^53-1 以下（ADR 0041 決定 5）",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "json_int_text",
+   "line": 748,
+   "signature": "json_int_text(value: Int) -> Option<Bytes>",
+   "effects": [],
+   "intent": "Int を JSON の数にする。範囲外は None",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "json_output",
+   "line": 705,
+   "signature": "json_output(body: Bytes) -> HttpResponse",
+   "effects": [],
+   "intent": "型付きの 200 応答。JSON・nosniff・no-store を必ず付ける",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "json_quote",
+   "line": 763,
+   "signature": "json_quote(text: &String) -> Bytes",
+   "effects": [],
+   "intent": "文字列を JSON の文字列リテラルにする（引用符・逆斜線・制御文字を退避する）",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "load_bearer_config",
+   "line": 1807,
+   "signature": "load_bearer_config() -> Result<BearerConfig, ConfigError>",
+   "effects": [
+    "env"
+   ],
+   "intent": "起動時に鍵と audience を一回読み不正値を固定分類で拒否する",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "load_config",
+   "line": 53,
+   "signature": "load_config() -> Result<AppConfig, ConfigError>",
+   "effects": [
+    "env"
+   ],
+   "intent": "環境変数を読み、無制限値を含む不正な設定を起動前に拒否する",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "load_static",
+   "line": 449,
+   "signature": "load_static(router: Router) -> Result<Router, ServerError>",
+   "effects": [
+    "fs"
+   ],
+   "intent": "紐付けたディレクトリの通常のファイルを読み込む（起動時に 1 度）。上限超過・読めない・重複は起動を拒否する",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "serve",
+   "line": 540,
+   "signature": "serve(router: Router, port: Int) -> Result<Unit, ServerError>",
+   "effects": [
+    "clock",
+    "console",
+    "env",
+    "fs",
+    "net.server",
+    "task.spawn",
+    "task.suspend"
+   ],
+   "intent": "ルーターを検証して待ち受ける。形の誤り・設定・認証鍵・静的配信の失敗は、待ち受ける前に起動を拒否する（fail-closed）",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "unit",
+   "line": 731,
+   "signature": "unit()",
+   "effects": [],
+   "intent": "Unit の値（組の空の形を書けないので、生成した復号が使う）",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "validate",
+   "line": 650,
+   "signature": "validate<T>(value: Option<T>) -> Result<T, HttpResponse>",
+   "effects": [],
+   "intent": "篩型 T.check の Option を固定の 400 応答へ写す",
+   "internal_types": false
+  },
+  {
+   "module": "std.web",
+   "namespace": "web",
+   "kind": "fn",
+   "name": "verify_bearer",
+   "line": 2032,
+   "signature": "verify_bearer(key: &Secret, audience: &String, token: &Bytes, now: Int) -> Result<AuthIdentity, String>",
+   "effects": [],
+   "intent": "受信トークンを署名検証後に解釈し主体だけを返す",
+   "internal_types": false
+  }
+ ]
+}

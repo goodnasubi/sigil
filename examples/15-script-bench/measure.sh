@@ -23,7 +23,12 @@ median_ms() {
   local times=() i s e
   for ((i = 0; i < RUNS; i++)); do
     s=$(date +%s%N)
-    "$@" < "$input" > /dev/null
+    # 実行が失敗したら測定を止める（失敗した実行の時間を表に出さない。Issue #1208）。
+    if ! "$@" < "$input" > /dev/null 2> "$tmp/stderr"; then
+      echo "測定の実行が失敗した: $*" >&2
+      cat "$tmp/stderr" >&2
+      exit 1
+    fi
     e=$(date +%s%N)
     times+=($(((e - s) / 1000)))
   done

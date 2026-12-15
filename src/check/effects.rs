@@ -301,11 +301,7 @@ impl Ck {
                     Atom::Of(x) => format!("of({x})") == *e,
                 })
                 .map_or(self.span, |(_, sp)| *sp);
-            let missing: Vec<String> = inferred
-                .iter()
-                .filter(|x| !declared.contains(x))
-                .cloned()
-                .collect();
+            let missing = unique_diff(&inferred, &declared);
             return Err(Error::new(
                 ErrorKind::EffectMissing,
                 at,
@@ -319,18 +315,15 @@ impl Ck {
             .with_related(
                 self.span,
                 format!("関数 `{}` の宣言（`effects` 節）", f.name),
-            ));
+            )
+            .with_effects_line(f.clause_lines[crate::ast::clause::EFFECTS]));
         }
         // 宣言に委ねる原始操作を呼ぶ関数は、宣言が推論より多くてよい（ADR 0016 の決定 4）
         if self.raw_delegated {
             return Ok(());
         }
         if let Some(e) = declared.iter().find(|e| !inferred.contains(e)) {
-            let extra: Vec<String> = declared
-                .iter()
-                .filter(|x| !inferred.contains(x))
-                .cloned()
-                .collect();
+            let extra = unique_diff(&declared, &inferred);
             return self
                 .err(
                     ErrorKind::EffectExtra,
@@ -342,6 +335,7 @@ impl Ck {
                 .map_err(|x| {
                     x.with_expected_actual(effect_list(&inferred), effect_list(&declared))
                         .with_effect_diff(vec![], extra)
+                        .with_effects_line(f.clause_lines[crate::ast::clause::EFFECTS])
                 });
         }
         Ok(())
@@ -592,4 +586,15 @@ fn effect_list(es: &[String]) -> String {
     } else {
         es.join(", ")
     }
+}
+
+/// `a` のうち `b` に無いものを、重複なく順に返す（宣言に同じ効果が重なって書かれたときの二重の列挙を避ける）。
+fn unique_diff(a: &[String], b: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for x in a {
+        if !b.contains(x) && !out.contains(x) {
+            out.push(x.clone());
+        }
+    }
+    out
 }

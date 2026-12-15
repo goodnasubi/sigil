@@ -76,6 +76,7 @@ fn has_all_fields(d: &Value) {
         "endLine",
         "endCol",
         "related",
+        "suggestions",
         "expected",
         "actual",
         "missingEffects",

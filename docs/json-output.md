@@ -92,6 +92,7 @@
 | `code` | 文字列 | 安定した診断コード（`E` + 段 + 3 桁。`kind` とは別で、版をまたいで変わらない。一覧は [diagnostic-codes.md](diagnostic-codes.md)。読めないファイルは `E0001`）。ADR 0019 の追記（U1-2） |
 | `endLine`・`endCol` | 整数（`read` は null） | 範囲の終端。`line`・`col` の位置にある字句（名前・数・文字列リテラル・記号 1 文字）の次の位置（半開区間）。式全体の範囲ではない |
 | `related` | 配列 | 見比べる位置の `{file, line, col, message}`（二重宣言の最初の宣言、効果の書き漏れの関数の宣言）。無ければ空。`file` は診断と同じファイル。文面にも `（最初の宣言は 行:列）` を併記する（互換） |
+| `suggestions` | 配列 | 修正候補（Issue #1256・U1-3）。要素は `{message, applicability, edits}`。`applicability` は `auto`（そのまま適用してよい）か `confirm`（人の確認が要る）。`edits` は `{file, line, col, endLine, endCol, newText}` の並びで、`[line:col, endLine:endCol)` を `newText` に置き換える（`file` は診断と同じファイル、列は文字数）。候補がなければ空。`sigil check` はファイルを書き換えない（提示のみ）。候補を出す診断は `EffectMissing`（`confirm`）・`EffectExtra`（`auto`） |
 | `expected`・`actual` | 文字列／null | 期待したものと実際に書かれたもの。型の食い違いの主な経路では、`expected` は要求される型・`actual` は書かれた式の型。`EffectMissing`・`EffectExtra` では、`expected` は本体が起こす効果（推論）・`actual` は `effects` 節に書かれた効果（`effects` 節の書き方で、無ければ `none`）。他は null |
 | `missingEffects`・`extraEffects` | 文字列の配列 | `EffectMissing` の書き漏れた効果、`EffectExtra` の余分な効果（原子の名前）。他は空 |
 

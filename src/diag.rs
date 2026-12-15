@@ -17,9 +17,38 @@ pub struct Related {
     pub message: String,
 }
 
+/// 修正候補を機械が適用してよいか（ADR 0019 の追記 U1-3）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Applicability {
+    /// そのまま適用してよい。適用で許す権限が増えず、拒否が緩まない（失敗は閉じる方へだけ動く）。
+    Auto,
+    /// 人（または人に代わって判断する者）の確認が要る。権限を広げる、または意味を決める編集。
+    Confirm,
+}
+
+/// 修正候補の編集 1 つ。範囲は `[行:列, 終端)`（`endLine`・`endCol` と同じ。列は文字数、1 始まり）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Edit {
+    pub line: u32,
+    pub col: u32,
+    pub end_line: u32,
+    pub end_col: u32,
+    pub new_text: String,
+}
+
+/// 修正候補。編集は診断と同じファイルに対するもの。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggestion {
+    pub message: String,
+    pub applicability: Applicability,
+    pub edits: Vec<Edit>,
+}
+
 /// 診断の付加情報。ある診断だけが持つ（持たない欄は JSON で `null`・空の配列）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Detail {
+    /// 関数の `effects` 節の行（効果の修正候補の材料。0 や `None` は材料なし）。
+    pub effects_line: Option<u32>,
     pub related: Vec<Related>,
     pub expected: Option<String>,
     pub actual: Option<String>,
@@ -63,6 +92,93 @@ impl Error {
         self
     }
 
+    /// 関数の `effects` 節の行を足す（効果の修正候補の材料）。
+    pub fn with_effects_line(mut self, line: u32) -> Self {
+        if line > 0 {
+            self.detail_mut().effects_line = Some(line);
+        }
+        self
+    }
+
+    /// 修正候補（ADR 0019 の追記 U1-3）。`src` はこの診断のファイルの本文。出せないときは空。
+    /// `EffectMissing`: 書き漏れた効果を `effects` 節に足す（`Confirm`。許す権限が増える）。
+    /// `EffectExtra`: 余分な効果を `effects` 節から外す（`Auto`。許す権限が減る）。
+    pub fn suggestions(&self, src: &str) -> Vec<Suggestion> {
+        let Some(d) = self.detail.as_deref() else {
+            return vec![];
+        };
+        let Some(line_no) = d.effects_line else {
+            return vec![];
+        };
+        let Some(clause) = effects_clause(src, line_no) else {
+            return vec![];
+        };
+        let terms = &clause.terms;
+        let (new_terms, message, applicability) = match self.kind {
+            ErrorKind::EffectMissing if !d.missing_effects.is_empty() => {
+                let mut t: Vec<String> = terms.clone();
+                for e in &d.missing_effects {
+                    if !t.contains(e) {
+                        t.push(e.clone());
+                    }
+                }
+                (
+                    t,
+                    format!(
+                        "`effects` 節に効果 {} を足す（関数の許す権限が増えるので、足してよいか確認する）",
+                        quote_list(&d.missing_effects)
+                    ),
+                    Applicability::Confirm,
+                )
+            }
+            ErrorKind::EffectExtra if !d.extra_effects.is_empty() => {
+                // 節に書かれた項そのものが余分なときだけ外せる（カテゴリが含む効果の一部は、項を書き換える必要がある）。
+                if !d.extra_effects.iter().all(|e| terms.contains(e)) {
+                    return vec![];
+                }
+                let t: Vec<String> = terms
+                    .iter()
+                    .filter(|x| !d.extra_effects.contains(x))
+                    .cloned()
+                    .collect();
+                // 残る項が、余分な効果を含む上位のカテゴリ（`fs` が `fs.write` を含む）なら、外しても診断が消えない。
+                // 項の書き換え（カテゴリを狭める）が要るので、候補を出さない。
+                let covers = |t: &str, e: &str| e == t || e.starts_with(&format!("{t}."));
+                if d.extra_effects
+                    .iter()
+                    .any(|e| t.iter().any(|x| covers(x, e)))
+                {
+                    return vec![];
+                }
+                (
+                    t,
+                    format!(
+                        "`effects` 節から効果 {} を外す（本体は起こさない）",
+                        quote_list(&d.extra_effects)
+                    ),
+                    Applicability::Auto,
+                )
+            }
+            _ => return vec![],
+        };
+        let new_text = if new_terms.is_empty() {
+            "none".to_string()
+        } else {
+            new_terms.join(", ")
+        };
+        vec![Suggestion {
+            message,
+            applicability,
+            edits: vec![Edit {
+                line: line_no,
+                col: clause.col,
+                end_line: line_no,
+                end_col: clause.end_col,
+                new_text,
+            }],
+        }]
+    }
+
     /// 安定した診断コード（`kind` とは別。版をまたいで変わらない。ADR 0019 の追記）。
     pub fn code(&self) -> &'static str {
         code(&self.kind)
@@ -75,6 +191,7 @@ impl Error {
             v => return v,
         };
         let end = src.and_then(|s| token_end(s, self.span));
+        let suggestions = src.map(|s| self.suggestions(s)).unwrap_or_default();
         let none = Detail::default();
         let d = self.detail.as_deref().unwrap_or(&none);
         let strs = |xs: &[String]| Value::Arr(xs.iter().map(|x| x.as_str().into()).collect());
@@ -102,6 +219,15 @@ impl Error {
                 end.map_or(Value::Null, |e| e.col.into()),
             ),
             ("related".to_string(), Value::Arr(related)),
+            (
+                "suggestions".to_string(),
+                Value::Arr(
+                    suggestions
+                        .iter()
+                        .map(|s| suggestion_json(file, s))
+                        .collect(),
+                ),
+            ),
             ("expected".to_string(), opt(&d.expected)),
             ("actual".to_string(), opt(&d.actual)),
             ("missingEffects".to_string(), strs(&d.missing_effects)),
@@ -329,9 +455,105 @@ pub fn read_error_json(file: &str, message: &str) -> Value {
         ("endLine", Value::Null),
         ("endCol", Value::Null),
         ("related", Value::Arr(vec![])),
+        ("suggestions", Value::Arr(vec![])),
         ("expected", Value::Null),
         ("actual", Value::Null),
         ("missingEffects", Value::Arr(vec![])),
         ("extraEffects", Value::Arr(vec![])),
     ])
+}
+
+fn quote_list(xs: &[String]) -> String {
+    xs.iter()
+        .map(|x| format!("`{x}`"))
+        .collect::<Vec<_>>()
+        .join("・")
+}
+
+fn suggestion_json(file: &str, s: &Suggestion) -> Value {
+    let edits = s
+        .edits
+        .iter()
+        .map(|e| {
+            obj(vec![
+                ("file", file.into()),
+                ("line", e.line.into()),
+                ("col", e.col.into()),
+                ("endLine", e.end_line.into()),
+                ("endCol", e.end_col.into()),
+                ("newText", e.new_text.as_str().into()),
+            ])
+        })
+        .collect();
+    obj(vec![
+        ("message", s.message.as_str().into()),
+        (
+            "applicability",
+            match s.applicability {
+                Applicability::Auto => "auto",
+                Applicability::Confirm => "confirm",
+            }
+            .into(),
+        ),
+        ("edits", Value::Arr(edits)),
+    ])
+}
+
+/// `effects` 節の 1 行の中身（項の並びの範囲と、項の文字列）。
+struct EffectsClause {
+    col: u32,
+    end_col: u32,
+    terms: Vec<String>,
+}
+
+/// `行` の `effects 項, 項, ...` を読む。1 行に収まる素直な形（コメントなし・`effects none` か項の並び）だけを扱い、
+/// それ以外は `None`（候補を出さない。誤った編集を出すより出さない）。
+fn effects_clause(src: &str, line_no: u32) -> Option<EffectsClause> {
+    let line = src.split('\n').nth(line_no as usize - 1)?;
+    if line.contains("//") {
+        return None;
+    }
+    let cs: Vec<char> = line.chars().collect();
+    let lead = cs.iter().take_while(|c| **c == ' ').count();
+    let kw: Vec<char> = "effects".chars().collect();
+    if cs.len() < lead + kw.len() + 2
+        || cs[lead..lead + kw.len()] != kw[..]
+        || cs[lead + kw.len()] != ' '
+    {
+        return None;
+    }
+    let mut start = lead + kw.len();
+    while cs.get(start) == Some(&' ') {
+        start += 1;
+    }
+    let mut end = cs.len();
+    while end > start && cs[end - 1] == ' ' {
+        end -= 1;
+    }
+    if start >= end {
+        return None;
+    }
+    let body: String = cs[start..end].iter().collect();
+    // 節が次の行に続く形（末尾が `,`）や、本体の `{` が同じ行にある形は扱わない。
+    if body.ends_with(',') || body.contains('{') {
+        return None;
+    }
+    let terms: Vec<String> = if body == "none" {
+        vec![]
+    } else {
+        body.split(',').map(|t| t.trim().to_string()).collect()
+    };
+    let ok = |t: &String| {
+        !t.is_empty()
+            && t.chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '(' | ')'))
+    };
+    if !terms.iter().all(ok) {
+        return None;
+    }
+    Some(EffectsClause {
+        col: start as u32 + 1,
+        end_col: end as u32 + 1,
+        terms,
+    })
 }

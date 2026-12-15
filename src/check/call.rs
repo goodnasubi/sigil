@@ -705,15 +705,17 @@ impl Ck {
                 } else {
                     self.check_hint(p, &t)
                 };
-                return self.err(
-                    self.mismatch_kind(p, &t),
-                    format!(
-                        "{what} の第 {} 引数は `{}` でなければならないが、`{}` である{hint}",
-                        i + 1,
-                        self.sh(p),
-                        self.sh(&t)
-                    ),
-                );
+                return self
+                    .err(
+                        self.mismatch_kind(p, &t),
+                        format!(
+                            "{what} の第 {} 引数は `{}` でなければならないが、`{}` である{hint}",
+                            i + 1,
+                            self.sh(p),
+                            self.sh(&t)
+                        ),
+                    )
+                    .map_err(|e| e.with_expected_actual(self.sh(p), self.sh(&t)));
             }
             // 置ける位置の関数の型の引数に入れる値の検査（効果の順序・とらえ方）
             if let Ty::Fn(_, _, Some(d)) = self.zonk(p) {

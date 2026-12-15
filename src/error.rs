@@ -360,6 +360,8 @@ pub struct Error {
     pub kind: ErrorKind,
     pub message: String,
     pub span: Span,
+    /// 機械向けの付加情報（関連位置・期待と実際・効果の差分。`diag` の `with_*`）。無ければ `None`。
+    pub detail: Option<Box<crate::diag::Detail>>,
 }
 
 impl Error {
@@ -368,6 +370,7 @@ impl Error {
             kind,
             message: message.into(),
             span,
+            detail: None,
         }
     }
 }

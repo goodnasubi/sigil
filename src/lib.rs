@@ -8,6 +8,7 @@ pub mod check;
 pub mod check_status;
 pub mod codegen;
 pub mod ct;
+pub mod diag;
 pub mod effects;
 pub mod error;
 pub mod exec;

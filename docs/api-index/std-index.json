@@ -6516,5 +6516,6276 @@
    "intent": "受信トークンを署名検証後に解釈し主体だけを返す",
    "internal_types": false
   }
+ ],
+ "surface_source": "src/stdlib.rs (docs/api-index/surface-names.tsv)",
+ "surface_count": 459,
+ "surface": [
+  {
+   "name": "aes128_gcm_open",
+   "kind": "free",
+   "signature": "aes128_gcm_open(key: &Aes128GcmKey, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "aes128_gcm_open",
+     "line": 1657,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "aes128_gcm_seal",
+   "kind": "free",
+   "signature": "aes128_gcm_seal(key: &Aes128GcmKey, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "aes128_gcm_seal",
+     "line": 1635,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "aes256_gcm_open",
+   "kind": "free",
+   "signature": "aes256_gcm_open(key: &Aes256GcmKey, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "aes256_gcm_open",
+     "line": 1746,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "aes256_gcm_seal",
+   "kind": "free",
+   "signature": "aes256_gcm_seal(key: &Aes256GcmKey, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "aes256_gcm_seal",
+     "line": 1726,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "chacha20_poly1305_open",
+   "kind": "free",
+   "signature": "chacha20_poly1305_open(key: &ChaCha20Poly1305Key, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "chacha20_poly1305_open",
+     "line": 2242,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "chacha20_poly1305_seal",
+   "kind": "free",
+   "signature": "chacha20_poly1305_seal(key: &ChaCha20Poly1305Key, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "chacha20_poly1305_seal",
+     "line": 2226,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ct_eq",
+   "kind": "free",
+   "signature": "ct_eq(a: &Bytes, b: &Bytes) -> Bool",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "ecdh_p256_public_key",
+   "kind": "free",
+   "signature": "ecdh_p256_public_key(private: &EcdhP256PrivateKey) -> EcdhP256PublicKey",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "ecdh_p256_public_key",
+     "line": 4861,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ecdh_p256_shared_secret",
+   "kind": "free",
+   "signature": "ecdh_p256_shared_secret(private: &EcdhP256PrivateKey, peer: &EcdhP256PublicKey) -> Secret",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "ecdh_p256_shared_secret",
+     "line": 4870,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ecdsa_p256_public_key",
+   "kind": "free",
+   "signature": "ecdsa_p256_public_key(private: &EcdsaP256PrivateKey) -> EcdsaP256PublicKey",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "ecdsa_p256_public_key",
+     "line": 4572,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ecdsa_p256_sign",
+   "kind": "free",
+   "signature": "ecdsa_p256_sign(private: &EcdsaP256PrivateKey, message: &Bytes) -> Result<EcdsaP256Signature, EcdsaP256Error>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "ecdsa_p256_sign",
+     "line": 4417,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ecdsa_p256_verify",
+   "kind": "free",
+   "signature": "ecdsa_p256_verify(public: &EcdsaP256PublicKey, message: &Bytes, signature: &EcdsaP256Signature) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "ecdsa_p256_verify",
+     "line": 4745,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "hkdf_expand_sha256",
+   "kind": "free",
+   "signature": "hkdf_expand_sha256(prk: &HkdfSha256Prk, info: &Bytes, out_len: Int) -> Secret",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "hkdf_expand_sha256",
+     "line": 663,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "hkdf_expand_sha384",
+   "kind": "free",
+   "signature": "hkdf_expand_sha384(prk: &HkdfSha384Prk, info: &Bytes, out_len: Int) -> Secret",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "hkdf_expand_sha384",
+     "line": 1153,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "hkdf_extract_sha256",
+   "kind": "free",
+   "signature": "hkdf_extract_sha256(salt: Option<Secret>, ikm: &Secret) -> HkdfSha256Prk",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "hkdf_extract_sha256",
+     "line": 645,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "hkdf_extract_sha384",
+   "kind": "free",
+   "signature": "hkdf_extract_sha384(salt: Option<Secret>, ikm: &Secret) -> HkdfSha384Prk",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "hkdf_extract_sha384",
+     "line": 1138,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "hmac_sha256",
+   "kind": "free",
+   "signature": "hmac_sha256(key: &Secret, message: &Bytes) -> Secret",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "hmac_sha256",
+     "line": 361,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "pbkdf2_sha256",
+   "kind": "free",
+   "signature": "pbkdf2_sha256(password: &Secret, salt: &Bytes, iterations: Int, dk_len: Int) -> Secret",
+   "effects": "task.suspend",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "pbkdf2_sha256",
+     "line": 482,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "sha256",
+   "kind": "free",
+   "signature": "sha256(data: &Bytes) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "sha256",
+     "line": 170,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "sha384",
+   "kind": "free",
+   "signature": "sha384(data: &Bytes) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "sha384",
+     "line": 788,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "to_float",
+   "kind": "free",
+   "signature": "to_float(n: Int) -> Float",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "to_int",
+   "kind": "free",
+   "signature": "to_int(x: Float) -> Option<Int>",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "verify_hmac_sha256",
+   "kind": "free",
+   "signature": "verify_hmac_sha256(key: &Secret, message: &Bytes, expected: &Bytes) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "verify_hmac_sha256",
+     "line": 401,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "x25519_public_key",
+   "kind": "free",
+   "signature": "x25519_public_key(private: &X25519PrivateKey) -> X25519PublicKey",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "x25519_public_key",
+     "line": 2882,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "x25519_shared_secret",
+   "kind": "free",
+   "signature": "x25519_shared_secret(private: &X25519PrivateKey, peer: &X25519PublicKey) -> Result<Secret, X25519Error>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "fn",
+     "name": "x25519_shared_secret",
+     "line": 2898,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Aes128GcmKey.from_secret",
+   "kind": "method",
+   "signature": "from_secret(key: Secret) -> Result<Aes128GcmKey, AeadError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "Aes128GcmKey.from_secret",
+     "line": 1225,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Aes256GcmKey.from_secret",
+   "kind": "method",
+   "signature": "from_secret(key: Secret) -> Result<Aes256GcmKey, AeadError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "Aes256GcmKey.from_secret",
+     "line": 1703,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppConfig.app_limits",
+   "kind": "method",
+   "signature": "app_limits(self: &AppConfig) -> AppLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppConfig.app_limits",
+     "line": 165,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppConfig.host",
+   "kind": "method",
+   "signature": "host(self: &AppConfig) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppConfig.host",
+     "line": 122,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppConfig.http_limits",
+   "kind": "method",
+   "signature": "http_limits(self: &AppConfig) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppConfig.http_limits",
+     "line": 140,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppConfig.log_memory_bound",
+   "kind": "method",
+   "signature": "log_memory_bound(self: &AppConfig)",
+   "effects": "console",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppConfig.log_memory_bound",
+     "line": 174,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppConfig.port",
+   "kind": "method",
+   "signature": "port(self: &AppConfig) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppConfig.port",
+     "line": 131,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppLimits.json_max_depth",
+   "kind": "method",
+   "signature": "json_max_depth(self: &AppLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppLimits.json_max_depth",
+     "line": 196,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppLimits.query_params_max",
+   "kind": "method",
+   "signature": "query_params_max(self: &AppLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppLimits.query_params_max",
+     "line": 187,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppLimits.shutdown_grace_ms",
+   "kind": "method",
+   "signature": "shutdown_grace_ms(self: &AppLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppLimits.shutdown_grace_ms",
+     "line": 205,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.body",
+   "kind": "method",
+   "signature": "body(self: &AppRequest) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.body",
+     "line": 1264,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.header",
+   "kind": "method",
+   "signature": "header(self: &AppRequest, name: &String) -> Option<Bytes>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.header",
+     "line": 1286,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.header_count",
+   "kind": "method",
+   "signature": "header_count(self: &AppRequest, name: &String) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.header_count",
+     "line": 1308,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.identity",
+   "kind": "method",
+   "signature": "identity(self: &AppRequest) -> Option<AuthIdentity>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.identity",
+     "line": 1273,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.json",
+   "kind": "method",
+   "signature": "json(self: &AppRequest) -> Result<JsonValue, HttpResponse>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.json",
+     "line": 1367,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.json_int",
+   "kind": "method",
+   "signature": "json_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.json_int",
+     "line": 1392,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.json_string",
+   "kind": "method",
+   "signature": "json_string(self: &AppRequest, name: &String) -> Result<String, HttpResponse>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.json_string",
+     "line": 1376,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.method",
+   "kind": "method",
+   "signature": "method(self: &AppRequest) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.method",
+     "line": 1246,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.param",
+   "kind": "method",
+   "signature": "param(self: &AppRequest, name: &String) -> Result<String, HttpResponse>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.param",
+     "line": 1331,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.param_int",
+   "kind": "method",
+   "signature": "param_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.param_int",
+     "line": 1349,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.path",
+   "kind": "method",
+   "signature": "path(self: &AppRequest) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.path",
+     "line": 1255,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.query",
+   "kind": "method",
+   "signature": "query(self: &AppRequest, name: &String) -> Result<String, HttpResponse>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.query",
+     "line": 1340,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest.query_int",
+   "kind": "method",
+   "signature": "query_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AppRequest.query_int",
+     "line": 1358,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AuthIdentity.new",
+   "kind": "method",
+   "signature": "new(subject: String) -> AuthIdentity",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AuthIdentity.new",
+     "line": 1160,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AuthIdentity.subject",
+   "kind": "method",
+   "signature": "subject(self: &AuthIdentity) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "AuthIdentity.subject",
+     "line": 1169,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "BearerConfig.into_verifier",
+   "kind": "method",
+   "signature": "into_verifier(self: BearerConfig) -> Result<AuthVerifier, ConfigError>",
+   "effects": "clock",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "BearerConfig.into_verifier",
+     "line": 1864,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Bytes.byte_len",
+   "kind": "method",
+   "signature": "byte_len(self: &Bytes) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "byte_len",
+     "line": 124,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.concat",
+   "kind": "method",
+   "signature": "concat(self: &Bytes, other: &Bytes) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "concat",
+     "line": 315,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.extend",
+   "kind": "method",
+   "signature": "extend(self: &mut Bytes, other: &Bytes)",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "extend",
+     "line": 335,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.from_list",
+   "kind": "method",
+   "signature": "from_list(bytes: &List<Int>) -> Result<Bytes, String>",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Bytes.get",
+   "kind": "method",
+   "signature": "get(self: &Bytes, index: Int) -> Option<Int>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "get",
+     "line": 144,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.is_empty",
+   "kind": "method",
+   "signature": "is_empty(self: &Bytes) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "is_empty",
+     "line": 134,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.new",
+   "kind": "method",
+   "signature": "new() -> Bytes",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Bytes.push",
+   "kind": "method",
+   "signature": "push(self: &mut Bytes, byte: Int)",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "push",
+     "line": 204,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.push_u16_be",
+   "kind": "method",
+   "signature": "push_u16_be(self: &mut Bytes, value: Int)",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "push_u16_be",
+     "line": 235,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.push_u32_be",
+   "kind": "method",
+   "signature": "push_u32_be(self: &mut Bytes, value: Int)",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "push_u32_be",
+     "line": 245,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.push_u32_le",
+   "kind": "method",
+   "signature": "push_u32_le(self: &mut Bytes, value: Int)",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "push_u32_le",
+     "line": 265,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.push_u64_be",
+   "kind": "method",
+   "signature": "push_u64_be(self: &mut Bytes, value: Int)",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "push_u64_be",
+     "line": 255,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.read_u32_be",
+   "kind": "method",
+   "signature": "read_u32_be(self: &Bytes, offset: Int) -> Option<Int>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "read_u32_be",
+     "line": 283,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.set",
+   "kind": "method",
+   "signature": "set(self: &mut Bytes, index: Int, byte: Int) -> Result<Unit, String>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "set",
+     "line": 158,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.slice",
+   "kind": "method",
+   "signature": "slice(self: &Bytes, start: Int, end: Int) -> Result<Bytes, String>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.bytes",
+     "kind": "fn",
+     "name": "slice",
+     "line": 301,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Bytes.to_string_utf8",
+   "kind": "method",
+   "signature": "to_string_utf8(self: &Bytes) -> Result<String, String>",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Bytes.with_capacity",
+   "kind": "method",
+   "signature": "with_capacity(capacity: Int) -> Bytes",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Cell.new",
+   "kind": "method",
+   "signature": "new(value: T) -> Cell<T>",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "ChaCha20Poly1305Key.from_secret",
+   "kind": "method",
+   "signature": "from_secret(key: Secret) -> Result<ChaCha20Poly1305Key, AeadError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "ChaCha20Poly1305Key.from_secret",
+     "line": 1801,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ConfigError.kind",
+   "kind": "method",
+   "signature": "kind(self: &ConfigError) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "ConfigError.kind",
+     "line": 216,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ConfigError.name",
+   "kind": "method",
+   "signature": "name(self: &ConfigError) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "ConfigError.name",
+     "line": 225,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Dir.close",
+   "kind": "method",
+   "signature": "close(self: Dir) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "Dir.close",
+     "line": 2012,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Dir.create_file",
+   "kind": "method",
+   "signature": "create_file(self: &Dir, subpath: &Path) -> Result<File, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "Dir.create_file",
+     "line": 1618,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Dir.file_mode",
+   "kind": "method",
+   "signature": "file_mode(self: &Dir, subpath: &Path) -> Result<Int, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "Dir.file_mode",
+     "line": 1729,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Dir.open",
+   "kind": "method",
+   "signature": "open(p: &Path) -> Result<Dir, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "Dir.open",
+     "line": 1380,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Dir.open_file",
+   "kind": "method",
+   "signature": "open_file(self: &Dir, subpath: &Path, options: &OpenOptions) -> Result<File, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "Dir.open_file",
+     "line": 1514,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Dir.read_entries",
+   "kind": "method",
+   "signature": "read_entries(self: &Dir, max_entries: Int) -> Result<List<DirEntry>, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "Dir.read_entries",
+     "line": 1892,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Dir.read_link",
+   "kind": "method",
+   "signature": "read_link(self: &Dir, subpath: &Path, max_len: Int) -> Result<Bytes, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "Dir.read_link",
+     "line": 1763,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Dir.remove_file",
+   "kind": "method",
+   "signature": "remove_file(self: &Dir, subpath: &Path) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "Dir.remove_file",
+     "line": 1628,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Dir.set_file_mode",
+   "kind": "method",
+   "signature": "set_file_mode(self: &Dir, subpath: &Path, mode: Int) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "Dir.set_file_mode",
+     "line": 1746,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Dir.sync",
+   "kind": "method",
+   "signature": "sync(self: &Dir) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "Dir.sync",
+     "line": 1995,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "DirEntry.is_dir",
+   "kind": "method",
+   "signature": "is_dir(self: &DirEntry) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "DirEntry.is_dir",
+     "line": 994,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "DirEntry.is_file",
+   "kind": "method",
+   "signature": "is_file(self: &DirEntry) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "DirEntry.is_file",
+     "line": 1003,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "DirEntry.is_symlink",
+   "kind": "method",
+   "signature": "is_symlink(self: &DirEntry) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "DirEntry.is_symlink",
+     "line": 1012,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "DirEntry.name",
+   "kind": "method",
+   "signature": "name(self: &DirEntry) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "DirEntry.name",
+     "line": 985,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdhP256PrivateKey.from_secret",
+   "kind": "method",
+   "signature": "from_secret(key: Secret) -> Result<EcdhP256PrivateKey, EcdhP256Error>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "EcdhP256PrivateKey.from_secret",
+     "line": 4824,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdhP256PublicKey.from_bytes",
+   "kind": "method",
+   "signature": "from_bytes(encoded: &Bytes) -> Result<EcdhP256PublicKey, EcdhP256Error>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "EcdhP256PublicKey.from_bytes",
+     "line": 4842,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdhP256PublicKey.to_bytes",
+   "kind": "method",
+   "signature": "to_bytes(self: &EcdhP256PublicKey) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "EcdhP256PublicKey.to_bytes",
+     "line": 4851,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdsaP256PrivateKey.from_secret",
+   "kind": "method",
+   "signature": "from_secret(key: Secret) -> Result<EcdsaP256PrivateKey, EcdsaP256Error>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "EcdsaP256PrivateKey.from_secret",
+     "line": 4485,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdsaP256PublicKey.from_bytes",
+   "kind": "method",
+   "signature": "from_bytes(encoded: &Bytes) -> Result<EcdsaP256PublicKey, EcdsaP256Error>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "EcdsaP256PublicKey.from_bytes",
+     "line": 4536,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdsaP256PublicKey.to_bytes",
+   "kind": "method",
+   "signature": "to_bytes(self: &EcdsaP256PublicKey) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "EcdsaP256PublicKey.to_bytes",
+     "line": 4545,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdsaP256Signature.from_der",
+   "kind": "method",
+   "signature": "from_der(encoded: &Bytes) -> Result<EcdsaP256Signature, EcdsaP256Error>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "EcdsaP256Signature.from_der",
+     "line": 4726,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdsaP256Signature.to_der",
+   "kind": "method",
+   "signature": "to_der(self: &EcdsaP256Signature) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "EcdsaP256Signature.to_der",
+     "line": 4735,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.byte_len",
+   "kind": "method",
+   "signature": "byte_len(self: &File) -> Result<Int, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.byte_len",
+     "line": 861,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.close",
+   "kind": "method",
+   "signature": "close(self: File) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.close",
+     "line": 957,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.mode",
+   "kind": "method",
+   "signature": "mode(self: &File) -> Result<Int, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.mode",
+     "line": 833,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.mtime",
+   "kind": "method",
+   "signature": "mtime(self: &File) -> Result<Int, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.mtime",
+     "line": 890,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.read",
+   "kind": "method",
+   "signature": "read(self: &mut File, buf: &mut Bytes) -> Result<Int, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.read",
+     "line": 675,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.read_at",
+   "kind": "method",
+   "signature": "read_at(self: &File, buf: &mut Bytes, offset: Int) -> Result<Int, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.read_at",
+     "line": 568,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.read_exact_at",
+   "kind": "method",
+   "signature": "read_exact_at(self: &File, buf: &mut Bytes, offset: Int) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.read_exact_at",
+     "line": 591,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.set_mode",
+   "kind": "method",
+   "signature": "set_mode(self: &File, mode: Int) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.set_mode",
+     "line": 919,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.sync_all",
+   "kind": "method",
+   "signature": "sync_all(self: &File) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.sync_all",
+     "line": 799,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.sync_data",
+   "kind": "method",
+   "signature": "sync_data(self: &File) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.sync_data",
+     "line": 816,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.try_lock_exclusive",
+   "kind": "method",
+   "signature": "try_lock_exclusive(self: &File) -> Result<Bool, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.try_lock_exclusive",
+     "line": 742,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.try_lock_shared",
+   "kind": "method",
+   "signature": "try_lock_shared(self: &File) -> Result<Bool, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.try_lock_shared",
+     "line": 762,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.unlock",
+   "kind": "method",
+   "signature": "unlock(self: &File) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.unlock",
+     "line": 782,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.write",
+   "kind": "method",
+   "signature": "write(self: &mut File, buf: &Bytes) -> Result<Int, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.write",
+     "line": 697,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.write_all",
+   "kind": "method",
+   "signature": "write_all(self: &mut File, buf: &Bytes) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.write_all",
+     "line": 719,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.write_all_at",
+   "kind": "method",
+   "signature": "write_all_at(self: &File, buf: &Bytes, offset: Int) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.write_all_at",
+     "line": 651,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File.write_at",
+   "kind": "method",
+   "signature": "write_at(self: &File, buf: &Bytes, offset: Int) -> Result<Int, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "File.write_at",
+     "line": 627,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Float.from_bits",
+   "kind": "method",
+   "signature": "from_bits(n: Int) -> Float",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Float.to_bits",
+   "kind": "method",
+   "signature": "to_bits(x: Float) -> Int",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "HttpError.status",
+   "kind": "method",
+   "signature": "status(self: &HttpError) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpError.status",
+     "line": 911,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpHeader.name",
+   "kind": "method",
+   "signature": "name(self: &HttpHeader) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpHeader.name",
+     "line": 1196,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpHeader.value",
+   "kind": "method",
+   "signature": "value(self: &HttpHeader) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpHeader.value",
+     "line": 1205,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.backlog",
+   "kind": "method",
+   "signature": "backlog(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.backlog",
+     "line": 201,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.body",
+   "kind": "method",
+   "signature": "body(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.body",
+     "line": 121,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.body_ms",
+   "kind": "method",
+   "signature": "body_ms(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.body_ms",
+     "line": 241,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.chunk_line",
+   "kind": "method",
+   "signature": "chunk_line(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.chunk_line",
+     "line": 141,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.conns",
+   "kind": "method",
+   "signature": "conns(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.conns",
+     "line": 181,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.encoded_body",
+   "kind": "method",
+   "signature": "encoded_body(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.encoded_body",
+     "line": 161,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.handler_ms",
+   "kind": "method",
+   "signature": "handler_ms(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.handler_ms",
+     "line": 261,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.head",
+   "kind": "method",
+   "signature": "head(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.head",
+     "line": 81,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.head_ms",
+   "kind": "method",
+   "signature": "head_ms(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.head_ms",
+     "line": 221,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.headers",
+   "kind": "method",
+   "signature": "headers(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.headers",
+     "line": 101,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.idle_ms",
+   "kind": "method",
+   "signature": "idle_ms(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.idle_ms",
+     "line": 301,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.memory_bound",
+   "kind": "method",
+   "signature": "memory_bound(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.memory_bound",
+     "line": 361,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.request_line",
+   "kind": "method",
+   "signature": "request_line(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.request_line",
+     "line": 61,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.requests",
+   "kind": "method",
+   "signature": "requests(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.requests",
+     "line": 321,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.response_body",
+   "kind": "method",
+   "signature": "response_body(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.response_body",
+     "line": 341,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.send_ms",
+   "kind": "method",
+   "signature": "send_ms(self: &HttpLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.send_ms",
+     "line": 281,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_backlog",
+   "kind": "method",
+   "signature": "with_backlog(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_backlog",
+     "line": 210,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_body",
+   "kind": "method",
+   "signature": "with_body(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_body",
+     "line": 130,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_body_ms",
+   "kind": "method",
+   "signature": "with_body_ms(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_body_ms",
+     "line": 250,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_chunk_line",
+   "kind": "method",
+   "signature": "with_chunk_line(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_chunk_line",
+     "line": 150,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_conns",
+   "kind": "method",
+   "signature": "with_conns(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_conns",
+     "line": 190,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_encoded_body",
+   "kind": "method",
+   "signature": "with_encoded_body(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_encoded_body",
+     "line": 170,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_handler_ms",
+   "kind": "method",
+   "signature": "with_handler_ms(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_handler_ms",
+     "line": 270,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_head",
+   "kind": "method",
+   "signature": "with_head(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_head",
+     "line": 90,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_head_ms",
+   "kind": "method",
+   "signature": "with_head_ms(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_head_ms",
+     "line": 230,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_headers",
+   "kind": "method",
+   "signature": "with_headers(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_headers",
+     "line": 110,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_idle_ms",
+   "kind": "method",
+   "signature": "with_idle_ms(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_idle_ms",
+     "line": 310,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_request_line",
+   "kind": "method",
+   "signature": "with_request_line(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_request_line",
+     "line": 70,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_requests",
+   "kind": "method",
+   "signature": "with_requests(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_requests",
+     "line": 330,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_response_body",
+   "kind": "method",
+   "signature": "with_response_body(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_response_body",
+     "line": 350,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits.with_send_ms",
+   "kind": "method",
+   "signature": "with_send_ms(self: HttpLimits, v: Int) -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "method",
+     "name": "HttpLimits.with_send_ms",
+     "line": 290,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpParser.consumed",
+   "kind": "method",
+   "signature": "consumed(self: &HttpParser) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpParser.consumed",
+     "line": 377,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpParser.feed",
+   "kind": "method",
+   "signature": "feed(self: &mut HttpParser, data: &Bytes, start: Int) -> Result<HttpProgress, HttpError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpParser.feed",
+     "line": 319,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpParser.head",
+   "kind": "method",
+   "signature": "head(self: &HttpParser) -> Option<HttpRequestHead>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpParser.head",
+     "line": 431,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpParser.held",
+   "kind": "method",
+   "signature": "held(self: &HttpParser) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpParser.held",
+     "line": 386,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpParser.in_body",
+   "kind": "method",
+   "signature": "in_body(self: &HttpParser) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpParser.in_body",
+     "line": 395,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpParser.request_head",
+   "kind": "method",
+   "signature": "request_head(self: &HttpParser) -> Option<HttpRequestHead>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpParser.request_head",
+     "line": 413,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpParser.wants_continue",
+   "kind": "method",
+   "signature": "wants_continue(self: &HttpParser) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpParser.wants_continue",
+     "line": 404,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequest.body",
+   "kind": "method",
+   "signature": "body(self: &HttpRequest) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequest.body",
+     "line": 1030,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequest.body_len",
+   "kind": "method",
+   "signature": "body_len(self: &HttpRequest) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequest.body_len",
+     "line": 1039,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequest.head",
+   "kind": "method",
+   "signature": "head(self: &HttpRequest) -> HttpRequestHead",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequest.head",
+     "line": 1048,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequest.header",
+   "kind": "method",
+   "signature": "header(self: &HttpRequest, name: &String) -> Option<Bytes>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequest.header",
+     "line": 1007,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequest.headers",
+   "kind": "method",
+   "signature": "headers(self: &HttpRequest) -> List<HttpHeader>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequest.headers",
+     "line": 998,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequest.method",
+   "kind": "method",
+   "signature": "method(self: &HttpRequest) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequest.method",
+     "line": 947,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequest.path",
+   "kind": "method",
+   "signature": "path(self: &HttpRequest) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequest.path",
+     "line": 965,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequest.query",
+   "kind": "method",
+   "signature": "query(self: &HttpRequest) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequest.query",
+     "line": 977,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequest.request_head",
+   "kind": "method",
+   "signature": "request_head(self: &HttpRequest) -> HttpRequestHead",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequest.request_head",
+     "line": 1063,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequest.target",
+   "kind": "method",
+   "signature": "target(self: &HttpRequest) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequest.target",
+     "line": 956,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequest.version",
+   "kind": "method",
+   "signature": "version(self: &HttpRequest) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequest.version",
+     "line": 989,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequestHead.bytes",
+   "kind": "method",
+   "signature": "bytes(self: &HttpRequestHead) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequestHead.bytes",
+     "line": 1157,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequestHead.header",
+   "kind": "method",
+   "signature": "header(self: &HttpRequestHead, name: &String) -> Option<Bytes>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequestHead.header",
+     "line": 1134,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequestHead.headers",
+   "kind": "method",
+   "signature": "headers(self: &HttpRequestHead) -> List<HttpHeader>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequestHead.headers",
+     "line": 1125,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequestHead.method",
+   "kind": "method",
+   "signature": "method(self: &HttpRequestHead) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequestHead.method",
+     "line": 1074,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequestHead.path",
+   "kind": "method",
+   "signature": "path(self: &HttpRequestHead) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequestHead.path",
+     "line": 1092,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequestHead.query",
+   "kind": "method",
+   "signature": "query(self: &HttpRequestHead) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequestHead.query",
+     "line": 1104,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequestHead.target",
+   "kind": "method",
+   "signature": "target(self: &HttpRequestHead) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequestHead.target",
+     "line": 1083,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequestHead.version",
+   "kind": "method",
+   "signature": "version(self: &HttpRequestHead) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpRequestHead.version",
+     "line": 1116,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpResponse.body",
+   "kind": "method",
+   "signature": "body(self: &HttpResponse) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpResponse.body",
+     "line": 1263,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpResponse.headers",
+   "kind": "method",
+   "signature": "headers(self: &HttpResponse) -> List<HttpHeader>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpResponse.headers",
+     "line": 1254,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpResponse.new",
+   "kind": "method",
+   "signature": "new(status: Int, body: Bytes) -> HttpResponse",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpResponse.new",
+     "line": 1216,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpResponse.status",
+   "kind": "method",
+   "signature": "status(self: &HttpResponse) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpResponse.status",
+     "line": 1245,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpResponse.with_header",
+   "kind": "method",
+   "signature": "with_header(self: HttpResponse, name: &String, value: &Bytes) -> HttpResponse",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "method",
+     "name": "HttpResponse.with_header",
+     "line": 1225,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Int.ashr",
+   "kind": "method",
+   "signature": "ashr(self: Int, n: Int) -> Int",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Int.min_value",
+   "kind": "method",
+   "signature": "min_value() -> Int",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Int.rotl",
+   "kind": "method",
+   "signature": "rotl(self: Int, n: Int, width: Int) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.int",
+     "kind": "fn",
+     "name": "rotl",
+     "line": 44,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Int.rotr",
+   "kind": "method",
+   "signature": "rotr(self: Int, n: Int, width: Int) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.int",
+     "kind": "fn",
+     "name": "rotr",
+     "line": 55,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Int.rotr32",
+   "kind": "method",
+   "signature": "rotr32(self: Int, n: Int) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.int",
+     "kind": "fn",
+     "name": "rotr32",
+     "line": 67,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "JsonField.index",
+   "kind": "method",
+   "signature": "index(self: &JsonField) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.json",
+     "kind": "method",
+     "name": "JsonField.index",
+     "line": 80,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "JsonField.name",
+   "kind": "method",
+   "signature": "name(self: &JsonField) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.json",
+     "kind": "method",
+     "name": "JsonField.name",
+     "line": 71,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "JsonField.new",
+   "kind": "method",
+   "signature": "new(name: String, index: Int) -> JsonField",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.json",
+     "kind": "method",
+     "name": "JsonField.new",
+     "line": 62,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "JsonValue.new",
+   "kind": "method",
+   "signature": "new(nodes: List<JsonNode>, root: Int) -> JsonValue",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.json",
+     "kind": "method",
+     "name": "JsonValue.new",
+     "line": 91,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "JsonValue.nodes",
+   "kind": "method",
+   "signature": "nodes(self: &JsonValue) -> List<JsonNode>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.json",
+     "kind": "method",
+     "name": "JsonValue.nodes",
+     "line": 100,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "JsonValue.root",
+   "kind": "method",
+   "signature": "root(self: &JsonValue) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.json",
+     "kind": "method",
+     "name": "JsonValue.root",
+     "line": 109,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "List.find",
+   "kind": "method",
+   "signature": "find(self: &List<T>, pred: fn(&T) -> Bool) -> Option<&T>",
+   "effects": "of(pred)",
+   "embedded": []
+  },
+  {
+   "name": "List.get",
+   "kind": "method",
+   "signature": "get(self: &List<T>, i: Int) -> Option<&T>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.list",
+     "kind": "fn",
+     "name": "get",
+     "line": 94,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "List.get_mut",
+   "kind": "method",
+   "signature": "get_mut(self: &mut List<T>, i: Int) -> Option<&mut T>",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "List.is_empty",
+   "kind": "method",
+   "signature": "is_empty(self: &List<T>) -> Bool",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "List.len",
+   "kind": "method",
+   "signature": "len(self: &List<T>) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.list",
+     "kind": "fn",
+     "name": "len",
+     "line": 84,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "List.map",
+   "kind": "method",
+   "signature": "map<U>(self: &List<T>, f: fn(T) -> U) -> List<U>",
+   "effects": "of(f)",
+   "embedded": []
+  },
+  {
+   "name": "List.max",
+   "kind": "method",
+   "signature": "max(self: &List<T>) -> &T",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "List.max_by",
+   "kind": "method",
+   "signature": "max_by<K: Comparable>(self: &List<T>, key: fn(&T) -> K) -> Option<&T>",
+   "effects": "of(key)",
+   "embedded": []
+  },
+  {
+   "name": "List.min",
+   "kind": "method",
+   "signature": "min(self: &List<T>) -> &T",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "List.min_by",
+   "kind": "method",
+   "signature": "min_by<K: Comparable>(self: &List<T>, key: fn(&T) -> K) -> Option<&T>",
+   "effects": "of(key)",
+   "embedded": []
+  },
+  {
+   "name": "List.new",
+   "kind": "method",
+   "signature": "new() -> List<T>",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "List.push",
+   "kind": "method",
+   "signature": "push(self: &mut List<T>, x: T)",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.list",
+     "kind": "fn",
+     "name": "push",
+     "line": 107,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "List.sum",
+   "kind": "method",
+   "signature": "sum(self: &List<T>) -> T",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Nonce96.from_slice",
+   "kind": "method",
+   "signature": "from_slice(b: &Bytes) -> Result<Nonce96, AeadError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "Nonce96.from_slice",
+     "line": 1240,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "OpenOptions.append",
+   "kind": "method",
+   "signature": "append(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "OpenOptions.append",
+     "line": 1135,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "OpenOptions.create",
+   "kind": "method",
+   "signature": "create(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "OpenOptions.create",
+     "line": 1084,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "OpenOptions.create_new",
+   "kind": "method",
+   "signature": "create_new(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "OpenOptions.create_new",
+     "line": 1101,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "OpenOptions.follow_symlinks",
+   "kind": "method",
+   "signature": "follow_symlinks(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "OpenOptions.follow_symlinks",
+     "line": 1152,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "OpenOptions.new",
+   "kind": "method",
+   "signature": "new() -> OpenOptions",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "OpenOptions.new",
+     "line": 1033,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "OpenOptions.open",
+   "kind": "method",
+   "signature": "open(self: &OpenOptions, p: &Path) -> Result<File, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "OpenOptions.open",
+     "line": 1169,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "OpenOptions.read",
+   "kind": "method",
+   "signature": "read(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "OpenOptions.read",
+     "line": 1050,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "OpenOptions.truncate",
+   "kind": "method",
+   "signature": "truncate(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "OpenOptions.truncate",
+     "line": 1118,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "OpenOptions.write",
+   "kind": "method",
+   "signature": "write(self: OpenOptions, val: Bool) -> OpenOptions",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "method",
+     "name": "OpenOptions.write",
+     "line": 1067,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Option.is_none",
+   "kind": "method",
+   "signature": "is_none(self: &Option<T>) -> Bool",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Option.is_some",
+   "kind": "method",
+   "signature": "is_some(self: &Option<T>) -> Bool",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Option.map",
+   "kind": "method",
+   "signature": "map<U>(self: Option<T>, f: fn(T) -> U) -> Option<U>",
+   "effects": "of(f)",
+   "embedded": []
+  },
+  {
+   "name": "Option.ok_or",
+   "kind": "method",
+   "signature": "ok_or<E>(self: Option<T>, error: E) -> Result<T, E>",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Option.take",
+   "kind": "method",
+   "signature": "take(self: &mut Option<T>) -> Option<T>",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Option.unwrap_or",
+   "kind": "method",
+   "signature": "unwrap_or(self: Option<T>, default: T) -> T",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Path.as_bytes",
+   "kind": "method",
+   "signature": "as_bytes(self: &Path) -> Bytes",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Path.file_name",
+   "kind": "method",
+   "signature": "file_name(self: &Path) -> Option<String>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.path",
+     "kind": "fn",
+     "name": "file_name",
+     "line": 88,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Path.is_empty",
+   "kind": "method",
+   "signature": "is_empty(self: &Path) -> Bool",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Path.join",
+   "kind": "method",
+   "signature": "join(self: &Path, name: &String) -> Path",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.path",
+     "kind": "fn",
+     "name": "join",
+     "line": 55,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "Path.new",
+   "kind": "method",
+   "signature": "new(s: &String) -> Path",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Path.parent",
+   "kind": "method",
+   "signature": "parent(self: &Path) -> Option<Path>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.path",
+     "kind": "fn",
+     "name": "parent",
+     "line": 110,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "PgColumn.column_name",
+   "kind": "method",
+   "signature": "column_name(self: &PgColumn) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgColumn.column_name",
+     "line": 819,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgColumn.type_oid",
+   "kind": "method",
+   "signature": "type_oid(self: &PgColumn) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgColumn.type_oid",
+     "line": 828,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgConn.is_closed",
+   "kind": "method",
+   "signature": "is_closed(self: &PgConn) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgConn.is_closed",
+     "line": 1140,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgConn.query",
+   "kind": "method",
+   "signature": "query(self: &mut PgConn, sql: &String, params: &List<PgParam>, limits: &PgQueryLimits) -> Result<PgResult, PgError>",
+   "effects": "net.client, clock, task.spawn, task.suspend",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgConn.query",
+     "line": 1147,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgConnectLimits.with_timeout",
+   "kind": "method",
+   "signature": "with_timeout(self: PgConnectLimits, ms: Int) -> Result<PgConnectLimits, PgError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgConnectLimits.with_timeout",
+     "line": 888,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgLease.query",
+   "kind": "method",
+   "signature": "query(self: &mut PgLease, sql: &String, params: &List<PgParam>, limits: &PgQueryLimits) -> Result<PgResult, PgError>",
+   "effects": "net.client, clock, task.spawn, task.suspend",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgLease.query",
+     "line": 1541,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgLease.release",
+   "kind": "method",
+   "signature": "release(self: PgLease) -> Result<Bool, PgError>",
+   "effects": "net.client, clock, task.spawn, task.share, task.suspend",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgLease.release",
+     "line": 1560,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgPool.acquire",
+   "kind": "method",
+   "signature": "acquire(self: &PgPool) -> Result<PgLease, PgError>",
+   "effects": "net.client, random, clock, task.spawn, task.share, task.suspend",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgPool.acquire",
+     "line": 1414,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgPool.clone",
+   "kind": "method",
+   "signature": "clone(self: &PgPool) -> PgPool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgPool.clone",
+     "line": 1405,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgPoolLimits.max_result_wire",
+   "kind": "method",
+   "signature": "max_result_wire(self: &PgPoolLimits) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgPoolLimits.max_result_wire",
+     "line": 1367,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgPoolLimits.with_capacity",
+   "kind": "method",
+   "signature": "with_capacity(self: PgPoolLimits, connections: Int, waiters: Int) -> Result<PgPoolLimits, PgError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgPoolLimits.with_capacity",
+     "line": 1347,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgPoolLimits.with_timeouts",
+   "kind": "method",
+   "signature": "with_timeouts(self: PgPoolLimits, connect_ms: Int, query_ms: Int, cleanup_ms: Int, acquire_ms: Int) -> Result<PgPoolLimits, PgError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgPoolLimits.with_timeouts",
+     "line": 1357,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgQueryLimits.with_result_bounds",
+   "kind": "method",
+   "signature": "with_result_bounds(self: PgQueryLimits, wire: Int, rows: Int) -> Result<PgQueryLimits, PgError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgQueryLimits.with_result_bounds",
+     "line": 1084,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgQueryLimits.with_timeout",
+   "kind": "method",
+   "signature": "with_timeout(self: PgQueryLimits, ms: Int) -> Result<PgQueryLimits, PgError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgQueryLimits.with_timeout",
+     "line": 1074,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgResult.column",
+   "kind": "method",
+   "signature": "column(self: &PgResult, index: Int) -> Option<&PgColumn>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgResult.column",
+     "line": 1110,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgResult.columns",
+   "kind": "method",
+   "signature": "columns(self: &PgResult) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgResult.columns",
+     "line": 1096,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgResult.command",
+   "kind": "method",
+   "signature": "command(self: &PgResult) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgResult.command",
+     "line": 1124,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgResult.row",
+   "kind": "method",
+   "signature": "row(self: &PgResult, index: Int) -> Option<&List<Option<PgValue>>>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgResult.row",
+     "line": 1117,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgResult.rows",
+   "kind": "method",
+   "signature": "rows(self: &PgResult) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgResult.rows",
+     "line": 1103,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgResult.status",
+   "kind": "method",
+   "signature": "status(self: &PgResult) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "method",
+     "name": "PgResult.status",
+     "line": 1131,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Result.is_err",
+   "kind": "method",
+   "signature": "is_err(self: &Result<T, E>) -> Bool",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Result.is_ok",
+   "kind": "method",
+   "signature": "is_ok(self: &Result<T, E>) -> Bool",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Result.map",
+   "kind": "method",
+   "signature": "map<U>(self: Result<T, E>, f: fn(T) -> U) -> Result<U, E>",
+   "effects": "of(f)",
+   "embedded": []
+  },
+  {
+   "name": "Result.map_err",
+   "kind": "method",
+   "signature": "map_err<F>(self: Result<T, E>, f: fn(E) -> F) -> Result<T, F>",
+   "effects": "of(f)",
+   "embedded": []
+  },
+  {
+   "name": "Result.ok",
+   "kind": "method",
+   "signature": "ok(self: Result<T, E>) -> Option<T>",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Result.unwrap_or",
+   "kind": "method",
+   "signature": "unwrap_or(self: Result<T, E>, default: T) -> T",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Router.after",
+   "kind": "method",
+   "signature": "after(self: Router, hook: AfterHook) -> Router",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "Router.after",
+     "line": 1624,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Router.before",
+   "kind": "method",
+   "signature": "before(self: Router, hook: BeforeHook) -> Router",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "Router.before",
+     "line": 1613,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Router.dispatch",
+   "kind": "method",
+   "signature": "dispatch(self: &Router, req: &HttpRequest) -> HttpResponse",
+   "effects": "db, console, clock, random, env, task.spawn, task.suspend, task.share",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "Router.dispatch",
+     "line": 1672,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Router.needs_auth",
+   "kind": "method",
+   "signature": "needs_auth(self: &Router) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "Router.needs_auth",
+     "line": 1572,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Router.new",
+   "kind": "method",
+   "signature": "new() -> Router",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "Router.new",
+     "line": 1410,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Router.public_route",
+   "kind": "method",
+   "signature": "public_route(self: Router, method: String, path: String, handler: RouteHandler) -> Result<Router, HttpResponse>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "Router.public_route",
+     "line": 1439,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Router.public_routes",
+   "kind": "method",
+   "signature": "public_routes(self: &Router) -> List<String>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "Router.public_routes",
+     "line": 1646,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Router.register",
+   "kind": "method",
+   "signature": "register(self: &mut Router, method: String, path: String, handler: RouteHandler, public: Bool) -> Unit",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "Router.register",
+     "line": 1534,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Router.register_static",
+   "kind": "method",
+   "signature": "register_static(self: &mut Router, url_prefix: String, fs_path: String) -> Unit",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "Router.register_static",
+     "line": 1555,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Router.route",
+   "kind": "method",
+   "signature": "route(self: Router, method: String, path: String, handler: RouteHandler) -> Result<Router, HttpResponse>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "Router.route",
+     "line": 1430,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Router.with_auth",
+   "kind": "method",
+   "signature": "with_auth(self: Router, verifier: AuthVerifier) -> Router",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "Router.with_auth",
+     "line": 1635,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Router.with_limits",
+   "kind": "method",
+   "signature": "with_limits(self: Router, limits: &AppLimits) -> Router",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "method",
+     "name": "Router.with_limits",
+     "line": 1419,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Secret.byte_len",
+   "kind": "method",
+   "signature": "byte_len(self: &Secret) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "Secret.byte_len",
+     "line": 56,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Secret.expose",
+   "kind": "method",
+   "signature": "expose(self: &Secret) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "Secret.expose",
+     "line": 47,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Secret.from_bytes",
+   "kind": "method",
+   "signature": "from_bytes(b: Bytes) -> Secret",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "Secret.from_bytes",
+     "line": 32,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Sha256.finalize",
+   "kind": "method",
+   "signature": "finalize(self: &mut Sha256) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "Sha256.finalize",
+     "line": 136,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Sha256.new",
+   "kind": "method",
+   "signature": "new() -> Sha256",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "Sha256.new",
+     "line": 95,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Sha256.update",
+   "kind": "method",
+   "signature": "update(self: &mut Sha256, data: &Bytes)",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "Sha256.update",
+     "line": 116,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Sha384.finalize",
+   "kind": "method",
+   "signature": "finalize(self: &mut Sha384) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "Sha384.finalize",
+     "line": 760,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Sha384.new",
+   "kind": "method",
+   "signature": "new() -> Sha384",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "Sha384.new",
+     "line": 720,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Sha384.update",
+   "kind": "method",
+   "signature": "update(self: &mut Sha384, data: &Bytes)",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "Sha384.update",
+     "line": 740,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Shared.get",
+   "kind": "method",
+   "signature": "get(self: &Shared<Cell<T>>) -> T",
+   "effects": "state",
+   "embedded": []
+  },
+  {
+   "name": "Shared.new",
+   "kind": "method",
+   "signature": "new(value: T) -> Shared<T>",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "Shared.set",
+   "kind": "method",
+   "signature": "set(self: &Shared<Cell<T>>, value: T)",
+   "effects": "state",
+   "embedded": []
+  },
+  {
+   "name": "ShutdownSignal.wait",
+   "kind": "method",
+   "signature": "wait(self: &ShutdownSignal) -> Result<Unit, NetError>",
+   "effects": "net.server, task.suspend",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "ShutdownSignal.wait",
+     "line": 51,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "String.as_bytes",
+   "kind": "method",
+   "signature": "as_bytes(self: &String) -> Bytes",
+   "effects": "none",
+   "embedded": []
+  },
+  {
+   "name": "String.byte_len",
+   "kind": "method",
+   "signature": "byte_len(self: &String) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string",
+     "kind": "fn",
+     "name": "byte_len",
+     "line": 294,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "String.char_count",
+   "kind": "method",
+   "signature": "char_count(self: &String) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string",
+     "kind": "fn",
+     "name": "char_count",
+     "line": 284,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "String.is_empty",
+   "kind": "method",
+   "signature": "is_empty(self: &String) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string",
+     "kind": "fn",
+     "name": "is_empty",
+     "line": 304,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "String.lines",
+   "kind": "method",
+   "signature": "lines(self: &String) -> List<String>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string",
+     "kind": "fn",
+     "name": "lines",
+     "line": 528,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "String.parse_int",
+   "kind": "method",
+   "signature": "parse_int(self: &String) -> Result<Int, ParseError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string",
+     "kind": "fn",
+     "name": "parse_int",
+     "line": 415,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "String.trim",
+   "kind": "method",
+   "signature": "trim(self: &String) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string",
+     "kind": "fn",
+     "name": "trim",
+     "line": 349,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "TcpClient.read",
+   "kind": "method",
+   "signature": "read(self: &mut TcpClient, max: Int) -> Result<Bytes, NetError>",
+   "effects": "net.client, task.suspend",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "TcpClient.read",
+     "line": 1107,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "TcpClient.write_all",
+   "kind": "method",
+   "signature": "write_all(self: &mut TcpClient, data: &Bytes) -> Result<Unit, NetError>",
+   "effects": "net.client, task.suspend",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "TcpClient.write_all",
+     "line": 1130,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "TcpListener.accept",
+   "kind": "method",
+   "signature": "accept(self: &TcpListener) -> Result<TcpStream, NetError>",
+   "effects": "net.server, task.suspend",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "TcpListener.accept",
+     "line": 638,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "TcpListener.local_port",
+   "kind": "method",
+   "signature": "local_port(self: &TcpListener) -> Int",
+   "effects": "net.server",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "TcpListener.local_port",
+     "line": 629,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "TcpStream.local_addr",
+   "kind": "method",
+   "signature": "local_addr(self: &TcpStream) -> Result<(String, Int), NetError>",
+   "effects": "net.server",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "TcpStream.local_addr",
+     "line": 940,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "TcpStream.peer_addr",
+   "kind": "method",
+   "signature": "peer_addr(self: &TcpStream) -> Result<(String, Int), NetError>",
+   "effects": "net.server",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "TcpStream.peer_addr",
+     "line": 931,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "TcpStream.read",
+   "kind": "method",
+   "signature": "read(self: &TcpStream, max: Int) -> Result<Bytes, NetError>",
+   "effects": "net.server, task.suspend",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "TcpStream.read",
+     "line": 868,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "TcpStream.shutdown",
+   "kind": "method",
+   "signature": "shutdown(self: &TcpStream) -> Result<Unit, NetError>",
+   "effects": "net.server",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "TcpStream.shutdown",
+     "line": 917,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "TcpStream.write_all",
+   "kind": "method",
+   "signature": "write_all(self: &TcpStream, data: &Bytes) -> Result<Unit, NetError>",
+   "effects": "net.server, task.suspend",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "TcpStream.write_all",
+     "line": 891,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "UdpClient.local_port",
+   "kind": "method",
+   "signature": "local_port(self: &UdpClient) -> Int",
+   "effects": "net.client",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "UdpClient.local_port",
+     "line": 1519,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "UdpClient.recv_from",
+   "kind": "method",
+   "signature": "recv_from(self: &mut UdpClient, max: Int) -> Result<(Bytes, String, Int), UdpReceiveError>",
+   "effects": "net.client, task.suspend",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "UdpClient.recv_from",
+     "line": 1557,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "UdpClient.send_to",
+   "kind": "method",
+   "signature": "send_to(self: &mut UdpClient, data: &Bytes, host: &String, port: Int) -> Result<Unit, NetError>",
+   "effects": "net.client, task.suspend",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "UdpClient.send_to",
+     "line": 1528,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "UdpSocket.local_port",
+   "kind": "method",
+   "signature": "local_port(self: &UdpSocket) -> Int",
+   "effects": "net.server",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "UdpSocket.local_port",
+     "line": 1383,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "UdpSocket.recv_from",
+   "kind": "method",
+   "signature": "recv_from(self: &mut UdpSocket, max: Int) -> Result<(Bytes, String, Int), UdpReceiveError>",
+   "effects": "net.server, task.suspend",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "UdpSocket.recv_from",
+     "line": 1421,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "UdpSocket.send_to",
+   "kind": "method",
+   "signature": "send_to(self: &mut UdpSocket, data: &Bytes, host: &String, port: Int) -> Result<Unit, NetError>",
+   "effects": "net.server, task.suspend",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "method",
+     "name": "UdpSocket.send_to",
+     "line": 1392,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "X25519Error.is_all_zero_shared_secret",
+   "kind": "method",
+   "signature": "is_all_zero_shared_secret(self: &X25519Error) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "X25519Error.is_all_zero_shared_secret",
+     "line": 2291,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "X25519Error.is_invalid_key_length",
+   "kind": "method",
+   "signature": "is_invalid_key_length(self: &X25519Error) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "X25519Error.is_invalid_key_length",
+     "line": 2282,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "X25519PrivateKey.from_secret",
+   "kind": "method",
+   "signature": "from_secret(key: Secret) -> Result<X25519PrivateKey, X25519Error>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "X25519PrivateKey.from_secret",
+     "line": 2302,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "X25519PublicKey.as_bytes",
+   "kind": "method",
+   "signature": "as_bytes(self: &X25519PublicKey) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "X25519PublicKey.as_bytes",
+     "line": 2328,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "X25519PublicKey.from_bytes",
+   "kind": "method",
+   "signature": "from_bytes(bytes: Bytes) -> Result<X25519PublicKey, X25519Error>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "method",
+     "name": "X25519PublicKey.from_bytes",
+     "line": 2316,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "clock.monotonic_nanos",
+   "kind": "ns",
+   "signature": "monotonic_nanos() -> Option<Int>",
+   "effects": "clock",
+   "embedded": [
+    {
+     "module": "std.os.clock",
+     "kind": "fn",
+     "name": "monotonic_nanos",
+     "line": 49,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "clock.monotonic_resolution_nanos",
+   "kind": "ns",
+   "signature": "monotonic_resolution_nanos() -> Option<Int>",
+   "effects": "clock",
+   "embedded": [
+    {
+     "module": "std.os.clock",
+     "kind": "fn",
+     "name": "monotonic_resolution_nanos",
+     "line": 127,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "clock.realtime_resolution_nanos",
+   "kind": "ns",
+   "signature": "realtime_resolution_nanos() -> Option<Int>",
+   "effects": "clock",
+   "embedded": [
+    {
+     "module": "std.os.clock",
+     "kind": "fn",
+     "name": "realtime_resolution_nanos",
+     "line": 118,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "clock.slew_realtime",
+   "kind": "ns",
+   "signature": "slew_realtime(rate_ppb: Int) -> Result<ClockSlewStatus, ClockAdjustError>",
+   "effects": "clock_adjust",
+   "embedded": [
+    {
+     "module": "std.os.clock",
+     "kind": "fn",
+     "name": "slew_realtime",
+     "line": 198,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "clock.step_realtime",
+   "kind": "ns",
+   "signature": "step_realtime(unix_sec: Int, nsec: Int) -> Result<Unit, ClockAdjustError>",
+   "effects": "clock_adjust",
+   "embedded": [
+    {
+     "module": "std.os.clock",
+     "kind": "fn",
+     "name": "step_realtime",
+     "line": 177,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "clock.unix_nanos",
+   "kind": "ns",
+   "signature": "unix_nanos() -> Option<Int>",
+   "effects": "clock",
+   "embedded": [
+    {
+     "module": "std.os.clock",
+     "kind": "fn",
+     "name": "unix_nanos",
+     "line": 109,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "clock.unix_seconds",
+   "kind": "ns",
+   "signature": "unix_seconds() -> Option<Int>",
+   "effects": "clock",
+   "embedded": [
+    {
+     "module": "std.os.clock",
+     "kind": "fn",
+     "name": "unix_seconds",
+     "line": 28,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "console.err",
+   "kind": "ns",
+   "signature": "err(message: &String)",
+   "effects": "console",
+   "embedded": [
+    {
+     "module": "std.os.console",
+     "kind": "fn",
+     "name": "err",
+     "line": 56,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "console.log",
+   "kind": "ns",
+   "signature": "log<T: Displayable>(x: &T)",
+   "effects": "console",
+   "embedded": [
+    {
+     "module": "std.os.console",
+     "kind": "fn",
+     "name": "log",
+     "line": 42,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "console.read_line",
+   "kind": "ns",
+   "signature": "read_line() -> Option<String>",
+   "effects": "console",
+   "embedded": [
+    {
+     "module": "std.os.console",
+     "kind": "fn",
+     "name": "read_line",
+     "line": 101,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "env.args",
+   "kind": "ns",
+   "signature": "args() -> List<String>",
+   "effects": "env",
+   "embedded": []
+  },
+  {
+   "name": "env.get",
+   "kind": "ns",
+   "signature": "get(name: &String) -> Option<String>",
+   "effects": "env",
+   "embedded": [
+    {
+     "module": "std.os.env",
+     "kind": "fn",
+     "name": "get",
+     "line": 79,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "fs.create_dir",
+   "kind": "ns",
+   "signature": "create_dir(p: &Path) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "fn",
+     "name": "create_dir",
+     "line": 2041,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "fs.create_dir_all",
+   "kind": "ns",
+   "signature": "create_dir_all(p: &Path) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "fn",
+     "name": "create_dir_all",
+     "line": 2065,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "fs.open_dir",
+   "kind": "ns",
+   "signature": "open_dir(p: &Path) -> Result<Dir, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "fn",
+     "name": "open_dir",
+     "line": 2032,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "fs.open_options",
+   "kind": "ns",
+   "signature": "open_options() -> OpenOptions",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "fn",
+     "name": "open_options",
+     "line": 1331,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "fs.read",
+   "kind": "ns",
+   "signature": "read(p: &Path) -> Result<String, IoError>",
+   "effects": "fs.read",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "fn",
+     "name": "read",
+     "line": 64,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "fs.read_bytes",
+   "kind": "ns",
+   "signature": "read_bytes(p: &Path, max: Int) -> Result<Bytes, BinaryIoError>",
+   "effects": "fs.read",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "fn",
+     "name": "read_bytes",
+     "line": 236,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "fs.remove_dir",
+   "kind": "ns",
+   "signature": "remove_dir(p: &Path) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "fn",
+     "name": "remove_dir",
+     "line": 2153,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "fs.remove_file",
+   "kind": "ns",
+   "signature": "remove_file(p: &Path) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "fn",
+     "name": "remove_file",
+     "line": 2208,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "fs.rename",
+   "kind": "ns",
+   "signature": "rename(from: &Path, to: &Path) -> Result<Unit, IoError>",
+   "effects": "fs",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "fn",
+     "name": "rename",
+     "line": 2177,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "fs.write",
+   "kind": "ns",
+   "signature": "write(p: &Path, s: &String) -> Result<Unit, IoError>",
+   "effects": "fs.write",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "fn",
+     "name": "write",
+     "line": 117,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "fs.write_bytes",
+   "kind": "ns",
+   "signature": "write_bytes(p: &Path, data: &Bytes, max: Int) -> Result<Unit, BinaryIoError>",
+   "effects": "fs.write",
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "fn",
+     "name": "write_bytes",
+     "line": 306,
+     "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "http.abort_conn",
+   "kind": "ns",
+   "signature": "abort_conn(c: HttpConn, limits: &HttpLimits) -> Unit",
+   "effects": "net.server, clock, task.spawn, task.suspend, task.share",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "fn",
+     "name": "abort_conn",
+     "line": 1757,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "http.conn",
+   "kind": "ns",
+   "signature": "conn(s: TcpStream) -> HttpConn",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "fn",
+     "name": "conn",
+     "line": 1275,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "http.default_limits",
+   "kind": "ns",
+   "signature": "default_limits() -> HttpLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "fn",
+     "name": "default_limits",
+     "line": 141,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "http.parser",
+   "kind": "ns",
+   "signature": "parser(limits: &HttpLimits) -> HttpParser",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "fn",
+     "name": "parser",
+     "line": 150,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "http.serve_conn",
+   "kind": "ns",
+   "signature": "serve_conn(c: &HttpConn, limits: &HttpLimits, h: fn(&HttpRequest) -> HttpResponse) -> Unit",
+   "effects": "net.server, clock, task.spawn, task.suspend, task.share, of(h)",
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "fn",
+     "name": "serve_conn",
+     "line": 1641,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "json.parse",
+   "kind": "ns",
+   "signature": "parse(data: &Bytes) -> Result<JsonValue, Int>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.json",
+     "kind": "fn",
+     "name": "parse",
+     "line": 606,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "json.stringify",
+   "kind": "ns",
+   "signature": "stringify(value: &JsonValue) -> Result<Bytes, Int>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.json",
+     "kind": "fn",
+     "name": "stringify",
+     "line": 903,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "net.connect",
+   "kind": "ns",
+   "signature": "connect(host: &String, port: Int) -> Result<TcpClient, NetError>",
+   "effects": "net.client, task.suspend",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "fn",
+     "name": "connect",
+     "line": 1040,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "net.listen",
+   "kind": "ns",
+   "signature": "listen(host: &String, port: Int, backlog: Int) -> Result<TcpListener, NetError>",
+   "effects": "net.server",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "fn",
+     "name": "listen",
+     "line": 448,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "net.shutdown_signal",
+   "kind": "ns",
+   "signature": "shutdown_signal() -> Result<ShutdownSignal, NetError>",
+   "effects": "net.server",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "fn",
+     "name": "shutdown_signal",
+     "line": 35,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "net.udp_bind",
+   "kind": "ns",
+   "signature": "udp_bind(host: &String, port: Int) -> Result<UdpSocket, NetError>",
+   "effects": "net.server",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "fn",
+     "name": "udp_bind",
+     "line": 1264,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "net.udp_open",
+   "kind": "ns",
+   "signature": "udp_open() -> Result<UdpClient, NetError>",
+   "effects": "net.client",
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "fn",
+     "name": "udp_open",
+     "line": 1290,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "pg.config",
+   "kind": "ns",
+   "signature": "config(host: String, port: Int, user: String, database: String, password: Secret) -> Result<PgConfig, PgError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "fn",
+     "name": "config",
+     "line": 857,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "pg.connect",
+   "kind": "ns",
+   "signature": "connect(config: PgConfig, limits: &PgConnectLimits) -> Result<PgConn, PgError>",
+   "effects": "net.client, random, clock, task.spawn, task.suspend",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "fn",
+     "name": "connect",
+     "line": 899,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "pg.default_connect_limits",
+   "kind": "ns",
+   "signature": "default_connect_limits() -> PgConnectLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "fn",
+     "name": "default_connect_limits",
+     "line": 878,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "pg.default_pool_limits",
+   "kind": "ns",
+   "signature": "default_pool_limits() -> PgPoolLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "fn",
+     "name": "default_pool_limits",
+     "line": 1337,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "pg.default_query_limits",
+   "kind": "ns",
+   "signature": "default_query_limits() -> PgQueryLimits",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "fn",
+     "name": "default_query_limits",
+     "line": 1064,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "pg.param",
+   "kind": "ns",
+   "signature": "param(oid: Int, value: Option<PgValue>) -> Result<PgParam, PgError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "fn",
+     "name": "param",
+     "line": 111,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "pg.pool",
+   "kind": "ns",
+   "signature": "pool(config: PgConfig, limits: &PgPoolLimits) -> Result<PgPool, PgError>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "fn",
+     "name": "pool",
+     "line": 1375,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "process.exit",
+   "kind": "ns",
+   "signature": "exit(code: Int) -> Unit",
+   "effects": "process",
+   "embedded": []
+  },
+  {
+   "name": "process.run",
+   "kind": "ns",
+   "signature": "run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<ProcessOutput, ProcessError>",
+   "effects": "process",
+   "embedded": [
+    {
+     "module": "std.os.process",
+     "kind": "fn",
+     "name": "run",
+     "line": 950,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "random.bytes",
+   "kind": "ns",
+   "signature": "bytes(len: Int) -> Option<Bytes>",
+   "effects": "random",
+   "embedded": [
+    {
+     "module": "std.os.random",
+     "kind": "fn",
+     "name": "bytes",
+     "line": 7,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.app_error_response",
+   "kind": "ns",
+   "signature": "app_error_response(e: AppError) -> HttpResponse",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "app_error_response",
+     "line": 673,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.error_response",
+   "kind": "ns",
+   "signature": "error_response(status: Int) -> HttpResponse",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "error_response",
+     "line": 235,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.json_find",
+   "kind": "ns",
+   "signature": "json_find(fields: &List<JsonField>, name: &String) -> Option<Int>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "json_find",
+     "line": 714,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.json_input",
+   "kind": "ns",
+   "signature": "json_input(req: &AppRequest, limit: Int) -> Result<JsonValue, HttpResponse>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "json_input",
+     "line": 688,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.json_int_ok",
+   "kind": "ns",
+   "signature": "json_int_ok(value: Int) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "json_int_ok",
+     "line": 739,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.json_int_text",
+   "kind": "ns",
+   "signature": "json_int_text(value: Int) -> Option<Bytes>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "json_int_text",
+     "line": 748,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.json_output",
+   "kind": "ns",
+   "signature": "json_output(body: Bytes) -> HttpResponse",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "json_output",
+     "line": 705,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.json_quote",
+   "kind": "ns",
+   "signature": "json_quote(text: &String) -> Bytes",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "json_quote",
+     "line": 763,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.load_bearer_config",
+   "kind": "ns",
+   "signature": "load_bearer_config() -> Result<BearerConfig, ConfigError>",
+   "effects": "env",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "load_bearer_config",
+     "line": 1807,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.load_config",
+   "kind": "ns",
+   "signature": "load_config() -> Result<AppConfig, ConfigError>",
+   "effects": "env",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "load_config",
+     "line": 53,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.serve",
+   "kind": "ns",
+   "signature": "serve(router: Router, port: Int) -> Result<Unit, ServerError>",
+   "effects": "clock, console, env, fs, net.server, task.spawn, task.suspend",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "serve",
+     "line": 540,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.unit",
+   "kind": "ns",
+   "signature": "unit() -> Unit",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "unit",
+     "line": 731,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.validate",
+   "kind": "ns",
+   "signature": "validate<T>(value: Option<T>) -> Result<T, HttpResponse>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "validate",
+     "line": 650,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "web.verify_bearer",
+   "kind": "ns",
+   "signature": "verify_bearer(key: &Secret, audience: &String, token: &Bytes, now: Int) -> Result<AuthIdentity, String>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "fn",
+     "name": "verify_bearer",
+     "line": 2032,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Addr",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": []
+  },
+  {
+   "name": "AeadError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "enum",
+     "name": "AeadError",
+     "line": 1207,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Aes128GcmKey",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "Aes128GcmKey",
+     "line": 1215,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Aes256GcmKey",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "Aes256GcmKey",
+     "line": 1697,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AfterHook",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "struct",
+     "name": "AfterHook",
+     "line": 295,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppConfig",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "struct",
+     "name": "AppConfig",
+     "line": 11,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "enum",
+     "name": "AppError",
+     "line": 660,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppLimits",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "struct",
+     "name": "AppLimits",
+     "line": 18,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AppRequest",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "struct",
+     "name": "AppRequest",
+     "line": 324,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Atomic",
+   "kind": "type",
+   "type_params": 1,
+   "embedded": []
+  },
+  {
+   "name": "AuthIdentity",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "struct",
+     "name": "AuthIdentity",
+     "line": 308,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AuthPolicy",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "enum",
+     "name": "AuthPolicy",
+     "line": 303,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "AuthVerifier",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "struct",
+     "name": "AuthVerifier",
+     "line": 299,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "BearerConfig",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "struct",
+     "name": "BearerConfig",
+     "line": 1802,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "BeforeHook",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "struct",
+     "name": "BeforeHook",
+     "line": 291,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "BinaryIoError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": []
+  },
+  {
+   "name": "Bytes",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": []
+  },
+  {
+   "name": "Capacity",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": []
+  },
+  {
+   "name": "CapacityPermit",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": []
+  },
+  {
+   "name": "Cell",
+   "kind": "type",
+   "type_params": 1,
+   "embedded": []
+  },
+  {
+   "name": "ChaCha20Poly1305Key",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "ChaCha20Poly1305Key",
+     "line": 1795,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ClockAdjustError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.clock",
+     "kind": "enum",
+     "name": "ClockAdjustError",
+     "line": 136,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ClockSlewStatus",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.clock",
+     "kind": "struct",
+     "name": "ClockSlewStatus",
+     "line": 144,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ConfigError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "struct",
+     "name": "ConfigError",
+     "line": 24,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Dir",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "struct",
+     "name": "Dir",
+     "line": 1373,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "DirEntry",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "struct",
+     "name": "DirEntry",
+     "line": 977,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdhP256Error",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "enum",
+     "name": "EcdhP256Error",
+     "line": 4798,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdhP256PrivateKey",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "EcdhP256PrivateKey",
+     "line": 4803,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdhP256PublicKey",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "EcdhP256PublicKey",
+     "line": 4807,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdsaP256Error",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "enum",
+     "name": "EcdsaP256Error",
+     "line": 4168,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdsaP256PrivateKey",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "EcdsaP256PrivateKey",
+     "line": 4175,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdsaP256PublicKey",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "EcdsaP256PublicKey",
+     "line": 4179,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EcdsaP256Signature",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "EcdsaP256Signature",
+     "line": 4183,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "EnvPair",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.process",
+     "kind": "struct",
+     "name": "EnvPair",
+     "line": 35,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "File",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "struct",
+     "name": "File",
+     "line": 561,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HkdfSha256Prk",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "HkdfSha256Prk",
+     "line": 601,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HkdfSha384Prk",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "HkdfSha384Prk",
+     "line": 1094,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpConn",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "struct",
+     "name": "HttpConn",
+     "line": 61,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "enum",
+     "name": "HttpError",
+     "line": 87,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpHeader",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "struct",
+     "name": "HttpHeader",
+     "line": 39,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpLimits",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.http.limits",
+     "kind": "struct",
+     "name": "HttpLimits",
+     "line": 17,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpParser",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "struct",
+     "name": "HttpParser",
+     "line": 106,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpProgress",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "enum",
+     "name": "HttpProgress",
+     "line": 98,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequest",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "struct",
+     "name": "HttpRequest",
+     "line": 52,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpRequestHead",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "struct",
+     "name": "HttpRequestHead",
+     "line": 44,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "HttpResponse",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.http",
+     "kind": "struct",
+     "name": "HttpResponse",
+     "line": 81,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "IoError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": []
+  },
+  {
+   "name": "JsonField",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.json",
+     "kind": "struct",
+     "name": "JsonField",
+     "line": 21,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "JsonNode",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.json",
+     "kind": "enum",
+     "name": "JsonNode",
+     "line": 11,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "JsonValue",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.json",
+     "kind": "struct",
+     "name": "JsonValue",
+     "line": 26,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "List",
+   "kind": "type",
+   "type_params": 1,
+   "embedded": []
+  },
+  {
+   "name": "Lock",
+   "kind": "type",
+   "type_params": 1,
+   "embedded": []
+  },
+  {
+   "name": "LockBroken",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": []
+  },
+  {
+   "name": "LockGuard",
+   "kind": "type",
+   "type_params": 1,
+   "embedded": []
+  },
+  {
+   "name": "NetError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "enum",
+     "name": "NetError",
+     "line": 81,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Nonce96",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "Nonce96",
+     "line": 1219,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "OpenOptions",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.fs",
+     "kind": "struct",
+     "name": "OpenOptions",
+     "line": 1022,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ParseError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": []
+  },
+  {
+   "name": "Path",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": []
+  },
+  {
+   "name": "PgColumn",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "struct",
+     "name": "PgColumn",
+     "line": 45,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgConfig",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "struct",
+     "name": "PgConfig",
+     "line": 845,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgConn",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "struct",
+     "name": "PgConn",
+     "line": 840,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgConnectLimits",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "struct",
+     "name": "PgConnectLimits",
+     "line": 853,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "enum",
+     "name": "PgError",
+     "line": 19,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgLease",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "struct",
+     "name": "PgLease",
+     "line": 1332,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgParam",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "struct",
+     "name": "PgParam",
+     "line": 40,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgPool",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "struct",
+     "name": "PgPool",
+     "line": 1321,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgPoolLimits",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "struct",
+     "name": "PgPoolLimits",
+     "line": 1312,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgQueryLimits",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "struct",
+     "name": "PgQueryLimits",
+     "line": 1058,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgResult",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "struct",
+     "name": "PgResult",
+     "line": 1051,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "PgValue",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.pg",
+     "kind": "enum",
+     "name": "PgValue",
+     "line": 33,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ProcessError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.process",
+     "kind": "enum",
+     "name": "ProcessError",
+     "line": 25,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "ProcessOutput",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.process",
+     "kind": "struct",
+     "name": "ProcessOutput",
+     "line": 47,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Receiver",
+   "kind": "type",
+   "type_params": 1,
+   "embedded": []
+  },
+  {
+   "name": "RootGroup",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": []
+  },
+  {
+   "name": "RootSlot",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": []
+  },
+  {
+   "name": "RouteHandler",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "struct",
+     "name": "RouteHandler",
+     "line": 287,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Router",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "struct",
+     "name": "Router",
+     "line": 347,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "RunOptions",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.process",
+     "kind": "struct",
+     "name": "RunOptions",
+     "line": 40,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Scope",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": []
+  },
+  {
+   "name": "Secret",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "Secret",
+     "line": 26,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Sender",
+   "kind": "type",
+   "type_params": 1,
+   "embedded": []
+  },
+  {
+   "name": "ServerError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.web",
+     "kind": "enum",
+     "name": "ServerError",
+     "line": 667,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Sha256",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "Sha256",
+     "line": 87,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Sha384",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "Sha384",
+     "line": 712,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Shared",
+   "kind": "type",
+   "type_params": 1,
+   "embedded": []
+  },
+  {
+   "name": "ShutdownSignal",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "struct",
+     "name": "ShutdownSignal",
+     "line": 31,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "SyncShared",
+   "kind": "type",
+   "type_params": 1,
+   "embedded": []
+  },
+  {
+   "name": "TaskHandle",
+   "kind": "type",
+   "type_params": 1,
+   "embedded": []
+  },
+  {
+   "name": "TcpClient",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "struct",
+     "name": "TcpClient",
+     "line": 77,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "TcpListener",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "struct",
+     "name": "TcpListener",
+     "line": 68,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "TcpStream",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "struct",
+     "name": "TcpStream",
+     "line": 72,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "UdpClient",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "struct",
+     "name": "UdpClient",
+     "line": 1179,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "UdpReceiveError",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "enum",
+     "name": "UdpReceiveError",
+     "line": 1183,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "UdpSocket",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.os.net",
+     "kind": "struct",
+     "name": "UdpSocket",
+     "line": 1174,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "X25519Error",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "X25519Error",
+     "line": 2277,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "X25519PrivateKey",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "X25519PrivateKey",
+     "line": 2269,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "X25519PublicKey",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.crypto",
+     "kind": "struct",
+     "name": "X25519PublicKey",
+     "line": 2273,
+     "internal_types": false
+    }
+   ]
+  }
  ]
 }

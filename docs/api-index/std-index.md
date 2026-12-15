@@ -6,7 +6,475 @@
 
 公開の項目数: 552
 
-## モジュール一覧
+## 利用側が書く名前（459 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
+
+利用側が書く型・効果で引く表。`実装` は対応する埋め込み実装の有無（`Addr` は実装が内部表現だけ、`-` は処理系の内蔵）。
+
+| 名前 | シグネチャ | 効果 | 実装 |
+|---|---|---|---|
+| `aes128_gcm_open` | `aes128_gcm_open(key: &Aes128GcmKey, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>` | none | あり |
+| `aes128_gcm_seal` | `aes128_gcm_seal(key: &Aes128GcmKey, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>` | none | あり |
+| `aes256_gcm_open` | `aes256_gcm_open(key: &Aes256GcmKey, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>` | none | あり |
+| `aes256_gcm_seal` | `aes256_gcm_seal(key: &Aes256GcmKey, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>` | none | あり |
+| `chacha20_poly1305_open` | `chacha20_poly1305_open(key: &ChaCha20Poly1305Key, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>` | none | あり |
+| `chacha20_poly1305_seal` | `chacha20_poly1305_seal(key: &ChaCha20Poly1305Key, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>` | none | あり |
+| `ct_eq` | `ct_eq(a: &Bytes, b: &Bytes) -> Bool` | none | - |
+| `ecdh_p256_public_key` | `ecdh_p256_public_key(private: &EcdhP256PrivateKey) -> EcdhP256PublicKey` | none | あり |
+| `ecdh_p256_shared_secret` | `ecdh_p256_shared_secret(private: &EcdhP256PrivateKey, peer: &EcdhP256PublicKey) -> Secret` | none | あり |
+| `ecdsa_p256_public_key` | `ecdsa_p256_public_key(private: &EcdsaP256PrivateKey) -> EcdsaP256PublicKey` | none | あり |
+| `ecdsa_p256_sign` | `ecdsa_p256_sign(private: &EcdsaP256PrivateKey, message: &Bytes) -> Result<EcdsaP256Signature, EcdsaP256Error>` | none | あり |
+| `ecdsa_p256_verify` | `ecdsa_p256_verify(public: &EcdsaP256PublicKey, message: &Bytes, signature: &EcdsaP256Signature) -> Bool` | none | あり |
+| `hkdf_expand_sha256` | `hkdf_expand_sha256(prk: &HkdfSha256Prk, info: &Bytes, out_len: Int) -> Secret` | none | あり |
+| `hkdf_expand_sha384` | `hkdf_expand_sha384(prk: &HkdfSha384Prk, info: &Bytes, out_len: Int) -> Secret` | none | あり |
+| `hkdf_extract_sha256` | `hkdf_extract_sha256(salt: Option<Secret>, ikm: &Secret) -> HkdfSha256Prk` | none | あり |
+| `hkdf_extract_sha384` | `hkdf_extract_sha384(salt: Option<Secret>, ikm: &Secret) -> HkdfSha384Prk` | none | あり |
+| `hmac_sha256` | `hmac_sha256(key: &Secret, message: &Bytes) -> Secret` | none | あり |
+| `pbkdf2_sha256` | `pbkdf2_sha256(password: &Secret, salt: &Bytes, iterations: Int, dk_len: Int) -> Secret` | task.suspend | あり |
+| `sha256` | `sha256(data: &Bytes) -> Bytes` | none | あり |
+| `sha384` | `sha384(data: &Bytes) -> Bytes` | none | あり |
+| `to_float` | `to_float(n: Int) -> Float` | none | - |
+| `to_int` | `to_int(x: Float) -> Option<Int>` | none | - |
+| `verify_hmac_sha256` | `verify_hmac_sha256(key: &Secret, message: &Bytes, expected: &Bytes) -> Bool` | none | あり |
+| `x25519_public_key` | `x25519_public_key(private: &X25519PrivateKey) -> X25519PublicKey` | none | あり |
+| `x25519_shared_secret` | `x25519_shared_secret(private: &X25519PrivateKey, peer: &X25519PublicKey) -> Result<Secret, X25519Error>` | none | あり |
+| `Aes128GcmKey.from_secret` | `from_secret(key: Secret) -> Result<Aes128GcmKey, AeadError>` | none | あり |
+| `Aes256GcmKey.from_secret` | `from_secret(key: Secret) -> Result<Aes256GcmKey, AeadError>` | none | あり |
+| `AppConfig.app_limits` | `app_limits(self: &AppConfig) -> AppLimits` | none | あり |
+| `AppConfig.host` | `host(self: &AppConfig) -> String` | none | あり |
+| `AppConfig.http_limits` | `http_limits(self: &AppConfig) -> HttpLimits` | none | あり |
+| `AppConfig.log_memory_bound` | `log_memory_bound(self: &AppConfig)` | console | あり |
+| `AppConfig.port` | `port(self: &AppConfig) -> Int` | none | あり |
+| `AppLimits.json_max_depth` | `json_max_depth(self: &AppLimits) -> Int` | none | あり |
+| `AppLimits.query_params_max` | `query_params_max(self: &AppLimits) -> Int` | none | あり |
+| `AppLimits.shutdown_grace_ms` | `shutdown_grace_ms(self: &AppLimits) -> Int` | none | あり |
+| `AppRequest.body` | `body(self: &AppRequest) -> Bytes` | none | あり |
+| `AppRequest.header` | `header(self: &AppRequest, name: &String) -> Option<Bytes>` | none | あり |
+| `AppRequest.header_count` | `header_count(self: &AppRequest, name: &String) -> Int` | none | あり |
+| `AppRequest.identity` | `identity(self: &AppRequest) -> Option<AuthIdentity>` | none | あり |
+| `AppRequest.json` | `json(self: &AppRequest) -> Result<JsonValue, HttpResponse>` | none | あり |
+| `AppRequest.json_int` | `json_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>` | none | あり |
+| `AppRequest.json_string` | `json_string(self: &AppRequest, name: &String) -> Result<String, HttpResponse>` | none | あり |
+| `AppRequest.method` | `method(self: &AppRequest) -> String` | none | あり |
+| `AppRequest.param` | `param(self: &AppRequest, name: &String) -> Result<String, HttpResponse>` | none | あり |
+| `AppRequest.param_int` | `param_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>` | none | あり |
+| `AppRequest.path` | `path(self: &AppRequest) -> String` | none | あり |
+| `AppRequest.query` | `query(self: &AppRequest, name: &String) -> Result<String, HttpResponse>` | none | あり |
+| `AppRequest.query_int` | `query_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>` | none | あり |
+| `AuthIdentity.new` | `new(subject: String) -> AuthIdentity` | none | あり |
+| `AuthIdentity.subject` | `subject(self: &AuthIdentity) -> String` | none | あり |
+| `BearerConfig.into_verifier` | `into_verifier(self: BearerConfig) -> Result<AuthVerifier, ConfigError>` | clock | あり |
+| `Bytes.byte_len` | `byte_len(self: &Bytes) -> Int` | none | Addr |
+| `Bytes.concat` | `concat(self: &Bytes, other: &Bytes) -> Bytes` | none | Addr |
+| `Bytes.extend` | `extend(self: &mut Bytes, other: &Bytes)` | none | Addr |
+| `Bytes.from_list` | `from_list(bytes: &List<Int>) -> Result<Bytes, String>` | none | - |
+| `Bytes.get` | `get(self: &Bytes, index: Int) -> Option<Int>` | none | Addr |
+| `Bytes.is_empty` | `is_empty(self: &Bytes) -> Bool` | none | Addr |
+| `Bytes.new` | `new() -> Bytes` | none | - |
+| `Bytes.push` | `push(self: &mut Bytes, byte: Int)` | none | Addr |
+| `Bytes.push_u16_be` | `push_u16_be(self: &mut Bytes, value: Int)` | none | Addr |
+| `Bytes.push_u32_be` | `push_u32_be(self: &mut Bytes, value: Int)` | none | Addr |
+| `Bytes.push_u32_le` | `push_u32_le(self: &mut Bytes, value: Int)` | none | Addr |
+| `Bytes.push_u64_be` | `push_u64_be(self: &mut Bytes, value: Int)` | none | Addr |
+| `Bytes.read_u32_be` | `read_u32_be(self: &Bytes, offset: Int) -> Option<Int>` | none | Addr |
+| `Bytes.set` | `set(self: &mut Bytes, index: Int, byte: Int) -> Result<Unit, String>` | none | Addr |
+| `Bytes.slice` | `slice(self: &Bytes, start: Int, end: Int) -> Result<Bytes, String>` | none | Addr |
+| `Bytes.to_string_utf8` | `to_string_utf8(self: &Bytes) -> Result<String, String>` | none | - |
+| `Bytes.with_capacity` | `with_capacity(capacity: Int) -> Bytes` | none | - |
+| `Cell.new` | `new(value: T) -> Cell<T>` | none | - |
+| `ChaCha20Poly1305Key.from_secret` | `from_secret(key: Secret) -> Result<ChaCha20Poly1305Key, AeadError>` | none | あり |
+| `ConfigError.kind` | `kind(self: &ConfigError) -> String` | none | あり |
+| `ConfigError.name` | `name(self: &ConfigError) -> String` | none | あり |
+| `Dir.close` | `close(self: Dir) -> Result<Unit, IoError>` | fs | あり |
+| `Dir.create_file` | `create_file(self: &Dir, subpath: &Path) -> Result<File, IoError>` | fs | あり |
+| `Dir.file_mode` | `file_mode(self: &Dir, subpath: &Path) -> Result<Int, IoError>` | fs | あり |
+| `Dir.open` | `open(p: &Path) -> Result<Dir, IoError>` | fs | あり |
+| `Dir.open_file` | `open_file(self: &Dir, subpath: &Path, options: &OpenOptions) -> Result<File, IoError>` | fs | あり |
+| `Dir.read_entries` | `read_entries(self: &Dir, max_entries: Int) -> Result<List<DirEntry>, IoError>` | fs | あり |
+| `Dir.read_link` | `read_link(self: &Dir, subpath: &Path, max_len: Int) -> Result<Bytes, IoError>` | fs | あり |
+| `Dir.remove_file` | `remove_file(self: &Dir, subpath: &Path) -> Result<Unit, IoError>` | fs | あり |
+| `Dir.set_file_mode` | `set_file_mode(self: &Dir, subpath: &Path, mode: Int) -> Result<Unit, IoError>` | fs | あり |
+| `Dir.sync` | `sync(self: &Dir) -> Result<Unit, IoError>` | fs | あり |
+| `DirEntry.is_dir` | `is_dir(self: &DirEntry) -> Bool` | none | あり |
+| `DirEntry.is_file` | `is_file(self: &DirEntry) -> Bool` | none | あり |
+| `DirEntry.is_symlink` | `is_symlink(self: &DirEntry) -> Bool` | none | あり |
+| `DirEntry.name` | `name(self: &DirEntry) -> String` | none | あり |
+| `EcdhP256PrivateKey.from_secret` | `from_secret(key: Secret) -> Result<EcdhP256PrivateKey, EcdhP256Error>` | none | あり |
+| `EcdhP256PublicKey.from_bytes` | `from_bytes(encoded: &Bytes) -> Result<EcdhP256PublicKey, EcdhP256Error>` | none | あり |
+| `EcdhP256PublicKey.to_bytes` | `to_bytes(self: &EcdhP256PublicKey) -> Bytes` | none | あり |
+| `EcdsaP256PrivateKey.from_secret` | `from_secret(key: Secret) -> Result<EcdsaP256PrivateKey, EcdsaP256Error>` | none | あり |
+| `EcdsaP256PublicKey.from_bytes` | `from_bytes(encoded: &Bytes) -> Result<EcdsaP256PublicKey, EcdsaP256Error>` | none | あり |
+| `EcdsaP256PublicKey.to_bytes` | `to_bytes(self: &EcdsaP256PublicKey) -> Bytes` | none | あり |
+| `EcdsaP256Signature.from_der` | `from_der(encoded: &Bytes) -> Result<EcdsaP256Signature, EcdsaP256Error>` | none | あり |
+| `EcdsaP256Signature.to_der` | `to_der(self: &EcdsaP256Signature) -> Bytes` | none | あり |
+| `File.byte_len` | `byte_len(self: &File) -> Result<Int, IoError>` | fs | あり |
+| `File.close` | `close(self: File) -> Result<Unit, IoError>` | fs | あり |
+| `File.mode` | `mode(self: &File) -> Result<Int, IoError>` | fs | あり |
+| `File.mtime` | `mtime(self: &File) -> Result<Int, IoError>` | fs | あり |
+| `File.read` | `read(self: &mut File, buf: &mut Bytes) -> Result<Int, IoError>` | fs | あり |
+| `File.read_at` | `read_at(self: &File, buf: &mut Bytes, offset: Int) -> Result<Int, IoError>` | fs | あり |
+| `File.read_exact_at` | `read_exact_at(self: &File, buf: &mut Bytes, offset: Int) -> Result<Unit, IoError>` | fs | あり |
+| `File.set_mode` | `set_mode(self: &File, mode: Int) -> Result<Unit, IoError>` | fs | あり |
+| `File.sync_all` | `sync_all(self: &File) -> Result<Unit, IoError>` | fs | あり |
+| `File.sync_data` | `sync_data(self: &File) -> Result<Unit, IoError>` | fs | あり |
+| `File.try_lock_exclusive` | `try_lock_exclusive(self: &File) -> Result<Bool, IoError>` | fs | あり |
+| `File.try_lock_shared` | `try_lock_shared(self: &File) -> Result<Bool, IoError>` | fs | あり |
+| `File.unlock` | `unlock(self: &File) -> Result<Unit, IoError>` | fs | あり |
+| `File.write` | `write(self: &mut File, buf: &Bytes) -> Result<Int, IoError>` | fs | あり |
+| `File.write_all` | `write_all(self: &mut File, buf: &Bytes) -> Result<Unit, IoError>` | fs | あり |
+| `File.write_all_at` | `write_all_at(self: &File, buf: &Bytes, offset: Int) -> Result<Unit, IoError>` | fs | あり |
+| `File.write_at` | `write_at(self: &File, buf: &Bytes, offset: Int) -> Result<Int, IoError>` | fs | あり |
+| `Float.from_bits` | `from_bits(n: Int) -> Float` | none | - |
+| `Float.to_bits` | `to_bits(x: Float) -> Int` | none | - |
+| `HttpError.status` | `status(self: &HttpError) -> Int` | none | あり |
+| `HttpHeader.name` | `name(self: &HttpHeader) -> String` | none | あり |
+| `HttpHeader.value` | `value(self: &HttpHeader) -> Bytes` | none | あり |
+| `HttpLimits.backlog` | `backlog(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.body` | `body(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.body_ms` | `body_ms(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.chunk_line` | `chunk_line(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.conns` | `conns(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.encoded_body` | `encoded_body(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.handler_ms` | `handler_ms(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.head` | `head(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.head_ms` | `head_ms(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.headers` | `headers(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.idle_ms` | `idle_ms(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.memory_bound` | `memory_bound(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.request_line` | `request_line(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.requests` | `requests(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.response_body` | `response_body(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.send_ms` | `send_ms(self: &HttpLimits) -> Int` | none | あり |
+| `HttpLimits.with_backlog` | `with_backlog(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_body` | `with_body(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_body_ms` | `with_body_ms(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_chunk_line` | `with_chunk_line(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_conns` | `with_conns(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_encoded_body` | `with_encoded_body(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_handler_ms` | `with_handler_ms(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_head` | `with_head(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_head_ms` | `with_head_ms(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_headers` | `with_headers(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_idle_ms` | `with_idle_ms(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_request_line` | `with_request_line(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_requests` | `with_requests(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_response_body` | `with_response_body(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpLimits.with_send_ms` | `with_send_ms(self: HttpLimits, v: Int) -> HttpLimits` | none | あり |
+| `HttpParser.consumed` | `consumed(self: &HttpParser) -> Int` | none | あり |
+| `HttpParser.feed` | `feed(self: &mut HttpParser, data: &Bytes, start: Int) -> Result<HttpProgress, HttpError>` | none | あり |
+| `HttpParser.head` | `head(self: &HttpParser) -> Option<HttpRequestHead>` | none | あり |
+| `HttpParser.held` | `held(self: &HttpParser) -> Int` | none | あり |
+| `HttpParser.in_body` | `in_body(self: &HttpParser) -> Bool` | none | あり |
+| `HttpParser.request_head` | `request_head(self: &HttpParser) -> Option<HttpRequestHead>` | none | あり |
+| `HttpParser.wants_continue` | `wants_continue(self: &HttpParser) -> Bool` | none | あり |
+| `HttpRequest.body` | `body(self: &HttpRequest) -> Bytes` | none | あり |
+| `HttpRequest.body_len` | `body_len(self: &HttpRequest) -> Int` | none | あり |
+| `HttpRequest.head` | `head(self: &HttpRequest) -> HttpRequestHead` | none | あり |
+| `HttpRequest.header` | `header(self: &HttpRequest, name: &String) -> Option<Bytes>` | none | あり |
+| `HttpRequest.headers` | `headers(self: &HttpRequest) -> List<HttpHeader>` | none | あり |
+| `HttpRequest.method` | `method(self: &HttpRequest) -> String` | none | あり |
+| `HttpRequest.path` | `path(self: &HttpRequest) -> Bytes` | none | あり |
+| `HttpRequest.query` | `query(self: &HttpRequest) -> Bytes` | none | あり |
+| `HttpRequest.request_head` | `request_head(self: &HttpRequest) -> HttpRequestHead` | none | あり |
+| `HttpRequest.target` | `target(self: &HttpRequest) -> Bytes` | none | あり |
+| `HttpRequest.version` | `version(self: &HttpRequest) -> Int` | none | あり |
+| `HttpRequestHead.bytes` | `bytes(self: &HttpRequestHead) -> Bytes` | none | あり |
+| `HttpRequestHead.header` | `header(self: &HttpRequestHead, name: &String) -> Option<Bytes>` | none | あり |
+| `HttpRequestHead.headers` | `headers(self: &HttpRequestHead) -> List<HttpHeader>` | none | あり |
+| `HttpRequestHead.method` | `method(self: &HttpRequestHead) -> String` | none | あり |
+| `HttpRequestHead.path` | `path(self: &HttpRequestHead) -> Bytes` | none | あり |
+| `HttpRequestHead.query` | `query(self: &HttpRequestHead) -> Bytes` | none | あり |
+| `HttpRequestHead.target` | `target(self: &HttpRequestHead) -> Bytes` | none | あり |
+| `HttpRequestHead.version` | `version(self: &HttpRequestHead) -> Int` | none | あり |
+| `HttpResponse.body` | `body(self: &HttpResponse) -> Bytes` | none | あり |
+| `HttpResponse.headers` | `headers(self: &HttpResponse) -> List<HttpHeader>` | none | あり |
+| `HttpResponse.new` | `new(status: Int, body: Bytes) -> HttpResponse` | none | あり |
+| `HttpResponse.status` | `status(self: &HttpResponse) -> Int` | none | あり |
+| `HttpResponse.with_header` | `with_header(self: HttpResponse, name: &String, value: &Bytes) -> HttpResponse` | none | あり |
+| `Int.ashr` | `ashr(self: Int, n: Int) -> Int` | none | - |
+| `Int.min_value` | `min_value() -> Int` | none | - |
+| `Int.rotl` | `rotl(self: Int, n: Int, width: Int) -> Int` | none | あり |
+| `Int.rotr` | `rotr(self: Int, n: Int, width: Int) -> Int` | none | あり |
+| `Int.rotr32` | `rotr32(self: Int, n: Int) -> Int` | none | あり |
+| `JsonField.index` | `index(self: &JsonField) -> Int` | none | あり |
+| `JsonField.name` | `name(self: &JsonField) -> String` | none | あり |
+| `JsonField.new` | `new(name: String, index: Int) -> JsonField` | none | あり |
+| `JsonValue.new` | `new(nodes: List<JsonNode>, root: Int) -> JsonValue` | none | あり |
+| `JsonValue.nodes` | `nodes(self: &JsonValue) -> List<JsonNode>` | none | あり |
+| `JsonValue.root` | `root(self: &JsonValue) -> Int` | none | あり |
+| `List.find` | `find(self: &List<T>, pred: fn(&T) -> Bool) -> Option<&T>` | of(pred) | - |
+| `List.get` | `get(self: &List<T>, i: Int) -> Option<&T>` | none | Addr |
+| `List.get_mut` | `get_mut(self: &mut List<T>, i: Int) -> Option<&mut T>` | none | - |
+| `List.is_empty` | `is_empty(self: &List<T>) -> Bool` | none | - |
+| `List.len` | `len(self: &List<T>) -> Int` | none | Addr |
+| `List.map` | `map<U>(self: &List<T>, f: fn(T) -> U) -> List<U>` | of(f) | - |
+| `List.max` | `max(self: &List<T>) -> &T` | none | - |
+| `List.max_by` | `max_by<K: Comparable>(self: &List<T>, key: fn(&T) -> K) -> Option<&T>` | of(key) | - |
+| `List.min` | `min(self: &List<T>) -> &T` | none | - |
+| `List.min_by` | `min_by<K: Comparable>(self: &List<T>, key: fn(&T) -> K) -> Option<&T>` | of(key) | - |
+| `List.new` | `new() -> List<T>` | none | - |
+| `List.push` | `push(self: &mut List<T>, x: T)` | none | Addr |
+| `List.sum` | `sum(self: &List<T>) -> T` | none | - |
+| `Nonce96.from_slice` | `from_slice(b: &Bytes) -> Result<Nonce96, AeadError>` | none | あり |
+| `OpenOptions.append` | `append(self: OpenOptions, val: Bool) -> OpenOptions` | none | あり |
+| `OpenOptions.create` | `create(self: OpenOptions, val: Bool) -> OpenOptions` | none | あり |
+| `OpenOptions.create_new` | `create_new(self: OpenOptions, val: Bool) -> OpenOptions` | none | あり |
+| `OpenOptions.follow_symlinks` | `follow_symlinks(self: OpenOptions, val: Bool) -> OpenOptions` | none | あり |
+| `OpenOptions.new` | `new() -> OpenOptions` | none | あり |
+| `OpenOptions.open` | `open(self: &OpenOptions, p: &Path) -> Result<File, IoError>` | fs | あり |
+| `OpenOptions.read` | `read(self: OpenOptions, val: Bool) -> OpenOptions` | none | あり |
+| `OpenOptions.truncate` | `truncate(self: OpenOptions, val: Bool) -> OpenOptions` | none | あり |
+| `OpenOptions.write` | `write(self: OpenOptions, val: Bool) -> OpenOptions` | none | あり |
+| `Option.is_none` | `is_none(self: &Option<T>) -> Bool` | none | - |
+| `Option.is_some` | `is_some(self: &Option<T>) -> Bool` | none | - |
+| `Option.map` | `map<U>(self: Option<T>, f: fn(T) -> U) -> Option<U>` | of(f) | - |
+| `Option.ok_or` | `ok_or<E>(self: Option<T>, error: E) -> Result<T, E>` | none | - |
+| `Option.take` | `take(self: &mut Option<T>) -> Option<T>` | none | - |
+| `Option.unwrap_or` | `unwrap_or(self: Option<T>, default: T) -> T` | none | - |
+| `Path.as_bytes` | `as_bytes(self: &Path) -> Bytes` | none | - |
+| `Path.file_name` | `file_name(self: &Path) -> Option<String>` | none | Addr |
+| `Path.is_empty` | `is_empty(self: &Path) -> Bool` | none | - |
+| `Path.join` | `join(self: &Path, name: &String) -> Path` | none | Addr |
+| `Path.new` | `new(s: &String) -> Path` | none | - |
+| `Path.parent` | `parent(self: &Path) -> Option<Path>` | none | Addr |
+| `PgColumn.column_name` | `column_name(self: &PgColumn) -> String` | none | あり |
+| `PgColumn.type_oid` | `type_oid(self: &PgColumn) -> Int` | none | あり |
+| `PgConn.is_closed` | `is_closed(self: &PgConn) -> Bool` | none | あり |
+| `PgConn.query` | `query(self: &mut PgConn, sql: &String, params: &List<PgParam>, limits: &PgQueryLimits) -> Result<PgResult, PgError>` | net.client, clock, task.spawn, task.suspend | あり |
+| `PgConnectLimits.with_timeout` | `with_timeout(self: PgConnectLimits, ms: Int) -> Result<PgConnectLimits, PgError>` | none | あり |
+| `PgLease.query` | `query(self: &mut PgLease, sql: &String, params: &List<PgParam>, limits: &PgQueryLimits) -> Result<PgResult, PgError>` | net.client, clock, task.spawn, task.suspend | あり |
+| `PgLease.release` | `release(self: PgLease) -> Result<Bool, PgError>` | net.client, clock, task.spawn, task.share, task.suspend | あり |
+| `PgPool.acquire` | `acquire(self: &PgPool) -> Result<PgLease, PgError>` | net.client, random, clock, task.spawn, task.share, task.suspend | あり |
+| `PgPool.clone` | `clone(self: &PgPool) -> PgPool` | none | あり |
+| `PgPoolLimits.max_result_wire` | `max_result_wire(self: &PgPoolLimits) -> Int` | none | あり |
+| `PgPoolLimits.with_capacity` | `with_capacity(self: PgPoolLimits, connections: Int, waiters: Int) -> Result<PgPoolLimits, PgError>` | none | あり |
+| `PgPoolLimits.with_timeouts` | `with_timeouts(self: PgPoolLimits, connect_ms: Int, query_ms: Int, cleanup_ms: Int, acquire_ms: Int) -> Result<PgPoolLimits, PgError>` | none | あり |
+| `PgQueryLimits.with_result_bounds` | `with_result_bounds(self: PgQueryLimits, wire: Int, rows: Int) -> Result<PgQueryLimits, PgError>` | none | あり |
+| `PgQueryLimits.with_timeout` | `with_timeout(self: PgQueryLimits, ms: Int) -> Result<PgQueryLimits, PgError>` | none | あり |
+| `PgResult.column` | `column(self: &PgResult, index: Int) -> Option<&PgColumn>` | none | あり |
+| `PgResult.columns` | `columns(self: &PgResult) -> Int` | none | あり |
+| `PgResult.command` | `command(self: &PgResult) -> String` | none | あり |
+| `PgResult.row` | `row(self: &PgResult, index: Int) -> Option<&List<Option<PgValue>>>` | none | あり |
+| `PgResult.rows` | `rows(self: &PgResult) -> Int` | none | あり |
+| `PgResult.status` | `status(self: &PgResult) -> Int` | none | あり |
+| `Result.is_err` | `is_err(self: &Result<T, E>) -> Bool` | none | - |
+| `Result.is_ok` | `is_ok(self: &Result<T, E>) -> Bool` | none | - |
+| `Result.map` | `map<U>(self: Result<T, E>, f: fn(T) -> U) -> Result<U, E>` | of(f) | - |
+| `Result.map_err` | `map_err<F>(self: Result<T, E>, f: fn(E) -> F) -> Result<T, F>` | of(f) | - |
+| `Result.ok` | `ok(self: Result<T, E>) -> Option<T>` | none | - |
+| `Result.unwrap_or` | `unwrap_or(self: Result<T, E>, default: T) -> T` | none | - |
+| `Router.after` | `after(self: Router, hook: AfterHook) -> Router` | none | あり |
+| `Router.before` | `before(self: Router, hook: BeforeHook) -> Router` | none | あり |
+| `Router.dispatch` | `dispatch(self: &Router, req: &HttpRequest) -> HttpResponse` | db, console, clock, random, env, task.spawn, task.suspend, task.share | あり |
+| `Router.needs_auth` | `needs_auth(self: &Router) -> Bool` | none | あり |
+| `Router.new` | `new() -> Router` | none | あり |
+| `Router.public_route` | `public_route(self: Router, method: String, path: String, handler: RouteHandler) -> Result<Router, HttpResponse>` | none | あり |
+| `Router.public_routes` | `public_routes(self: &Router) -> List<String>` | none | あり |
+| `Router.register` | `register(self: &mut Router, method: String, path: String, handler: RouteHandler, public: Bool) -> Unit` | none | あり |
+| `Router.register_static` | `register_static(self: &mut Router, url_prefix: String, fs_path: String) -> Unit` | none | あり |
+| `Router.route` | `route(self: Router, method: String, path: String, handler: RouteHandler) -> Result<Router, HttpResponse>` | none | あり |
+| `Router.with_auth` | `with_auth(self: Router, verifier: AuthVerifier) -> Router` | none | あり |
+| `Router.with_limits` | `with_limits(self: Router, limits: &AppLimits) -> Router` | none | あり |
+| `Secret.byte_len` | `byte_len(self: &Secret) -> Int` | none | あり |
+| `Secret.expose` | `expose(self: &Secret) -> Bytes` | none | あり |
+| `Secret.from_bytes` | `from_bytes(b: Bytes) -> Secret` | none | あり |
+| `Sha256.finalize` | `finalize(self: &mut Sha256) -> Bytes` | none | あり |
+| `Sha256.new` | `new() -> Sha256` | none | あり |
+| `Sha256.update` | `update(self: &mut Sha256, data: &Bytes)` | none | あり |
+| `Sha384.finalize` | `finalize(self: &mut Sha384) -> Bytes` | none | あり |
+| `Sha384.new` | `new() -> Sha384` | none | あり |
+| `Sha384.update` | `update(self: &mut Sha384, data: &Bytes)` | none | あり |
+| `Shared.get` | `get(self: &Shared<Cell<T>>) -> T` | state | - |
+| `Shared.new` | `new(value: T) -> Shared<T>` | none | - |
+| `Shared.set` | `set(self: &Shared<Cell<T>>, value: T)` | state | - |
+| `ShutdownSignal.wait` | `wait(self: &ShutdownSignal) -> Result<Unit, NetError>` | net.server, task.suspend | あり |
+| `String.as_bytes` | `as_bytes(self: &String) -> Bytes` | none | - |
+| `String.byte_len` | `byte_len(self: &String) -> Int` | none | Addr |
+| `String.char_count` | `char_count(self: &String) -> Int` | none | Addr |
+| `String.is_empty` | `is_empty(self: &String) -> Bool` | none | Addr |
+| `String.lines` | `lines(self: &String) -> List<String>` | none | Addr |
+| `String.parse_int` | `parse_int(self: &String) -> Result<Int, ParseError>` | none | Addr |
+| `String.trim` | `trim(self: &String) -> String` | none | Addr |
+| `TcpClient.read` | `read(self: &mut TcpClient, max: Int) -> Result<Bytes, NetError>` | net.client, task.suspend | あり |
+| `TcpClient.write_all` | `write_all(self: &mut TcpClient, data: &Bytes) -> Result<Unit, NetError>` | net.client, task.suspend | あり |
+| `TcpListener.accept` | `accept(self: &TcpListener) -> Result<TcpStream, NetError>` | net.server, task.suspend | あり |
+| `TcpListener.local_port` | `local_port(self: &TcpListener) -> Int` | net.server | あり |
+| `TcpStream.local_addr` | `local_addr(self: &TcpStream) -> Result<(String, Int), NetError>` | net.server | あり |
+| `TcpStream.peer_addr` | `peer_addr(self: &TcpStream) -> Result<(String, Int), NetError>` | net.server | あり |
+| `TcpStream.read` | `read(self: &TcpStream, max: Int) -> Result<Bytes, NetError>` | net.server, task.suspend | あり |
+| `TcpStream.shutdown` | `shutdown(self: &TcpStream) -> Result<Unit, NetError>` | net.server | あり |
+| `TcpStream.write_all` | `write_all(self: &TcpStream, data: &Bytes) -> Result<Unit, NetError>` | net.server, task.suspend | あり |
+| `UdpClient.local_port` | `local_port(self: &UdpClient) -> Int` | net.client | あり |
+| `UdpClient.recv_from` | `recv_from(self: &mut UdpClient, max: Int) -> Result<(Bytes, String, Int), UdpReceiveError>` | net.client, task.suspend | あり |
+| `UdpClient.send_to` | `send_to(self: &mut UdpClient, data: &Bytes, host: &String, port: Int) -> Result<Unit, NetError>` | net.client, task.suspend | あり |
+| `UdpSocket.local_port` | `local_port(self: &UdpSocket) -> Int` | net.server | あり |
+| `UdpSocket.recv_from` | `recv_from(self: &mut UdpSocket, max: Int) -> Result<(Bytes, String, Int), UdpReceiveError>` | net.server, task.suspend | あり |
+| `UdpSocket.send_to` | `send_to(self: &mut UdpSocket, data: &Bytes, host: &String, port: Int) -> Result<Unit, NetError>` | net.server, task.suspend | あり |
+| `X25519Error.is_all_zero_shared_secret` | `is_all_zero_shared_secret(self: &X25519Error) -> Bool` | none | あり |
+| `X25519Error.is_invalid_key_length` | `is_invalid_key_length(self: &X25519Error) -> Bool` | none | あり |
+| `X25519PrivateKey.from_secret` | `from_secret(key: Secret) -> Result<X25519PrivateKey, X25519Error>` | none | あり |
+| `X25519PublicKey.as_bytes` | `as_bytes(self: &X25519PublicKey) -> Bytes` | none | あり |
+| `X25519PublicKey.from_bytes` | `from_bytes(bytes: Bytes) -> Result<X25519PublicKey, X25519Error>` | none | あり |
+| `clock.monotonic_nanos` | `monotonic_nanos() -> Option<Int>` | clock | あり |
+| `clock.monotonic_resolution_nanos` | `monotonic_resolution_nanos() -> Option<Int>` | clock | あり |
+| `clock.realtime_resolution_nanos` | `realtime_resolution_nanos() -> Option<Int>` | clock | あり |
+| `clock.slew_realtime` | `slew_realtime(rate_ppb: Int) -> Result<ClockSlewStatus, ClockAdjustError>` | clock_adjust | あり |
+| `clock.step_realtime` | `step_realtime(unix_sec: Int, nsec: Int) -> Result<Unit, ClockAdjustError>` | clock_adjust | あり |
+| `clock.unix_nanos` | `unix_nanos() -> Option<Int>` | clock | あり |
+| `clock.unix_seconds` | `unix_seconds() -> Option<Int>` | clock | あり |
+| `console.err` | `err(message: &String)` | console | あり |
+| `console.log` | `log<T: Displayable>(x: &T)` | console | Addr |
+| `console.read_line` | `read_line() -> Option<String>` | console | あり |
+| `env.args` | `args() -> List<String>` | env | - |
+| `env.get` | `get(name: &String) -> Option<String>` | env | Addr |
+| `fs.create_dir` | `create_dir(p: &Path) -> Result<Unit, IoError>` | fs | あり |
+| `fs.create_dir_all` | `create_dir_all(p: &Path) -> Result<Unit, IoError>` | fs | あり |
+| `fs.open_dir` | `open_dir(p: &Path) -> Result<Dir, IoError>` | fs | あり |
+| `fs.open_options` | `open_options() -> OpenOptions` | none | あり |
+| `fs.read` | `read(p: &Path) -> Result<String, IoError>` | fs.read | Addr |
+| `fs.read_bytes` | `read_bytes(p: &Path, max: Int) -> Result<Bytes, BinaryIoError>` | fs.read | Addr |
+| `fs.remove_dir` | `remove_dir(p: &Path) -> Result<Unit, IoError>` | fs | あり |
+| `fs.remove_file` | `remove_file(p: &Path) -> Result<Unit, IoError>` | fs | あり |
+| `fs.rename` | `rename(from: &Path, to: &Path) -> Result<Unit, IoError>` | fs | あり |
+| `fs.write` | `write(p: &Path, s: &String) -> Result<Unit, IoError>` | fs.write | Addr |
+| `fs.write_bytes` | `write_bytes(p: &Path, data: &Bytes, max: Int) -> Result<Unit, BinaryIoError>` | fs.write | Addr |
+| `http.abort_conn` | `abort_conn(c: HttpConn, limits: &HttpLimits) -> Unit` | net.server, clock, task.spawn, task.suspend, task.share | あり |
+| `http.conn` | `conn(s: TcpStream) -> HttpConn` | none | あり |
+| `http.default_limits` | `default_limits() -> HttpLimits` | none | あり |
+| `http.parser` | `parser(limits: &HttpLimits) -> HttpParser` | none | あり |
+| `http.serve_conn` | `serve_conn(c: &HttpConn, limits: &HttpLimits, h: fn(&HttpRequest) -> HttpResponse) -> Unit` | net.server, clock, task.spawn, task.suspend, task.share, of(h) | あり |
+| `json.parse` | `parse(data: &Bytes) -> Result<JsonValue, Int>` | none | あり |
+| `json.stringify` | `stringify(value: &JsonValue) -> Result<Bytes, Int>` | none | あり |
+| `net.connect` | `connect(host: &String, port: Int) -> Result<TcpClient, NetError>` | net.client, task.suspend | あり |
+| `net.listen` | `listen(host: &String, port: Int, backlog: Int) -> Result<TcpListener, NetError>` | net.server | あり |
+| `net.shutdown_signal` | `shutdown_signal() -> Result<ShutdownSignal, NetError>` | net.server | あり |
+| `net.udp_bind` | `udp_bind(host: &String, port: Int) -> Result<UdpSocket, NetError>` | net.server | あり |
+| `net.udp_open` | `udp_open() -> Result<UdpClient, NetError>` | net.client | あり |
+| `pg.config` | `config(host: String, port: Int, user: String, database: String, password: Secret) -> Result<PgConfig, PgError>` | none | あり |
+| `pg.connect` | `connect(config: PgConfig, limits: &PgConnectLimits) -> Result<PgConn, PgError>` | net.client, random, clock, task.spawn, task.suspend | あり |
+| `pg.default_connect_limits` | `default_connect_limits() -> PgConnectLimits` | none | あり |
+| `pg.default_pool_limits` | `default_pool_limits() -> PgPoolLimits` | none | あり |
+| `pg.default_query_limits` | `default_query_limits() -> PgQueryLimits` | none | あり |
+| `pg.param` | `param(oid: Int, value: Option<PgValue>) -> Result<PgParam, PgError>` | none | あり |
+| `pg.pool` | `pool(config: PgConfig, limits: &PgPoolLimits) -> Result<PgPool, PgError>` | none | あり |
+| `process.exit` | `exit(code: Int) -> Unit` | process | - |
+| `process.run` | `run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<ProcessOutput, ProcessError>` | process | あり |
+| `random.bytes` | `bytes(len: Int) -> Option<Bytes>` | random | あり |
+| `web.app_error_response` | `app_error_response(e: AppError) -> HttpResponse` | none | あり |
+| `web.error_response` | `error_response(status: Int) -> HttpResponse` | none | あり |
+| `web.json_find` | `json_find(fields: &List<JsonField>, name: &String) -> Option<Int>` | none | あり |
+| `web.json_input` | `json_input(req: &AppRequest, limit: Int) -> Result<JsonValue, HttpResponse>` | none | あり |
+| `web.json_int_ok` | `json_int_ok(value: Int) -> Bool` | none | あり |
+| `web.json_int_text` | `json_int_text(value: Int) -> Option<Bytes>` | none | あり |
+| `web.json_output` | `json_output(body: Bytes) -> HttpResponse` | none | あり |
+| `web.json_quote` | `json_quote(text: &String) -> Bytes` | none | あり |
+| `web.load_bearer_config` | `load_bearer_config() -> Result<BearerConfig, ConfigError>` | env | あり |
+| `web.load_config` | `load_config() -> Result<AppConfig, ConfigError>` | env | あり |
+| `web.serve` | `serve(router: Router, port: Int) -> Result<Unit, ServerError>` | clock, console, env, fs, net.server, task.spawn, task.suspend | あり |
+| `web.unit` | `unit() -> Unit` | none | あり |
+| `web.validate` | `validate<T>(value: Option<T>) -> Result<T, HttpResponse>` | none | あり |
+| `web.verify_bearer` | `verify_bearer(key: &Secret, audience: &String, token: &Bytes, now: Int) -> Result<AuthIdentity, String>` | none | あり |
+| `Addr` | `型（型引数 0 個）` | なし | - |
+| `AeadError` | `型（型引数 0 個）` | なし | あり |
+| `Aes128GcmKey` | `型（型引数 0 個）` | なし | あり |
+| `Aes256GcmKey` | `型（型引数 0 個）` | なし | あり |
+| `AfterHook` | `型（型引数 0 個）` | なし | あり |
+| `AppConfig` | `型（型引数 0 個）` | なし | あり |
+| `AppError` | `型（型引数 0 個）` | なし | あり |
+| `AppLimits` | `型（型引数 0 個）` | なし | あり |
+| `AppRequest` | `型（型引数 0 個）` | なし | あり |
+| `Atomic` | `型（型引数 1 個）` | なし | - |
+| `AuthIdentity` | `型（型引数 0 個）` | なし | あり |
+| `AuthPolicy` | `型（型引数 0 個）` | なし | あり |
+| `AuthVerifier` | `型（型引数 0 個）` | なし | あり |
+| `BearerConfig` | `型（型引数 0 個）` | なし | あり |
+| `BeforeHook` | `型（型引数 0 個）` | なし | あり |
+| `BinaryIoError` | `型（型引数 0 個）` | なし | - |
+| `Bytes` | `型（型引数 0 個）` | なし | - |
+| `Capacity` | `型（型引数 0 個）` | なし | - |
+| `CapacityPermit` | `型（型引数 0 個）` | なし | - |
+| `Cell` | `型（型引数 1 個）` | なし | - |
+| `ChaCha20Poly1305Key` | `型（型引数 0 個）` | なし | あり |
+| `ClockAdjustError` | `型（型引数 0 個）` | なし | あり |
+| `ClockSlewStatus` | `型（型引数 0 個）` | なし | あり |
+| `ConfigError` | `型（型引数 0 個）` | なし | あり |
+| `Dir` | `型（型引数 0 個）` | なし | あり |
+| `DirEntry` | `型（型引数 0 個）` | なし | あり |
+| `EcdhP256Error` | `型（型引数 0 個）` | なし | あり |
+| `EcdhP256PrivateKey` | `型（型引数 0 個）` | なし | あり |
+| `EcdhP256PublicKey` | `型（型引数 0 個）` | なし | あり |
+| `EcdsaP256Error` | `型（型引数 0 個）` | なし | あり |
+| `EcdsaP256PrivateKey` | `型（型引数 0 個）` | なし | あり |
+| `EcdsaP256PublicKey` | `型（型引数 0 個）` | なし | あり |
+| `EcdsaP256Signature` | `型（型引数 0 個）` | なし | あり |
+| `EnvPair` | `型（型引数 0 個）` | なし | あり |
+| `File` | `型（型引数 0 個）` | なし | あり |
+| `HkdfSha256Prk` | `型（型引数 0 個）` | なし | あり |
+| `HkdfSha384Prk` | `型（型引数 0 個）` | なし | あり |
+| `HttpConn` | `型（型引数 0 個）` | なし | あり |
+| `HttpError` | `型（型引数 0 個）` | なし | あり |
+| `HttpHeader` | `型（型引数 0 個）` | なし | あり |
+| `HttpLimits` | `型（型引数 0 個）` | なし | あり |
+| `HttpParser` | `型（型引数 0 個）` | なし | あり |
+| `HttpProgress` | `型（型引数 0 個）` | なし | あり |
+| `HttpRequest` | `型（型引数 0 個）` | なし | あり |
+| `HttpRequestHead` | `型（型引数 0 個）` | なし | あり |
+| `HttpResponse` | `型（型引数 0 個）` | なし | あり |
+| `IoError` | `型（型引数 0 個）` | なし | - |
+| `JsonField` | `型（型引数 0 個）` | なし | あり |
+| `JsonNode` | `型（型引数 0 個）` | なし | あり |
+| `JsonValue` | `型（型引数 0 個）` | なし | あり |
+| `List` | `型（型引数 1 個）` | なし | - |
+| `Lock` | `型（型引数 1 個）` | なし | - |
+| `LockBroken` | `型（型引数 0 個）` | なし | - |
+| `LockGuard` | `型（型引数 1 個）` | なし | - |
+| `NetError` | `型（型引数 0 個）` | なし | あり |
+| `Nonce96` | `型（型引数 0 個）` | なし | あり |
+| `OpenOptions` | `型（型引数 0 個）` | なし | あり |
+| `ParseError` | `型（型引数 0 個）` | なし | - |
+| `Path` | `型（型引数 0 個）` | なし | - |
+| `PgColumn` | `型（型引数 0 個）` | なし | あり |
+| `PgConfig` | `型（型引数 0 個）` | なし | あり |
+| `PgConn` | `型（型引数 0 個）` | なし | あり |
+| `PgConnectLimits` | `型（型引数 0 個）` | なし | あり |
+| `PgError` | `型（型引数 0 個）` | なし | あり |
+| `PgLease` | `型（型引数 0 個）` | なし | あり |
+| `PgParam` | `型（型引数 0 個）` | なし | あり |
+| `PgPool` | `型（型引数 0 個）` | なし | あり |
+| `PgPoolLimits` | `型（型引数 0 個）` | なし | あり |
+| `PgQueryLimits` | `型（型引数 0 個）` | なし | あり |
+| `PgResult` | `型（型引数 0 個）` | なし | あり |
+| `PgValue` | `型（型引数 0 個）` | なし | あり |
+| `ProcessError` | `型（型引数 0 個）` | なし | あり |
+| `ProcessOutput` | `型（型引数 0 個）` | なし | あり |
+| `Receiver` | `型（型引数 1 個）` | なし | - |
+| `RootGroup` | `型（型引数 0 個）` | なし | - |
+| `RootSlot` | `型（型引数 0 個）` | なし | - |
+| `RouteHandler` | `型（型引数 0 個）` | なし | あり |
+| `Router` | `型（型引数 0 個）` | なし | あり |
+| `RunOptions` | `型（型引数 0 個）` | なし | あり |
+| `Scope` | `型（型引数 0 個）` | なし | - |
+| `Secret` | `型（型引数 0 個）` | なし | あり |
+| `Sender` | `型（型引数 1 個）` | なし | - |
+| `ServerError` | `型（型引数 0 個）` | なし | あり |
+| `Sha256` | `型（型引数 0 個）` | なし | あり |
+| `Sha384` | `型（型引数 0 個）` | なし | あり |
+| `Shared` | `型（型引数 1 個）` | なし | - |
+| `ShutdownSignal` | `型（型引数 0 個）` | なし | あり |
+| `SyncShared` | `型（型引数 1 個）` | なし | - |
+| `TaskHandle` | `型（型引数 1 個）` | なし | - |
+| `TcpClient` | `型（型引数 0 個）` | なし | あり |
+| `TcpListener` | `型（型引数 0 個）` | なし | あり |
+| `TcpStream` | `型（型引数 0 個）` | なし | あり |
+| `UdpClient` | `型（型引数 0 個）` | なし | あり |
+| `UdpReceiveError` | `型（型引数 0 個）` | なし | あり |
+| `UdpSocket` | `型（型引数 0 個）` | なし | あり |
+| `X25519Error` | `型（型引数 0 個）` | なし | あり |
+| `X25519PrivateKey` | `型（型引数 0 個）` | なし | あり |
+| `X25519PublicKey` | `型（型引数 0 個）` | なし | あり |
+
+## 埋め込み標準モジュールの実装（`sigil spec --std --json`）
+
+### モジュール一覧
 
 | モジュール | 公開の項目数 |
 |---|---|
@@ -34,7 +502,7 @@
 | [`std.pg_scram`](#stdpg_scram) | 10 |
 | [`std.web`](#stdweb) | 72 |
 
-## std.core.bytes
+### std.core.bytes
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -62,7 +530,7 @@
 | fn | `set(b: Addr, i: Int, v: Int) -> Int` | なし | Addr | 位置 i を v に書き換える。0 = 成功、1 = 添字が範囲外、2 = 値が 0..=255 の範囲外（添字を先に調べる） |
 | fn | `slice(b: Addr, s: Int, e: Int) -> Addr` | なし | Addr | [s, e) を写した新しい Bytes を返す。0 <= s <= e <= len でなければ空番地 |
 
-## std.core.int
+### std.core.int
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -70,7 +538,7 @@
 | fn | `rotr(x: Int, n: Int, w: Int) -> Int` | なし |  | x を幅 w（32 以外は 64）で n ビット右へ回した値を返す（分岐なし） |
 | fn | `rotr32(x: Int, n: Int) -> Int` | なし |  | x を幅 32 で n ビット右へ回した値を返す（分岐なし） |
 
-## std.core.list
+### std.core.list
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -83,7 +551,7 @@
 | fn | `sum_float(l: Addr) -> Float` | なし | Addr | Float の一覧の合計を先頭から順に求める。空は 0.0。最初の要素を初期値にするので [-0.0] の和は -0.0 |
 | fn | `sum_int(l: Addr, out: Addr) -> Int` | なし | Addr | Int の一覧の合計を求める。あふれるなら足す前に検出して 1 を返し（out は変えない）、成功なら 0 を返して out に合計を書く（空は 0） |
 
-## std.core.path
+### std.core.path
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -91,7 +559,7 @@
 | fn | `join(ap: Addr, al: Int, bp: Addr, bl: Int) -> Addr` | なし | Addr | Path.join: b が根（'/' で始まる）なら b、a が空なら b、そうでなければ a と b を '/' で（a が '/' で終わるなら区切りを足さずに）つなぐ |
 | fn | `parent(p: Addr, n: Int) -> Addr` | なし | Addr | Path.parent: 最後の成分を取り除いた文字列。根と空は空番地（親なし）。成分が 1 つだけの相対パスは空文字列 |
 
-## std.core.string
+### std.core.string
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -114,7 +582,7 @@
 | fn | `trim(s: Addr) -> Addr` | なし | Addr | 前後の White_Space を除いた新しい文字列を返す（Rust の str::trim と同じ） |
 | fn | `valid_utf8(p: Addr, n: Int) -> Bool` | なし | Addr | p から n バイトが正しい UTF-8（過長・サロゲート・U+10FFFF 超を含まない）か |
 
-## std.crypto
+### std.crypto
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -189,7 +657,7 @@
 | fn | `x25519_public_key(private: &X25519PrivateKey) -> X25519PublicKey` | なし |  | X25519 の秘密鍵から公開鍵を導出する |
 | fn | `x25519_shared_secret(private: &X25519PrivateKey, peer: &X25519PublicKey) -> Result<Secret, X25519Error>` | なし |  | X25519 の共有値を導出し、全ゼロなら失敗する |
 
-## std.http
+### std.http
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -241,7 +709,7 @@
 | fn | `parser(limits: &HttpLimits) -> HttpParser` | なし |  | limits の解釈の上限を持つ、空の増分の解釈器を作る |
 | fn | `serve_conn(c: &HttpConn, limits: &HttpLimits, h: call fn(&HttpRequest) -> HttpResponse)` | of(h), clock, net.server, task |  | 1 つの接続の要求を順に読み、ハンドラを呼び、応答を送る（持続接続・パイプライン・100-continue・時間と回数の上限・応答の検査） |
 
-## std.http.limits
+### std.http.limits
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -279,7 +747,7 @@
 | method | `HttpLimits.with_send_ms(self: HttpLimits, v: Int) -> HttpLimits` | なし |  | send_ms だけを v に変えた値を返す |
 | fn | `defaults() -> HttpLimits` | なし |  | 上限の既定値（ADR 0020 決定 4、ADR 0032 決定 4-1）を持つ HttpLimits を返す |
 
-## std.json
+### std.json
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -295,7 +763,7 @@
 | fn | `parse(data: &Bytes) -> Result<JsonValue, Int>` | なし |  | 深さ64までの JSON を明示フレームで読む |
 | fn | `stringify(value: &JsonValue) -> Result<Bytes, Int>` | なし |  | 不正な参照・循環・深さ65・非有限数・重複キーを拒否し反復で書く |
 
-## std.os.alloc
+### std.os.alloc
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -304,7 +772,7 @@
 | fn | `free(a: Addr, size: Int, align: Int)` | なし | Addr | alloc で得た領域を返す（ネイティブの raw.free の実体）。複数スレッド時は排他の下で行う |
 | fn | `live_blocks() -> Int` | なし |  | 生きているブロックの数（SIGIL_RT_LIVE の sigil_blocks=）。複数スレッド時は排他の下で読む |
 
-## std.os.clock
+### std.os.clock
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -319,7 +787,7 @@
 | fn | `unix_nanos() -> Option<Int>` | clock |  | Unix エポックからの壁時計を整数ナノ秒で取得する |
 | fn | `unix_seconds() -> Option<Int>` | clock |  | OS 壁時計から Unix 秒を取得し、有効範囲内の場合のみ Some で返す |
 
-## std.os.console
+### std.os.console
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -327,14 +795,14 @@
 | fn | `log(buf: Addr, len: Int)` | console | Addr | 標準出力（fd 1）へ buf の len バイトと改行を書く。失敗は返さない |
 | fn | `read_line() -> Option<String>` | console |  | 標準入力から改行を除いた UTF-8 の1行を返す。EOF は None、読み取り失敗・不正 UTF-8・上限超過は異常停止 |
 
-## std.os.env
+### std.os.env
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
 | fn | `get(np: Addr, nl: Int) -> Addr` | なし | Addr | 環境変数 np..np+nl の値を文字列にして返す。無ければ空番地。起動の処理が書いた ENVP を読む |
 | fn | `lookup(envp: Addr, np: Addr, nl: Int) -> Addr` | なし | Addr | envp の配列から名前 np..np+nl の最初の一致の値を、文字列（不正な UTF-8 は U+FFFD）にして返す。無ければ空番地 |
 
-## std.os.fs
+### std.os.fs
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -394,7 +862,7 @@
 | fn | `write(pp: Addr, pl: Int, dp: Addr, dl: Int, kind: Addr) -> Int` | fs | Addr | path のファイルを作る（あれば切り詰める）。data の dl バイトを全部書く。成功は 0、失敗は 1 で kind に IoError の腕の番号を書く |
 | fn | `write_bytes(pp: Addr, pl: Int, dp: Addr, dl: Int, max: Int, kind: Addr) -> Int` | fs | Addr | 借用Bytesを通常ファイルへ全量書き、close成功でのみ0を返す。失敗1、途中出力は残す |
 
-## std.os.io
+### std.os.io
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -420,7 +888,7 @@
 | fn | `shutdown_restore(previous: Int) -> Int` | なし |  | shutdown_block が変更した二つのシグナルだけを元に戻す |
 | fn | `shutdown_seal()` | なし |  | ワーカー生成前に終了合図の新規設定を封じる |
 
-## std.os.net
+### std.os.net
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -455,7 +923,7 @@
 | fn | `udp_bind(host: &String, port: Int) -> Result<UdpSocket, NetError>` | net.server |  | host（IPv4 の数値表記）と port で UDP ソケットを bind する。port が 0 なら OS が空き番号を選ぶ。DNS は引かない |
 | fn | `udp_open() -> Result<UdpClient, NetError>` | net.client |  | IPv4 のワイルドカードのポート 0 に bind した UDP ソケットを作る（OS が番号を選ぶ） |
 
-## std.os.process
+### std.os.process
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -465,13 +933,13 @@
 | struct | `RunOptions` { cwd: String, env: List<EnvPair>, timeout_ms: Int, max_output: Int } |  |  |  |
 | fn | `run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<ProcessOutput, ProcessError>` | process |  | 許可された実行ファイルを、シェルなし・空の環境・明示した作業ディレクトリで起動し、終了まで待って結果を返す（ADR 0088・0089） |
 
-## std.os.random
+### std.os.random
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
 | fn | `bytes(len: Int) -> Option<Bytes>` | random |  | getrandom で len バイトを全部取得する。部分読みと EINTR を処理し、失敗なら None。SCRAM nonce の 24 バイトもこの入口で取得する |
 
-## std.os.sched
+### std.os.sched
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -536,7 +1004,7 @@
 | fn | `yield_val(v: Int)` | なし |  | 排他の下で yield_val を行う |
 | fn | `yielded() -> Int` | なし |  | 排他の下で yielded を行う |
 
-## std.os.thread
+### std.os.thread
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -544,7 +1012,7 @@
 | fn | `spawn(arg: Addr) -> Addr` | なし | Addr | 新しいスレッドを作り、body(arg) を実行させる。ハンドルを返す。失敗なら空番地 |
 | fn | `thread_main(h: Addr)` | なし | Addr | 新しいスレッドの入口（生成コードの sigil_thread_entry が呼ぶ）。body(引数) を実行して戻る |
 
-## std.pg
+### std.pg
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -609,7 +1077,7 @@
 | fn | `pool(config: PgConfig, limits: &PgPoolLimits) -> Result<PgPool, PgError>` | なし |  | 明示上限の未接続プールを作る |
 | fn | `sync(max: Int) -> Result<Bytes, PgError>` | なし |  | 上限と形式を検査する |
 
-## std.pg_scram
+### std.pg_scram
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
@@ -624,7 +1092,7 @@
 | fn | `respond_text(password: &Secret, nonce: &Bytes, server_first: &Bytes) -> Result<ScramReply, ScramError>` | task.suspend |  | SCRAM の形式と上限を検査して認証する |
 | fn | `verify(signature: &Secret, server_final: &Bytes) -> Result<Bool, ScramError>` | なし |  | SCRAM の形式と上限を検査して認証する |
 
-## std.web
+### std.web
 
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|

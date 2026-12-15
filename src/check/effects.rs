@@ -314,7 +314,7 @@ impl Ck {
                     f.name
                 ),
             )
-            .with_expected_actual(effect_list(&declared), effect_list(&inferred))
+            .with_expected_actual(effect_list(&inferred), effect_list(&declared))
             .with_effect_diff(missing, vec![])
             .with_related(
                 self.span,
@@ -340,7 +340,7 @@ impl Ck {
                     ),
                 )
                 .map_err(|x| {
-                    x.with_expected_actual(effect_list(&declared), effect_list(&inferred))
+                    x.with_expected_actual(effect_list(&inferred), effect_list(&declared))
                         .with_effect_diff(vec![], extra)
                 });
         }

@@ -398,7 +398,7 @@
 | `code` | 文字列 | 安定した診断コード（下記） |
 | `endLine`・`endCol` | 整数／null | 範囲の終端。`line`・`col` の位置にある字句の次の位置（半開区間 `[位置, 終端)`）。字句は、名前・数・文字列リテラル（閉じる `"` まで）・記号 1 文字。ファイルの本文から求め、求められない（`read`）ときは null |
 | `related` | 配列 | 見比べる位置。要素は `file`・`line`・`col`・`message`（`file` は診断と同じファイル） |
-| `expected`・`actual` | 文字列／null | 期待したものと実際に書かれたもの。型の食い違いの主な経路（式の期待・引数・`let` の注釈）では型の表示、効果の書き漏れ・余分では `effects` 節の書き方（なければ `none`）。他の誤りは null |
+| `expected`・`actual` | 文字列／null | **期待したもの**と**実際に書かれたもの**（向きはどの経路も同じ）。型の食い違いの主な経路（式の期待・引数・`let` の注釈）では、`expected` は要求される型、`actual` は書かれた式の型（表示）。`EffectMissing`・`EffectExtra` では、`expected` は本体が起こす効果（推論したもの）、`actual` は `effects` 節に書かれた効果。どちらも `effects` 節の書き方（なければ `none`）。他の誤りは null |
 | `missingEffects`・`extraEffects` | 文字列の配列 | 効果の差分。`EffectMissing` は書き漏れた効果の一覧（`missingEffects`）、`EffectExtra` は余分に書いた効果（`extraEffects`）。展開した原子の効果の名前（`of(f)` も）。他は空 |
 
 - **関連位置は独立した欄で返す**。U1-1 の文面への併記（`（最初の宣言は 行:列）`）は、人が読む `sigil check` の出力と互換のために**残す**（文面の一部で、機械は `related` を読む）。`related` を持つ診断: 二重宣言（型・関数・大域変数。最初の宣言）、`EffectMissing`（関数の宣言）。

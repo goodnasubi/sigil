@@ -109,8 +109,9 @@ fn effect_missing_has_range_effects_and_declaration() {
     assert_eq!((n(&d, "endLine"), n(&d, "endCol")), (line, 10));
     assert_eq!(strs(&d, "missingEffects"), vec!["console"]);
     assert!(arr(&d, "missingEffects").len() == 1 && strs(&d, "extraEffects").is_empty());
-    assert_eq!(s(&d, "expected"), "none");
-    assert_eq!(s(&d, "actual"), "console");
+    // 型と同じ向き: 期待 = 本体が要求する効果、実際 = `effects` 節に書かれた効果
+    assert_eq!(s(&d, "expected"), "console");
+    assert_eq!(s(&d, "actual"), "none");
     let rel = arr(&d, "related");
     assert_eq!(rel.len(), 1);
     assert_eq!(s(&rel[0], "file"), s(&d, "file"));
@@ -126,8 +127,8 @@ fn effect_extra_lists_the_extra_effects() {
     assert_eq!(s(&d, "kind"), "EffectExtra");
     assert_eq!(strs(&d, "extraEffects"), vec!["console"]);
     assert!(strs(&d, "missingEffects").is_empty());
-    assert_eq!(s(&d, "expected"), "console");
-    assert_eq!(s(&d, "actual"), "none");
+    assert_eq!(s(&d, "expected"), "none");
+    assert_eq!(s(&d, "actual"), "console");
 }
 
 #[test]
@@ -236,6 +237,24 @@ fn stable_codes_are_unique_and_listed_in_the_doc() {
         rows.len() - 1,
         variants,
         "docs/diagnostic-codes.md と ErrorKind の変種の数が違う"
+    );
+    // 全件: `src/diag.rs` の割り当て（`変種 => "コード"`）と一覧が一致する
+    let diag_src = include_str!("../src/diag.rs");
+    let mut assigned: Vec<(String, String)> = diag_src
+        .lines()
+        .filter_map(|l| {
+            let (k, c) = l.trim().split_once(" => \"E")?;
+            let c = c.strip_suffix("\",")?;
+            (c.len() == 4 && !k.contains(' ')).then(|| (format!("E{c}"), k.to_string()))
+        })
+        .collect();
+    assigned.sort();
+    let mut listed: Vec<(String, String)> =
+        rows.iter().filter(|r| r.0 != "E0001").cloned().collect();
+    listed.sort();
+    assert_eq!(
+        assigned, listed,
+        "src/diag.rs の割り当てと docs/diagnostic-codes.md が違う"
     );
     // 代表のコードが、一覧と `code()` で同じ
     use sigil::error::ErrorKind as K;

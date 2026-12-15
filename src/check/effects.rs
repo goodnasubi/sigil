@@ -319,7 +319,8 @@ impl Ck {
             .with_related(
                 self.span,
                 format!("関数 `{}` の宣言（`effects` 節）", f.name),
-            ));
+            )
+            .with_effects_line(f.clause_lines[crate::ast::clause::EFFECTS]));
         }
         // 宣言に委ねる原始操作を呼ぶ関数は、宣言が推論より多くてよい（ADR 0016 の決定 4）
         if self.raw_delegated {
@@ -342,6 +343,7 @@ impl Ck {
                 .map_err(|x| {
                     x.with_expected_actual(effect_list(&inferred), effect_list(&declared))
                         .with_effect_diff(vec![], extra)
+                        .with_effects_line(f.clause_lines[crate::ast::clause::EFFECTS])
                 });
         }
         Ok(())

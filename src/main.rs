@@ -176,14 +176,10 @@ fn main() -> ExitCode {
                     Ok(s) => s,
                     Err(e) if json => {
                         // 読めないファイルも診断にする（ADR 0019 決定 2。位置は null）。
-                        diagnostics.push(sigil::json::obj(vec![
-                            ("file", path.as_str().into()),
-                            ("kind", "ReadError".into()),
-                            ("phase", "read".into()),
-                            ("line", sigil::json::Value::Null),
-                            ("col", sigil::json::Value::Null),
-                            ("message", format!("読めない: {e}").into()),
-                        ]));
+                        diagnostics.push(sigil::diag::read_error_json(
+                            path.as_str(),
+                            &format!("読めない: {e}"),
+                        ));
                         outcomes.push((
                             path.clone(),
                             sigil::check_status::Outcome::Unread {
@@ -211,14 +207,10 @@ fn main() -> ExitCode {
                     Err(sigil::project::ProjectError::Read { file, msg }) => {
                         let f = file.display().to_string();
                         if json {
-                            diagnostics.push(sigil::json::obj(vec![
-                                ("file", f.as_str().into()),
-                                ("kind", "ReadError".into()),
-                                ("phase", "read".into()),
-                                ("line", sigil::json::Value::Null),
-                                ("col", sigil::json::Value::Null),
-                                ("message", format!("読めない: {msg}").into()),
-                            ]));
+                            diagnostics.push(sigil::diag::read_error_json(
+                                f.as_str(),
+                                &format!("読めない: {msg}"),
+                            ));
                             outcomes.push((
                                 path.clone(),
                                 sigil::check_status::Outcome::Unread {
@@ -266,7 +258,13 @@ fn main() -> ExitCode {
                         ));
                     }
                     Err(e) if json => {
-                        diagnostics.push(e.to_json(&file_path));
+                        // 範囲の終端のために、診断のファイル（`use` で辿った別のモジュールのこともある）の本文を読む。
+                        let diag_src = if file_path == *path {
+                            Some(src.clone())
+                        } else {
+                            read_text(&file_path).ok()
+                        };
+                        diagnostics.push(e.to_json_in(&file_path, diag_src.as_deref()));
                         outcomes.push((
                             path.clone(),
                             sigil::check_status::Outcome::Failed {

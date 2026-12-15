@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
-use crate::error::{ErrorKind, Span};
+use crate::error::{Error, ErrorKind, Span};
 
 use super::types::{contains_param, show, Prop, Ty, TypeDef};
 use super::util::collect_calls_block;
@@ -119,13 +119,13 @@ impl Ck {
                 );
             }
             if !names.insert(n.clone()) {
-                return self.err(
-                    ErrorKind::DuplicateDefinition,
-                    format!(
-                        "型 `{n}` が二重に宣言されている{}",
-                        first_decl_note(first_at.get(n.as_str()).copied())
-                    ),
-                );
+                let first = first_at.get(n.as_str()).copied();
+                return self
+                    .err(
+                        ErrorKind::DuplicateDefinition,
+                        format!("型 `{n}` が二重に宣言されている{}", first_decl_note(first)),
+                    )
+                    .map_err(|e| with_first(e, first));
             }
             first_at.insert(n.clone(), span);
             let (gs, _) = self.generics(generics, false, false)?;
@@ -257,14 +257,16 @@ impl Ck {
                             Item::Fn(g) if g.name == f.name => Some(g.span),
                             _ => None,
                         });
-                        return self.err(
-                            ErrorKind::DuplicateDefinition,
-                            format!(
-                                "関数 `{}` が二重に宣言されている{}",
-                                f.name,
-                                first_decl_note(first)
-                            ),
-                        );
+                        return self
+                            .err(
+                                ErrorKind::DuplicateDefinition,
+                                format!(
+                                    "関数 `{}` が二重に宣言されている{}",
+                                    f.name,
+                                    first_decl_note(first)
+                                ),
+                            )
+                            .map_err(|e| with_first(e, first));
                     }
                     // 埋め込みモジュールの関数のシグネチャには、入口の `targets` の `bare` による OS 層の項目の規則をかけない
                     // （`std.http.conn` が `TcpStream` を受ける。`check_fn_origin` と同じ理由）。
@@ -293,14 +295,16 @@ impl Ck {
                             Item::Global(h) if h.name == g.name => Some(h.span),
                             _ => None,
                         });
-                        return self.err(
-                            ErrorKind::DuplicateDefinition,
-                            format!(
-                                "大域変数 `{}` が二重に宣言されている{}",
-                                g.name,
-                                first_decl_note(first)
-                            ),
-                        );
+                        return self
+                            .err(
+                                ErrorKind::DuplicateDefinition,
+                                format!(
+                                    "大域変数 `{}` が二重に宣言されている{}",
+                                    g.name,
+                                    first_decl_note(first)
+                                ),
+                            )
+                            .map_err(|e| with_first(e, first));
                     }
                     let ty = self.resolve(&g.ty, Pos::Placed)?;
                     self.globals.insert(g.name.clone(), (ty, g.is_mut));
@@ -677,6 +681,14 @@ impl Ck {
             );
         }
         self.finish()
+    }
+}
+
+/// 二重宣言の診断に、一つ目の宣言の位置を関連位置の欄（`related`）として足す。
+fn with_first(e: Error, first: Option<Span>) -> Error {
+    match first {
+        Some(sp) => e.with_related(sp, "最初の宣言"),
+        None => e,
     }
 }
 

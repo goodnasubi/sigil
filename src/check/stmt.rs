@@ -18,15 +18,17 @@ impl Ck {
     pub(super) fn expect_ty(&mut self, expected: &Ty, e: &Expr, what: &str) -> R<Ty> {
         let t = self.expr(e)?;
         if !self.coerce(expected, &t, e) {
-            return self.err(
-                self.mismatch_kind(expected, &t),
-                format!(
-                    "{what}は `{}` でなければならないが、`{}` である{}",
-                    self.sh(expected),
-                    self.sh(&t),
-                    self.check_hint(expected, &t)
-                ),
-            );
+            return self
+                .err(
+                    self.mismatch_kind(expected, &t),
+                    format!(
+                        "{what}は `{}` でなければならないが、`{}` である{}",
+                        self.sh(expected),
+                        self.sh(&t),
+                        self.check_hint(expected, &t)
+                    ),
+                )
+                .map_err(|e| e.with_expected_actual(self.sh(expected), self.sh(&t)));
         }
         Ok(t)
     }
@@ -112,15 +114,17 @@ impl Ck {
                                 self.annots.push((s.span, d.clone()));
                             }
                             if !self.coerce(&d, &vt, value) {
-                                return self.err(
-                                    self.mismatch_kind(&d, &vt),
-                                    format!(
-                                        "型注釈は `{}` だが、式の型は `{}` である{}",
-                                        show(&d),
-                                        self.sh(&vt),
-                                        self.check_hint(&d, &vt)
-                                    ),
-                                );
+                                return self
+                                    .err(
+                                        self.mismatch_kind(&d, &vt),
+                                        format!(
+                                            "型注釈は `{}` だが、式の型は `{}` である{}",
+                                            show(&d),
+                                            self.sh(&vt),
+                                            self.check_hint(&d, &vt)
+                                        ),
+                                    )
+                                    .map_err(|e| e.with_expected_actual(show(&d), self.sh(&vt)));
                             }
                             d
                         }

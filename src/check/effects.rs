@@ -301,6 +301,11 @@ impl Ck {
                     Atom::Of(x) => format!("of({x})") == *e,
                 })
                 .map_or(self.span, |(_, sp)| *sp);
+            let missing: Vec<String> = inferred
+                .iter()
+                .filter(|x| !declared.contains(x))
+                .cloned()
+                .collect();
             return Err(Error::new(
                 ErrorKind::EffectMissing,
                 at,
@@ -308,6 +313,12 @@ impl Ck {
                     "関数 `{}` の本体は効果 `{e}` を起こすが、`effects` 節に書かれていない（足す）",
                     f.name
                 ),
+            )
+            .with_expected_actual(effect_list(&inferred), effect_list(&declared))
+            .with_effect_diff(missing, vec![])
+            .with_related(
+                self.span,
+                format!("関数 `{}` の宣言（`effects` 節）", f.name),
             ));
         }
         // 宣言に委ねる原始操作を呼ぶ関数は、宣言が推論より多くてよい（ADR 0016 の決定 4）
@@ -315,13 +326,23 @@ impl Ck {
             return Ok(());
         }
         if let Some(e) = declared.iter().find(|e| !inferred.contains(e)) {
-            return self.err(
-                ErrorKind::EffectExtra,
-                format!(
-                    "関数 `{}` の `effects` 節に効果 `{e}` があるが、本体は起こさない（取り除く）",
-                    f.name
-                ),
-            );
+            let extra: Vec<String> = declared
+                .iter()
+                .filter(|x| !inferred.contains(x))
+                .cloned()
+                .collect();
+            return self
+                .err(
+                    ErrorKind::EffectExtra,
+                    format!(
+                        "関数 `{}` の `effects` 節に効果 `{e}` があるが、本体は起こさない（取り除く）",
+                        f.name
+                    ),
+                )
+                .map_err(|x| {
+                    x.with_expected_actual(effect_list(&inferred), effect_list(&declared))
+                        .with_effect_diff(vec![], extra)
+                });
         }
         Ok(())
     }
@@ -561,5 +582,14 @@ impl Ck {
             }
         }
         Ok(())
+    }
+}
+
+/// 効果の一覧の文字列（`effects` 節の書き方。空なら `none`）。
+fn effect_list(es: &[String]) -> String {
+    if es.is_empty() {
+        "none".to_string()
+    } else {
+        es.join(", ")
     }
 }

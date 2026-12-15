@@ -89,6 +89,13 @@
 | `phase` | 文字列 | `lex`・`syntax`・`check`、読めないファイルは `read`（`fmt` は `sigil fmt` 側のため check では出ない） |
 | `line`・`col` | 整数（`read` は null） | 位置（1 始まり） |
 | `message` | 文字列 | 日本語の説明 |
+| `code` | 文字列 | 安定した診断コード（`E` + 段 + 3 桁。`kind` とは別で、版をまたいで変わらない。一覧は [diagnostic-codes.md](diagnostic-codes.md)。読めないファイルは `E0001`）。ADR 0019 の追記（U1-2） |
+| `endLine`・`endCol` | 整数（`read` は null） | 範囲の終端。`line`・`col` の位置にある字句（名前・数・文字列リテラル・記号 1 文字）の次の位置（半開区間）。式全体の範囲ではない |
+| `related` | 配列 | 見比べる位置の `{file, line, col, message}`（二重宣言の最初の宣言、効果の書き漏れの関数の宣言）。無ければ空。`file` は診断と同じファイル。文面にも `（最初の宣言は 行:列）` を併記する（互換） |
+| `expected`・`actual` | 文字列／null | 期待したものと実際に書かれたもの。型の食い違いの主な経路では、`expected` は要求される型・`actual` は書かれた式の型。`EffectMissing`・`EffectExtra` では、`expected` は本体が起こす効果（推論）・`actual` は `effects` 節に書かれた効果（`effects` 節の書き方で、無ければ `none`）。他は null |
+| `missingEffects`・`extraEffects` | 文字列の配列 | `EffectMissing` の書き漏れた効果、`EffectExtra` の余分な効果（原子の名前）。他は空 |
+
+`code` 以降の欄は Issue #1254（U1-2）で足した。欄の追加なので `format` は 1 のまま。
 
 ### 検査の種類ごとの状態（`checks` の要素）
 

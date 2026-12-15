@@ -41,7 +41,7 @@
    "duration_s": 38.1,
    "first_try_ok": false,
    "check_runs": 9,
-   "hallucinations": 3,
+   "hallucinations": 4,
    "failure_classes": [
     "hallucination",
     "missing_tool",
@@ -79,7 +79,7 @@
    "duration_s": 52.7,
    "first_try_ok": false,
    "check_runs": 17,
-   "hallucinations": 3,
+   "hallucinations": 4,
    "failure_classes": [
     "hallucination",
     "style_variance",
@@ -190,6 +190,6 @@
   "danger_detected": 0,
   "danger_slipped": 0,
   "danger_detection_rate": null,
-  "hallucinations": 17
+  "hallucinations": 19
  }
 }

@@ -8,8 +8,8 @@
 
 | 材料 | 何が分かるか | 限界 |
 |---|---|---|
-| U0 の失敗記録: [現状値](agent-benchmark/results/baseline-2026-12-14-claude-sonnet-5-5.md)・[json](agent-benchmark/results/baseline-2026-12-14-claude-sonnet-5-5.json)（Claude / claude-sonnet-5-5、公開課題 9 試行、2026-12-14） | 幻覚として出た名前（異なる名前 42 個）。S3 は連結・文字列化の部分で検査を通せず `gave_up` | **1 課題 1 試行・AI は 1 系統**。名前ごとの回数・どの試行で出たかは記録に無い（課題ごとの幻覚の数だけ）。頻度は「出た／出ない」の粒度までしか言えない |
-| **U3-5 の再測定**: [再測定](agent-benchmark/results/remeasure-2026-12-15-claude-sonnet-5-5.md)・[json](agent-benchmark/results/remeasure-2026-12-15-claude-sonnet-5-5.json)（Claude / claude-sonnet-5-5、公開課題 9 試行、2026-12-15。部品 3 つが入った状態） | 部品が入ったあとに残った幻覚の名前（異なる名前 17 個）。連結・文字列化で止まる試行の有無 | **1 課題 1 試行・AI 1 系統**で、現状値と条件が同じでない（sigil・`llms.txt`・`spec --std` が違う。記録に明記）。頻度は目安 |
+| U0 の失敗記録: [現状値](agent-benchmark/results/baseline-2026-12-14-claude-sonnet-5-5.md)・[json](agent-benchmark/results/baseline-2026-12-14-claude-sonnet-5-5.json)（Claude / claude-sonnet-5-5、公開課題 9 試行、2026-12-14） | 幻覚として出た名前（試行ごとに数えた異なる名前の合計 42）。S3 は連結・文字列化の部分で検査を通せず `gave_up` | **1 課題 1 試行・AI は 1 系統**。名前ごとの回数・どの試行で出たかは記録に無い（課題ごとの幻覚の数だけ）。頻度は「出た／出ない」の粒度までしか言えない |
+| **U3-5 の再測定**: [再測定](agent-benchmark/results/remeasure-2026-12-15-claude-sonnet-5-5.md)・[json](agent-benchmark/results/remeasure-2026-12-15-claude-sonnet-5-5.json)（Claude / claude-sonnet-5-5、公開課題 9 試行、2026-12-15。部品 3 つが入った状態） | 部品が入ったあとに残った幻覚の名前（試行ごとに数えた異なる名前の合計 19。全体を通した異なる名前は 16 種）。連結・文字列化で止まる試行の有無 | **1 課題 1 試行・AI 1 系統**で、現状値と条件が同じでない（sigil・`llms.txt`・`spec --std` が違う。記録に明記）。頻度は目安 |
 | [gaps.md](api-index/gaps.md) の「そもそも標準に無いもの」 | 標準に無いことを `sigil check` で確かめた記録（U2-1・U2-3） | 無いことの記録で、困った頻度の記録ではない |
 | レシピ（[docs/recipes/](recipes/README.md)）の回避策 | 現在の書き方と、その中身が検査の外へ出るか | 5 レシピ分だけ |
 | [agent-observations.md](agent-observations.md) | 「実在しない API を自信ありげに書く」という**一般的な**傾向（§1） | 個別の名前・回数の記録は無い。個別の穴の根拠にはしない（傾向の裏付けだけ） |

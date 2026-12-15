@@ -136,3 +136,9 @@ fn local_variable_named_like_a_namespace_is_not_hijacked() {
     );
     assert!(!m.contains("名前空間"), "{m}");
 }
+
+#[test]
+fn existing_namespace_member_as_value_is_not_reported_as_missing() {
+    let (_, m) = first_diagnostic("console_log_value", "  let f = console.log;");
+    assert!(!m.contains("は無い"), "{m}");
+}

@@ -740,7 +740,10 @@ impl Ck {
     /// `ns.name` の `ns` が名前空間（またはビルトインの型名）として存在するのに `name` が無いとき、
     /// 存在しないのがメンバーだと示す文面。変数・型と同名なら None（従来の解決に任せる）。
     pub(super) fn missing_member_message(&self, ns: &str, name: &str) -> Option<String> {
-        if self.lookup(ns).is_some() || self.types.contains_key(ns) {
+        if self.lookup(ns).is_some()
+            || self.types.contains_key(ns)
+            || self.fns.contains_key(&format!("{ns}.{name}"))
+        {
             return None;
         }
         if ns == "String" {

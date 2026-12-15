@@ -1,0 +1,43 @@
+{
+  "model": "jev-1.13.0",
+  "state": "評価軸（固定）: SigilはAIが書き、人間は仕様だけをレビューする（ADR 0001）。検査は緩めない・既定拒否・同じ意図の書き方は1つ（ADR 0002 規則1）・本体に隠れた停止を作らない（ADR 0013 決定2）。標準ライブラリの部品は『部品＋レシピ＋試験』の組で足し、無いものをあるように書かない。根拠はU0実測（docs/agent-benchmark/results/baseline-2026-12-14-claude-sonnet-5-5.md。幻覚名: Int.to_string、String.concat、+、append、push_str、join、List.join、Option.unwrap、String.len 等。S3は連結と整数の文字列化で検査を通せず断念）。数値計算・ML部品はADR 0095で別ADR。LSP・診断・言語の型規則は変えない。以下の案がこの評価軸に沿って明示的で検証可能かを評価する。",
+  "questions": {
+    "IntToString": {
+      "type": "choice",
+      "criteria": {
+        "method": "Int.to_string(self: Int) -> String を足す（効果なし・失敗しない・10進・負数は'-'付き・Int.min_value も正しく出す）",
+        "display_fn": "ui.display に当たる汎用関数 display<T: Displayable>(&T) -> String を標準の名前空間に足す",
+        "none": "足さない（レシピの桁処理を回避策として維持する）"
+      }
+    },
+    "Concat": {
+      "type": "choice",
+      "criteria": {
+        "method": "String.concat(self: &String, other: &String) -> String を足す（Bytes.concat と同じ名前。新しい文字列を返し、引数は変えない・効果なし・失敗しない）",
+        "operator": "+ を String にも使えるようにする（言語の型規則の変更）",
+        "none": "足さない（Bytes 経由を維持する）"
+      }
+    },
+    "Join": {
+      "type": "choice",
+      "criteria": {
+        "list_join": "List<String> の join(self: &List<String>, sep: &String) -> String を足す（空の一覧は空文字列・効果なし・失敗しない）",
+        "none": "足さない（ループを維持する）"
+      }
+    },
+    "Unwrap": {
+      "type": "choice",
+      "criteria": {
+        "absent": "Option.unwrap・Result.unwrap・expect を足さない（ADR 0013 決定2を維持。match・unwrap_or に寄せる）",
+        "unwrap_with_requires": "requires self.is_some() 付きの unwrap を足す"
+      }
+    },
+    "StringLen": {
+      "type": "choice",
+      "criteria": {
+        "absent": "String.len の別名を足さない（ADR 0055 を維持。char_count・byte_len）",
+        "alias": "String.len を char_count の別名として足す"
+      }
+    }
+  }
+}

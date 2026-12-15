@@ -766,6 +766,7 @@ fn local(name: &str, ty: Ty) -> Local {
 /// `fn main() -> String { a + b }` を表す SIR を作る（`+` の String は現行の検査器が拒否するため、SIR を直接作る）。
 fn concat_program(a: &str, b: &str) -> Program {
     let main = Func {
+        module: String::new(),
         name: "main".into(),
         params: vec![],
         ret: Ty::Str,

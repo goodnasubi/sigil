@@ -122,6 +122,7 @@ impl Parser {
             module,
             uses,
             items,
+            origins: vec![],
         })
     }
 

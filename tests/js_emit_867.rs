@@ -1406,6 +1406,7 @@ impl Chain {
         });
         Program {
             funcs: vec![Func {
+                module: String::new(),
                 name: "main".into(),
                 params: vec![],
                 ret: Ty::Unit,

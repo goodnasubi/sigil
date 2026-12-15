@@ -415,6 +415,27 @@ struct OsItems {
     methods: HashSet<(String, String)>,
 }
 
+/// 試験用: 立てている間、取り込んだ印のある構造体の欄の検査（`PrivateField`）と構築の検査を外す（検査器の漏れの注入。
+/// SIR の検証器が止めることを確かめる。ADR 0101 決定 7 の段 2-3、ADR 0018 決定 4 の運用）。
+/// 評価器は別のスレッドで検査するので、プロセス全体の旗にする（試験は同時に 1 つだけ立てる）。
+static OPAQUE_CHECK_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn opaque_check_off() -> bool {
+    OPAQUE_CHECK_OFF.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// 試験用: `f` を実行する間、印のある構造体の欄の検査を外す。通常の利用では使わない。
+#[doc(hidden)]
+pub fn with_opaque_check_off<T>(f: impl FnOnce() -> T) -> T {
+    OPAQUE_CHECK_OFF.store(true, std::sync::atomic::Ordering::SeqCst);
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+    OPAQUE_CHECK_OFF.store(false, std::sync::atomic::Ordering::SeqCst);
+    match r {
+        Ok(v) => v,
+        Err(e) => std::panic::resume_unwind(e),
+    }
+}
+
 struct Ck {
     /// 他のモジュールから取り込んだ宣言（シグネチャだけを登録し、本体は検査しない）。
     externs: Vec<Item>,
@@ -755,12 +776,15 @@ fn analyze(
         extern_types: externs
             .iter()
             .filter_map(|i| match i {
+                // 試験用の注入（`with_opaque_check_off`）では、印のある構造体の構築の検査も外す。
+                Item::Struct(s) if s.is_opaque && opaque_check_off() => None,
                 Item::Struct(s) => Some(s.name.clone()),
                 _ => None,
             })
             .collect(),
         extern_opaque: externs
             .iter()
+            .filter(|_| !opaque_check_off())
             .filter_map(|i| match i {
                 Item::Struct(s) if s.is_opaque => Some(s.name.clone()),
                 _ => None,

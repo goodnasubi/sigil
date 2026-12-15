@@ -407,6 +407,7 @@ impl Shift<'_> {
             name: f.name.clone(),
             params: f.params.clone(),
             ret: self.ty(&f.ret),
+            module: f.module.clone(),
             locals: f
                 .locals
                 .iter()
@@ -669,6 +670,8 @@ impl Program {
                     },
                 },
                 secret: t.secret,
+                module: t.module.clone(),
+                opaque: t.opaque,
             });
         }
         for (j, f) in other.funcs.iter().enumerate() {
@@ -700,6 +703,11 @@ pub struct Func {
     pub ret: Ty,
     pub locals: Vec<Local>,
     pub blocks: Vec<Block>,
+    /// この関数の本体が書かれたモジュールの名前（ADR 0101 決定 5）。クロージャは持ち主の関数のモジュール、
+    /// 総称関数の具体化は本体が書かれたモジュール（具体化した先ではない）。名前からは決められない
+    /// （結合時の改名は入口モジュールの関数と `impl` のメソッドに及ばない）ため、lowering が宣言から決めて持たせる。
+    /// 空は「不明」（手で作った SIR）で、構造体の印の再検査はこの関数を対象にしない。
+    pub module: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -768,6 +776,11 @@ pub struct TypeDef {
     /// 決めると、利用者が同名の `struct Secret` を定義したときに誤って
     /// 秘密扱いになる（先頭フィールドを `Bytes` とみなして壊れる）。
     pub secret: bool,
+    /// この型（構造体）を定義したモジュールの名前（ADR 0101 決定 5）。構造体以外・手で作った SIR は空。
+    pub module: String,
+    /// `pub opaque struct` の印（ADR 0101 決定 1・5）。印のある構造体の欄の読み取り・代入・構築は、
+    /// `module` で書かれた関数の中だけに現れる（`verify::verify_sealed` が再検査する）。
+    pub opaque: bool,
 }
 
 #[derive(Debug, Clone)]

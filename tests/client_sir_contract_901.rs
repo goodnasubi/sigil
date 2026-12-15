@@ -12,6 +12,7 @@ use sigil::ir::*;
 fn client_program() -> Program {
     Program {
         funcs: vec![Func {
+            module: String::new(),
             name: "f".into(),
             params: vec![],
             ret: Ty::Unit,

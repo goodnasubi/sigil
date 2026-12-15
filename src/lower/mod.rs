@@ -132,6 +132,8 @@ struct Fb {
     olds: HashMap<usize, usize>,
     /// 再開できる実行の入口の関数の本体か（`return`・`?` による早期の抜けを拒否する）。
     session_entry: bool,
+    /// この関数の本体が書かれたモジュールの名前（`ir::Func::module`。ADR 0101 決定 5）。
+    module: String,
 }
 
 impl Fb {
@@ -155,6 +157,7 @@ impl Fb {
             self_local: None,
             olds: HashMap::new(),
             session_entry: false,
+            module: String::new(),
         }
     }
 }
@@ -176,6 +179,8 @@ struct L<'a> {
     /// ADT の ID -> 型引数（入れ子の深さの計算用）。
     adt_args: HashMap<usize, Vec<ir::Ty>>,
     structs: HashMap<&'a str, &'a a::StructDecl>,
+    /// 宣言（関数・構造体・篩型。番地）-> それが書かれたモジュールの名前（`File::origins`。ADR 0101 決定 5）。
+    decl_module: HashMap<usize, String>,
     enums: HashMap<&'a str, &'a a::EnumDecl>,
     refined: HashMap<&'a str, &'a a::TypeDecl>,
     types: Vec<ir::TypeDef>,
@@ -299,6 +304,7 @@ impl<'a> L<'a> {
             names: HashMap::new(),
             adt_args: HashMap::new(),
             structs: HashMap::new(),
+            decl_module: HashMap::new(),
             enums: HashMap::new(),
             refined: HashMap::new(),
             types: vec![],
@@ -327,21 +333,38 @@ impl<'a> L<'a> {
             session_err: None,
             fb: Fb::new("", ir::Ty::Unit, HashMap::new(), 0),
         };
-        for it in &t.file.items {
+        let entry_module = t.file.module.name.join(".");
+        for (idx, it) in t.file.items.iter().enumerate() {
+            // 項目が書かれたモジュール（結合した後のプログラムの `origins`。足りない項目は入口のモジュール）。
+            let module = t
+                .file
+                .origins
+                .get(idx)
+                .cloned()
+                .unwrap_or_else(|| entry_module.clone());
             match it {
                 a::Item::Fn(d) => {
+                    l.decl_module.insert(d as *const a::FnDecl as usize, module);
                     l.fns.insert(d.name.as_str(), d);
                 }
                 a::Item::Struct(s) => {
+                    l.decl_module
+                        .insert(s as *const a::StructDecl as usize, module);
                     l.structs.insert(s.name.as_str(), s);
                 }
                 a::Item::Enum(e) => {
                     l.enums.insert(e.name.as_str(), e);
                 }
                 a::Item::Type(td) => {
+                    l.decl_module
+                        .insert(td as *const a::TypeDecl as usize, module);
                     l.refined.insert(td.name.as_str(), td);
                 }
                 a::Item::Impl(im) => {
+                    for f in &im.fns {
+                        l.decl_module
+                            .insert(f as *const a::FnDecl as usize, module.clone());
+                    }
                     if let Some(tn) = last_name(&im.ty) {
                         for f in &im.fns {
                             l.methods.insert((tn.to_string(), f.name.clone()), f);
@@ -361,6 +384,10 @@ impl<'a> L<'a> {
                     }
                 }
                 a::Item::ImplFor(im) => {
+                    for f in &im.fns {
+                        l.decl_module
+                            .insert(f as *const a::FnDecl as usize, module.clone());
+                    }
                     if let Some(tn) = last_name(&im.ty) {
                         for f in &im.fns {
                             l.trait_fns.push((
@@ -619,7 +646,7 @@ impl<'a> L<'a> {
             .into_iter()
             .map(|f| f.ok_or_else(|| LowerError("未生成の関数".into())))
             .collect::<R<Vec<_>>>()?;
-        Ok(ir::Program {
+        let prog = ir::Program {
             funcs,
             types: std::mem::take(&mut self.types),
             strings: std::mem::take(&mut self.strings),
@@ -628,7 +655,17 @@ impl<'a> L<'a> {
             entry: fid,
             core_only: self.core_only,
             exit_line: decl.span.line,
-        })
+        };
+        // 結んだ後の SIR で、印のある構造体の欄が定義モジュールの外から触れられていないことを再検査する
+        // （ADR 0101 決定 5）。`lower*` はすべてこの `run` を通るので、評価器・ネイティブ・JS・wasm・Python 束縛・
+        // 対話実行の追記のどの経路も、この 1 か所を通る。違反は検査器の漏れで、利用者向けの診断でなく内部エラーとして止める。
+        if let Err(errs) = crate::verify::verify_sealed(&prog) {
+            return bail(format!(
+                "内部エラー（検査器の漏れ。ADR 0101 決定 5）: {}",
+                errs.join(" / ")
+            ));
+        }
+        Ok(prog)
     }
 
     /// 型 `t` が、構造体・列挙型の欄を介さずに篩型を含むとき、その名前（`List`・`Option`・`Result`・組の中も辿る）。
@@ -890,6 +927,15 @@ impl<'a> L<'a> {
                 "単相化の上限を超えた（InstanceLimit: 実体（関数と型）の数が上限 {MAX_INSTANCES} を超えた）"
             ));
         }
+        let (struct_module, struct_opaque) = match self.structs.get(name) {
+            Some(s) => (
+                self.decl_module
+                    .get(&(*s as *const a::StructDecl as usize))
+                    .cloned(),
+                s.is_opaque,
+            ),
+            None => (None, false),
+        };
         let id = self.types.len();
         self.adt_args.insert(id, args.clone());
         self.type_ids.insert(key, id);
@@ -903,6 +949,9 @@ impl<'a> L<'a> {
             // 利用者が定義した同名の型は別のキー（裸の名前や自モジュール
             // 修飾の名前）になり、ここには来ない。
             secret: name == "std.crypto.Secret",
+            // 構造体を定義したモジュールと印（ADR 0101 決定 5）。
+            module: struct_module.unwrap_or_default(),
+            opaque: struct_opaque,
         });
         let arg = |i: usize| args.get(i).cloned().unwrap_or(ir::Ty::Unit);
         let v = |n: &str, f: Vec<ir::Ty>| ir::VariantDef {
@@ -1438,6 +1487,7 @@ impl<'a> L<'a> {
             ret: fb.ret_ty,
             locals: fb.locals,
             blocks,
+            module: fb.module,
         }
     }
 

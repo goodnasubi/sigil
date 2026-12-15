@@ -53,9 +53,202 @@ impl State {
     }
 }
 
+/// `verify_sealed` を呼んだ回数（試験が、各実行経路で共通の入口が呼ばれたかを検知するための数。ADR 0101 決定 5）。
+/// 経路によっては別のスレッドで下ろす（評価器・対話実行）ので、プロセス全体の数にする。
+static SEALED_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// `verify_sealed` を呼んだ回数（プロセス全体）。
+#[doc(hidden)]
+pub fn sealed_check_count() -> usize {
+    SEALED_CALLS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// 印のある構造体（`pub opaque struct`）の欄の読み取り・代入・構築が、定義モジュールで書かれた関数の中だけに現れることを、
+/// 結んだ後の SIR で再検査する（ADR 0101 決定 5）。違反は利用者向けの診断ではなく、検査器の漏れの検出
+/// （検証器の内部エラー）で、呼び出し側は処理を止める。本体のモジュールが不明（空）の関数、定義モジュールが不明（空）の型は
+/// 対象にしない（手で作った SIR）。結んだ後の SIR を作る入口（`lower`）がすべての経路で呼ぶ。
+pub fn verify_sealed(prog: &Program) -> Result<(), Vec<String>> {
+    SEALED_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    if !prog.types.iter().any(|t| t.opaque) {
+        return Ok(());
+    }
+    let mut errs = vec![];
+    for (fi, f) in prog.funcs.iter().enumerate() {
+        if f.module.is_empty() {
+            continue;
+        }
+        let mut sc = Sealed {
+            prog,
+            f,
+            tag: format!("fn #{fi} {}（モジュール {}）", f.name, f.module),
+            errs: vec![],
+        };
+        sc.run();
+        errs.extend(sc.errs);
+    }
+    if errs.is_empty() {
+        Ok(())
+    } else {
+        Err(errs)
+    }
+}
+
+struct Sealed<'a> {
+    prog: &'a Program,
+    f: &'a Func,
+    tag: String,
+    errs: Vec<String>,
+}
+
+impl Sealed<'_> {
+    fn run(&mut self) {
+        for b in &self.f.blocks {
+            for s in &b.stmts {
+                match s {
+                    Stmt::Assign(d, r) => {
+                        self.place(d, "代入");
+                        self.rvalue(r);
+                    }
+                    // 破棄は欄の読み取り・代入・構築ではない。
+                    Stmt::Drop(_) => {}
+                }
+            }
+            match &b.term {
+                Term::Branch(o, ..) | Term::Switch(o, ..) => self.operand(o),
+                Term::Call {
+                    func, args, dest, ..
+                } => {
+                    if let Callee::Indirect(o) = func {
+                        self.operand(o);
+                    }
+                    args.iter().for_each(|o| self.operand(o));
+                    self.place(dest, "代入");
+                }
+                Term::CheckedOp { a, b, dest, .. } => {
+                    self.operand(a);
+                    self.operand(b);
+                    self.place(dest, "代入");
+                }
+                Term::Assert { cond, .. } => self.operand(cond),
+                Term::Goto(_) | Term::Return | Term::Unreachable | Term::Resume => {}
+            }
+        }
+    }
+
+    fn operand(&mut self, o: &Operand) {
+        if let Operand::Copy(p) | Operand::Move(p) = o {
+            self.place(p, "読み取り");
+        }
+    }
+
+    fn rvalue(&mut self, r: &Rvalue) {
+        match r {
+            Rvalue::Use(o)
+            | Rvalue::Unary(_, o)
+            | Rvalue::Clone(o, _)
+            | Rvalue::Discriminant(o) => self.operand(o),
+            Rvalue::Binary(_, a, b) => {
+                self.operand(a);
+                self.operand(b);
+            }
+            Rvalue::Aggregate(kind, ops) => {
+                if let AggKind::Struct(id) = kind {
+                    if let Some(t) = self.sealed(*id) {
+                        let msg = format!(
+                            "{}: 印のある構造体 {} を、定義モジュール {} の外で構築している",
+                            self.tag, t.name, t.module
+                        );
+                        self.errs.push(msg);
+                    }
+                }
+                ops.iter().for_each(|o| self.operand(o));
+            }
+            Rvalue::Ref(p) | Rvalue::RefMut(p) => self.place(p, "借用"),
+            Rvalue::MakeClosure(_, ops) => ops.iter().for_each(|o| self.operand(o)),
+            Rvalue::GlobalRef(_) => {}
+        }
+    }
+
+    /// 型 `id` が印のある構造体で、いまの関数のモジュールが定義モジュールでなければ、その型。
+    fn sealed(&self, id: TypeId) -> Option<&TypeDef> {
+        let t = self.prog.types.get(id)?;
+        (t.opaque && !t.module.is_empty() && t.module != self.f.module).then_some(t)
+    }
+
+    /// 場所の連なりをたどり、印のある構造体の欄に触れていれば誤りにする。
+    fn place(&mut self, p: &Place, what: &str) {
+        let Some(l) = self.f.locals.get(p.base) else {
+            return;
+        };
+        enum Cur {
+            Ty(Ty),
+            Variant(TypeId, usize),
+        }
+        let mut cur = Cur::Ty(l.ty.clone());
+        for pr in &p.proj {
+            // 参照の指す先の欄は、`Deref` を省いても読める（`place_ty` と同じ）。
+            if let (Cur::Ty(Ty::Ref(i) | Ty::MutRef(i)), Proj::Field(_) | Proj::Downcast(_)) =
+                (&cur, pr)
+            {
+                cur = Cur::Ty((**i).clone());
+            }
+            let next = match (cur, pr) {
+                (
+                    Cur::Ty(Ty::Ref(i) | Ty::MutRef(i) | Ty::Shared(i) | Ty::Cell(i)),
+                    Proj::Deref,
+                ) => Some(Cur::Ty(*i)),
+                (Cur::Ty(Ty::Tuple(ts)), Proj::Field(i)) => ts.get(*i).cloned().map(Cur::Ty),
+                (Cur::Ty(Ty::List(i)), Proj::Field(_)) => Some(Cur::Ty(*i)),
+                (Cur::Ty(Ty::Adt(id)), Proj::Field(i)) => {
+                    let Some(def) = self.prog.types.get(id) else {
+                        return;
+                    };
+                    if let Some(t) = self.sealed(id) {
+                        let field = match &def.kind {
+                            TypeKind::Struct { fields } => {
+                                fields.get(*i).map_or("?".to_string(), |f| f.0.clone())
+                            }
+                            TypeKind::Enum { .. } => "?".to_string(),
+                        };
+                        let msg = format!(
+                            "{}: 印のある構造体 {} の欄 {field} を、定義モジュール {} の外で{what}している",
+                            self.tag, t.name, t.module
+                        );
+                        self.errs.push(msg);
+                        return;
+                    }
+                    match &def.kind {
+                        TypeKind::Struct { fields } => fields.get(*i).map(|f| Cur::Ty(f.1.clone())),
+                        TypeKind::Enum { .. } => None,
+                    }
+                }
+                (Cur::Ty(Ty::Adt(id)), Proj::Downcast(v)) => Some(Cur::Variant(id, *v)),
+                (Cur::Variant(id, v), Proj::Field(i)) => {
+                    match self.prog.types.get(id).map(|d| &d.kind) {
+                        Some(TypeKind::Enum { variants }) => variants
+                            .get(v)
+                            .and_then(|vd| vd.fields.get(*i))
+                            .cloned()
+                            .map(Cur::Ty),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            match next {
+                Some(n) => cur = n,
+                None => return,
+            }
+        }
+    }
+}
+
 /// 検証して、見つけた誤りの一覧を返す（空なら正しい）。
 pub fn verify(prog: &Program) -> Result<(), Vec<String>> {
     let mut errs = vec![];
+    if let Err(e) = verify_sealed(prog) {
+        errs.extend(e);
+    }
     if prog.entry >= prog.funcs.len() {
         errs.push(format!("入口の関数の番号 {} が範囲外", prog.entry));
     }

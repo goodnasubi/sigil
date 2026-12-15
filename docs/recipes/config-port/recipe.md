@@ -123,6 +123,7 @@ sigil --allow console --allow env.args --allow env.get=APP_PORT --allow fs.read=
 
 - 優先順位は `match env.get(&"APP_PORT")` の `Option.Some`・`Option.None` で書く。ファイルは `Option.None` の腕でだけ読む。
 - `parse_int` は `Result`、`env.get` と `List.get` は `Option`。腕の名前（`Result.Ok`・`Option.Some`）が型と合わないと `PatternMismatch`。
+- `Option` の値を作るときは、式として `Option.Some(値)` または `Option.None` と書く。`let port = Option.Some(80);` なら `Option<Int>` と推論される。`Option.None` で中身の型が使い方からも決まらないときは `let port: Option<Int> = Option.None;` と型を明記する。
 - 範囲の検査は `if port < 1 || port > 65535`。範囲外・整数でない・読めない、のいずれも標準出力に出さず終了コード 1。
 - 設定の既定値に危険な値（外へ公開するアドレスでの認証なしの待ち受けなど）を書かない。ここは数を出力するだけ。
 - 引数を読む入口なので、実行は `--raw-argv` を付ける。

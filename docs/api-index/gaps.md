@@ -4,11 +4,11 @@
 
 ## 解消した欠け（U2-3）
 
-利用側が書く名前 459 件は、すべて [std-index.json](std-index.json) の `surface`（と [std-index.md](std-index.md) の先頭の表）から**利用側の型・効果で引ける**。シグネチャと効果の正本は処理系の組み込み表（`src/stdlib.rs`）で、[surface-names.tsv](surface-names.tsv) はそこから試験が出す生成物。埋め込み標準モジュール（`sigil spec --std --json`）は実装の仕様で、対応する実装があれば `surface[].embedded` に結ぶ。
+利用側が書く名前 460 件は、すべて [std-index.json](std-index.json) の `surface`（と [std-index.md](std-index.md) の先頭の表）から**利用側の型・効果で引ける**。シグネチャと効果の正本は処理系の組み込み表（`src/stdlib.rs`）で、[surface-names.tsv](surface-names.tsv) はそこから試験が出す生成物。埋め込み標準モジュール（`sigil spec --std --json`）は実装の仕様で、対応する実装があれば `surface[].embedded` に結ぶ。
 
 | 区分 | 件数 | 意味 |
 |---|---|---|
-| 利用側の型で実装に結べるもの | 363 | 同名の公開項目があり、そのシグネチャが内部表現（`Addr`）を含まない |
+| 利用側の型で実装に結べるもの | 364 | 同名の公開項目があり、そのシグネチャが内部表現（`Addr`）を含まない |
 | 実装は内部表現（`Addr`）だけのもの | 31 | 例 `String.trim`・`console.log`・`fs.read`。`items[]` のシグネチャは `Addr` で、利用側が書く型は `surface[]` にある |
 | 組み込みで実装に結べないもの | 65 | 処理系が内蔵する名前（`spec --std` に実装が無い）。`surface[]` のシグネチャと効果が唯一の記述 |
 
@@ -40,7 +40,7 @@
 
 ### そもそも標準に無いもの（U3 の範囲。ここでは直さない）
 
-`String` どうしの連結（`+` は `OperandTypes`、`concat` は `NoSuchMember`）、`Int` から `String` への変換（`to_string` は `NoSuchMember`）、`Option.unwrap`（`NoSuchMember`）、`String.len`（文字数は `char_count`、バイト数は `byte_len`）。組み込み表にも埋め込み実装にも無いので、索引にも無い（あるように書かない）。穴の順位と仕様判断は [標準ライブラリの穴の棚卸し](../stdlib-gaps-inventory.md)・[ADR 0102](../decisions/0102-stdlib-gaps-first-parts.md)。回避の書き方は [recipe.join-text](../recipes/join-text/recipe.md)・[recipe.stdin-sum](../recipes/stdin-sum/recipe.md)。
+`String` どうしの連結（`+` は `OperandTypes`、`concat` は `NoSuchMember`）、`Option.unwrap`（`NoSuchMember`）、`String.len`（文字数は `char_count`、バイト数は `byte_len`）。組み込み表にも埋め込み実装にも無いので、索引にも無い（あるように書かない）。穴の順位と仕様判断は [標準ライブラリの穴の棚卸し](../stdlib-gaps-inventory.md)・[ADR 0102](../decisions/0102-stdlib-gaps-first-parts.md)。回避の書き方は [recipe.join-text](../recipes/join-text/recipe.md)・[recipe.stdin-sum](../recipes/stdin-sum/recipe.md)。
 
 ## 実装に結べない・内部表現だけの名前の一覧
 

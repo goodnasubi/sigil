@@ -1246,6 +1246,15 @@ impl<'a> L<'a> {
             }
             return Ok(self.fresh(Rvalue::Clone(Operand::Copy(p), ty.clone()), ty));
         }
+        // `Int.to_string` は `std.core.int_text.to_string`（普通の Sigil の関数。ADR 0102 決定 1）の呼び出しに直す。
+        // 組み込みを足さないので、評価器・ネイティブ・Wasm・JS のどの出力先でも同じ関数の意味になる。
+        if owner == "Int" && name == "to_string" {
+            let Some(&d) = self.fns.get(crate::stdlib::embedded::INT_TO_STRING_FN) else {
+                return bail("std.core.int_text.to_string が結ばれていない");
+            };
+            let ops = vec![self.expr(recv)?];
+            return self.user_call(d, &[], ops, ret);
+        }
         use Builtin::*;
         // (組み込み, 受け手を値で渡すか)
         let (b, by_value) = match (owner.as_str(), name) {

@@ -27,26 +27,8 @@ fn append_text(out: &mut Bytes, text: &String)
   out.extend(&text.as_bytes());
 }
 
-fn append_int(out: &mut Bytes, n: Int)
-  intent "0 以上の整数を 10 進の文字として Bytes の末尾へ足す（Int を String にする関数は無いので、桁を取り出して足す）"
-  requires n >= 0
-  ensures none
-  effects none
-{
-  let mut div = 1;
-  while n / div >= 10 {
-    div = div * 10;
-  }
-  let mut rest = n;
-  while div > 0 {
-    out.push(48 + rest / div);
-    rest = rest % div;
-    div = div / 10;
-  }
-}
-
 pub fn main() -> Int
-  intent "標準入力の 1 行の整数 n（0 以上）を読み、「合計: n 件」のように文字列と整数をつないだ 1 行を出力する。不正な入力なら何も出力せず終了コード 1 で終わる"
+  intent "標準入力の 1 行の整数 n を読み、「合計: n 件」のように文字列と整数をつないだ 1 行を出力する（負数も扱う）。不正な入力なら何も出力せず終了コード 1 で終わる"
   requires none
   ensures none
   effects console
@@ -55,13 +37,10 @@ pub fn main() -> Int
     Option.Some(line) => {
       match line.trim().parse_int() {
         Result.Ok(n) => {
-          if n < 0 {
-            console.err(&"負の数は扱わない");
-            return 1;
-          }
+          let digits = n.to_string();
           let mut out = Bytes.new();
           append_text(&mut out, &"合計: ");
-          append_int(&mut out, n);
+          append_text(&mut out, &digits);
           append_text(&mut out, &" 件");
           match out.to_string_utf8() {
             Result.Ok(text) => {
@@ -107,16 +86,8 @@ pub fn main() -> Int
   事後条件: なし
   効果: なし
 
-関数 append_int（非公開）
-  意図: 0 以上の整数を 10 進の文字として Bytes の末尾へ足す（Int を String にする関数は無いので、桁を取り出して足す）
-  引数: out を書き換える（Bytes）、n を受け取る（Int）
-  戻り値: なし
-  事前条件: n >= 0
-  事後条件: なし
-  効果: なし
-
 関数 main（公開）
-  意図: 標準入力の 1 行の整数 n（0 以上）を読み、「合計: n 件」のように文字列と整数をつないだ 1 行を出力する。不正な入力なら何も出力せず終了コード 1 で終わる
+  意図: 標準入力の 1 行の整数 n を読み、「合計: n 件」のように文字列と整数をつないだ 1 行を出力する（負数も扱う）。不正な入力なら何も出力せず終了コード 1 で終わる
   引数: なし
   戻り値: Int
   事前条件: なし
@@ -144,6 +115,8 @@ printf '42
 |---|---|---|---|---|---|---|
 | 整数をつなぐ | なし | '42\n' | なし | （既定） | 0 | '合計: 42 件\n' |
 | 0 | なし | '0\n' | なし | （既定） | 0 | '合計: 0 件\n' |
+| 負の数 | なし | '-5\n' | なし | （既定） | 0 | '合計: -5 件\n' |
+| Int の最小値 | なし | '-9223372036854775808\n' | なし | （既定） | 0 | '合計: -9223372036854775808 件\n' |
 | 桁の多い数 | なし | '1000000\n' | なし | （既定） | 0 | '合計: 1000000 件\n' |
 | 整数でない入力（失敗の例） | なし | 'abc\n' | なし | （既定） | 1 | '' |
 <!-- run:end -->
@@ -151,7 +124,7 @@ printf '42
 ## 書き方のポイント
 
 - `String` どうしをつなぐ `+` や `concat` 相当の関数は、利用側には無い。文字列は `Bytes` を経由してつなぐ: `Bytes.new()` → `out.extend(&text.as_bytes())` → `out.to_string_utf8()`（`Result<String, String>`）。
-- `Int` を `String` にする関数も無い（欠けの記録は [../api-index/gaps.md](../api-index/gaps.md)。標準ライブラリの部品の不足で、このレシピは回避の書き方）。桁を `/` と `%` で取り出し、`48 + 桁` を `out.push(…)` で足す。
+- `Int` を `String` にするのは `n.to_string()`（効果なし・失敗しない。負数は先頭に `-`、`Int.min_value()` も正しく出る。`console.log(&n)` と同じ表記）。他の言語の `to_str`・`to_text` は無い。
 - 画面に出すだけなら、つなげずに `console.log(&n)` で `Int` をそのまま出せる。
 - 引数を書き換える関数は `&mut` で受け取り、呼び出しも `&mut out` と書く。
 
@@ -163,5 +136,5 @@ printf '42
 | 誤り | 診断コード | `kind` | 直し方 | 例 |
 |---|---|---|---|---|
 | `+` で `String` どうしをつなぐ（`+` は数だけ） | `E3029` | `OperandTypes` | `Bytes` に `extend(&s.as_bytes())` で足し、最後に `to_string_utf8()` で `String` に戻す | [mistakes/plus-concat/main.sigil](mistakes/plus-concat/main.sigil) |
-| `Int` を `String` にするメソッド（`to_string`）を呼ぶ。標準にそのような関数は無い | `E3034` | `NoSuchMember` | 桁を取り出して `Bytes` へ足す（このレシピの `append_int`）。出力だけなら `console.log(&n)` は `Int` をそのまま受け取る | [mistakes/int-to-string/main.sigil](mistakes/int-to-string/main.sigil) |
+| `Int` を `String` にするメソッドを他の言語の名前（`to_str`・`to_text` など）で呼ぶ。標準の名前は `to_string` | `E3034` | `NoSuchMember` | `n.to_string()` を使う（全ての `Int` で正しい 10 進の文字列を返す）。出力だけなら `console.log(&n)` は `Int` をそのまま受け取る | [mistakes/int-to-string/main.sigil](mistakes/int-to-string/main.sigil) |
 <!-- mistakes:end -->

@@ -22,6 +22,18 @@
    "expect_stdout": "合計: 0 件\n"
   },
   {
+   "name": "負の数",
+   "stdin": "-5\n",
+   "expect_rc": 0,
+   "expect_stdout": "合計: -5 件\n"
+  },
+  {
+   "name": "Int の最小値",
+   "stdin": "-9223372036854775808\n",
+   "expect_rc": 0,
+   "expect_stdout": "合計: -9223372036854775808 件\n"
+  },
+  {
    "name": "桁の多い数",
    "stdin": "1000000\n",
    "expect_rc": 0,
@@ -45,10 +57,10 @@
   },
   {
    "dir": "mistakes/int-to-string",
-   "what": "`Int` を `String` にするメソッド（`to_string`）を呼ぶ。標準にそのような関数は無い",
+   "what": "`Int` を `String` にするメソッドを他の言語の名前（`to_str`・`to_text` など）で呼ぶ。標準の名前は `to_string`",
    "code": "E3034",
    "kind": "NoSuchMember",
-   "fix": "桁を取り出して `Bytes` へ足す（このレシピの `append_int`）。出力だけなら `console.log(&n)` は `Int` をそのまま受け取る"
+   "fix": "`n.to_string()` を使う（全ての `Int` で正しい 10 進の文字列を返す）。出力だけなら `console.log(&n)` は `Int` をそのまま受け取る"
   }
  ]
 }

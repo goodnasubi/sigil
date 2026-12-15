@@ -51,12 +51,7 @@ fn first_diagnostic(tag: &str, body: &str) -> Option<(String, String)> {
 #[test]
 fn names_the_inventory_calls_absent_are_rejected() {
     // (名前, 本体, 期待する kind)
-    let absent: [(&str, &str, &str); 18] = [
-        (
-            "int_to_string",
-            "  let n = 5;\n  let t = n.to_string();",
-            "NoSuchMember",
-        ),
+    let absent: [(&str, &str, &str); 17] = [
         (
             "string_plus",
             "  let a = \"a\";\n  let b = \"b\";\n  let t = a + b;",
@@ -159,6 +154,8 @@ fn existing_ways_the_inventory_relies_on_still_work() {
         "  let s = \"ab\";\n  let t = s.char_count() + s.byte_len();"
     )
     .is_none());
+    // U3-2（Issue #1270）で入った `Int.to_string`。無いことの固定から、在ることの固定に変えた（意味は `int_to_string_1270` が確かめる）。
+    assert!(first_diagnostic("int_to_string", "  let n = 5;\n  let t = n.to_string();").is_none());
     assert!(first_diagnostic(
         "unwrap_or",
         "  let o = Option.Some(1);\n  let t = o.unwrap_or(0);"

@@ -181,6 +181,7 @@ method	Int.min_value	min_value() -> Int	none
 method	Int.rotl	rotl(self: Int, n: Int, width: Int) -> Int	none
 method	Int.rotr	rotr(self: Int, n: Int, width: Int) -> Int	none
 method	Int.rotr32	rotr32(self: Int, n: Int) -> Int	none
+method	Int.to_string	to_string(self: Int) -> String	none
 method	JsonField.index	index(self: &JsonField) -> Int	none
 method	JsonField.name	name(self: &JsonField) -> String	none
 method	JsonField.new	new(name: String, index: Int) -> JsonField	none

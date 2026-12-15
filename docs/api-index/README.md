@@ -42,7 +42,7 @@ U2-1 では、利用側が書く名前 459 件のうち 65 件が索引に全く
 
 - **正本の分担**: 利用側の名前・シグネチャ・効果は処理系の組み込み表（`src/stdlib.rs`）。実装の存在・行番号・`Addr` のシグネチャは埋め込み標準モジュール（`spec --std`）。`embedded` は両者を名前の一致で結ぶ。
 - **実装はあるが利用側が書く名前ではないもの**: 記憶域・スケジューラ・入出力ループなどの内部関数。意図的に利用側の索引に載せない（`items[]` には残る）。理由と一覧は gaps.md。
-- **そもそも標準に無いもの**（U3 の範囲。無いことの記録）: `String` への `+`（`OperandTypes`。連結は `String.concat`）、`Option.unwrap`（`NoSuchMember`）、`String.len`（文字数は `char_count`、バイト数は `byte_len`）。いずれも `sigil check` で実際に落ちることを確かめた（2026-12-15）。回避の書き方は [recipe.join-text](../recipes/join-text/recipe.md) と [recipe.stdin-sum](../recipes/stdin-sum/recipe.md)。標準ライブラリの部品の追加はここでは直さない。なお `Int` から `String` への変換は U3-2（Issue #1270）で `Int.to_string` として、`String` どうしの連結は U3-3（Issue #1272）で `String.concat` として入った（どちらも `surface` で引ける。[recipe.join-text](../recipes/join-text/recipe.md)）。
+- **そもそも標準に無いもの**（U3 の範囲。無いことの記録）: `String` への `+`（`OperandTypes`。連結は `String.concat`）、`Option.unwrap`（`NoSuchMember`）、`String.len`（文字数は `char_count`、バイト数は `byte_len`）。いずれも `sigil check` で実際に落ちることを確かめた（2026-12-15）。回避の書き方は [recipe.join-text](../recipes/join-text/recipe.md) と [recipe.stdin-sum](../recipes/stdin-sum/recipe.md)。標準ライブラリの部品の追加はここでは直さない。なお `Int` から `String` への変換は U3-2（Issue #1270）で `Int.to_string` として、`String` どうしの連結は U3-3（Issue #1272）で `String.concat` として、文字列の一覧の連結は U3-4（Issue #1274）で `List<String>` の `join` として入った（いずれも `surface` で引ける。[recipe.join-text](../recipes/join-text/recipe.md)）。
 
 「載る」の判定は、組み込み表の 1 行につき `surface[]` に 1 項目あること。実装との対応（`embedded`）は名前の一致で、シグネチャの一致は見ません（実装は `Addr` で書かれていて一致しない。gaps.md に規則を生成している）。
 

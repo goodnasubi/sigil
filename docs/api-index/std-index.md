@@ -4,9 +4,9 @@
 
 `internal` が `Addr` の行は、埋め込み実装の内部表現（`Addr`）で書かれたシグネチャで、利用側の書き方ではない。
 
-公開の項目数: 554
+公開の項目数: 555
 
-## 利用側が書く名前（461 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
+## 利用側が書く名前（462 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
 
 利用側が書く型・効果で引く表。`実装` は対応する埋め込み実装の有無（`Addr` は実装が内部表現だけ、`-` は処理系の内蔵）。
 
@@ -206,6 +206,7 @@
 | `List.get` | `get(self: &List<T>, i: Int) -> Option<&T>` | none | Addr |
 | `List.get_mut` | `get_mut(self: &mut List<T>, i: Int) -> Option<&mut T>` | none | - |
 | `List.is_empty` | `is_empty(self: &List<T>) -> Bool` | none | - |
+| `List.join` | `join(self: &List<String>, sep: &String) -> String` | none | あり |
 | `List.len` | `len(self: &List<T>) -> Int` | none | Addr |
 | `List.map` | `map<U>(self: &List<T>, f: fn(T) -> U) -> List<U>` | of(f) | - |
 | `List.max` | `max(self: &List<T>) -> &T` | none | - |
@@ -486,7 +487,7 @@
 | [`std.core.list`](#stdcorelist) | 8 |
 | [`std.core.path`](#stdcorepath) | 3 |
 | [`std.core.string`](#stdcorestring) | 18 |
-| [`std.core.string_text`](#stdcorestring_text) | 1 |
+| [`std.core.string_text`](#stdcorestring_text) | 2 |
 | [`std.crypto`](#stdcrypto) | 70 |
 | [`std.http`](#stdhttp) | 47 |
 | [`std.http.limits`](#stdhttplimits) | 33 |
@@ -597,6 +598,7 @@
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
 | fn | `concat(a: &String, b: &String) -> String` | なし |  | a の直後に b を続けた新しい文字列を返す（引数は変えない。失敗しない） |
+| fn | `join(items: &List<String>, sep: &String) -> String` | なし |  | items の要素を sep でつないだ新しい文字列を返す（空の一覧は空文字列、要素 1 つは sep なし。引数は変えない。失敗しない） |
 
 ### std.crypto
 

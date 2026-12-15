@@ -53,7 +53,7 @@
    "what": "`+` で `String` どうしをつなぐ（`+` は数だけ）",
    "code": "E3029",
    "kind": "OperandTypes",
-   "fix": "`a.concat(&b)` を使う（`String` を連結した新しい `String` を返す。引数は変わらない）"
+   "fix": "2 つなら `a.concat(&b)`、一覧を区切り文字でつなぐなら `parts.join(&\" \")` を使う（どちらも新しい `String` を返し、引数は変わらない）"
   },
   {
    "dir": "mistakes/int-to-string",

@@ -103,3 +103,36 @@ fn unknown_plain_name_is_unchanged() {
         &["名前 `nosuch` が見つからない"],
     );
 }
+
+// ---- Issue #1280: 残件 ----
+
+#[test]
+fn string_new_shows_empty_string_literal() {
+    check(
+        "string_new",
+        "  let s = String.new();",
+        "NoSuchMember",
+        &["`String` に `new` は無い", "\"\""],
+    );
+}
+
+#[test]
+fn namespace_member_as_value_names_the_member() {
+    let (k, m) = first_diagnostic("console_read_all_value", "  let f = console.read_all;");
+    assert_eq!(k, "NoSuchMember", "{m}");
+    assert!(
+        m.contains("名前空間 `console` に関数 `read_all` は無い"),
+        "{m}"
+    );
+    assert!(!m.contains("が見つからない"), "{m}");
+}
+
+#[test]
+fn local_variable_named_like_a_namespace_is_not_hijacked() {
+    // 同名の変数があるときは、従来どおりフィールド・メソッドの解決に進む（名前空間の案内にならない）。
+    let (_, m) = first_diagnostic(
+        "shadow_ns",
+        "  let console = 1;\n  let t = console.read_all();",
+    );
+    assert!(!m.contains("名前空間"), "{m}");
+}

@@ -1361,17 +1361,8 @@ impl<'a> L<'a> {
             // `RootSlot` は消費される（ADR 0031 決定 4-1）。
             ("RootSlot", "start") => (RootStart, true),
             (o, n) => {
-                if n == "len" {
-                    match o {
-                        "String" => {
-                            return bail(
-                                "`String` に `len` は無い。文字数は `char_count`、バイト数は `byte_len`",
-                            )
-                        }
-                        "Bytes" => return bail("`Bytes` に `len` は無い。バイト数は `byte_len`"),
-                        "Secret" => return bail("`Secret` に `len` は無い。バイト数は `byte_len`"),
-                        _ => {}
-                    }
+                if let Some(hint) = crate::check::member_guidance(o, n) {
+                    return bail(hint);
                 }
                 return bail(format!("メソッド {o}.{n}"));
             }

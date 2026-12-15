@@ -80,7 +80,9 @@
 - `o.unwrap()`・`o.expect(…)`（`Option`・`Result`）→ 「…は無い。値の取り出しは `match`、既定値があるなら `unwrap_or`」
 - `console.read_all()` のように名前空間はあるが関数が無い呼び出し → 種別 `NoSuchMember`（従来は `UnknownName`）、「名前空間 `console` に関数 `read_all` は無い（`console` 自体はある）。ある関数: …」。存在しない名前そのもの（`nosuch`）は従来どおり `UnknownName`。
 
-範囲外として扱ったもの: `String.new`・`Int.parse` 等の他の幻覚名への案内、メソッド呼びでない `console.read_all`（値として参照）の文面、`diag_recipes` への導線の追加。
+範囲外として扱ったもの: `Int.parse` 等、記録に無い幻覚名への案内（記録が出てから判断する）、`diag_recipes` への導線の追加。
+
+#1278 の残件（Issue #1280 で実施済み）: `String.new()` →「`String` に `new` は無い。空文字列は `""`」（種別 `NoSuchMember`。従来は `UnknownName`）、値として参照する `console.read_all` も呼び出し形と同じ「名前空間 `console` に関数 `read_all` は無い」、`src/lower/expr.rs` の `len` 案内文の重複は `member_guidance` を呼ぶ形に一本化（文面は変えない）。
 
 各段は、部品の追加・組み込み表の更新・`surface-names.tsv` と索引の再生成・レシピ・試験・[gaps.md](api-index/gaps.md) の「そもそも標準に無いもの」の更新を 1 組で行う。安全性の上限（`src/limits.rs` 等）には触れない。
 
@@ -90,3 +92,4 @@
 - 2026-12-15: U3-2〜U3-4 の実装済みを反映（Issue #1270・#1272・#1274）。
 - 2026-12-15: U3-5（Issue #1276）。再測定を記録し、順位 4〜6・候補を再評価（維持）、次段の提案を追記。
 - 2026-12-15: 診断側の対応を実施（Issue #1278）。
+- 2026-12-16: 診断側の残件を実施（Issue #1280）。

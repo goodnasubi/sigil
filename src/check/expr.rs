@@ -605,6 +605,12 @@ impl Ck {
                 ),
             };
         }
+        // 名前空間はあるが関数が無い（値として参照する `console.read_all`）: 存在しないのがメンバーだと示す。
+        if let Expr::Name(ns) = recv {
+            if let Some(msg) = self.missing_member_message(ns, name) {
+                return self.err(ErrorKind::NoSuchMember, msg);
+            }
+        }
         // 場所の連なり（`a.b.c`）は、全体の場所で移動済みかを調べる（部分的な移動を見分ける）
         let chain = place_path(recv).filter(|(r, _)| self.lookup(r).is_some());
         if let Some((r, p)) = &chain {

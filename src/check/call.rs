@@ -156,6 +156,30 @@ impl Ck {
                         return Ok(r);
                     }
                 }
+                // 名前空間はあるが、その関数が無い（`console.read_all()`）: 名前空間でなく関数が無いと示す。
+                if let Expr::Name(ns) = &**expr {
+                    if self.lookup(ns).is_none() && !self.types.contains_key(ns) {
+                        let prefix = format!("{ns}.");
+                        let mut members: Vec<&str> = self
+                            .fns
+                            .keys()
+                            .filter_map(|k| k.strip_prefix(&prefix))
+                            .filter(|m| !m.contains('.'))
+                            .collect();
+                        if !members.is_empty() {
+                            members.sort_unstable();
+                            let list = members
+                                .iter()
+                                .map(|m| format!("`{ns}.{m}`"))
+                                .collect::<Vec<_>>()
+                                .join("・");
+                            return self.err(
+                                ErrorKind::NoSuchMember,
+                                format!("名前空間 `{ns}` に関数 `{name}` は無い（`{ns}` 自体はある）。ある関数: {list}"),
+                            );
+                        }
+                    }
+                }
                 // 型引数に属する関数: `T.f(...)`（`T` はいまの関数の型引数で、制約のトレイトの
                 // 受け手のない関数を呼ぶ。ADR 0022 決定 2）。
                 if let Expr::Name(p) = &**expr {
@@ -194,10 +218,8 @@ impl Ck {
                         Some(TypeDef::Opaque(_))
                             if !self.methods.contains_key(&(tn.clone(), name.clone())) =>
                         {
-                            if name == "len" {
-                                if let Some(hint) = len_guidance(&tn) {
-                                    return self.err(ErrorKind::NoSuchMember, hint);
-                                }
+                            if let Some(hint) = member_guidance(&tn, name) {
+                                return self.err(ErrorKind::NoSuchMember, hint);
                             }
                             return self.err(
                                 ErrorKind::NoSuchMember,
@@ -212,10 +234,8 @@ impl Ck {
                         None => match self.trait_typefn_sig(&tn, name)? {
                             Some((s, tr)) => (s, ResKind::TraitTypeFn, tr),
                             None => {
-                                if name == "len" {
-                                    if let Some(hint) = len_guidance(&tn) {
-                                        return self.err(ErrorKind::NoSuchMember, hint);
-                                    }
+                                if let Some(hint) = member_guidance(&tn, name) {
+                                    return self.err(ErrorKind::NoSuchMember, hint);
                                 }
                                 return self.err(
                                     ErrorKind::NoSuchMember,
@@ -356,10 +376,8 @@ impl Ck {
                         None => match self.trait_method_sig(&rt, name)? {
                             Some((s, tr)) => (s, ResKind::TraitMethod, tr),
                             None => {
-                                if name == "len" {
-                                    if let Some(hint) = len_guidance(&tn) {
-                                        return self.err(ErrorKind::NoSuchMember, hint);
-                                    }
+                                if let Some(hint) = member_guidance(&tn, name) {
+                                    return self.err(ErrorKind::NoSuchMember, hint);
                                 }
                                 return self.err(
                                     ErrorKind::NoSuchMember,
@@ -736,7 +754,28 @@ impl Ck {
     }
 }
 
-pub(super) fn len_guidance(tn: &str) -> Option<&'static str> {
+/// 無い関数・メソッドを呼んだとき、直し方を示す案内（`len_guidance` と同じ形:
+/// 「`型` に `名前` は無い。…」）。案内は診断の文面だけで、検査は緩めない。
+pub(super) fn member_guidance(tn: &str, name: &str) -> Option<&'static str> {
+    match (tn, name) {
+        (_, "len") => len_guidance(tn),
+        ("Path", "from") => {
+            Some("`Path` に `from` は無い。文字列から作るには `Path.new(&s)`（`s` は `String`）")
+        }
+        ("List", "first") => Some(
+            "`List` に `first` は無い。先頭の要素は `get(0)`（`Option<&T>`。空なら `None`）",
+        ),
+        ("Option", "unwrap" | "expect") => Some(
+            "`Option` に `unwrap`・`expect` は無い。値の取り出しは `match`、既定値があるなら `unwrap_or`",
+        ),
+        ("Result", "unwrap" | "expect") => Some(
+            "`Result` に `unwrap`・`expect` は無い。値の取り出しは `match`、既定値があるなら `unwrap_or`",
+        ),
+        _ => None,
+    }
+}
+
+fn len_guidance(tn: &str) -> Option<&'static str> {
     match tn {
         "String" => Some("`String` に `len` は無い。文字数は `char_count`、バイト数は `byte_len`"),
         "Bytes" => Some("`Bytes` に `len` は無い。バイト数は `byte_len`"),

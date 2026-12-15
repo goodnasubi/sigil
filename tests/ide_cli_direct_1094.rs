@@ -130,7 +130,15 @@ fn type_err_src() -> String {
 /// 効果検査の失敗例: `effects state` の関数を `effects none` から呼ぶ（`EffectMissing`）。
 fn effect_err_src() -> String {
     format!(
-        "module ef\n{HEAD}pub fn bad(n: Int) -> Int\n  intent \"効果が足りない\"\n  requires none\n  ensures none\n  effects none\n{{\n  return g(n);\n}}\n\nfn g(n: Int) -> Int\n  intent \"状態を持つ\"\n  requires none\n  ensures none\n  effects state\n{{\n  return n;\n}}\n"
+        "module ef\n{HEAD}pub fn bad(n: Int) -> Int\n  intent \"効果が足りない\"\n  requires none\n  ensures none\n  effects none\n{{\n  return g(n);\n}}\n\nfn g(n: Int) -> Int\n  intent \"状態を持つ\"\n  requires none\n  ensures none\n  effects state\n{{\n  let c = Shared.new(Cell.new(n));\n  c.set(n + 1);\n  return n;\n}}\n"
+    )
+}
+
+/// 効果の誤りが 2 つある例（U1-4、Issue #1262）: `bad` は `state` を書き漏らし（`EffectMissing`）、`g` は `state` を宣言したが
+/// 本体は起こさない（`EffectExtra`）。ADR 0004 は書き漏れも余計も誤りとするので、独立した 2 つの宣言の誤りが両方返る。
+fn effect_two_errors_src() -> String {
+    format!(
+        "module ef2\n{HEAD}pub fn bad(n: Int) -> Int\n  intent \"効果が足りない\"\n  requires none\n  ensures none\n  effects none\n{{\n  return g(n);\n}}\n\nfn g(n: Int) -> Int\n  intent \"状態を宣言したが起こさない\"\n  requires none\n  ensures none\n  effects state\n{{\n  return n;\n}}\n"
     )
 }
 
@@ -138,6 +146,7 @@ fn workspace(ws: &Path) {
     write(&ws.join("ok.sigil"), &ok_src());
     write(&ws.join("ty.sigil"), &type_err_src());
     write(&ws.join("ef.sigil"), &effect_err_src());
+    write(&ws.join("ef2.sigil"), &effect_two_errors_src());
 }
 
 // ---- CLI ----
@@ -447,6 +456,26 @@ fn ide_and_cli_agree_on_a_failing_effect_check() {
         .find(|c| c.0 == "EffectCheck")
         .unwrap();
     assert_eq!(ec.1, "Failed", "IDE の効果検査の状態");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 独立した宣言の効果の誤りが 2 つあるとき、`EffectMissing` と `EffectExtra` が宣言の順に両方返り、IDE と CLI が一致する
+/// （Issue #1262。`ef.sigil` が前提にしていた「最初の誤りで止まる」は U1-4 で変わった）。
+#[test]
+fn ide_and_cli_agree_on_two_independent_effect_errors() {
+    let root = tmp("effail2");
+    let ws = root.join("ws");
+    workspace(&ws);
+    let (_s, port) = start(&ws, SIGIL);
+    assert_eq!(
+        diag_kinds(SIGIL, &ws, "ef2.sigil"),
+        ["EffectMissing", "EffectExtra"]
+    );
+    assert_eq!(
+        status_of(SIGIL, &ws, "ef2.sigil", "EffectCheck").0,
+        "Failed"
+    );
+    compare(port, SIGIL, &ws, "ef2.sigil").unwrap_or_else(|e| panic!("{e}"));
     let _ = std::fs::remove_dir_all(&root);
 }
 

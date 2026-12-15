@@ -1387,6 +1387,7 @@ pub const IMPLS: &[(Layer, &str, &[Entry])] = &[
                 "none",
             ),
             ("as_bytes(self: &String) -> Bytes", "none"),
+            ("concat(self: &String, other: &String) -> String", "none"),
         ],
     ),
     (

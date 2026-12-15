@@ -182,6 +182,9 @@ pub const INT_ROTR32_FN: &str = "std.core.int.rotr32";
 /// （全ての出力先で同じ意味になる）。回転の `std.core.int` は分岐を持たない約束なので、別のモジュールにした。
 pub const INT_TEXT_MODULE: &str = "std.core.int_text";
 pub const INT_TO_STRING_FN: &str = "std.core.int_text.to_string";
+/// `String.concat`（ADR 0102 決定 2、Issue #1272）の Sigil 実装のモジュール名と関数名。`Int.to_string` と同じく、lowering が呼び出しに直す。
+pub const STRING_TEXT_MODULE: &str = "std.core.string_text";
+pub const STR_TEXT_CONCAT_FN: &str = "std.core.string_text.concat";
 
 /// `String` の表現の Sigil 実装のモジュール名と入口の関数（結合後の名前。ADR 0025 補足 D-3、PR 3-5b-i）。
 /// lowering は入口から辿れなくても SIR に入れ、ネイティブは `sigil_rt_str_*` のシムから呼ぶ。
@@ -273,6 +276,7 @@ pub const EMBEDDED: &[(&str, &str)] = &[
     (FLOAT_MODULE, include_str!("core_float.sigil")),
     (INT_MODULE, include_str!("core_int.sigil")),
     (INT_TEXT_MODULE, include_str!("core_int_text.sigil")),
+    (STRING_TEXT_MODULE, include_str!("core_string_text.sigil")),
     (BYTES_MODULE, include_str!("core_bytes.sigil")),
     (CRYPTO_MODULE, include_str!("crypto.sigil")),
 ];
@@ -314,6 +318,7 @@ pub fn implicit_roots(opts: &crate::effects::Options) -> Vec<&'static str> {
             LIST_MODULE,
             INT_MODULE,
             INT_TEXT_MODULE,
+            STRING_TEXT_MODULE,
             BYTES_MODULE,
             CRYPTO_MODULE,
         ]

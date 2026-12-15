@@ -4,9 +4,9 @@
 
 `internal` が `Addr` の行は、埋め込み実装の内部表現（`Addr`）で書かれたシグネチャで、利用側の書き方ではない。
 
-公開の項目数: 553
+公開の項目数: 554
 
-## 利用側が書く名前（460 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
+## 利用側が書く名前（461 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
 
 利用側が書く型・効果で引く表。`実装` は対応する埋め込み実装の有無（`Addr` は実装が内部表現だけ、`-` は処理系の内蔵）。
 
@@ -291,6 +291,7 @@
 | `String.as_bytes` | `as_bytes(self: &String) -> Bytes` | none | - |
 | `String.byte_len` | `byte_len(self: &String) -> Int` | none | Addr |
 | `String.char_count` | `char_count(self: &String) -> Int` | none | Addr |
+| `String.concat` | `concat(self: &String, other: &String) -> String` | none | あり |
 | `String.is_empty` | `is_empty(self: &String) -> Bool` | none | Addr |
 | `String.lines` | `lines(self: &String) -> List<String>` | none | Addr |
 | `String.parse_int` | `parse_int(self: &String) -> Result<Int, ParseError>` | none | Addr |
@@ -485,6 +486,7 @@
 | [`std.core.list`](#stdcorelist) | 8 |
 | [`std.core.path`](#stdcorepath) | 3 |
 | [`std.core.string`](#stdcorestring) | 18 |
+| [`std.core.string_text`](#stdcorestring_text) | 1 |
 | [`std.crypto`](#stdcrypto) | 70 |
 | [`std.http`](#stdhttp) | 47 |
 | [`std.http.limits`](#stdhttplimits) | 33 |
@@ -589,6 +591,12 @@
 | fn | `parse_int(s: Addr, out: Addr) -> Int` | なし | Addr | 先頭の - と数字だけを整数として読む。成功なら 1 を返して out に値を書き、失敗（空・符号だけ・数字以外・i64 の範囲外）なら 0 を返して out を変えない |
 | fn | `trim(s: Addr) -> Addr` | なし | Addr | 前後の White_Space を除いた新しい文字列を返す（Rust の str::trim と同じ） |
 | fn | `valid_utf8(p: Addr, n: Int) -> Bool` | なし | Addr | p から n バイトが正しい UTF-8（過長・サロゲート・U+10FFFF 超を含まない）か |
+
+### std.core.string_text
+
+| 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
+|---|---|---|---|---|
+| fn | `concat(a: &String, b: &String) -> String` | なし |  | a の直後に b を続けた新しい文字列を返す（引数は変えない。失敗しない） |
 
 ### std.crypto
 

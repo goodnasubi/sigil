@@ -273,6 +273,43 @@ fn verifier_finds_the_leak_in_a_lowered_program() {
     assert!(errs.iter().any(|e| e.contains("handle")), "{errs:?}");
 }
 
+#[test]
+fn verifier_peels_references_of_any_depth() {
+    let _g = lock();
+    // 入口の書き方では `&&T` は書けない（ADR 0003）が、SIR は参照を重ねた型を持てる。
+    // 検査器の `peel` と同じく、検証器も欄・分岐の手前の参照を何段でも外して印を見る。
+    use sigil::ir::Ty;
+    let srcs = [good_entry(), vault()];
+    let mut p = sigil::ir_eval::lower_sources(&refs(&srcs), "main").expect("SIR にできる");
+    let mut wrapped = 0;
+    for f in &mut p.funcs {
+        if f.name == "lib.vault.get" {
+            f.module = "app.main".into();
+            for l in &mut f.locals {
+                if let Ty::Ref(_) = l.ty {
+                    l.ty = Ty::Ref(Box::new(l.ty.clone()));
+                    wrapped += 1;
+                }
+            }
+        }
+    }
+    assert!(wrapped > 0, "参照の局所があり、二重にできた");
+    let errs = sigil::verify::verify_sealed(&p).expect_err("二重参照越しでも止まる");
+    assert!(errs.iter().any(|e| e.contains("handle")), "{errs:?}");
+    // 二重参照を可変参照に替えた形（`&mut &T`）も同じ。
+    for f in &mut p.funcs {
+        for l in &mut f.locals {
+            if let Ty::Ref(i) = &l.ty {
+                if let Ty::Ref(_) = **i {
+                    l.ty = Ty::MutRef(i.clone());
+                }
+            }
+        }
+    }
+    let errs = sigil::verify::verify_sealed(&p).expect_err("&mut &T でも止まる");
+    assert!(errs.iter().any(|e| e.contains("handle")), "{errs:?}");
+}
+
 // ---- 結んだ後の SIR を使う各経路で、共通の入口が呼ばれる ----
 
 struct Dir(PathBuf);

@@ -187,7 +187,8 @@ impl Sealed<'_> {
         let mut cur = Cur::Ty(l.ty.clone());
         for pr in &p.proj {
             // 参照の指す先の欄は、`Deref` を省いても読める（`place_ty` と同じ）。
-            if let (Cur::Ty(Ty::Ref(i) | Ty::MutRef(i)), Proj::Field(_) | Proj::Downcast(_)) =
+            // 二重参照（`&&T`・`&mut &T`）も、検査器の `peel` と同じく何段でも外す。
+            while let (Cur::Ty(Ty::Ref(i) | Ty::MutRef(i)), Proj::Field(_) | Proj::Downcast(_)) =
                 (&cur, pr)
             {
                 cur = Cur::Ty((**i).clone());
@@ -388,7 +389,8 @@ impl<'a> Fn<'a> {
         let mut cur = Cur::Ty(self.f.locals.get(p.base)?.ty.clone());
         for pr in &p.proj {
             // 参照の指す先の欄は、`Deref` を省いても読める。
-            if let (Cur::Ty(Ty::Ref(t) | Ty::MutRef(t)), Proj::Field(_) | Proj::Downcast(_)) =
+            // 二重参照（`&&T`・`&mut &T`）も、検査器の `peel` と同じく何段でも外す。
+            while let (Cur::Ty(Ty::Ref(t) | Ty::MutRef(t)), Proj::Field(_) | Proj::Downcast(_)) =
                 (&cur, pr)
             {
                 cur = Cur::Ty((**t).clone());

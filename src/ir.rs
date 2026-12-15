@@ -217,7 +217,7 @@ fn type_shape(t: &TypeDef, types: &[TypeDef]) -> String {
                 .join("|")
         ),
     };
-    format!("{} {} {body}", t.name, t.secret)
+    format!("{} {} {} {} {body}", t.name, t.secret, t.module, t.opaque)
 }
 
 /// 番号の付け替え（`Program::append`）。

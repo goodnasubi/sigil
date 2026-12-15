@@ -351,3 +351,73 @@ fn plain_struct_fields_stay_readable() {
         &f,
     );
 }
+
+// ---- 関数型の欄の呼び出し（`v.f(...)`。欄の読み取りに含まれる） ----
+
+/// 関数型の欄 `cb` を持つ印のある型 `Hook` と、その作り手 `make_hook`。
+fn hook_src() -> String {
+    let items = format!(
+        "pub opaque struct Hook {{\n  cb: fn(Int) -> Int effects none,\n}}\n\n\
+fn twice(n: Int) -> Int\n{SIG}{{\n  return n + n;\n}}\n\n\
+pub fn make_hook() -> Hook\n{SIG}{{\n  return Hook {{ cb: twice }};\n}}\n\n\
+pub fn call_hook(h: &Hook, n: Int) -> Int\n{SIG}{{\n  return h.cb(n);\n}}\n"
+    );
+    module("lib.vault", "", &items)
+}
+
+fn hook_case(tag: &str, items: &str, needle: &str) {
+    let src = app("\nuse lib.vault.Hook;\nuse lib.vault.make_hook;\n", items);
+    let line = hit(&src, needle);
+    let got = run(
+        tag,
+        &[("lib/vault.sigil", &hook_src()), ("app/main.sigil", &src)],
+        "app/main.sigil",
+    );
+    assert_eq!(
+        got,
+        Err((ErrorKind::PrivateField, "app/main.sigil".into(), line)),
+        "{tag}"
+    );
+}
+
+#[test]
+fn definition_module_may_call_a_function_field() {
+    let got = run(
+        "hook-def",
+        &[("lib/vault.sigil", &hook_src())],
+        "lib/vault.sigil",
+    );
+    assert_eq!(got, Ok(()));
+}
+
+#[test]
+fn calling_a_function_field_outside_is_private_field() {
+    let f = app_fn(
+        "() -> Int",
+        "  let h = make_hook();\n  return h.cb(41); // HIT",
+    );
+    hook_case("hook-call", &f, "cb(41)");
+    let items = format!(
+        "pub struct W {{\n  h: Hook,\n}}\n\n{}",
+        app_fn("(w: &W) -> Int", "  return w.h.cb(41); // HIT")
+    );
+    hook_case("hook-nested", &items, "cb(41)");
+    let f = "fn t(h: &Hook) -> Int // HIT\n  intent \"x\"\n  requires h.cb(1) > 0\n  ensures none\n  effects none\n{\n  return 0;\n}\n";
+    hook_case("hook-requires", f, "fn t");
+    // 関数でない欄の名前を呼ぶ形も、同じ診断（欄の有無を診断で区別しない）
+    let f = app_fn("(v: &Hook) -> Int", "  return v.cb(1); // HIT");
+    hook_case("hook-ref", &f, "cb(1)");
+}
+
+#[test]
+fn calling_a_non_function_field_outside_is_private_field() {
+    // 関数でない欄を呼ぶ形も、メソッド不在でなく同じ診断（欄の有無を診断で区別しない）
+    let f = app_fn("(v: &Vault) -> Int", "  return v.handle(1); // HIT");
+    case(
+        "call-int-field",
+        USE_ALL,
+        &f,
+        "handle(1)",
+        ErrorKind::PrivateField,
+    );
+}

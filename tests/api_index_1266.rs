@@ -176,7 +176,6 @@ fn names_absent_from_the_language_stay_absent() {
     for name in [
         "String.len",
         "String.concat",
-        "Int.to_string",
         "Option.unwrap",
         "String.to_string",
     ] {

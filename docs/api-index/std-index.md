@@ -4,9 +4,9 @@
 
 `internal` が `Addr` の行は、埋め込み実装の内部表現（`Addr`）で書かれたシグネチャで、利用側の書き方ではない。
 
-公開の項目数: 552
+公開の項目数: 553
 
-## 利用側が書く名前（459 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
+## 利用側が書く名前（460 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
 
 利用側が書く型・効果で引く表。`実装` は対応する埋め込み実装の有無（`Addr` は実装が内部表現だけ、`-` は処理系の内蔵）。
 
@@ -195,6 +195,7 @@
 | `Int.rotl` | `rotl(self: Int, n: Int, width: Int) -> Int` | none | あり |
 | `Int.rotr` | `rotr(self: Int, n: Int, width: Int) -> Int` | none | あり |
 | `Int.rotr32` | `rotr32(self: Int, n: Int) -> Int` | none | あり |
+| `Int.to_string` | `to_string(self: Int) -> String` | none | あり |
 | `JsonField.index` | `index(self: &JsonField) -> Int` | none | あり |
 | `JsonField.name` | `name(self: &JsonField) -> String` | none | あり |
 | `JsonField.new` | `new(name: String, index: Int) -> JsonField` | none | あり |
@@ -480,6 +481,7 @@
 |---|---|
 | [`std.core.bytes`](#stdcorebytes) | 23 |
 | [`std.core.int`](#stdcoreint) | 3 |
+| [`std.core.int_text`](#stdcoreint_text) | 1 |
 | [`std.core.list`](#stdcorelist) | 8 |
 | [`std.core.path`](#stdcorepath) | 3 |
 | [`std.core.string`](#stdcorestring) | 18 |
@@ -537,6 +539,12 @@
 | fn | `rotl(x: Int, n: Int, w: Int) -> Int` | なし |  | x を幅 w（32 以外は 64）で n ビット左へ回した値を返す（分岐なし） |
 | fn | `rotr(x: Int, n: Int, w: Int) -> Int` | なし |  | x を幅 w（32 以外は 64）で n ビット右へ回した値を返す（分岐なし） |
 | fn | `rotr32(x: Int, n: Int) -> Int` | なし |  | x を幅 32 で n ビット右へ回した値を返す（分岐なし） |
+
+### std.core.int_text
+
+| 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
+|---|---|---|---|---|
+| fn | `to_string(n: Int) -> String` | なし |  | n を 10 進の文字列にする（負数は先頭に - を付ける。最小値を含む全ての Int で正しく、失敗しない） |
 
 ### std.core.list
 

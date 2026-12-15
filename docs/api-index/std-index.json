@@ -1,7 +1,7 @@
 {
  "format": 1,
  "source": "sigil spec --std --json",
- "count": 552,
+ "count": 553,
  "items": [
   {
    "module": "std.core.bytes",
@@ -287,6 +287,17 @@
    "signature": "rotr32(x: Int, n: Int) -> Int",
    "effects": [],
    "intent": "x を幅 32 で n ビット右へ回した値を返す（分岐なし）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.int_text",
+   "namespace": "int_text",
+   "kind": "fn",
+   "name": "to_string",
+   "line": 12,
+   "signature": "to_string(n: Int) -> String",
+   "effects": [],
+   "intent": "n を 10 進の文字列にする（負数は先頭に - を付ける。最小値を含む全ての Int で正しく、失敗しない）",
    "internal_types": false
   },
   {
@@ -6518,7 +6529,7 @@
   }
  ],
  "surface_source": "src/stdlib.rs (docs/api-index/surface-names.tsv)",
- "surface_count": 459,
+ "surface_count": 460,
  "surface": [
   {
    "name": "aes128_gcm_open",
@@ -9165,6 +9176,21 @@
      "kind": "fn",
      "name": "rotr32",
      "line": 67,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Int.to_string",
+   "kind": "method",
+   "signature": "to_string(self: Int) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.int_text",
+     "kind": "fn",
+     "name": "to_string",
+     "line": 12,
      "internal_types": false
     }
    ]

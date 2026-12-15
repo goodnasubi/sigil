@@ -1321,6 +1321,7 @@ pub const IMPLS: &[(Layer, &str, &[Entry])] = &[
         "Int",
         &[
             ("min_value() -> Int", "none"),
+            ("to_string(self: Int) -> String", "none"),
             ("rotl(self: Int, n: Int, width: Int) -> Int", "none"),
             ("rotr(self: Int, n: Int, width: Int) -> Int", "none"),
             ("rotr32(self: Int, n: Int) -> Int", "none"),

@@ -1,0 +1,55 @@
+module std.core.int_text
+  targets bare, browser, server
+  trust none
+
+// `Int` の文字列化（`Int.to_string`）を持つ。`std.core.int`（回転。分岐を持たない約束で、試験が分岐の語を禁じる）とは分けた。
+
+// `Int.to_string`（ADR 0102 決定 1、Issue #1270）。10 進（ASCII の数字）。負数は先頭に `-`。全ての `Int`（`Int.min_value()` を含む）で
+// 正しく、失敗しない。`console.log(&n)` が出す表記と同じ。符号は最後に付ける。桁は 0 から遠ざかる向きに `/ 10`・`% 10`
+// （0 へ向かって切り捨てる除算）で取り出すので、負数のまま扱え、`0 - n` による桁あふれ（最小値）を起こさない。
+// `String` は `Bytes` に ASCII だけを足して作る（妥当な UTF-8 になる）ので、`to_string_utf8` の `Err` の腕は通らない。
+
+pub fn to_string(n: Int) -> String
+  intent "n を 10 進の文字列にする（負数は先頭に - を付ける。最小値を含む全ての Int で正しく、失敗しない）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut rev = Bytes.new();
+  let mut rest = n;
+  let mut more = true;
+  while more {
+    let d = rest % 10;
+    let mut digit = d;
+    if d < 0 {
+      digit = 0 - d;
+    }
+    rev.push(48 + digit);
+    rest = rest / 10;
+    more = rest != 0;
+  }
+  let mut out = Bytes.new();
+  if n < 0 {
+    out.push(45);
+  }
+  let mut i = rev.byte_len();
+  while i > 0 {
+    i = i - 1;
+    match rev.get(i) {
+      Option.Some(b) => {
+        out.push(b);
+      }
+      Option.None => {
+        out.push(63);
+      }
+    }
+  }
+  match out.to_string_utf8() {
+    Result.Ok(s) => {
+      return s;
+    }
+    Result.Err(_) => {
+      return "";
+    }
+  }
+}

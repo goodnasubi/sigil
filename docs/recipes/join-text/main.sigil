@@ -11,26 +11,8 @@ fn append_text(out: &mut Bytes, text: &String)
   out.extend(&text.as_bytes());
 }
 
-fn append_int(out: &mut Bytes, n: Int)
-  intent "0 以上の整数を 10 進の文字として Bytes の末尾へ足す（Int を String にする関数は無いので、桁を取り出して足す）"
-  requires n >= 0
-  ensures none
-  effects none
-{
-  let mut div = 1;
-  while n / div >= 10 {
-    div = div * 10;
-  }
-  let mut rest = n;
-  while div > 0 {
-    out.push(48 + rest / div);
-    rest = rest % div;
-    div = div / 10;
-  }
-}
-
 pub fn main() -> Int
-  intent "標準入力の 1 行の整数 n（0 以上）を読み、「合計: n 件」のように文字列と整数をつないだ 1 行を出力する。不正な入力なら何も出力せず終了コード 1 で終わる"
+  intent "標準入力の 1 行の整数 n を読み、「合計: n 件」のように文字列と整数をつないだ 1 行を出力する（負数も扱う）。不正な入力なら何も出力せず終了コード 1 で終わる"
   requires none
   ensures none
   effects console
@@ -39,13 +21,10 @@ pub fn main() -> Int
     Option.Some(line) => {
       match line.trim().parse_int() {
         Result.Ok(n) => {
-          if n < 0 {
-            console.err(&"負の数は扱わない");
-            return 1;
-          }
+          let digits = n.to_string();
           let mut out = Bytes.new();
           append_text(&mut out, &"合計: ");
-          append_int(&mut out, n);
+          append_text(&mut out, &digits);
           append_text(&mut out, &" 件");
           match out.to_string_utf8() {
             Result.Ok(text) => {

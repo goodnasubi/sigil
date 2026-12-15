@@ -277,6 +277,7 @@ method	ShutdownSignal.wait	wait(self: &ShutdownSignal) -> Result<Unit, NetError>
 method	String.as_bytes	as_bytes(self: &String) -> Bytes	none
 method	String.byte_len	byte_len(self: &String) -> Int	none
 method	String.char_count	char_count(self: &String) -> Int	none
+method	String.concat	concat(self: &String, other: &String) -> String	none
 method	String.is_empty	is_empty(self: &String) -> Bool	none
 method	String.lines	lines(self: &String) -> List<String>	none
 method	String.parse_int	parse_int(self: &String) -> Result<Int, ParseError>	none

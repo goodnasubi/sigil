@@ -1,7 +1,7 @@
 {
  "format": 1,
  "source": "sigil spec --std --json",
- "count": 553,
+ "count": 554,
  "items": [
   {
    "module": "std.core.bytes",
@@ -618,6 +618,17 @@
    "effects": [],
    "intent": "p から n バイトが正しい UTF-8（過長・サロゲート・U+10FFFF 超を含まない）か",
    "internal_types": true
+  },
+  {
+   "module": "std.core.string_text",
+   "namespace": "string_text",
+   "kind": "fn",
+   "name": "concat",
+   "line": 11,
+   "signature": "concat(a: &String, b: &String) -> String",
+   "effects": [],
+   "intent": "a の直後に b を続けた新しい文字列を返す（引数は変えない。失敗しない）",
+   "internal_types": false
   },
   {
    "module": "std.crypto",
@@ -6529,7 +6540,7 @@
   }
  ],
  "surface_source": "src/stdlib.rs (docs/api-index/surface-names.tsv)",
- "surface_count": 460,
+ "surface_count": 461,
  "surface": [
   {
    "name": "aes128_gcm_open",
@@ -10385,6 +10396,28 @@
      "name": "char_count",
      "line": 284,
      "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "String.concat",
+   "kind": "method",
+   "signature": "concat(self: &String, other: &String) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string",
+     "kind": "fn",
+     "name": "concat",
+     "line": 392,
+     "internal_types": true
+    },
+    {
+     "module": "std.core.string_text",
+     "kind": "fn",
+     "name": "concat",
+     "line": 11,
+     "internal_types": false
     }
    ]
   },

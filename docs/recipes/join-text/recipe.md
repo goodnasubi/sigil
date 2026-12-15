@@ -18,15 +18,6 @@ module main
   targets server
   trust none
 
-fn append_text(out: &mut Bytes, text: &String)
-  intent "文字列を Bytes の末尾へ足す（String どうしを連結する演算は無いので、Bytes を経由する）"
-  requires none
-  ensures none
-  effects none
-{
-  out.extend(&text.as_bytes());
-}
-
 pub fn main() -> Int
   intent "標準入力の 1 行の整数 n を読み、「合計: n 件」のように文字列と整数をつないだ 1 行を出力する（負数も扱う）。不正な入力なら何も出力せず終了コード 1 で終わる"
   requires none
@@ -38,20 +29,11 @@ pub fn main() -> Int
       match line.trim().parse_int() {
         Result.Ok(n) => {
           let digits = n.to_string();
-          let mut out = Bytes.new();
-          append_text(&mut out, &"合計: ");
-          append_text(&mut out, &digits);
-          append_text(&mut out, &" 件");
-          match out.to_string_utf8() {
-            Result.Ok(text) => {
-              console.log(&text);
-              return 0;
-            }
-            Result.Err(e) => {
-              console.err(&"UTF-8 として不正");
-              return 1;
-            }
-          }
+          let label = "合計: ";
+          let head = label.concat(&digits);
+          let text = head.concat(&" 件");
+          console.log(&text);
+          return 0;
         }
         Result.Err(e) => {
           console.err(&"整数でない");
@@ -77,14 +59,6 @@ pub fn main() -> Int
 モジュール main
   出力先: サーバー
   信頼基盤: いいえ
-
-関数 append_text（非公開）
-  意図: 文字列を Bytes の末尾へ足す（String どうしを連結する演算は無いので、Bytes を経由する）
-  引数: out を書き換える（Bytes）、text を読む（String）
-  戻り値: なし
-  事前条件: なし
-  事後条件: なし
-  効果: なし
 
 関数 main（公開）
   意図: 標準入力の 1 行の整数 n を読み、「合計: n 件」のように文字列と整数をつないだ 1 行を出力する（負数も扱う）。不正な入力なら何も出力せず終了コード 1 で終わる
@@ -123,7 +97,7 @@ printf '42
 
 ## 書き方のポイント
 
-- `String` どうしをつなぐ `+` や `concat` 相当の関数は、利用側には無い。文字列は `Bytes` を経由してつなぐ: `Bytes.new()` → `out.extend(&text.as_bytes())` → `out.to_string_utf8()`（`Result<String, String>`）。
+- `String` どうしをつなぐのは `a.concat(&b)`（効果なし・失敗しない。`a` の直後に `b` を続けた新しい `String` を返し、引数は変えない。多バイト文字も妥当なまま）。`+` は数だけで、`String` には使えない。
 - `Int` を `String` にするのは `n.to_string()`（効果なし・失敗しない。負数は先頭に `-`、`Int.min_value()` も正しく出る。`console.log(&n)` と同じ表記）。他の言語の `to_str`・`to_text` は無い。
 - 画面に出すだけなら、つなげずに `console.log(&n)` で `Int` をそのまま出せる。
 - 引数を書き換える関数は `&mut` で受け取り、呼び出しも `&mut out` と書く。
@@ -135,6 +109,6 @@ printf '42
 <!-- mistakes:begin -->
 | 誤り | 診断コード | `kind` | 直し方 | 例 |
 |---|---|---|---|---|
-| `+` で `String` どうしをつなぐ（`+` は数だけ） | `E3029` | `OperandTypes` | `Bytes` に `extend(&s.as_bytes())` で足し、最後に `to_string_utf8()` で `String` に戻す | [mistakes/plus-concat/main.sigil](mistakes/plus-concat/main.sigil) |
+| `+` で `String` どうしをつなぐ（`+` は数だけ） | `E3029` | `OperandTypes` | `a.concat(&b)` を使う（`String` を連結した新しい `String` を返す。引数は変わらない） | [mistakes/plus-concat/main.sigil](mistakes/plus-concat/main.sigil) |
 | `Int` を `String` にするメソッドを他の言語の名前（`to_str`・`to_text` など）で呼ぶ。標準の名前は `to_string` | `E3034` | `NoSuchMember` | `n.to_string()` を使う（全ての `Int` で正しい 10 進の文字列を返す）。出力だけなら `console.log(&n)` は `Int` をそのまま受け取る | [mistakes/int-to-string/main.sigil](mistakes/int-to-string/main.sigil) |
 <!-- mistakes:end -->

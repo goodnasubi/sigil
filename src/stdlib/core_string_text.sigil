@@ -1,0 +1,26 @@
+module std.core.string_text
+  targets bare, browser, server
+  trust none
+
+// `String` の連結（`String.concat`）を持つ。
+
+// `String.concat`（ADR 0102 決定 2、Issue #1272）。`self` の直後に `other` を続けた新しい文字列を返す。引数は変えない。
+// どちらも妥当な UTF-8 なので連結も妥当で、`to_string_utf8` の `Err` の腕は通らない（空の文字列で閉じてある）。
+// 失敗しない（`Result` も異常停止も無い）。割り当ての失敗の扱いは、新しい文字列を作る既存の操作（`trim` など）と同じ。
+
+pub fn concat(a: &String, b: &String) -> String
+  intent "a の直後に b を続けた新しい文字列を返す（引数は変えない。失敗しない）"
+  requires none
+  ensures none
+  effects none
+{
+  let joined = a.as_bytes().concat(&b.as_bytes());
+  match joined.to_string_utf8() {
+    Result.Ok(s) => {
+      return s;
+    }
+    Result.Err(e) => {
+      return "";
+    }
+  }
+}

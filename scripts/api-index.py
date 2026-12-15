@@ -28,7 +28,7 @@ def paths(d):
     return {"json": os.path.join(d, "std-index.json"), "md": os.path.join(d, "std-index.md"),
             "surface": os.path.join(d, "surface-names.tsv"), "gaps": os.path.join(d, "gaps.md")}
 # 組み込みの型 → それを実装する埋め込みモジュールの名前空間（`String.trim` は `std.core.string` の `trim` に当たる）。
-TYPE_MODULE = {"String": ("string",), "Int": ("int", "int_text"), "List": ("list",), "Bytes": ("bytes",), "Path": ("path",), "Float": ("float",)}
+TYPE_MODULE = {"String": ("string", "string_text"), "Int": ("int", "int_text"), "List": ("list",), "Bytes": ("bytes",), "Path": ("path",), "Float": ("float",)}
 INDEX_FORMAT = 1
 # 埋め込み実装の内部表現。利用側の型ではない（索引に印を付ける）。
 INTERNAL_TYPES = ("Addr",)
@@ -286,7 +286,7 @@ def render_gaps(idx):
         "",
         "### そもそも標準に無いもの（U3 の範囲。ここでは直さない）",
         "",
-        "`String` どうしの連結（`+` は `OperandTypes`、`concat` は `NoSuchMember`）、"
+        "`String` への `+`（`OperandTypes`。連結は `concat`）、"
         "`Option.unwrap`（`NoSuchMember`）、`String.len`（文字数は `char_count`、バイト数は `byte_len`）。"
         "組み込み表にも埋め込み実装にも無いので、索引にも無い（あるように書かない）。穴の順位と仕様判断は [標準ライブラリの穴の棚卸し](../stdlib-gaps-inventory.md)・[ADR 0102](../decisions/0102-stdlib-gaps-first-parts.md)。回避の書き方は "
         "[recipe.join-text](../recipes/join-text/recipe.md)・[recipe.stdin-sum](../recipes/stdin-sum/recipe.md)。",

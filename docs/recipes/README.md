@@ -60,4 +60,4 @@ AI が Sigil を書くときの「探せば正解がある」状態を作るた�
 ## 範囲と限界
 
 - 最初の 5 件は、AI 実測の現状値（[baseline](../agent-benchmark/results/baseline-2026-12-14-claude-sonnet-5-5.md)）で失敗が多かった題材から選んだ。網羅ではない。
-- 標準ライブラリの部品の不足（`String` の連結が無い、など）は直さず、[索引の欠け](../api-index/gaps.md)に記録し、回避の書き方をレシピに書く（穴の順位と次に足す部品は [棚卸し](../stdlib-gaps-inventory.md)）。
+- 標準ライブラリの部品の不足は直さず、[索引の欠け](../api-index/gaps.md)に記録し、回避の書き方をレシピに書く（穴の順位と次に足す部品は [棚卸し](../stdlib-gaps-inventory.md)）。

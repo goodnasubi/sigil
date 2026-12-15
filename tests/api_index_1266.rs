@@ -173,12 +173,7 @@ fn every_builtin_table_name_is_in_the_index_and_counts_match() {
 fn names_absent_from_the_language_stay_absent() {
     // 無いものをあるように書かない（U3 の範囲）。
     let idx = load_index(&index_dir());
-    for name in [
-        "String.len",
-        "String.concat",
-        "Option.unwrap",
-        "String.to_string",
-    ] {
+    for name in ["String.len", "Option.unwrap", "String.to_string"] {
         assert!(
             !surface(&idx)
                 .iter()

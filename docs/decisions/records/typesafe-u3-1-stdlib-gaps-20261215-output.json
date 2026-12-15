@@ -1,0 +1,47 @@
+{
+  "note": "これは typesafe-ai の応答そのものではなく、PR #1269 のレビューコメント（goodnasubi/sigil#1269 comment 7733470701、クマ代替レビュー）に記載された判定結果の転記。応答の原本（入出力）は見張り側に保存されている。原本が得られたらこのファイルを原本で置き換える。",
+  "model": "jev-1.13.0",
+  "input": "typesafe-u3-1-stdlib-gaps-20261215-input.json",
+  "answers": {
+    "IntToString": {
+      "choice": "method",
+      "probabilities": {
+        "method": 0.52,
+        "none": 0.47,
+        "display_fn": 0.01
+      },
+      "confidence": 0.28
+    },
+    "Concat": {
+      "choice": "method",
+      "probabilities": {
+        "method": 0.64,
+        "none": 0.33,
+        "operator": 0.03
+      },
+      "confidence": 0.46
+    },
+    "Join": {
+      "choice": "list_join",
+      "probabilities": {
+        "list_join": 0.52,
+        "none": 0.48
+      },
+      "confidence": 0.04
+    },
+    "Unwrap": {
+      "choice": "absent",
+      "probabilities": {
+        "absent": 0.99
+      },
+      "confidence": 0.98
+    },
+    "StringLen": {
+      "choice": "absent",
+      "probabilities": {
+        "absent": 0.95
+      },
+      "confidence": 0.9
+    }
+  }
+}

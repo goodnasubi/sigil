@@ -40,7 +40,7 @@
 
 ### そもそも標準に無いもの（U3 の範囲。ここでは直さない）
 
-`String` どうしの連結（`+` は `OperandTypes`、`concat` は `NoSuchMember`）、`Int` から `String` への変換（`to_string` は `NoSuchMember`）、`Option.unwrap`（`NoSuchMember`）、`String.len`（文字数は `char_count`、バイト数は `byte_len`）。組み込み表にも埋め込み実装にも無いので、索引にも無い（あるように書かない）。回避の書き方は [recipe.join-text](../recipes/join-text/recipe.md)・[recipe.stdin-sum](../recipes/stdin-sum/recipe.md)。
+`String` どうしの連結（`+` は `OperandTypes`、`concat` は `NoSuchMember`）、`Int` から `String` への変換（`to_string` は `NoSuchMember`）、`Option.unwrap`（`NoSuchMember`）、`String.len`（文字数は `char_count`、バイト数は `byte_len`）。組み込み表にも埋め込み実装にも無いので、索引にも無い（あるように書かない）。穴の順位と仕様判断は [標準ライブラリの穴の棚卸し](../stdlib-gaps-inventory.md)・[ADR 0102](../decisions/0102-stdlib-gaps-first-parts.md)。回避の書き方は [recipe.join-text](../recipes/join-text/recipe.md)・[recipe.stdin-sum](../recipes/stdin-sum/recipe.md)。
 
 ## 実装に結べない・内部表現だけの名前の一覧
 

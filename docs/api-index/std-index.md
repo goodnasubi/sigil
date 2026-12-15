@@ -1,6 +1,6 @@
 # 標準ライブラリ API 索引（生成物）
 
-**このファイルは `python3 scripts/api-index.py gen` が `sigil spec --std --json` から生成する。手で直さない**（古くなると試験 `tests/api_index_1260.rs` が落ちる）。読み方・限界は [README.md](README.md)。
+**このファイルは `python3 scripts/api-index.py gen` が組み込み表（`src/stdlib.rs`）と `sigil spec --std --json` から生成する。手で直さない**（古くなると試験 `tests/api_index_1260.rs` が落ちる）。読み方・限界は [README.md](README.md)。
 
 `internal` が `Addr` の行は、埋め込み実装の内部表現（`Addr`）で書かれたシグネチャで、利用側の書き方ではない。
 

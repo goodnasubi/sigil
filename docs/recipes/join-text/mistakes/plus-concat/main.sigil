@@ -3,7 +3,7 @@ module main
   trust none
 
 pub fn main() -> Int
-  intent "標準入力の 1 行の整数 n を読み、「合計: n 件」のように文字列と整数をつないだ 1 行を出力する（負数も扱う）。不正な入力なら何も出力せず終了コード 1 で終わる"
+  intent "標準入力の 1 行の整数 n を読み、「合計: n 件」のように文字列と整数を空白でつないだ 1 行を出力する（負数も扱う）。不正な入力なら何も出力せず終了コード 1 で終わる"
   requires none
   ensures none
   effects console
@@ -13,9 +13,11 @@ pub fn main() -> Int
       match line.trim().parse_int() {
         Result.Ok(n) => {
           let digits = n.to_string();
-          let label = "合計: ";
-          let head = label.concat(&digits);
-          let text = head.concat(&" 件");
+          let mut parts = List.new();
+          parts.push("合計:");
+          parts.push(digits);
+          parts.push("件");
+          let text = parts.join(&" ");
           let tail = "合計: " + " 件";
           console.log(&text);
           return 0;

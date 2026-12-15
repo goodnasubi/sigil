@@ -1275,6 +1275,12 @@ pub const IMPLS: &[(Layer, &str, &[Entry])] = &[
             ("finalize(self: &mut Sha384) -> Bytes", "none"),
         ],
     ),
+    // `List<String>` だけに付く関数（ADR 0102 決定 3、Issue #1274）。
+    (
+        Layer::Core,
+        "List<String>",
+        &[("join(self: &List<String>, sep: &String) -> String", "none")],
+    ),
     (
         Layer::Core,
         "<T> List<T>",

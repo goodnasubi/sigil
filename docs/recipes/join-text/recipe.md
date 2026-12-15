@@ -19,7 +19,7 @@ module main
   trust none
 
 pub fn main() -> Int
-  intent "標準入力の 1 行の整数 n を読み、「合計: n 件」のように文字列と整数をつないだ 1 行を出力する（負数も扱う）。不正な入力なら何も出力せず終了コード 1 で終わる"
+  intent "標準入力の 1 行の整数 n を読み、「合計: n 件」のように文字列と整数を空白でつないだ 1 行を出力する（負数も扱う）。不正な入力なら何も出力せず終了コード 1 で終わる"
   requires none
   ensures none
   effects console
@@ -29,9 +29,11 @@ pub fn main() -> Int
       match line.trim().parse_int() {
         Result.Ok(n) => {
           let digits = n.to_string();
-          let label = "合計: ";
-          let head = label.concat(&digits);
-          let text = head.concat(&" 件");
+          let mut parts = List.new();
+          parts.push("合計:");
+          parts.push(digits);
+          parts.push("件");
+          let text = parts.join(&" ");
           console.log(&text);
           return 0;
         }
@@ -61,7 +63,7 @@ pub fn main() -> Int
   信頼基盤: いいえ
 
 関数 main（公開）
-  意図: 標準入力の 1 行の整数 n を読み、「合計: n 件」のように文字列と整数をつないだ 1 行を出力する（負数も扱う）。不正な入力なら何も出力せず終了コード 1 で終わる
+  意図: 標準入力の 1 行の整数 n を読み、「合計: n 件」のように文字列と整数を空白でつないだ 1 行を出力する（負数も扱う）。不正な入力なら何も出力せず終了コード 1 で終わる
   引数: なし
   戻り値: Int
   事前条件: なし
@@ -97,6 +99,7 @@ printf '42
 
 ## 書き方のポイント
 
+- 文字列の一覧を区切り文字でつなぐのは `parts.join(&" ")`（`List<String>` の `join`。効果なし・失敗しない。空の一覧は空文字列、要素 1 つは区切りなし。区切りの付け方（先頭・末尾）を手で書かずに済む）。
 - `String` どうしをつなぐのは `a.concat(&b)`（効果なし・失敗しない。`a` の直後に `b` を続けた新しい `String` を返し、引数は変えない。多バイト文字も妥当なまま）。`+` は数だけで、`String` には使えない。
 - `Int` を `String` にするのは `n.to_string()`（効果なし・失敗しない。負数は先頭に `-`、`Int.min_value()` も正しく出る。`console.log(&n)` と同じ表記）。他の言語の `to_str`・`to_text` は無い。
 - 画面に出すだけなら、つなげずに `console.log(&n)` で `Int` をそのまま出せる。
@@ -109,6 +112,6 @@ printf '42
 <!-- mistakes:begin -->
 | 誤り | 診断コード | `kind` | 直し方 | 例 |
 |---|---|---|---|---|
-| `+` で `String` どうしをつなぐ（`+` は数だけ） | `E3029` | `OperandTypes` | `a.concat(&b)` を使う（`String` を連結した新しい `String` を返す。引数は変わらない） | [mistakes/plus-concat/main.sigil](mistakes/plus-concat/main.sigil) |
+| `+` で `String` どうしをつなぐ（`+` は数だけ） | `E3029` | `OperandTypes` | 2 つなら `a.concat(&b)`、一覧を区切り文字でつなぐなら `parts.join(&" ")` を使う（どちらも新しい `String` を返し、引数は変わらない） | [mistakes/plus-concat/main.sigil](mistakes/plus-concat/main.sigil) |
 | `Int` を `String` にするメソッドを他の言語の名前（`to_str`・`to_text` など）で呼ぶ。標準の名前は `to_string` | `E3034` | `NoSuchMember` | `n.to_string()` を使う（全ての `Int` で正しい 10 進の文字列を返す）。出力だけなら `console.log(&n)` は `Int` をそのまま受け取る | [mistakes/int-to-string/main.sigil](mistakes/int-to-string/main.sigil) |
 <!-- mistakes:end -->

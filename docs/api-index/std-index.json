@@ -1,7 +1,7 @@
 {
  "format": 1,
  "source": "sigil spec --std --json",
- "count": 554,
+ "count": 555,
  "items": [
   {
    "module": "std.core.bytes",
@@ -628,6 +628,17 @@
    "signature": "concat(a: &String, b: &String) -> String",
    "effects": [],
    "intent": "a の直後に b を続けた新しい文字列を返す（引数は変えない。失敗しない）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.string_text",
+   "namespace": "string_text",
+   "kind": "fn",
+   "name": "join",
+   "line": 32,
+   "signature": "join(items: &List<String>, sep: &String) -> String",
+   "effects": [],
+   "intent": "items の要素を sep でつないだ新しい文字列を返す（空の一覧は空文字列、要素 1 つは sep なし。引数は変えない。失敗しない）",
    "internal_types": false
   },
   {
@@ -6540,7 +6551,7 @@
   }
  ],
  "surface_source": "src/stdlib.rs (docs/api-index/surface-names.tsv)",
- "surface_count": 461,
+ "surface_count": 462,
  "surface": [
   {
    "name": "aes128_gcm_open",
@@ -9331,6 +9342,21 @@
    "signature": "is_empty(self: &List<T>) -> Bool",
    "effects": "none",
    "embedded": []
+  },
+  {
+   "name": "List.join",
+   "kind": "method",
+   "signature": "join(self: &List<String>, sep: &String) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string_text",
+     "kind": "fn",
+     "name": "join",
+     "line": 32,
+     "internal_types": false
+    }
+   ]
   },
   {
    "name": "List.len",

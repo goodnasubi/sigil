@@ -192,6 +192,7 @@ method	List.find	find(self: &List<T>, pred: fn(&T) -> Bool) -> Option<&T>	of(pre
 method	List.get	get(self: &List<T>, i: Int) -> Option<&T>	none
 method	List.get_mut	get_mut(self: &mut List<T>, i: Int) -> Option<&mut T>	none
 method	List.is_empty	is_empty(self: &List<T>) -> Bool	none
+method	List.join	join(self: &List<String>, sep: &String) -> String	none
 method	List.len	len(self: &List<T>) -> Int	none
 method	List.map	map<U>(self: &List<T>, f: fn(T) -> U) -> List<U>	of(f)
 method	List.max	max(self: &List<T>) -> &T	none

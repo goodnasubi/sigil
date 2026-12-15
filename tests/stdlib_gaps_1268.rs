@@ -51,16 +51,11 @@ fn first_diagnostic(tag: &str, body: &str) -> Option<(String, String)> {
 #[test]
 fn names_the_inventory_calls_absent_are_rejected() {
     // (名前, 本体, 期待する kind)
-    let absent: [(&str, &str, &str); 16] = [
+    let absent: [(&str, &str, &str); 15] = [
         (
             "string_plus",
             "  let a = \"a\";\n  let b = \"b\";\n  let t = a + b;",
             "OperandTypes",
-        ),
-        (
-            "list_join",
-            "  let mut l = List.new();\n  l.push(\"a\");\n  let t = l.join(&\",\");",
-            "NoSuchMember",
         ),
         (
             "option_unwrap",
@@ -151,6 +146,12 @@ fn existing_ways_the_inventory_relies_on_still_work() {
     .is_none());
     // U3-2（Issue #1270）で入った `Int.to_string`。無いことの固定から、在ることの固定に変えた（意味は `int_to_string_1270` が確かめる）。
     assert!(first_diagnostic("int_to_string", "  let n = 5;\n  let t = n.to_string();").is_none());
+    // U3-4（Issue #1274）で入った `List<String>.join`。意味は `list_join_1274` が確かめる。
+    assert!(first_diagnostic(
+        "list_join",
+        "  let mut l = List.new();\n  l.push(\"a\");\n  let t = l.join(&\",\");"
+    )
+    .is_none());
     // U3-3（Issue #1272）で入った `String.concat`。意味は `string_concat_1272` が確かめる。
     assert!(first_diagnostic(
         "string_concat",

@@ -1269,6 +1269,19 @@ impl<'a> L<'a> {
             }
             return self.user_call(d, &[], ops, ret);
         }
+        // `List<String>.join` は `std.core.string_text.join`（ADR 0102 決定 3）の呼び出しに直す。`String.concat` と同じ形。
+        if owner == "List" && name == "join" {
+            let Some(&d) = self.fns.get(crate::stdlib::embedded::STR_TEXT_JOIN_FN) else {
+                return bail("std.core.string_text.join が結ばれていない");
+            };
+            let (p, ty) = self.expr_place(recv)?;
+            let inner = Box::new(peel(&ty).clone());
+            let mut ops = vec![self.fresh(Rvalue::Ref(p), ir::Ty::Ref(inner))];
+            for x in args {
+                ops.push(self.expr(x)?);
+            }
+            return self.user_call(d, &[], ops, ret);
+        }
         use Builtin::*;
         // (組み込み, 受け手を値で渡すか)
         let (b, by_value) = match (owner.as_str(), name) {

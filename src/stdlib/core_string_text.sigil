@@ -24,3 +24,40 @@ pub fn concat(a: &String, b: &String) -> String
     }
   }
 }
+
+// `List<String>.join`（ADR 0102 決定 3、Issue #1274）。要素を `sep` でつないだ新しい文字列を返す。空の一覧は空文字列、
+// 要素 1 つは `sep` なし。引数は変えない。失敗しない。`Bytes` にバイト列を足して最後に `String` へ戻す（全部が妥当な
+// UTF-8 なので `Err` の腕・`None` の腕は通らない）。
+
+pub fn join(items: &List<String>, sep: &String) -> String
+  intent "items の要素を sep でつないだ新しい文字列を返す（空の一覧は空文字列、要素 1 つは sep なし。引数は変えない。失敗しない）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut out = Bytes.new();
+  let n = items.len();
+  let mut i = 0;
+  while i < n {
+    if i > 0 {
+      out.extend(&sep.as_bytes());
+    }
+    match items.get(i) {
+      Option.Some(s) => {
+        out.extend(&s.as_bytes());
+      }
+      Option.None => {
+        out.push(63);
+      }
+    }
+    i = i + 1;
+  }
+  match out.to_string_utf8() {
+    Result.Ok(s) => {
+      return s;
+    }
+    Result.Err(e) => {
+      return "";
+    }
+  }
+}

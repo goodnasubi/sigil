@@ -28,7 +28,7 @@ def paths(d):
     return {"json": os.path.join(d, "std-index.json"), "md": os.path.join(d, "std-index.md"),
             "surface": os.path.join(d, "surface-names.tsv"), "gaps": os.path.join(d, "gaps.md")}
 # 組み込みの型 → それを実装する埋め込みモジュールの名前空間（`String.trim` は `std.core.string` の `trim` に当たる）。
-TYPE_MODULE = {"String": ("string", "string_text"), "Int": ("int", "int_text"), "List": ("list",), "Bytes": ("bytes",), "Path": ("path",), "Float": ("float",)}
+TYPE_MODULE = {"String": ("string", "string_text"), "Int": ("int", "int_text"), "List": ("list", "string_text"), "Bytes": ("bytes",), "Path": ("path",), "Float": ("float",)}
 INDEX_FORMAT = 1
 # 埋め込み実装の内部表現。利用側の型ではない（索引に印を付ける）。
 INTERNAL_TYPES = ("Addr",)

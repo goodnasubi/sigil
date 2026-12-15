@@ -75,7 +75,7 @@
 |---|---|---|
 | `format` | 整数 | 形式の版（`1`） |
 | `ok` | 真偽値 | 全てのファイルが通ったとき真 |
-| `diagnostics` | 配列 | 診断。ファイルごとに最大 1 件（最初の誤りで止まる）。通れば空 |
+| `diagnostics` | 配列 | 診断。**宣言ごとに最大 1 件・ファイルあたり最大 10 件**（Issue #1258・U1-4。ソース順。本体の検査で独立した複数の誤りを返す。登録段の誤り（シグネチャ・型・trait・impl）と字句・構文の誤りは最初の 1 件で止まる）。通れば空。件数が 1 件なら従来と同じ形 |
 | `checks` | 配列 | 検査の種類ごとの状態（Issue #995 で追加。`format` は 1 のまま） |
 | `contracts` | 配列 | 契約を持つ項目（関数）ごとの結果（Issue #1044・ADR 0094 段 2 で追加。**`format` は 1 のまま**。欄の追加なので上げない） |
 | `sources` | 配列 | 契約を検査したファイルごとの版（ダイジェスト・時刻。Issue #1047・ADR 0094 段 3 で追加。`format` は 1 のまま） |
@@ -96,7 +96,7 @@
 | `expected`・`actual` | 文字列／null | 期待したものと実際に書かれたもの。型の食い違いの主な経路では、`expected` は要求される型・`actual` は書かれた式の型。`EffectMissing`・`EffectExtra` では、`expected` は本体が起こす効果（推論）・`actual` は `effects` 節に書かれた効果（`effects` 節の書き方で、無ければ `none`）。他は null |
 | `missingEffects`・`extraEffects` | 文字列の配列 | `EffectMissing` の書き漏れた効果、`EffectExtra` の余分な効果（原子の名前）。他は空 |
 
-`code` 以降の欄は Issue #1254（U1-2）で足した。欄の追加なので `format` は 1 のまま。
+`code` 以降の欄は Issue #1254（U1-2）で足した。欄の追加なので `format` は 1 のまま。複数件になっても各診断が上の全欄を持つ（U1-4。`format` は 1 のまま）。同じ種別・位置・文面の診断は 1 件にまとめる。`sigil check` の人間向け出力は 1 診断 1 行（`ファイル:行:列: 文面`）。
 
 ### 検査の種類ごとの状態（`checks` の要素）
 
@@ -108,7 +108,7 @@
 | `kind` | 文字列 | `TypeCheck`・`EffectCheck`・`ContractVerification`（ADR 0043 決定 3 の `CheckKind`） |
 | `status` | 文字列 | `Passed`・`Failed`・`Unverified`、`ContractVerification` だけは `CounterExample`・`Stale` も（ADR 0043 決定 3、ADR 0094 決定 4 の語彙。`ContractVerification` の `Passed` が「証明済み」。`Stale` は検査中にソースが変わったときだけ） |
 | `reason` | 文字列／null | `Unverified`・`Stale` のとき必須の理由。`ContractVerification` が集約の `CounterExample` のときも理由（件数の内訳）。`Stale` の理由は `Stale:` で始まる説明。それ以外は null |
-| `diagnostic` | 整数／null | 結び付く診断の `diagnostics` の添字。無ければ null |
+| `diagnostic` | 整数／null | 結び付く診断の `diagnostics` の添字。無ければ null。複数診断のとき、`TypeCheck` は最初の型検査の誤り、`EffectCheck` は最初の効果の誤りを指す。誤りのある宣言の検査が終わっていないため、他方は `Unverified`（理由に失敗の種類）になる |
 
 - `TypeCheck`・`EffectCheck` は**ファイルが通ったときだけ `Passed`**。失敗時は誤りの種類で分かる側だけが `Failed`、もう一方は完了していないので `Unverified`（理由付き）。字句・構文の失敗と読めないファイルは両方 `Unverified`。
 - `ContractVerification` の `status` は、検査中にソースが変わったときだけ `Stale`（下の `contracts` の説明）。それ以外は `contracts`（下）の**集約**（ADR 0094 決定 3）。ファイルが通ったときだけ証明器にかける。全項目が `Passed` なら `Passed`、1 件でも `CounterExample` なら `CounterExample`、それ以外は `Unverified`（理由は件数の内訳。例: `契約を持つ項目 3 件: Passed 1・CounterExample 0・Unverified 2（未検証の内訳: OutOfScope 2）`）。**契約を持つ項目が 1 件も無い**ファイルは `Passed` にせず `Unverified`（理由は `NoContracts:` で始まる）。ファイルが型検査・効果検査を通らなかったときは証明器にかけず `Unverified`。文面は固定しない（分類は `contracts` の理由の先頭で読む）。

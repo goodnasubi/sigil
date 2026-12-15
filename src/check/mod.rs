@@ -603,6 +603,8 @@ struct Ck {
     item_embedded: bool,
     /// `trust base` の宣言を許すモジュール名。
     allowed_base: Vec<String>,
+    /// 本体の検査で、独立な宣言の誤りを宣言ごとに 1 件までまとめて返す（`Options::all_errors`。U1-4）。
+    all_errors: bool,
     /// 関数ごとの記録（`sigil spec` が使う）。鍵は `FnDecl` の番地。
     reports: HashMap<usize, FnReport>,
     /// 大域変数（`global`・`global mut`）。名前 -> (型, 可変か)
@@ -938,6 +940,7 @@ fn analyze(
         home_types: &[],
         item_embedded: false,
         allowed_base: opts.trust_base.clone(),
+        all_errors: opts.all_errors,
         reports: HashMap::new(),
         globals: HashMap::new(),
         manual_properties: vec![],

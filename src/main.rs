@@ -163,6 +163,8 @@ fn main() -> ExitCode {
             }
             let copts = sigil::effects::Options {
                 trust_base,
+                // `sigil check` は、独立な宣言の誤りを宣言ごとに 1 件までまとめて返す（ADR 0019 の追記 U1-4）。
+                all_errors: true,
                 ..Default::default()
             };
             let mut failed = false;
@@ -264,18 +266,29 @@ fn main() -> ExitCode {
                         } else {
                             read_text(&file_path).ok()
                         };
-                        diagnostics.push(e.to_json_in(&file_path, diag_src.as_deref()));
+                        // 同じファイルの独立な宣言の診断は、宣言の順に続けて返す（先頭の診断に続きが付く）。
+                        let mut items = vec![];
+                        for d in e.all() {
+                            diagnostics.push(d.to_json_in(&file_path, diag_src.as_deref()));
+                            items.push((d.kind.clone(), diagnostics.len() - 1));
+                        }
                         outcomes.push((
                             path.clone(),
-                            sigil::check_status::Outcome::Failed {
-                                kind: e.kind.clone(),
-                                diagnostic: diagnostics.len() - 1,
+                            if items.len() == 1 {
+                                sigil::check_status::Outcome::Failed {
+                                    kind: e.kind.clone(),
+                                    diagnostic: items[0].1,
+                                }
+                            } else {
+                                sigil::check_status::Outcome::FailedAll { items }
                             },
                         ));
                         failed = true;
                     }
                     Err(e) => {
-                        eprintln!("{file_path}:{e}");
+                        for d in e.all() {
+                            eprintln!("{file_path}:{d}");
+                        }
                         failed = true;
                     }
                 }

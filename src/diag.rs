@@ -47,6 +47,9 @@ pub struct Suggestion {
 /// 診断の付加情報。ある診断だけが持つ（持たない欄は JSON で `null`・空の配列）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Detail {
+    /// 同じファイルの、ほかの独立な宣言の診断（先頭の診断の後に続く。ADR 0019 の追記 U1-4）。
+    /// 先頭の診断（`Error` 本体）と合わせて、宣言の順に並ぶ。`sigil check` の `all_errors` のときだけ入る。
+    pub more: Vec<Error>,
     /// 関数の `effects` 節の行（効果の修正候補の材料。0 や `None` は材料なし）。
     pub effects_line: Option<u32>,
     pub related: Vec<Related>,
@@ -90,6 +93,31 @@ impl Error {
         d.missing_effects = missing;
         d.extra_effects = extra;
         self
+    }
+
+    /// 同じファイルの続きの診断を足す（空なら何もしない）。
+    pub fn with_more(mut self, more: Vec<Error>) -> Self {
+        if !more.is_empty() {
+            self.detail_mut().more = more;
+        }
+        self
+    }
+
+    /// 続きの診断を取り出す（この診断からは外す）。
+    pub fn take_more(&mut self) -> Vec<Error> {
+        self.detail
+            .as_deref_mut()
+            .map(|d| std::mem::take(&mut d.more))
+            .unwrap_or_default()
+    }
+
+    /// この診断と、同じファイルの続きの診断を、宣言の順に並べて返す。
+    pub fn all(&self) -> Vec<&Error> {
+        let mut v = vec![self];
+        if let Some(d) = self.detail.as_deref() {
+            v.extend(d.more.iter());
+        }
+        v
     }
 
     /// 関数の `effects` 節の行を足す（効果の修正候補の材料）。

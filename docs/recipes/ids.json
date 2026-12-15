@@ -1,0 +1,25 @@
+{
+ "note": "レシピ識別子の登録簿。追記だけ。消すときは status を retired にし、識別子は再利用しない（docs/recipes/README.md）",
+ "ids": [
+  {
+   "id": "recipe.stdin-sum",
+   "status": "active"
+  },
+  {
+   "id": "recipe.join-text",
+   "status": "active"
+  },
+  {
+   "id": "recipe.env-args",
+   "status": "active"
+  },
+  {
+   "id": "recipe.file-trim-lines",
+   "status": "active"
+  },
+  {
+   "id": "recipe.config-port",
+   "status": "active"
+  }
+ ]
+}

@@ -1,0 +1,36 @@
+module main
+  targets server
+  trust none
+
+pub fn main() -> Int
+  intent "標準入力の各行の整数を合計して出力する。空行は無視し、整数でない行があれば何も出力せず終了コード 1 で終わる"
+  requires none
+  ensures none
+  effects console
+{
+  let mut sum = 0;
+  let mut more = true;
+  while more {
+    match console.read_line() {
+      Option.Some(line) => {
+        let text = line.trim();
+        if text.byte_len() > 0 {
+          match text.to_int() {
+            Result.Ok(n) => {
+              sum = sum + n;
+            }
+            Result.Err(e) => {
+              console.err(&"整数でない行がある");
+              return 1;
+            }
+          }
+        }
+      }
+      Option.None => {
+        more = false;
+      }
+    }
+  }
+  console.log(&sum);
+  return 0;
+}

@@ -1,0 +1,459 @@
+free	aes128_gcm_open	aes128_gcm_open(key: &Aes128GcmKey, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>	none
+free	aes128_gcm_seal	aes128_gcm_seal(key: &Aes128GcmKey, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>	none
+free	aes256_gcm_open	aes256_gcm_open(key: &Aes256GcmKey, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>	none
+free	aes256_gcm_seal	aes256_gcm_seal(key: &Aes256GcmKey, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>	none
+free	chacha20_poly1305_open	chacha20_poly1305_open(key: &ChaCha20Poly1305Key, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>	none
+free	chacha20_poly1305_seal	chacha20_poly1305_seal(key: &ChaCha20Poly1305Key, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>	none
+free	ct_eq	ct_eq(a: &Bytes, b: &Bytes) -> Bool	none
+free	ecdh_p256_public_key	ecdh_p256_public_key(private: &EcdhP256PrivateKey) -> EcdhP256PublicKey	none
+free	ecdh_p256_shared_secret	ecdh_p256_shared_secret(private: &EcdhP256PrivateKey, peer: &EcdhP256PublicKey) -> Secret	none
+free	ecdsa_p256_public_key	ecdsa_p256_public_key(private: &EcdsaP256PrivateKey) -> EcdsaP256PublicKey	none
+free	ecdsa_p256_sign	ecdsa_p256_sign(private: &EcdsaP256PrivateKey, message: &Bytes) -> Result<EcdsaP256Signature, EcdsaP256Error>	none
+free	ecdsa_p256_verify	ecdsa_p256_verify(public: &EcdsaP256PublicKey, message: &Bytes, signature: &EcdsaP256Signature) -> Bool	none
+free	hkdf_expand_sha256	hkdf_expand_sha256(prk: &HkdfSha256Prk, info: &Bytes, out_len: Int) -> Secret	none
+free	hkdf_expand_sha384	hkdf_expand_sha384(prk: &HkdfSha384Prk, info: &Bytes, out_len: Int) -> Secret	none
+free	hkdf_extract_sha256	hkdf_extract_sha256(salt: Option<Secret>, ikm: &Secret) -> HkdfSha256Prk	none
+free	hkdf_extract_sha384	hkdf_extract_sha384(salt: Option<Secret>, ikm: &Secret) -> HkdfSha384Prk	none
+free	hmac_sha256	hmac_sha256(key: &Secret, message: &Bytes) -> Secret	none
+free	pbkdf2_sha256	pbkdf2_sha256(password: &Secret, salt: &Bytes, iterations: Int, dk_len: Int) -> Secret	task.suspend
+free	sha256	sha256(data: &Bytes) -> Bytes	none
+free	sha384	sha384(data: &Bytes) -> Bytes	none
+free	to_float	to_float(n: Int) -> Float	none
+free	to_int	to_int(x: Float) -> Option<Int>	none
+free	verify_hmac_sha256	verify_hmac_sha256(key: &Secret, message: &Bytes, expected: &Bytes) -> Bool	none
+free	x25519_public_key	x25519_public_key(private: &X25519PrivateKey) -> X25519PublicKey	none
+free	x25519_shared_secret	x25519_shared_secret(private: &X25519PrivateKey, peer: &X25519PublicKey) -> Result<Secret, X25519Error>	none
+method	Aes128GcmKey.from_secret	from_secret(key: Secret) -> Result<Aes128GcmKey, AeadError>	none
+method	Aes256GcmKey.from_secret	from_secret(key: Secret) -> Result<Aes256GcmKey, AeadError>	none
+method	AppConfig.app_limits	app_limits(self: &AppConfig) -> AppLimits	none
+method	AppConfig.host	host(self: &AppConfig) -> String	none
+method	AppConfig.http_limits	http_limits(self: &AppConfig) -> HttpLimits	none
+method	AppConfig.log_memory_bound	log_memory_bound(self: &AppConfig)	console
+method	AppConfig.port	port(self: &AppConfig) -> Int	none
+method	AppLimits.json_max_depth	json_max_depth(self: &AppLimits) -> Int	none
+method	AppLimits.query_params_max	query_params_max(self: &AppLimits) -> Int	none
+method	AppLimits.shutdown_grace_ms	shutdown_grace_ms(self: &AppLimits) -> Int	none
+method	AppRequest.body	body(self: &AppRequest) -> Bytes	none
+method	AppRequest.header	header(self: &AppRequest, name: &String) -> Option<Bytes>	none
+method	AppRequest.header_count	header_count(self: &AppRequest, name: &String) -> Int	none
+method	AppRequest.identity	identity(self: &AppRequest) -> Option<AuthIdentity>	none
+method	AppRequest.json	json(self: &AppRequest) -> Result<JsonValue, HttpResponse>	none
+method	AppRequest.json_int	json_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>	none
+method	AppRequest.json_string	json_string(self: &AppRequest, name: &String) -> Result<String, HttpResponse>	none
+method	AppRequest.method	method(self: &AppRequest) -> String	none
+method	AppRequest.param	param(self: &AppRequest, name: &String) -> Result<String, HttpResponse>	none
+method	AppRequest.param_int	param_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>	none
+method	AppRequest.path	path(self: &AppRequest) -> String	none
+method	AppRequest.query	query(self: &AppRequest, name: &String) -> Result<String, HttpResponse>	none
+method	AppRequest.query_int	query_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>	none
+method	AuthIdentity.new	new(subject: String) -> AuthIdentity	none
+method	AuthIdentity.subject	subject(self: &AuthIdentity) -> String	none
+method	BearerConfig.into_verifier	into_verifier(self: BearerConfig) -> Result<AuthVerifier, ConfigError>	clock
+method	Bytes.byte_len	byte_len(self: &Bytes) -> Int	none
+method	Bytes.concat	concat(self: &Bytes, other: &Bytes) -> Bytes	none
+method	Bytes.extend	extend(self: &mut Bytes, other: &Bytes)	none
+method	Bytes.from_list	from_list(bytes: &List<Int>) -> Result<Bytes, String>	none
+method	Bytes.get	get(self: &Bytes, index: Int) -> Option<Int>	none
+method	Bytes.is_empty	is_empty(self: &Bytes) -> Bool	none
+method	Bytes.new	new() -> Bytes	none
+method	Bytes.push	push(self: &mut Bytes, byte: Int)	none
+method	Bytes.push_u16_be	push_u16_be(self: &mut Bytes, value: Int)	none
+method	Bytes.push_u32_be	push_u32_be(self: &mut Bytes, value: Int)	none
+method	Bytes.push_u32_le	push_u32_le(self: &mut Bytes, value: Int)	none
+method	Bytes.push_u64_be	push_u64_be(self: &mut Bytes, value: Int)	none
+method	Bytes.read_u32_be	read_u32_be(self: &Bytes, offset: Int) -> Option<Int>	none
+method	Bytes.set	set(self: &mut Bytes, index: Int, byte: Int) -> Result<Unit, String>	none
+method	Bytes.slice	slice(self: &Bytes, start: Int, end: Int) -> Result<Bytes, String>	none
+method	Bytes.to_string_utf8	to_string_utf8(self: &Bytes) -> Result<String, String>	none
+method	Bytes.with_capacity	with_capacity(capacity: Int) -> Bytes	none
+method	Cell.new	new(value: T) -> Cell<T>	none
+method	ChaCha20Poly1305Key.from_secret	from_secret(key: Secret) -> Result<ChaCha20Poly1305Key, AeadError>	none
+method	ConfigError.kind	kind(self: &ConfigError) -> String	none
+method	ConfigError.name	name(self: &ConfigError) -> String	none
+method	Dir.close	close(self: Dir) -> Result<Unit, IoError>	fs
+method	Dir.create_file	create_file(self: &Dir, subpath: &Path) -> Result<File, IoError>	fs
+method	Dir.file_mode	file_mode(self: &Dir, subpath: &Path) -> Result<Int, IoError>	fs
+method	Dir.open	open(p: &Path) -> Result<Dir, IoError>	fs
+method	Dir.open_file	open_file(self: &Dir, subpath: &Path, options: &OpenOptions) -> Result<File, IoError>	fs
+method	Dir.read_entries	read_entries(self: &Dir, max_entries: Int) -> Result<List<DirEntry>, IoError>	fs
+method	Dir.read_link	read_link(self: &Dir, subpath: &Path, max_len: Int) -> Result<Bytes, IoError>	fs
+method	Dir.remove_file	remove_file(self: &Dir, subpath: &Path) -> Result<Unit, IoError>	fs
+method	Dir.set_file_mode	set_file_mode(self: &Dir, subpath: &Path, mode: Int) -> Result<Unit, IoError>	fs
+method	Dir.sync	sync(self: &Dir) -> Result<Unit, IoError>	fs
+method	DirEntry.is_dir	is_dir(self: &DirEntry) -> Bool	none
+method	DirEntry.is_file	is_file(self: &DirEntry) -> Bool	none
+method	DirEntry.is_symlink	is_symlink(self: &DirEntry) -> Bool	none
+method	DirEntry.name	name(self: &DirEntry) -> String	none
+method	EcdhP256PrivateKey.from_secret	from_secret(key: Secret) -> Result<EcdhP256PrivateKey, EcdhP256Error>	none
+method	EcdhP256PublicKey.from_bytes	from_bytes(encoded: &Bytes) -> Result<EcdhP256PublicKey, EcdhP256Error>	none
+method	EcdhP256PublicKey.to_bytes	to_bytes(self: &EcdhP256PublicKey) -> Bytes	none
+method	EcdsaP256PrivateKey.from_secret	from_secret(key: Secret) -> Result<EcdsaP256PrivateKey, EcdsaP256Error>	none
+method	EcdsaP256PublicKey.from_bytes	from_bytes(encoded: &Bytes) -> Result<EcdsaP256PublicKey, EcdsaP256Error>	none
+method	EcdsaP256PublicKey.to_bytes	to_bytes(self: &EcdsaP256PublicKey) -> Bytes	none
+method	EcdsaP256Signature.from_der	from_der(encoded: &Bytes) -> Result<EcdsaP256Signature, EcdsaP256Error>	none
+method	EcdsaP256Signature.to_der	to_der(self: &EcdsaP256Signature) -> Bytes	none
+method	File.byte_len	byte_len(self: &File) -> Result<Int, IoError>	fs
+method	File.close	close(self: File) -> Result<Unit, IoError>	fs
+method	File.mode	mode(self: &File) -> Result<Int, IoError>	fs
+method	File.mtime	mtime(self: &File) -> Result<Int, IoError>	fs
+method	File.read	read(self: &mut File, buf: &mut Bytes) -> Result<Int, IoError>	fs
+method	File.read_at	read_at(self: &File, buf: &mut Bytes, offset: Int) -> Result<Int, IoError>	fs
+method	File.read_exact_at	read_exact_at(self: &File, buf: &mut Bytes, offset: Int) -> Result<Unit, IoError>	fs
+method	File.set_mode	set_mode(self: &File, mode: Int) -> Result<Unit, IoError>	fs
+method	File.sync_all	sync_all(self: &File) -> Result<Unit, IoError>	fs
+method	File.sync_data	sync_data(self: &File) -> Result<Unit, IoError>	fs
+method	File.try_lock_exclusive	try_lock_exclusive(self: &File) -> Result<Bool, IoError>	fs
+method	File.try_lock_shared	try_lock_shared(self: &File) -> Result<Bool, IoError>	fs
+method	File.unlock	unlock(self: &File) -> Result<Unit, IoError>	fs
+method	File.write	write(self: &mut File, buf: &Bytes) -> Result<Int, IoError>	fs
+method	File.write_all	write_all(self: &mut File, buf: &Bytes) -> Result<Unit, IoError>	fs
+method	File.write_all_at	write_all_at(self: &File, buf: &Bytes, offset: Int) -> Result<Unit, IoError>	fs
+method	File.write_at	write_at(self: &File, buf: &Bytes, offset: Int) -> Result<Int, IoError>	fs
+method	Float.from_bits	from_bits(n: Int) -> Float	none
+method	Float.to_bits	to_bits(x: Float) -> Int	none
+method	HttpError.status	status(self: &HttpError) -> Int	none
+method	HttpHeader.name	name(self: &HttpHeader) -> String	none
+method	HttpHeader.value	value(self: &HttpHeader) -> Bytes	none
+method	HttpLimits.backlog	backlog(self: &HttpLimits) -> Int	none
+method	HttpLimits.body	body(self: &HttpLimits) -> Int	none
+method	HttpLimits.body_ms	body_ms(self: &HttpLimits) -> Int	none
+method	HttpLimits.chunk_line	chunk_line(self: &HttpLimits) -> Int	none
+method	HttpLimits.conns	conns(self: &HttpLimits) -> Int	none
+method	HttpLimits.encoded_body	encoded_body(self: &HttpLimits) -> Int	none
+method	HttpLimits.handler_ms	handler_ms(self: &HttpLimits) -> Int	none
+method	HttpLimits.head	head(self: &HttpLimits) -> Int	none
+method	HttpLimits.head_ms	head_ms(self: &HttpLimits) -> Int	none
+method	HttpLimits.headers	headers(self: &HttpLimits) -> Int	none
+method	HttpLimits.idle_ms	idle_ms(self: &HttpLimits) -> Int	none
+method	HttpLimits.memory_bound	memory_bound(self: &HttpLimits) -> Int	none
+method	HttpLimits.request_line	request_line(self: &HttpLimits) -> Int	none
+method	HttpLimits.requests	requests(self: &HttpLimits) -> Int	none
+method	HttpLimits.response_body	response_body(self: &HttpLimits) -> Int	none
+method	HttpLimits.send_ms	send_ms(self: &HttpLimits) -> Int	none
+method	HttpLimits.with_backlog	with_backlog(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_body	with_body(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_body_ms	with_body_ms(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_chunk_line	with_chunk_line(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_conns	with_conns(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_encoded_body	with_encoded_body(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_handler_ms	with_handler_ms(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_head	with_head(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_head_ms	with_head_ms(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_headers	with_headers(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_idle_ms	with_idle_ms(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_request_line	with_request_line(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_requests	with_requests(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_response_body	with_response_body(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpLimits.with_send_ms	with_send_ms(self: HttpLimits, v: Int) -> HttpLimits	none
+method	HttpParser.consumed	consumed(self: &HttpParser) -> Int	none
+method	HttpParser.feed	feed(self: &mut HttpParser, data: &Bytes, start: Int) -> Result<HttpProgress, HttpError>	none
+method	HttpParser.head	head(self: &HttpParser) -> Option<HttpRequestHead>	none
+method	HttpParser.held	held(self: &HttpParser) -> Int	none
+method	HttpParser.in_body	in_body(self: &HttpParser) -> Bool	none
+method	HttpParser.request_head	request_head(self: &HttpParser) -> Option<HttpRequestHead>	none
+method	HttpParser.wants_continue	wants_continue(self: &HttpParser) -> Bool	none
+method	HttpRequest.body	body(self: &HttpRequest) -> Bytes	none
+method	HttpRequest.body_len	body_len(self: &HttpRequest) -> Int	none
+method	HttpRequest.head	head(self: &HttpRequest) -> HttpRequestHead	none
+method	HttpRequest.header	header(self: &HttpRequest, name: &String) -> Option<Bytes>	none
+method	HttpRequest.headers	headers(self: &HttpRequest) -> List<HttpHeader>	none
+method	HttpRequest.method	method(self: &HttpRequest) -> String	none
+method	HttpRequest.path	path(self: &HttpRequest) -> Bytes	none
+method	HttpRequest.query	query(self: &HttpRequest) -> Bytes	none
+method	HttpRequest.request_head	request_head(self: &HttpRequest) -> HttpRequestHead	none
+method	HttpRequest.target	target(self: &HttpRequest) -> Bytes	none
+method	HttpRequest.version	version(self: &HttpRequest) -> Int	none
+method	HttpRequestHead.bytes	bytes(self: &HttpRequestHead) -> Bytes	none
+method	HttpRequestHead.header	header(self: &HttpRequestHead, name: &String) -> Option<Bytes>	none
+method	HttpRequestHead.headers	headers(self: &HttpRequestHead) -> List<HttpHeader>	none
+method	HttpRequestHead.method	method(self: &HttpRequestHead) -> String	none
+method	HttpRequestHead.path	path(self: &HttpRequestHead) -> Bytes	none
+method	HttpRequestHead.query	query(self: &HttpRequestHead) -> Bytes	none
+method	HttpRequestHead.target	target(self: &HttpRequestHead) -> Bytes	none
+method	HttpRequestHead.version	version(self: &HttpRequestHead) -> Int	none
+method	HttpResponse.body	body(self: &HttpResponse) -> Bytes	none
+method	HttpResponse.headers	headers(self: &HttpResponse) -> List<HttpHeader>	none
+method	HttpResponse.new	new(status: Int, body: Bytes) -> HttpResponse	none
+method	HttpResponse.status	status(self: &HttpResponse) -> Int	none
+method	HttpResponse.with_header	with_header(self: HttpResponse, name: &String, value: &Bytes) -> HttpResponse	none
+method	Int.ashr	ashr(self: Int, n: Int) -> Int	none
+method	Int.min_value	min_value() -> Int	none
+method	Int.rotl	rotl(self: Int, n: Int, width: Int) -> Int	none
+method	Int.rotr	rotr(self: Int, n: Int, width: Int) -> Int	none
+method	Int.rotr32	rotr32(self: Int, n: Int) -> Int	none
+method	JsonField.index	index(self: &JsonField) -> Int	none
+method	JsonField.name	name(self: &JsonField) -> String	none
+method	JsonField.new	new(name: String, index: Int) -> JsonField	none
+method	JsonValue.new	new(nodes: List<JsonNode>, root: Int) -> JsonValue	none
+method	JsonValue.nodes	nodes(self: &JsonValue) -> List<JsonNode>	none
+method	JsonValue.root	root(self: &JsonValue) -> Int	none
+method	List.find	find(self: &List<T>, pred: fn(&T) -> Bool) -> Option<&T>	of(pred)
+method	List.get	get(self: &List<T>, i: Int) -> Option<&T>	none
+method	List.get_mut	get_mut(self: &mut List<T>, i: Int) -> Option<&mut T>	none
+method	List.is_empty	is_empty(self: &List<T>) -> Bool	none
+method	List.len	len(self: &List<T>) -> Int	none
+method	List.map	map<U>(self: &List<T>, f: fn(T) -> U) -> List<U>	of(f)
+method	List.max	max(self: &List<T>) -> &T	none
+method	List.max_by	max_by<K: Comparable>(self: &List<T>, key: fn(&T) -> K) -> Option<&T>	of(key)
+method	List.min	min(self: &List<T>) -> &T	none
+method	List.min_by	min_by<K: Comparable>(self: &List<T>, key: fn(&T) -> K) -> Option<&T>	of(key)
+method	List.new	new() -> List<T>	none
+method	List.push	push(self: &mut List<T>, x: T)	none
+method	List.sum	sum(self: &List<T>) -> T	none
+method	Nonce96.from_slice	from_slice(b: &Bytes) -> Result<Nonce96, AeadError>	none
+method	OpenOptions.append	append(self: OpenOptions, val: Bool) -> OpenOptions	none
+method	OpenOptions.create	create(self: OpenOptions, val: Bool) -> OpenOptions	none
+method	OpenOptions.create_new	create_new(self: OpenOptions, val: Bool) -> OpenOptions	none
+method	OpenOptions.follow_symlinks	follow_symlinks(self: OpenOptions, val: Bool) -> OpenOptions	none
+method	OpenOptions.new	new() -> OpenOptions	none
+method	OpenOptions.open	open(self: &OpenOptions, p: &Path) -> Result<File, IoError>	fs
+method	OpenOptions.read	read(self: OpenOptions, val: Bool) -> OpenOptions	none
+method	OpenOptions.truncate	truncate(self: OpenOptions, val: Bool) -> OpenOptions	none
+method	OpenOptions.write	write(self: OpenOptions, val: Bool) -> OpenOptions	none
+method	Option.is_none	is_none(self: &Option<T>) -> Bool	none
+method	Option.is_some	is_some(self: &Option<T>) -> Bool	none
+method	Option.map	map<U>(self: Option<T>, f: fn(T) -> U) -> Option<U>	of(f)
+method	Option.ok_or	ok_or<E>(self: Option<T>, error: E) -> Result<T, E>	none
+method	Option.take	take(self: &mut Option<T>) -> Option<T>	none
+method	Option.unwrap_or	unwrap_or(self: Option<T>, default: T) -> T	none
+method	Path.as_bytes	as_bytes(self: &Path) -> Bytes	none
+method	Path.file_name	file_name(self: &Path) -> Option<String>	none
+method	Path.is_empty	is_empty(self: &Path) -> Bool	none
+method	Path.join	join(self: &Path, name: &String) -> Path	none
+method	Path.new	new(s: &String) -> Path	none
+method	Path.parent	parent(self: &Path) -> Option<Path>	none
+method	PgColumn.column_name	column_name(self: &PgColumn) -> String	none
+method	PgColumn.type_oid	type_oid(self: &PgColumn) -> Int	none
+method	PgConn.is_closed	is_closed(self: &PgConn) -> Bool	none
+method	PgConn.query	query(self: &mut PgConn, sql: &String, params: &List<PgParam>, limits: &PgQueryLimits) -> Result<PgResult, PgError>	net.client, clock, task.spawn, task.suspend
+method	PgConnectLimits.with_timeout	with_timeout(self: PgConnectLimits, ms: Int) -> Result<PgConnectLimits, PgError>	none
+method	PgLease.query	query(self: &mut PgLease, sql: &String, params: &List<PgParam>, limits: &PgQueryLimits) -> Result<PgResult, PgError>	net.client, clock, task.spawn, task.suspend
+method	PgLease.release	release(self: PgLease) -> Result<Bool, PgError>	net.client, clock, task.spawn, task.share, task.suspend
+method	PgPool.acquire	acquire(self: &PgPool) -> Result<PgLease, PgError>	net.client, random, clock, task.spawn, task.share, task.suspend
+method	PgPool.clone	clone(self: &PgPool) -> PgPool	none
+method	PgPoolLimits.max_result_wire	max_result_wire(self: &PgPoolLimits) -> Int	none
+method	PgPoolLimits.with_capacity	with_capacity(self: PgPoolLimits, connections: Int, waiters: Int) -> Result<PgPoolLimits, PgError>	none
+method	PgPoolLimits.with_timeouts	with_timeouts(self: PgPoolLimits, connect_ms: Int, query_ms: Int, cleanup_ms: Int, acquire_ms: Int) -> Result<PgPoolLimits, PgError>	none
+method	PgQueryLimits.with_result_bounds	with_result_bounds(self: PgQueryLimits, wire: Int, rows: Int) -> Result<PgQueryLimits, PgError>	none
+method	PgQueryLimits.with_timeout	with_timeout(self: PgQueryLimits, ms: Int) -> Result<PgQueryLimits, PgError>	none
+method	PgResult.column	column(self: &PgResult, index: Int) -> Option<&PgColumn>	none
+method	PgResult.columns	columns(self: &PgResult) -> Int	none
+method	PgResult.command	command(self: &PgResult) -> String	none
+method	PgResult.row	row(self: &PgResult, index: Int) -> Option<&List<Option<PgValue>>>	none
+method	PgResult.rows	rows(self: &PgResult) -> Int	none
+method	PgResult.status	status(self: &PgResult) -> Int	none
+method	Result.is_err	is_err(self: &Result<T, E>) -> Bool	none
+method	Result.is_ok	is_ok(self: &Result<T, E>) -> Bool	none
+method	Result.map	map<U>(self: Result<T, E>, f: fn(T) -> U) -> Result<U, E>	of(f)
+method	Result.map_err	map_err<F>(self: Result<T, E>, f: fn(E) -> F) -> Result<T, F>	of(f)
+method	Result.ok	ok(self: Result<T, E>) -> Option<T>	none
+method	Result.unwrap_or	unwrap_or(self: Result<T, E>, default: T) -> T	none
+method	Router.after	after(self: Router, hook: AfterHook) -> Router	none
+method	Router.before	before(self: Router, hook: BeforeHook) -> Router	none
+method	Router.dispatch	dispatch(self: &Router, req: &HttpRequest) -> HttpResponse	db, console, clock, random, env, task.spawn, task.suspend, task.share
+method	Router.needs_auth	needs_auth(self: &Router) -> Bool	none
+method	Router.new	new() -> Router	none
+method	Router.public_route	public_route(self: Router, method: String, path: String, handler: RouteHandler) -> Result<Router, HttpResponse>	none
+method	Router.public_routes	public_routes(self: &Router) -> List<String>	none
+method	Router.register	register(self: &mut Router, method: String, path: String, handler: RouteHandler, public: Bool) -> Unit	none
+method	Router.register_static	register_static(self: &mut Router, url_prefix: String, fs_path: String) -> Unit	none
+method	Router.route	route(self: Router, method: String, path: String, handler: RouteHandler) -> Result<Router, HttpResponse>	none
+method	Router.with_auth	with_auth(self: Router, verifier: AuthVerifier) -> Router	none
+method	Router.with_limits	with_limits(self: Router, limits: &AppLimits) -> Router	none
+method	Secret.byte_len	byte_len(self: &Secret) -> Int	none
+method	Secret.expose	expose(self: &Secret) -> Bytes	none
+method	Secret.from_bytes	from_bytes(b: Bytes) -> Secret	none
+method	Sha256.finalize	finalize(self: &mut Sha256) -> Bytes	none
+method	Sha256.new	new() -> Sha256	none
+method	Sha256.update	update(self: &mut Sha256, data: &Bytes)	none
+method	Sha384.finalize	finalize(self: &mut Sha384) -> Bytes	none
+method	Sha384.new	new() -> Sha384	none
+method	Sha384.update	update(self: &mut Sha384, data: &Bytes)	none
+method	Shared.get	get(self: &Shared<Cell<T>>) -> T	state
+method	Shared.new	new(value: T) -> Shared<T>	none
+method	Shared.set	set(self: &Shared<Cell<T>>, value: T)	state
+method	ShutdownSignal.wait	wait(self: &ShutdownSignal) -> Result<Unit, NetError>	net.server, task.suspend
+method	String.as_bytes	as_bytes(self: &String) -> Bytes	none
+method	String.byte_len	byte_len(self: &String) -> Int	none
+method	String.char_count	char_count(self: &String) -> Int	none
+method	String.is_empty	is_empty(self: &String) -> Bool	none
+method	String.lines	lines(self: &String) -> List<String>	none
+method	String.parse_int	parse_int(self: &String) -> Result<Int, ParseError>	none
+method	String.trim	trim(self: &String) -> String	none
+method	TcpClient.read	read(self: &mut TcpClient, max: Int) -> Result<Bytes, NetError>	net.client, task.suspend
+method	TcpClient.write_all	write_all(self: &mut TcpClient, data: &Bytes) -> Result<Unit, NetError>	net.client, task.suspend
+method	TcpListener.accept	accept(self: &TcpListener) -> Result<TcpStream, NetError>	net.server, task.suspend
+method	TcpListener.local_port	local_port(self: &TcpListener) -> Int	net.server
+method	TcpStream.local_addr	local_addr(self: &TcpStream) -> Result<(String, Int), NetError>	net.server
+method	TcpStream.peer_addr	peer_addr(self: &TcpStream) -> Result<(String, Int), NetError>	net.server
+method	TcpStream.read	read(self: &TcpStream, max: Int) -> Result<Bytes, NetError>	net.server, task.suspend
+method	TcpStream.shutdown	shutdown(self: &TcpStream) -> Result<Unit, NetError>	net.server
+method	TcpStream.write_all	write_all(self: &TcpStream, data: &Bytes) -> Result<Unit, NetError>	net.server, task.suspend
+method	UdpClient.local_port	local_port(self: &UdpClient) -> Int	net.client
+method	UdpClient.recv_from	recv_from(self: &mut UdpClient, max: Int) -> Result<(Bytes, String, Int), UdpReceiveError>	net.client, task.suspend
+method	UdpClient.send_to	send_to(self: &mut UdpClient, data: &Bytes, host: &String, port: Int) -> Result<Unit, NetError>	net.client, task.suspend
+method	UdpSocket.local_port	local_port(self: &UdpSocket) -> Int	net.server
+method	UdpSocket.recv_from	recv_from(self: &mut UdpSocket, max: Int) -> Result<(Bytes, String, Int), UdpReceiveError>	net.server, task.suspend
+method	UdpSocket.send_to	send_to(self: &mut UdpSocket, data: &Bytes, host: &String, port: Int) -> Result<Unit, NetError>	net.server, task.suspend
+method	X25519Error.is_all_zero_shared_secret	is_all_zero_shared_secret(self: &X25519Error) -> Bool	none
+method	X25519Error.is_invalid_key_length	is_invalid_key_length(self: &X25519Error) -> Bool	none
+method	X25519PrivateKey.from_secret	from_secret(key: Secret) -> Result<X25519PrivateKey, X25519Error>	none
+method	X25519PublicKey.as_bytes	as_bytes(self: &X25519PublicKey) -> Bytes	none
+method	X25519PublicKey.from_bytes	from_bytes(bytes: Bytes) -> Result<X25519PublicKey, X25519Error>	none
+ns	clock.monotonic_nanos	monotonic_nanos() -> Option<Int>	clock
+ns	clock.monotonic_resolution_nanos	monotonic_resolution_nanos() -> Option<Int>	clock
+ns	clock.realtime_resolution_nanos	realtime_resolution_nanos() -> Option<Int>	clock
+ns	clock.slew_realtime	slew_realtime(rate_ppb: Int) -> Result<ClockSlewStatus, ClockAdjustError>	clock_adjust
+ns	clock.step_realtime	step_realtime(unix_sec: Int, nsec: Int) -> Result<Unit, ClockAdjustError>	clock_adjust
+ns	clock.unix_nanos	unix_nanos() -> Option<Int>	clock
+ns	clock.unix_seconds	unix_seconds() -> Option<Int>	clock
+ns	console.err	err(message: &String)	console
+ns	console.log	log<T: Displayable>(x: &T)	console
+ns	console.read_line	read_line() -> Option<String>	console
+ns	env.args	args() -> List<String>	env
+ns	env.get	get(name: &String) -> Option<String>	env
+ns	fs.create_dir	create_dir(p: &Path) -> Result<Unit, IoError>	fs
+ns	fs.create_dir_all	create_dir_all(p: &Path) -> Result<Unit, IoError>	fs
+ns	fs.open_dir	open_dir(p: &Path) -> Result<Dir, IoError>	fs
+ns	fs.open_options	open_options() -> OpenOptions	none
+ns	fs.read	read(p: &Path) -> Result<String, IoError>	fs.read
+ns	fs.read_bytes	read_bytes(p: &Path, max: Int) -> Result<Bytes, BinaryIoError>	fs.read
+ns	fs.remove_dir	remove_dir(p: &Path) -> Result<Unit, IoError>	fs
+ns	fs.remove_file	remove_file(p: &Path) -> Result<Unit, IoError>	fs
+ns	fs.rename	rename(from: &Path, to: &Path) -> Result<Unit, IoError>	fs
+ns	fs.write	write(p: &Path, s: &String) -> Result<Unit, IoError>	fs.write
+ns	fs.write_bytes	write_bytes(p: &Path, data: &Bytes, max: Int) -> Result<Unit, BinaryIoError>	fs.write
+ns	http.abort_conn	abort_conn(c: HttpConn, limits: &HttpLimits) -> Unit	net.server, clock, task.spawn, task.suspend, task.share
+ns	http.conn	conn(s: TcpStream) -> HttpConn	none
+ns	http.default_limits	default_limits() -> HttpLimits	none
+ns	http.parser	parser(limits: &HttpLimits) -> HttpParser	none
+ns	http.serve_conn	serve_conn(c: &HttpConn, limits: &HttpLimits, h: fn(&HttpRequest) -> HttpResponse) -> Unit	net.server, clock, task.spawn, task.suspend, task.share, of(h)
+ns	json.parse	parse(data: &Bytes) -> Result<JsonValue, Int>	none
+ns	json.stringify	stringify(value: &JsonValue) -> Result<Bytes, Int>	none
+ns	net.connect	connect(host: &String, port: Int) -> Result<TcpClient, NetError>	net.client, task.suspend
+ns	net.listen	listen(host: &String, port: Int, backlog: Int) -> Result<TcpListener, NetError>	net.server
+ns	net.shutdown_signal	shutdown_signal() -> Result<ShutdownSignal, NetError>	net.server
+ns	net.udp_bind	udp_bind(host: &String, port: Int) -> Result<UdpSocket, NetError>	net.server
+ns	net.udp_open	udp_open() -> Result<UdpClient, NetError>	net.client
+ns	pg.config	config(host: String, port: Int, user: String, database: String, password: Secret) -> Result<PgConfig, PgError>	none
+ns	pg.connect	connect(config: PgConfig, limits: &PgConnectLimits) -> Result<PgConn, PgError>	net.client, random, clock, task.spawn, task.suspend
+ns	pg.default_connect_limits	default_connect_limits() -> PgConnectLimits	none
+ns	pg.default_pool_limits	default_pool_limits() -> PgPoolLimits	none
+ns	pg.default_query_limits	default_query_limits() -> PgQueryLimits	none
+ns	pg.param	param(oid: Int, value: Option<PgValue>) -> Result<PgParam, PgError>	none
+ns	pg.pool	pool(config: PgConfig, limits: &PgPoolLimits) -> Result<PgPool, PgError>	none
+ns	process.exit	exit(code: Int) -> Unit	process
+ns	process.run	run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<ProcessOutput, ProcessError>	process
+ns	random.bytes	bytes(len: Int) -> Option<Bytes>	random
+ns	web.app_error_response	app_error_response(e: AppError) -> HttpResponse	none
+ns	web.error_response	error_response(status: Int) -> HttpResponse	none
+ns	web.json_find	json_find(fields: &List<JsonField>, name: &String) -> Option<Int>	none
+ns	web.json_input	json_input(req: &AppRequest, limit: Int) -> Result<JsonValue, HttpResponse>	none
+ns	web.json_int_ok	json_int_ok(value: Int) -> Bool	none
+ns	web.json_int_text	json_int_text(value: Int) -> Option<Bytes>	none
+ns	web.json_output	json_output(body: Bytes) -> HttpResponse	none
+ns	web.json_quote	json_quote(text: &String) -> Bytes	none
+ns	web.load_bearer_config	load_bearer_config() -> Result<BearerConfig, ConfigError>	env
+ns	web.load_config	load_config() -> Result<AppConfig, ConfigError>	env
+ns	web.serve	serve(router: Router, port: Int) -> Result<Unit, ServerError>	clock, console, env, fs, net.server, task.spawn, task.suspend
+ns	web.unit	unit() -> Unit	none
+ns	web.validate	validate<T>(value: Option<T>) -> Result<T, HttpResponse>	none
+ns	web.verify_bearer	verify_bearer(key: &Secret, audience: &String, token: &Bytes, now: Int) -> Result<AuthIdentity, String>	none
+type	Addr	Addr（型引数 0 個）	
+type	AeadError	AeadError（型引数 0 個）	
+type	Aes128GcmKey	Aes128GcmKey（型引数 0 個）	
+type	Aes256GcmKey	Aes256GcmKey（型引数 0 個）	
+type	AfterHook	AfterHook（型引数 0 個）	
+type	AppConfig	AppConfig（型引数 0 個）	
+type	AppError	AppError（型引数 0 個）	
+type	AppLimits	AppLimits（型引数 0 個）	
+type	AppRequest	AppRequest（型引数 0 個）	
+type	Atomic	Atomic（型引数 1 個）	
+type	AuthIdentity	AuthIdentity（型引数 0 個）	
+type	AuthPolicy	AuthPolicy（型引数 0 個）	
+type	AuthVerifier	AuthVerifier（型引数 0 個）	
+type	BearerConfig	BearerConfig（型引数 0 個）	
+type	BeforeHook	BeforeHook（型引数 0 個）	
+type	BinaryIoError	BinaryIoError（型引数 0 個）	
+type	Bytes	Bytes（型引数 0 個）	
+type	Capacity	Capacity（型引数 0 個）	
+type	CapacityPermit	CapacityPermit（型引数 0 個）	
+type	Cell	Cell（型引数 1 個）	
+type	ChaCha20Poly1305Key	ChaCha20Poly1305Key（型引数 0 個）	
+type	ClockAdjustError	ClockAdjustError（型引数 0 個）	
+type	ClockSlewStatus	ClockSlewStatus（型引数 0 個）	
+type	ConfigError	ConfigError（型引数 0 個）	
+type	Dir	Dir（型引数 0 個）	
+type	DirEntry	DirEntry（型引数 0 個）	
+type	EcdhP256Error	EcdhP256Error（型引数 0 個）	
+type	EcdhP256PrivateKey	EcdhP256PrivateKey（型引数 0 個）	
+type	EcdhP256PublicKey	EcdhP256PublicKey（型引数 0 個）	
+type	EcdsaP256Error	EcdsaP256Error（型引数 0 個）	
+type	EcdsaP256PrivateKey	EcdsaP256PrivateKey（型引数 0 個）	
+type	EcdsaP256PublicKey	EcdsaP256PublicKey（型引数 0 個）	
+type	EcdsaP256Signature	EcdsaP256Signature（型引数 0 個）	
+type	EnvPair	EnvPair（型引数 0 個）	
+type	File	File（型引数 0 個）	
+type	HkdfSha256Prk	HkdfSha256Prk（型引数 0 個）	
+type	HkdfSha384Prk	HkdfSha384Prk（型引数 0 個）	
+type	HttpConn	HttpConn（型引数 0 個）	
+type	HttpError	HttpError（型引数 0 個）	
+type	HttpHeader	HttpHeader（型引数 0 個）	
+type	HttpLimits	HttpLimits（型引数 0 個）	
+type	HttpParser	HttpParser（型引数 0 個）	
+type	HttpProgress	HttpProgress（型引数 0 個）	
+type	HttpRequest	HttpRequest（型引数 0 個）	
+type	HttpRequestHead	HttpRequestHead（型引数 0 個）	
+type	HttpResponse	HttpResponse（型引数 0 個）	
+type	IoError	IoError（型引数 0 個）	
+type	JsonField	JsonField（型引数 0 個）	
+type	JsonNode	JsonNode（型引数 0 個）	
+type	JsonValue	JsonValue（型引数 0 個）	
+type	List	List（型引数 1 個）	
+type	Lock	Lock（型引数 1 個）	
+type	LockBroken	LockBroken（型引数 0 個）	
+type	LockGuard	LockGuard（型引数 1 個）	
+type	NetError	NetError（型引数 0 個）	
+type	Nonce96	Nonce96（型引数 0 個）	
+type	OpenOptions	OpenOptions（型引数 0 個）	
+type	ParseError	ParseError（型引数 0 個）	
+type	Path	Path（型引数 0 個）	
+type	PgColumn	PgColumn（型引数 0 個）	
+type	PgConfig	PgConfig（型引数 0 個）	
+type	PgConn	PgConn（型引数 0 個）	
+type	PgConnectLimits	PgConnectLimits（型引数 0 個）	
+type	PgError	PgError（型引数 0 個）	
+type	PgLease	PgLease（型引数 0 個）	
+type	PgParam	PgParam（型引数 0 個）	
+type	PgPool	PgPool（型引数 0 個）	
+type	PgPoolLimits	PgPoolLimits（型引数 0 個）	
+type	PgQueryLimits	PgQueryLimits（型引数 0 個）	
+type	PgResult	PgResult（型引数 0 個）	
+type	PgValue	PgValue（型引数 0 個）	
+type	ProcessError	ProcessError（型引数 0 個）	
+type	ProcessOutput	ProcessOutput（型引数 0 個）	
+type	Receiver	Receiver（型引数 1 個）	
+type	RootGroup	RootGroup（型引数 0 個）	
+type	RootSlot	RootSlot（型引数 0 個）	
+type	RouteHandler	RouteHandler（型引数 0 個）	
+type	Router	Router（型引数 0 個）	
+type	RunOptions	RunOptions（型引数 0 個）	
+type	Scope	Scope（型引数 0 個）	
+type	Secret	Secret（型引数 0 個）	
+type	Sender	Sender（型引数 1 個）	
+type	ServerError	ServerError（型引数 0 個）	
+type	Sha256	Sha256（型引数 0 個）	
+type	Sha384	Sha384（型引数 0 個）	
+type	Shared	Shared（型引数 1 個）	
+type	ShutdownSignal	ShutdownSignal（型引数 0 個）	
+type	SyncShared	SyncShared（型引数 1 個）	
+type	TaskHandle	TaskHandle（型引数 1 個）	
+type	TcpClient	TcpClient（型引数 0 個）	
+type	TcpListener	TcpListener（型引数 0 個）	
+type	TcpStream	TcpStream（型引数 0 個）	
+type	UdpClient	UdpClient（型引数 0 個）	
+type	UdpReceiveError	UdpReceiveError（型引数 0 個）	
+type	UdpSocket	UdpSocket（型引数 0 個）	
+type	X25519Error	X25519Error（型引数 0 個）	
+type	X25519PrivateKey	X25519PrivateKey（型引数 0 個）	
+type	X25519PublicKey	X25519PublicKey（型引数 0 個）	

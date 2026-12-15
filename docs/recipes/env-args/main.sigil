@@ -1,0 +1,22 @@
+module main
+  targets server
+  trust none
+
+pub fn main() -> Int
+  intent "引数の個数と、環境変数 GREETING（無ければ hello）を出力する。環境変数は名前を指定した読み取りだけを許す"
+  requires none
+  ensures none
+  effects console, env
+{
+  let args = env.args();
+  console.log(&args.len());
+  match env.get(&"GREETING") {
+    Option.Some(value) => {
+      console.log(&value);
+    }
+    Option.None => {
+      console.log(&"hello");
+    }
+  }
+  return 0;
+}

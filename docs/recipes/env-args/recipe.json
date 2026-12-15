@@ -1,0 +1,60 @@
+{
+ "id": "recipe.env-args",
+ "title": "引数と環境変数を読む",
+ "theme": "環境変数・引数の読み取り（効果の宣言）",
+ "effects": [
+  "console",
+  "env"
+ ],
+ "allow": [
+  "console",
+  "env.args",
+  "env.get=GREETING"
+ ],
+ "cases": [
+  {
+   "name": "引数 2 個・環境変数あり",
+   "args": [
+    "a",
+    "b"
+   ],
+   "env": {
+    "GREETING": "こんにちは"
+   },
+   "expect_rc": 0,
+   "expect_stdout": "2\nこんにちは\n"
+  },
+  {
+   "name": "引数なし・環境変数なし",
+   "expect_rc": 0,
+   "expect_stdout": "0\nhello\n"
+  },
+  {
+   "name": "環境変数の許可が無いと止まる",
+   "allow": [
+    "console",
+    "env.args"
+   ],
+   "expect_rc": 70,
+   "expect_stdout": "0\n",
+   "negative": true
+  }
+ ],
+ "mistakes": [
+  {
+   "dir": "mistakes/dotted-effect",
+   "what": "`effects` 節に実行時の許可名（`env.args`）を書く。宣言できる効果は `env`",
+   "code": "E3080",
+   "kind": "UnknownEffect",
+   "fix": "宣言は `effects env`。`env.args`・`env.get=名前` は実行時の `--allow` に書く"
+  },
+  {
+   "dir": "mistakes/missing-env",
+   "what": "`env.args()` を呼ぶのに `effects` 節へ `env` を書かない",
+   "code": "E3082",
+   "kind": "EffectMissing",
+   "fix": "`effects console, env` と書く"
+  }
+ ],
+ "raw_argv": true
+}

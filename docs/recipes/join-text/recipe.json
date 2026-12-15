@@ -1,0 +1,54 @@
+{
+ "id": "recipe.join-text",
+ "title": "文字列と整数をつないで出力する",
+ "theme": "文字列の連結と整数の文字列化",
+ "effects": [
+  "console"
+ ],
+ "allow": [
+  "console"
+ ],
+ "cases": [
+  {
+   "name": "整数をつなぐ",
+   "stdin": "42\n",
+   "expect_rc": 0,
+   "expect_stdout": "合計: 42 件\n"
+  },
+  {
+   "name": "0",
+   "stdin": "0\n",
+   "expect_rc": 0,
+   "expect_stdout": "合計: 0 件\n"
+  },
+  {
+   "name": "桁の多い数",
+   "stdin": "1000000\n",
+   "expect_rc": 0,
+   "expect_stdout": "合計: 1000000 件\n"
+  },
+  {
+   "name": "整数でない入力",
+   "stdin": "abc\n",
+   "expect_rc": 1,
+   "expect_stdout": "",
+   "negative": true
+  }
+ ],
+ "mistakes": [
+  {
+   "dir": "mistakes/plus-concat",
+   "what": "`+` で `String` どうしをつなぐ（`+` は数だけ）",
+   "code": "E3029",
+   "kind": "OperandTypes",
+   "fix": "`Bytes` に `extend(&s.as_bytes())` で足し、最後に `to_string_utf8()` で `String` に戻す"
+  },
+  {
+   "dir": "mistakes/int-to-string",
+   "what": "`Int` を `String` にするメソッド（`to_string`）を呼ぶ。標準にそのような関数は無い",
+   "code": "E3034",
+   "kind": "NoSuchMember",
+   "fix": "桁を取り出して `Bytes` へ足す（このレシピの `append_int`）。出力だけなら `console.log(&n)` は `Int` をそのまま受け取る"
+  }
+ ]
+}

@@ -1,0 +1,77 @@
+{
+ "id": "recipe.config-port",
+ "title": "設定ファイルと環境変数からポート番号を決める",
+ "theme": "Result と Option の扱い・範囲の検査",
+ "effects": [
+  "console",
+  "env",
+  "fs.read"
+ ],
+ "allow": [
+  "console",
+  "env.args",
+  "env.get=APP_PORT",
+  "fs.read={dir}"
+ ],
+ "cases": [
+  {
+   "name": "設定ファイルの値",
+   "args": [
+    "cfg.txt"
+   ],
+   "files": {
+    "cfg.txt": "8080\n"
+   },
+   "expect_rc": 0,
+   "expect_stdout": "8080\n"
+  },
+  {
+   "name": "環境変数が優先",
+   "args": [
+    "cfg.txt"
+   ],
+   "env": {
+    "APP_PORT": "9000"
+   },
+   "files": {
+    "cfg.txt": "8080\n"
+   },
+   "expect_rc": 0,
+   "expect_stdout": "9000\n"
+  },
+  {
+   "name": "範囲外",
+   "args": [
+    "cfg.txt"
+   ],
+   "files": {
+    "cfg.txt": "70000\n"
+   },
+   "expect_rc": 1,
+   "expect_stdout": "",
+   "negative": true
+  },
+  {
+   "name": "整数でない",
+   "args": [
+    "cfg.txt"
+   ],
+   "files": {
+    "cfg.txt": "abc\n"
+   },
+   "expect_rc": 1,
+   "expect_stdout": "",
+   "negative": true
+  }
+ ],
+ "mistakes": [
+  {
+   "dir": "mistakes/result-as-option",
+   "what": "`parse_int` の戻り値（`Result`）を `Option` のパターンで分ける",
+   "code": "E3085",
+   "kind": "PatternMismatch",
+   "fix": "`Result.Ok(n)` と `Result.Err(e)` の 2 つの腕で分ける"
+  }
+ ],
+ "raw_argv": true
+}

@@ -1,0 +1,61 @@
+{
+ "id": "recipe.stdin-sum",
+ "title": "標準入力の整数の合計",
+ "theme": "標準入力と整数の処理",
+ "effects": [
+  "console"
+ ],
+ "allow": [
+  "console"
+ ],
+ "cases": [
+  {
+   "name": "合計",
+   "stdin": "1\n2\n3\n",
+   "expect_rc": 0,
+   "expect_stdout": "6\n"
+  },
+  {
+   "name": "空行と負数",
+   "stdin": "10\n\n-4\n",
+   "expect_rc": 0,
+   "expect_stdout": "6\n"
+  },
+  {
+   "name": "空入力は 0",
+   "stdin": "",
+   "expect_rc": 0,
+   "expect_stdout": "0\n"
+  },
+  {
+   "name": "整数でない行",
+   "stdin": "1\nx\n",
+   "expect_rc": 1,
+   "expect_stdout": "",
+   "negative": true
+  }
+ ],
+ "mistakes": [
+  {
+   "dir": "mistakes/no-such-method",
+   "what": "`String` に存在しないメソッド（`to_int`）を呼ぶ。整数への変換は `parse_int`（戻り値は `Result<Int, ParseError>`）",
+   "code": "E3034",
+   "kind": "NoSuchMember",
+   "fix": "`text.parse_int()` を `match` で `Result.Ok`・`Result.Err` に分ける"
+  },
+  {
+   "dir": "mistakes/missing-effect",
+   "what": "標準入力を読む・出力するのに `effects` 節へ `console` を書かない",
+   "code": "E3082",
+   "kind": "EffectMissing",
+   "fix": "診断の `suggestions` のとおり `effects console` と書く（効果は推論されず、書き漏れは誤り）"
+  },
+  {
+   "dir": "mistakes/for-in-loop",
+   "what": "他の言語の `for … in` で繰り返す（`in` は予約語）",
+   "code": "E1008",
+   "kind": "FutureReservedWord",
+   "fix": "`while` と `let mut` の添字・フラグで繰り返す"
+  }
+ ]
+}

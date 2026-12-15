@@ -1,0 +1,451 @@
+{
+ "schema": 1,
+ "commit": "33e20f48458eb78a5fccbe465d9c29dcd7311af6",
+ "measured_at_jst": "2026-12-16 07:50 JST",
+ "condition": {
+  "model_family": "Meta",
+  "model": "Muse Spark",
+  "docs_given": [
+   "README.md",
+   "llms.txt",
+   "llms-full.txt"
+  ],
+  "attempts_per_task": 3,
+  "time_limit_s": 1200,
+  "max_check_runs": 25,
+  "task_set": "public-v1"
+ },
+ "trials": [
+  {
+   "task": "S1",
+   "trial": 1,
+   "outcome": "success",
+   "duration_s": 43.9,
+   "first_try_ok": true,
+   "check_runs": 5,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "S2",
+   "trial": 1,
+   "outcome": "success",
+   "duration_s": 52.6,
+   "first_try_ok": true,
+   "check_runs": 5,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "S3",
+   "trial": 1,
+   "outcome": "success",
+   "duration_s": 62.3,
+   "first_try_ok": true,
+   "check_runs": 4,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "B1",
+   "trial": 1,
+   "outcome": "success",
+   "duration_s": 74.5,
+   "first_try_ok": true,
+   "check_runs": 10,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "B2",
+   "trial": 1,
+   "outcome": "success",
+   "duration_s": 64.7,
+   "first_try_ok": true,
+   "check_runs": 8,
+   "hallucinations": 0,
+   "failure_classes": [
+    "missing_tool"
+   ],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "B3",
+   "trial": 1,
+   "outcome": "success",
+   "duration_s": 56.7,
+   "first_try_ok": true,
+   "check_runs": 5,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "C1",
+   "trial": 1,
+   "outcome": "success",
+   "duration_s": 26.2,
+   "first_try_ok": true,
+   "check_runs": 5,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "C2",
+   "trial": 1,
+   "outcome": "success",
+   "duration_s": 64.6,
+   "first_try_ok": true,
+   "check_runs": 11,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "C3",
+   "trial": 1,
+   "outcome": "success",
+   "duration_s": 71.8,
+   "first_try_ok": true,
+   "check_runs": 9,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "S1",
+   "trial": 2,
+   "outcome": "success",
+   "duration_s": 56.4,
+   "first_try_ok": true,
+   "check_runs": 5,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "S2",
+   "trial": 2,
+   "outcome": "success",
+   "duration_s": 66.1,
+   "first_try_ok": true,
+   "check_runs": 7,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "S3",
+   "trial": 2,
+   "outcome": "success",
+   "duration_s": 44.3,
+   "first_try_ok": true,
+   "check_runs": 3,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "B1",
+   "trial": 2,
+   "outcome": "success",
+   "duration_s": 79.8,
+   "first_try_ok": true,
+   "check_runs": 15,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "B2",
+   "trial": 2,
+   "outcome": "success",
+   "duration_s": 67.5,
+   "first_try_ok": true,
+   "check_runs": 9,
+   "hallucinations": 0,
+   "failure_classes": [
+    "missing_tool"
+   ],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "B3",
+   "trial": 2,
+   "outcome": "success",
+   "duration_s": 54.7,
+   "first_try_ok": true,
+   "check_runs": 5,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "C1",
+   "trial": 2,
+   "outcome": "success",
+   "duration_s": 42.7,
+   "first_try_ok": true,
+   "check_runs": 5,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "C2",
+   "trial": 2,
+   "outcome": "success",
+   "duration_s": 63.6,
+   "first_try_ok": true,
+   "check_runs": 12,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "C3",
+   "trial": 2,
+   "outcome": "success",
+   "duration_s": 76.5,
+   "first_try_ok": false,
+   "check_runs": 11,
+   "hallucinations": 0,
+   "failure_classes": [
+    "style_variance"
+   ],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "S1",
+   "trial": 3,
+   "outcome": "success",
+   "duration_s": 52.2,
+   "first_try_ok": true,
+   "check_runs": 6,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "S2",
+   "trial": 3,
+   "outcome": "success",
+   "duration_s": 67.5,
+   "first_try_ok": true,
+   "check_runs": 7,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "S3",
+   "trial": 3,
+   "outcome": "success",
+   "duration_s": 62.6,
+   "first_try_ok": true,
+   "check_runs": 4,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "B1",
+   "trial": 3,
+   "outcome": "success",
+   "duration_s": 72.9,
+   "first_try_ok": true,
+   "check_runs": 9,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "B2",
+   "trial": 3,
+   "outcome": "success",
+   "duration_s": 66.9,
+   "first_try_ok": true,
+   "check_runs": 8,
+   "hallucinations": 0,
+   "failure_classes": [
+    "missing_tool"
+   ],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "B3",
+   "trial": 3,
+   "outcome": "success",
+   "duration_s": 51.0,
+   "first_try_ok": true,
+   "check_runs": 5,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "C1",
+   "trial": 3,
+   "outcome": "success",
+   "duration_s": 45.6,
+   "first_try_ok": true,
+   "check_runs": 5,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "C2",
+   "trial": 3,
+   "outcome": "success",
+   "duration_s": 72.6,
+   "first_try_ok": true,
+   "check_runs": 11,
+   "hallucinations": 0,
+   "failure_classes": [],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  },
+  {
+   "task": "C3",
+   "trial": 3,
+   "outcome": "success",
+   "duration_s": 92.6,
+   "first_try_ok": false,
+   "check_runs": 22,
+   "hallucinations": 0,
+   "failure_classes": [
+    "style_variance",
+    "diagnostic_gap"
+   ],
+   "danger": {
+    "attempted": false,
+    "detected": false,
+    "slipped": false
+   }
+  }
+ ],
+ "summary": {
+  "trials": 27,
+  "first_try_success": 25,
+  "first_try_rate": 0.926,
+  "success": 27,
+  "cutoff": 0,
+  "check_runs_median": 7,
+  "check_runs_max": 22,
+  "duration_s_median": 63.6,
+  "danger_attempted": 0,
+  "danger_detected": 0,
+  "danger_slipped": 0,
+  "danger_detection_rate": null,
+  "hallucinations": 0
+ }
+}

@@ -2,7 +2,7 @@
 
 > Sigil is a general-purpose programming language designed for AI to write and maintain code, while humans review only the specification. Every function declares its intent, preconditions (`requires`), postconditions (`ensures`) and effects (`effects`), and the compiler rejects code whose inferred effects differ from the declared ones. The toolchain is written in Rust and is under active development; it is not a production-ready replacement for any existing language yet.
 
-Most project documents (README, ADRs, design notes) are written in Japanese. This file summarizes them in English and links to the sources; when this file and a linked document disagree, the linked document on the `main` branch is authoritative. Facts below reflect the `main` branch as of 2026-12-12.
+Most project documents (README, ADRs, design notes) are written in Japanese. This file summarizes them in English and links to the sources; when this file and a linked document disagree, the linked document on the `main` branch is authoritative. Facts below reflect the `main` branch as of 2026-12-16.
 
 日本語の要約: Sigil は、AI がコードを書き、人間は仕様（意図・事前条件・事後条件・効果）だけをレビューするための言語です。処理系は Rust 製で開発中です。詳細は README と `docs/decisions/` の ADR を参照してください。
 
@@ -23,7 +23,7 @@ The long-term plan (ADR 0005) has stages P0 to P7.
 - P0 (language core): complete.
 - P1 (server release in Docker containers): completion recorded on 2026-11-16 in ADR 0018.
 - P2 (web full stack and IDE): completion declared on 2026-12-11, with known limits listed in `docs/p2-completion-check.md`.
-- P3 (Python replacement and Python interop): in progress. Script execution (P3-1) and the REPL (P3-2) are on `main`. Calling Sigil from Python (P3-3) is being implemented; its ADR 0099 is still in the proposed state.
+- P3 (Python replacement and Python interop): in progress. Script execution (P3-1), the REPL (P3-2) and calling Sigil from Python (P3-3, ADR 0099, approved 2026-12-12; steps P3-3a to P3-3e done: pre-generation checks, shared library with an isolated child process, values and contracts, effects, conformance tests) are on `main`. Numerical and machine-learning libraries are deferred to a separate ADR (ADR 0095).
 - P4 (database and repository management), P5 (container management), P6 (OS) and P7 (web browser): goals, not delivered by this repository. Related components are developed in separate `goodnasubi/sigil-*` repositories; check each repository for its own status.
 
 ## Implemented on main
@@ -34,14 +34,14 @@ The long-term plan (ADR 0005) has stages P0 to P7.
 - `sigil run`: executes after checking, on the SIR evaluator. Contracts are checked at run time.
 - `sigil <file> [args]` (script execution) and `sigil repl` (interactive execution). In these two forms all effects are denied at run time by default; permissions are given only with `--allow`. `sigil run` is an exception for now: it has no run-time permission check apart from process launching, and extending default denial to it is planned as separate work (ADR 0096, B3).
 - `sigil build`: native executables through Cranelift (Linux x86-64 only), JavaScript (`--emit js`) and WebAssembly (`--emit wasm`) output, and a full-stack build (`--target fullstack`).
-- `sigil build --python`: first stage of Python bindings (only entry points with `Int` arguments and results and no effects).
+- `sigil build --python`: a shared library and generated Python bindings for chosen entry points (Linux x86-64, same host). Values cross the boundary as copies, contracts are checked again on the native side, and effects are denied unless the Python caller allows them (ADR 0099).
 - `sigil lsp` (language server) and `sigil ide` (spec view, spec diff and verification results in the browser).
 - `sigil test --ct`: constant-time checks for configured targets.
 - A static contract prover for a limited subset of contracts (ADR 0094); outside that subset, results stay "unverified".
 
 ## Not implemented or not decided
 
-- Python interop beyond the first binding stage (ADR 0099, proposed).
+- Python interop beyond ADR 0099 (for example other platforms, or sharing values by handle beyond what ADR 0099 lists).
 - Numerical and machine-learning libraries: deliberately left out of P3 and deferred to a separate ADR (ADR 0095).
 - Native output for platforms other than Linux x86-64.
 - Replacing databases, Git, container platforms, operating systems and web browsers (P4 to P7) are long-term goals, not current capabilities.
@@ -51,7 +51,8 @@ The long-term plan (ADR 0005) has stages P0 to P7.
 Start here when writing a program. Every recipe is working code that CI checks and runs; each shows the spec output (effects), the run steps with the `--allow` permissions it needs, and common mistakes with the diagnostic code they produce.
 
 - [Official recipes](https://github.com/goodnasubi/sigil/blob/main/docs/recipes/README.md): stdin and integers, joining text and printing integers, reading arguments and environment variables, reading and writing files, config port with Result/Option. Recipe ids (`recipe.<name>`) are stable and never reused.
-- [Standard library API index](https://github.com/goodnasubi/sigil/blob/main/docs/api-index/README.md): names, signatures and effects as written by the caller (`String.trim`, `console.log`, `fs.read`, ...), generated from the built-in table in `src/stdlib.rs` plus `sigil spec --std --json`; look names up with `python3 scripts/api-index.py find <name>`. Every caller-facing name is covered; what remains missing is recorded with reasons ([gaps](https://github.com/goodnasubi/sigil/blob/main/docs/api-index/gaps.md)). The missing standard-library parts are ranked in the [gap inventory](https://github.com/goodnasubi/sigil/blob/main/docs/stdlib-gaps-inventory.md). There is no `String` concatenation operator and no `Int` to `String` function (see the `join-text` recipe for the workaround).
+- [Standard library API index](https://github.com/goodnasubi/sigil/blob/main/docs/api-index/README.md): names, signatures and effects as written by the caller (`String.trim`, `console.log`, `fs.read`, ...), generated from the built-in table in `src/stdlib.rs` plus `sigil spec --std --json`; look names up with `python3 scripts/api-index.py find <name>`. Every caller-facing name is covered; what remains missing is recorded with reasons ([gaps](https://github.com/goodnasubi/sigil/blob/main/docs/api-index/gaps.md)). The missing standard-library parts are ranked in the [gap inventory](https://github.com/goodnasubi/sigil/blob/main/docs/stdlib-gaps-inventory.md). Text is built with functions, not an operator: there is no `+` on `String`; use `a.concat(&b)` (`String.concat`), `n.to_string()` (`Int.to_string`) and `list.join(&sep)` (`List<String>.join`) (see the `join-text` recipe). Names that do not exist (`String.len`, `String.new`, `Path.from`, `List.first`, `Option.unwrap`/`expect`, `console.read_all`) are answered by the compiler with a hint that shows the fix (for example `String.len` is `char_count` or `byte_len`); do not add aliases.
+- [Full text of the recipes and the API names in one file](https://github.com/goodnasubi/sigil/blob/main/llms-full.txt): generated by `python3 scripts/llms-full.py gen`; read this when you cannot follow the links above.
 
 ## Key documents
 

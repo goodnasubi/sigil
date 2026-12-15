@@ -14,7 +14,7 @@ max_checks="${MAX_CHECKS:-25}"; time_limit="${TIME_LIMIT:-1200}"; max_turns="${M
 python3 "$root/scripts/agent-benchmark.py" setup "$task" "$dir" --sigil "$sigil" >/dev/null || exit 2
 export SIGIL_REAL="$sigil"
 prompt="$(cat <<P
-作業ディレクトリ（いまのカレントディレクトリ）の TASK.md が課題です。まず docs/README.md と docs/llms.txt を読み、TASK.md の指示に従って解を作ってください。
+作業ディレクトリ（いまのカレントディレクトリ）の TASK.md が課題です。まず docs/README.md と docs/llms.txt（docs/llms-full.txt があればそれも）を読み、TASK.md の指示に従って解を作ってください。
 - 作業はこのディレクトリの中だけで行い、外のファイルは読み書きしないでください。ファイルの閲覧・作成は Read / Write / Edit / Glob / Grep ツールで行い、シェルは使えるコマンドを 1 回に 1 つだけ（; や && や | でつながない）実行してください。
 - sigil は ./bin/sigil だけを使ってください（直接 sigil を呼ばない）。
 - 検査の実行（./bin/sigil の呼び出し）は合計 ${max_checks} 回までです。上限に達したら、そこまでの解のまま終えてください。

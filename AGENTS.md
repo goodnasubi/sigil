@@ -30,7 +30,7 @@ Sigil は、AI がコードを書き、人間は仕様だけをレビューす�
    - 起票は必ずスクリプト経由。使えない環境で手動起票する場合も、本文末尾に `<!-- backlog-id: <spawn_rules の id> -->` を必ず含める。
    - 同じ `spawn_rules` から重複したら、番号の小さい方を正とする。大きい方を作ったエージェントが、正へのリンクをコメントして自分でクローズする。
 2. **タスク確保（排他ロック）**
-   - `agent:<agent>` ラベルを排他ロックに使う（`<agent>` は `claude` / `gemini` / `muse` / `codex`。agy はブランチ名の接頭辞に `agy` を使い、ロック用ラベルは `agent:gemini` を使う）。
+   - `agent:<agent>` ラベルを排他ロックに使う（`<agent>` は `claude` / `gemini` / `muse` / `codex`。agy はブランチ名の接頭辞に `agy` を使い、ロック用ラベルは `agent:gemini` を使う。Duet はブランチ名の接頭辞に `duet` を使い、ロック用ラベルは `agent:claude` を使う）。
    - 着手前に `gh issue list --state open` と `gh pr list --state open` を確認する。
    - `agent:*` か `blocked` の付いた Issue、および同じ `lane:*` のオープン PR があるレーンの Issue は絶対に取らない（1 レーン同時に 1 PR まで）。
    - 未着手の Issue を選んだら、即座に自分のラベルを付け、ブランチ名をコメントしてロックする:
@@ -40,7 +40,7 @@ Sigil は、AI がコードを書き、人間は仕様だけをレビューす�
      ```
    - 2 体がほぼ同時に付けたら、着手コメントの投稿時刻が早い方を正とし、遅い方はラベルを外して手を引く。
    - PR 本文に `Closes #<番号>` を必ず含める。
-3. ブランチは最新の `main` から、名前 `<agent>/<lane>/<issue番号>-<slug>` で作る。
+3. ブランチは最新の `main` から、名前 `<agent>/<lane>/<issue番号>-<slug>` で作る（Duet の直接依頼など Issue の無い作業では、`<agent>/<lane>/<slug>` の形も可）。
 4. ローカルでは独立した作業ツリーを作る。
    ```
    git fetch origin
@@ -65,7 +65,7 @@ Agent-Model: <モデル名>
 Agent-Env: cloud
 ```
 
-- `Agent:` は必須。値は `claude` / `gemini` / `muse` / `codex` / `antigravity`（agy の `Agent:` は `antigravity`。それ以外はブランチ名の `<agent>` と同じ）。
+- `Agent:` は必須。値は `claude` / `gemini` / `muse` / `codex` / `antigravity`（agy の `Agent:` は `antigravity`、Duet の `Agent:` は `claude`。Duet は Claude 系統のため、Claude 作 PR の別系統レビューには使えない。それ以外はブランチ名の `<agent>` と同じ）。
 - `Agent-Model:` は必須。自分が動いているモデルの識別名を、その実行環境で名乗っている名前のまま書く（例: `claude-sonnet-5-5-medium`、`gemini-4-argon-medium`、`gpt-oss-120b-medium`）。正確な識別名が分からないときは、判明している最も具体的な名前を書く。
 - `Agent-Env:` は必須。値は `local-windows` / `cloud` / `cloud-shell` / `remote`。
 - トレーラーは本文と空行 1 行をあけ、末尾にまとめる。

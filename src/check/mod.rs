@@ -420,6 +420,8 @@ struct Ck {
     externs: Vec<Item>,
     /// 取り込んだ構造体の名前。構造体リテラルで作れない（`PrivateConstruction`）。
     extern_types: HashSet<String>,
+    /// 取り込んだ構造体のうち、印（`pub opaque struct`）のあるものの名前。欄を読み取り・代入できない（`PrivateField`。ADR 0101）。
+    extern_opaque: HashSet<String>,
     /// `targets` に `bare` を含む核のモジュールか（ADR 0014 の決定 1）。標準ライブラリの表を読む間は偽にする。
     core: bool,
     /// `std.ui` の browser 専用の検査（ADR 0040 決定 1）を行うか。標準ライブラリの表を読む間は偽にする。
@@ -754,6 +756,13 @@ fn analyze(
             .iter()
             .filter_map(|i| match i {
                 Item::Struct(s) => Some(s.name.clone()),
+                _ => None,
+            })
+            .collect(),
+        extern_opaque: externs
+            .iter()
+            .filter_map(|i| match i {
+                Item::Struct(s) if s.is_opaque => Some(s.name.clone()),
                 _ => None,
             })
             .collect(),

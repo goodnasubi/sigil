@@ -69,6 +69,7 @@ impl Ck {
         self.result = None;
         self.ret = Ty::Unit;
         self.eff_stack = vec![vec![]];
+        self.eff_origin.clear();
         self.fn_params.clear();
         self.fn_borrowed.clear();
         self.local_eff.clear();
@@ -95,6 +96,9 @@ impl Ck {
     }
 
     pub(super) fn add_eff(&mut self, a: Atom) {
+        if !self.eff_origin.iter().any(|(x, _)| *x == a) {
+            self.eff_origin.push((a.clone(), self.span));
+        }
         let top = self.eff_stack.last_mut().expect("effect frame");
         if !top.contains(&a) {
             top.push(a);
@@ -288,13 +292,23 @@ impl Ck {
             }
         }
         if let Some(e) = inferred.iter().find(|e| !declared.contains(e)) {
-            return self.err(
+            // 位置は、書き漏れの原因（その効果を起こす最初の呼び出し）。見つからなければ関数の位置のまま。
+            let at = self
+                .eff_origin
+                .iter()
+                .find(|(a, _)| match a {
+                    Atom::Cat(n) => self.table.atoms(n).contains(e),
+                    Atom::Of(x) => format!("of({x})") == *e,
+                })
+                .map_or(self.span, |(_, sp)| *sp);
+            return Err(Error::new(
                 ErrorKind::EffectMissing,
+                at,
                 format!(
                     "関数 `{}` の本体は効果 `{e}` を起こすが、`effects` 節に書かれていない（足す）",
                     f.name
                 ),
-            );
+            ));
         }
         // 宣言に委ねる原始操作を呼ぶ関数は、宣言が推論より多くてよい（ADR 0016 の決定 4）
         if self.raw_delegated {

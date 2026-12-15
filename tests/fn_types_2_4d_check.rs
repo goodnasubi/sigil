@@ -142,25 +142,25 @@ fn of_substitution_undeclared_is_effect_missing() {
             "of(f)",
             "  return f(Request { id: 1 });"
         ),
-        // 呼んだ側が db を宣言していない（run_with は 37〜44 行目、via_field は 45 行目）
+        // 呼んだ側が db を宣言していない（run_with は 37〜44 行目、via_field は 45 行目。診断は原因の呼び出し `run_with(...)` の 52 行目。U1-1）
         func(
             "via_field() -> Response",
             "none",
             "  let r = Route { handler: handler_impl, path: \"/a\" };\n  return run_with(r.handler);"
         )
     ));
-    assert_eq!(err_at(&src), (ErrorKind::EffectMissing, 45, 1));
+    assert_eq!(err_at(&src), (ErrorKind::EffectMissing, 52, 3));
 }
 
 #[test]
 fn field_call_effect_is_the_declared_d() {
-    // フィールドの関数を呼んだ効果は D（db）。宣言していない関数は通らない（37 行目の関数）。
+    // フィールドの関数を呼んだ効果は D（db）。宣言していない関数は通らない（37 行目の関数。診断は原因の呼び出しの 43 行目。U1-1）。
     let src = prog(&func(
         "call_quiet(r: Route) -> Response",
         "none",
         "  return r.handler(Request { id: 1 });",
     ));
-    assert_eq!(err_at(&src), (ErrorKind::EffectMissing, 37, 1));
+    assert_eq!(err_at(&src), (ErrorKind::EffectMissing, 43, 3));
 }
 
 // ---- 成功: 戻り値・`let` の型注釈 ----

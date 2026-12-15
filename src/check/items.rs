@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
-use crate::error::ErrorKind;
+use crate::error::{ErrorKind, Span};
 
 use super::types::{contains_param, show, Prop, Ty, TypeDef};
 use super::util::collect_calls_block;
@@ -73,6 +73,8 @@ impl Ck {
         }
         // 1. 型の名前と型引数
         let mut names: HashSet<String> = HashSet::new();
+        // 最初に宣言された位置（二重宣言の診断が、一つ目の位置も示すため。U1-1）。
+        let mut first_at: HashMap<String, Span> = HashMap::new();
         let mut shells: Vec<(String, TypeDef)> = vec![];
         for item in &all {
             let (name, span, generics, shell) = match item {
@@ -119,9 +121,13 @@ impl Ck {
             if !names.insert(n.clone()) {
                 return self.err(
                     ErrorKind::DuplicateDefinition,
-                    format!("型 `{n}` が二重に宣言されている"),
+                    format!(
+                        "型 `{n}` が二重に宣言されている{}",
+                        first_decl_note(first_at.get(n.as_str()).copied())
+                    ),
                 );
             }
+            first_at.insert(n.clone(), span);
             let (gs, _) = self.generics(generics, false, false)?;
             let params: Vec<String> = gs.into_iter().map(|(n, _)| n).collect();
             let shell = match shell {
@@ -247,9 +253,17 @@ impl Ck {
                     // `register_impl` にある）。置き換えを許すのは埋め込みモジュール
                     // の検査のときだけに限る。
                     if self.fns.contains_key(&f.name) && !self.embedded {
+                        let first = all[..idx].iter().find_map(|i| match i {
+                            Item::Fn(g) if g.name == f.name => Some(g.span),
+                            _ => None,
+                        });
                         return self.err(
                             ErrorKind::DuplicateDefinition,
-                            format!("関数 `{}` が二重に宣言されている", f.name),
+                            format!(
+                                "関数 `{}` が二重に宣言されている{}",
+                                f.name,
+                                first_decl_note(first)
+                            ),
                         );
                     }
                     // 埋め込みモジュールの関数のシグネチャには、入口の `targets` の `bare` による OS 層の項目の規則をかけない
@@ -275,9 +289,17 @@ impl Ck {
                         );
                     }
                     if self.globals.contains_key(&g.name) {
+                        let first = all[..idx].iter().find_map(|i| match i {
+                            Item::Global(h) if h.name == g.name => Some(h.span),
+                            _ => None,
+                        });
                         return self.err(
                             ErrorKind::DuplicateDefinition,
-                            format!("大域変数 `{}` が二重に宣言されている", g.name),
+                            format!(
+                                "大域変数 `{}` が二重に宣言されている{}",
+                                g.name,
+                                first_decl_note(first)
+                            ),
                         );
                     }
                     let ty = self.resolve(&g.ty, Pos::Placed)?;
@@ -655,5 +677,13 @@ impl Ck {
             );
         }
         self.finish()
+    }
+}
+
+/// 二重宣言の診断に足す、一つ目の宣言の位置（行:列）。この項目の中に見つからなければ（取り込んだ宣言など）何も足さない。
+fn first_decl_note(first: Option<Span>) -> String {
+    match first {
+        Some(sp) if sp.line > 0 => format!("（最初の宣言は {}:{}）", sp.line, sp.col),
+        _ => String::new(),
     }
 }

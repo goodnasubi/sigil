@@ -17,6 +17,19 @@ pub(super) fn item_name(i: &Item) -> Option<&str> {
     }
 }
 
+/// 項目の宣言の位置（名前のある宣言だけ。診断が原因の宣言を指すため）。
+pub(super) fn item_span(i: &Item) -> Option<Span> {
+    match i {
+        Item::Type(t) => Some(t.span),
+        Item::Struct(s) => Some(s.span),
+        Item::Enum(e) => Some(e.span),
+        Item::Fn(f) => Some(f.span),
+        Item::Trait(t) => Some(t.span),
+        Item::Global(g) => Some(g.span),
+        Item::Properties(_) | Item::Impl(_) | Item::ImplFor(_) => None,
+    }
+}
+
 pub(super) fn find_decl<'a>(f: &'a File, name: &str) -> Option<&'a Item> {
     f.items.iter().find(|i| item_name(i) == Some(name))
 }

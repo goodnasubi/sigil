@@ -521,6 +521,8 @@ struct Ck {
     targets: Vec<String>,
     /// 効果の推論の枠（先頭が関数の本体、クロージャごとに積む）。
     eff_stack: Vec<Vec<Atom>>,
+    /// 推論した効果が最初に現れた位置（書き漏れの診断が、関数の頭でなく原因の使用位置を指すため。U1-1）。
+    eff_origin: Vec<(Atom, Span)>,
     /// 関数の型の引数（`of(f)` の `f` になれる）。
     fn_params: Vec<String>,
     /// 呼び出し側から借りている（または名前で参照した）関数の値の変数。移動しない（ADR 0013 の決定 3）。
@@ -871,6 +873,7 @@ fn analyze(
         holding: Default::default(),
         targets: file.module.targets.clone(),
         eff_stack: vec![vec![]],
+        eff_origin: vec![],
         fn_params: vec![],
         fn_borrowed: HashSet::new(),
         local_eff: HashMap::new(),

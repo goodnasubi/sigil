@@ -28,6 +28,14 @@ impl Proj<'_> {
         else {
             unreachable!("ファイルから読むのは Fs だけ");
         };
+        // 診断に出すファイル名は、根からの相対（絶対パスは漏らさない）。
+        let shown = path
+            .strip_prefix(&**root)
+            .ok()
+            .or_else(|| path.file_name().map(Path::new))
+            .unwrap_or(path)
+            .display()
+            .to_string();
         let mut hook = || (on_read)(path);
         let loaded = match overlay.as_mut().and_then(|ov| ov(path)) {
             Some(text) => {
@@ -49,6 +57,22 @@ impl Proj<'_> {
         };
         match loaded {
             Ok((_, f)) => Ok((path.to_path_buf(), f)),
+            // 位置のない誤り（行 0。根の外を指す symlink など、ファイルそのものの誤り）は、原因の使用位置を指す
+            // （診断位置の方針。U1-1）: `use` で辿ったなら、その `use` の位置と、`use` を書いたファイル。入口なら先頭。
+            Err(LoadError::Lang(error)) if error.span.line == 0 => match from {
+                Some((ufile, u)) => Err(ProjectError::Diag {
+                    file: ufile.to_path_buf(),
+                    error: Error::new(
+                        error.kind,
+                        u.span,
+                        format!("`use {}` の先: {}", u.path.join("."), error.message),
+                    ),
+                }),
+                None => Err(ProjectError::Diag {
+                    file: path.to_path_buf(),
+                    error: Error::new(error.kind, Span { line: 1, col: 1 }, error.message),
+                }),
+            },
             Err(LoadError::Lang(error)) => Err(ProjectError::Diag {
                 file: path.to_path_buf(),
                 error,
@@ -60,9 +84,8 @@ impl Proj<'_> {
                         ErrorKind::UnresolvedUse,
                         u.span,
                         format!(
-                            "`use {}` の先のモジュールのファイル `{}` を読めない: {msg}",
-                            u.path.join("."),
-                            path.display()
+                            "`use {}` の先のモジュールのファイル `{shown}` を読めない: {msg}",
+                            u.path.join(".")
                         ),
                     ),
                 }),

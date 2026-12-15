@@ -36,7 +36,7 @@
 
 - **`module`**: `uses`（配列。`use` したモジュール名）、`targets`（配列。出力先の名前）、`trust_base`（真偽値）、`unchecked_fns`（整数。`unchecked` の関数の数）。省略可: `globals`（配列。大域があるときだけ。各要素は `name`・`type`・`mutable`（真偽値）・`init`（文字列））。
 - **`type`**（篩型）: `base`（文字列。基底の型）、`cond`（文字列。条件の式の正規形）。
-- **`struct`**: `generics`（配列）、`fields`（配列。各要素は `name`・`type`）。
+- **`struct`**: `generics`（配列）、`opaque`（真偽値。`pub opaque struct` なら `true`。ADR 0101・ADR 0019 の追記）、`fields`（配列。各要素は `name`・`type`）。
 - **`enum`**: `generics`（配列）、`variants`（配列。各要素は `name`・`fields`（型の文字列の配列））。
 - **`fn`・`method`**: 下の「関数の欄」に加えて `trait`（文字列／null。`impl トレイト for 型` の関数ならトレイトの名前）。
 - **`trait`**: `fns`（配列。各要素は `name` と「関数の欄」。`kind`・`span`・`text`・`visibility`・`trait` は持たない）。

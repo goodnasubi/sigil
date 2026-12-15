@@ -80,7 +80,7 @@ fn effect_missing_points_at_the_call_that_causes_it() {
 }
 
 #[test]
-fn effect_missing_inside_a_closure_points_at_the_call_in_it() {
+fn effect_missing_through_a_closure_points_at_the_call_of_it() {
     let d = base("effclo");
     let src = module(
         "app.eff",
@@ -94,7 +94,8 @@ fn effect_missing_inside_a_closure_points_at_the_call_in_it() {
     write(&d, "app/eff.sigil", &src);
     let (c, m) = run(&d, "check", "app/eff.sigil", &[]);
     assert_ne!(c, 0, "{m}");
-    let call_line = src.lines().position(|l| l.contains("console.log")).unwrap() + 1;
+    // `let` で束縛したクロージャの効果は、呼んだ時に外側へ足される。原因は `f(1)` の呼び出し。
+    let call_line = src.lines().position(|l| l.contains("return f(1)")).unwrap() + 1;
     assert!(
         m.starts_with(&format!("app/eff.sigil:{call_line}:"))
             && m.contains("効果 `console` を起こすが"),
@@ -315,5 +316,31 @@ fn server_handle_used_as_a_value_points_at_the_statement() {
         "{m}"
     );
     assert!(!m.contains(":0:0"), "{m}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// 契約の式（捨てる枠）の中の効果は、本体の効果の書き漏れの原因にしない（クマのレビュー指摘1）。
+#[test]
+fn effect_missing_ignores_effects_seen_only_in_a_contract() {
+    let d = base("effcon");
+    let say = func(
+        "fn say() -> Bool",
+        "console",
+        "  console.log(&\"c\");\n  return true;",
+    );
+    let main = "pub fn main() -> Int\n  intent \"試験\"\n  requires say()\n  ensures none\n  effects none\n{\n  console.log(&\"b\");\n  return 1;\n}\n";
+    let src = module("app.eff", "", &format!("{say}\n{main}"));
+    write(&d, "app/eff.sigil", &src);
+    let (c, m) = run(&d, "check", "app/eff.sigil", &[]);
+    assert_ne!(c, 0, "{m}");
+    let body_line = src
+        .lines()
+        .position(|l| l.contains("console.log(&\"b\")"))
+        .unwrap()
+        + 1;
+    assert!(
+        m.starts_with(&format!("app/eff.sigil:{body_line}:")),
+        "契約の行でなく本体の呼び出しを指す: {m}"
+    );
     let _ = std::fs::remove_dir_all(&d);
 }

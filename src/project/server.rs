@@ -340,7 +340,9 @@ impl Cx<'_> {
                         unreachable!()
                     };
                     let name = server_callee(&callee).unwrap_or("").to_string();
+                    let outer = std::mem::replace(&mut self.cur, span);
                     let new = self.register_stmts(&name, args, span);
+                    self.cur = outer;
                     out.extend(new);
                     continue;
                 }

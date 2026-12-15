@@ -100,7 +100,7 @@ printf '1
 
 ## 書き方のポイント
 
-- 標準入力は `console.read_line()`（戻り値は `Option<String>`。入力の終わりで `Option.None`）で 1 行ずつ読む。効果は `console`。
+- 標準入力は `console.read_line()`（`Option<String>`、効果は `console`）で 1 行ずつ読む。行末の改行（LF または CRLF）を除いた文字列が `Option.Some` に入る。空行は `Option.Some("")`、入力の終わり（EOF）で読む行がなければ `Option.None`。
 - 繰り返しは `while` と `let mut`。`for`・`loop`・`in` は使えない（`in` は予約語）。
 - 文字列から整数へは `text.parse_int()`（`Result<Int, ParseError>`）。`match` の腕は `Result.Ok(n)`・`Result.Err(e)` と型名から書く。
 - 出力は `console.log(&値)`（`Int` をそのまま受け取る。`&` を付けて借用で渡す）。標準エラーは `console.err(&"…")`。

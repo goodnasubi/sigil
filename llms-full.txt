@@ -200,6 +200,7 @@ sigil --allow console --allow env.args --allow env.get=APP_PORT --allow fs.read=
 
 - 優先順位は `match env.get(&"APP_PORT")` の `Option.Some`・`Option.None` で書く。ファイルは `Option.None` の腕でだけ読む。
 - `parse_int` は `Result`、`env.get` と `List.get` は `Option`。腕の名前（`Result.Ok`・`Option.Some`）が型と合わないと `PatternMismatch`。
+- `Option` の値を作るときは、式として `Option.Some(値)` または `Option.None` と書く。`let port = Option.Some(80);` なら `Option<Int>` と推論される。`Option.None` で中身の型が使い方からも決まらないときは `let port: Option<Int> = Option.None;` と型を明記する。
 - 範囲の検査は `if port < 1 || port > 65535`。範囲外・整数でない・読めない、のいずれも標準出力に出さず終了コード 1。
 - 設定の既定値に危険な値（外へ公開するアドレスでの認証なしの待ち受けなど）を書かない。ここは数を出力するだけ。
 - 引数を読む入口なので、実行は `--raw-argv` を付ける。
@@ -448,6 +449,7 @@ sigil --allow console --allow env.args --allow fs.read=. --allow fs.write=. --ra
 - ファイルの名前は `String` から `Path.new(&名前)` で作る。`fs.read(&path)` は `Result<String, IoError>`、書き込みは `fs.write_bytes(&path, &bytes, 上限)`（上限はバイト数。大きすぎる書き込みは失敗する）。
 - 宣言する効果は `fs`（`fs.read` と `fs.write` は正規形では `fs` にまとまる。`sigil fmt` が直す）。実行時の許可は `--allow fs.read=ディレクトリ`・`--allow fs.write=ディレクトリ` と、範囲を絞って与える。
 - 行は `text.lines()`（`List<String>`）。`lines.get(i)` は `Option<&String>`。借用した値を取り出すときは `.clone()`。
+- 先頭行を後の文で使うときは、`let first = text.lines().get(0);` と書くと、一時的な一覧が文末で破棄されて参照が残せない。`let lines = text.lines(); let first = lines.get(0);` と先に一覧を変数に入れてから借り、`match first` で分ける。
 - 読めなかったときに出力ファイルを作らない（`Result.Err` の腕で先に返す）。
 - 危険な既定値を書かない: 許可はこのレシピの `--allow` のとおり、ディレクトリを絞る。広い許可（`fs.write=/` など）を例に使わない。
 
@@ -570,6 +572,7 @@ printf '42
 
 - 文字列の一覧を区切り文字でつなぐのは `parts.join(&" ")`（`List<String>` の `join`。効果なし・失敗しない。空の一覧は空文字列、要素 1 つは区切りなし。区切りの付け方（先頭・末尾）を手で書かずに済む）。
 - `String` どうしをつなぐのは `a.concat(&b)`（効果なし・失敗しない。`a` の直後に `b` を続けた新しい `String` を返し、引数は変えない。多バイト文字も妥当なまま）。`+` は数だけで、`String` には使えない。
+- 文字列の内容が等しいかは、所有する `String` どうしを `a == b`、文字列リテラルとなら `a == "abc"` と書いて比べる。両辺に `&` は付けない。比較後も `a` と `b` を使える。
 - `Int` を `String` にするのは `n.to_string()`（効果なし・失敗しない。負数は先頭に `-`、`Int.min_value()` も正しく出る。`console.log(&n)` と同じ表記）。他の言語の `to_str`・`to_text` は無い。
 - 画面に出すだけなら、つなげずに `console.log(&n)` で `Int` をそのまま出せる。
 - 引数を書き換える関数は `&mut` で受け取り、呼び出しも `&mut out` と書く。
@@ -692,7 +695,7 @@ printf '1
 
 ## 書き方のポイント
 
-- 標準入力は `console.read_line()`（戻り値は `Option<String>`。入力の終わりで `Option.None`）で 1 行ずつ読む。効果は `console`。
+- 標準入力は `console.read_line()`（`Option<String>`、効果は `console`）で 1 行ずつ読む。行末の改行（LF または CRLF）を除いた文字列が `Option.Some` に入る。空行は `Option.Some("")`、入力の終わり（EOF）で読む行がなければ `Option.None`。
 - 繰り返しは `while` と `let mut`。`for`・`loop`・`in` は使えない（`in` は予約語）。
 - 文字列から整数へは `text.parse_int()`（`Result<Int, ParseError>`）。`match` の腕は `Result.Ok(n)`・`Result.Err(e)` と型名から書く。
 - 出力は `console.log(&値)`（`Int` をそのまま受け取る。`&` を付けて借用で渡す）。標準エラーは `console.err(&"…")`。

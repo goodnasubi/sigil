@@ -51,6 +51,8 @@ pub enum Body {
         generics: Vec<GenericSpec>,
         /// （名前, 型）
         fields: Vec<(String, String)>,
+        /// `pub opaque struct` の印（ADR 0101。欄は定義モジュールの外から読み書き・構築できない）。
+        opaque: bool,
     },
     Enum {
         generics: Vec<GenericSpec>,
@@ -333,6 +335,7 @@ fn extract_file(
                         .iter()
                         .map(|f| (f.name.clone(), type_text(&f.ty)))
                         .collect(),
+                    opaque: s.is_opaque,
                 },
             }),
             Item::Enum(e) => items.push(SpecItem {
@@ -563,10 +566,20 @@ impl SpecItem {
                 base,
                 cond.join("\n    ")
             ),
-            Body::Struct { generics, fields } => {
+            Body::Struct {
+                generics,
+                fields,
+                opaque,
+            } => {
                 let fs: Vec<String> = fields.iter().map(|(n, t)| format!("{n}（{t}）")).collect();
+                // 印のある構造体だけ、欄の行の次に 1 行足す（印のない構造体の出力は変えない）。
+                let seal = if *opaque {
+                    "  閉じている: 欄は定義モジュールの外から読み書き・構築できない（opaque）\n"
+                } else {
+                    ""
+                };
                 format!(
-                    "構造体 {}{}\n  フィールド: {}\n",
+                    "構造体 {}{}\n  フィールド: {}\n{seal}",
                     self.name,
                     generics_text(generics),
                     fs.join("、")
@@ -925,8 +938,10 @@ impl SpecItem {
             Body::Struct {
                 generics,
                 fields: fs,
+                opaque,
             } => {
                 fields.push(("generics", generics_json(generics)));
+                fields.push(("opaque", Value::Bool(*opaque)));
                 fields.push((
                     "fields",
                     Value::Arr(

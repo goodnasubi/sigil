@@ -121,7 +121,12 @@ fn check_item(it: &Value) {
             ITEM_COMMON,
         ),
         "struct" => with(
-            &[("visibility", T::S), ("generics", T::A), ("fields", T::A)],
+            &[
+                ("visibility", T::S),
+                ("generics", T::A),
+                ("opaque", T::B),
+                ("fields", T::A),
+            ],
             ITEM_COMMON,
         ),
         "enum" => with(

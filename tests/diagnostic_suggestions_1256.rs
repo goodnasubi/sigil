@@ -225,3 +225,21 @@ fn human_output_is_unchanged() {
     assert!(!text.contains("候補"), "{text}");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn no_auto_suggestion_when_a_remaining_category_still_covers_the_extra_effect() {
+    // `fs` が `fs.write` を含むので、項 `fs.write` を外しても診断は消えない。候補を出さず、余分の一覧は重ならない。
+    let src = module(&func(
+        "pub fn main() -> Int",
+        "fs, fs.write",
+        "  let b = fs.read_bytes(&Path.new(&\"x\"), 8);\n  return 1;",
+    ));
+    let d = base("overlap");
+    std::fs::write(d.join("r/app/t.sigil"), &src).unwrap();
+    let (_, v) = check(&d);
+    let diag = first_diag(&v);
+    assert_eq!(s(&diag, "kind"), "EffectExtra");
+    assert!(arr(&diag, "suggestions").is_empty(), "{diag:?}");
+    assert_eq!(arr(&diag, "extraEffects").len(), 1, "{diag:?}");
+    let _ = std::fs::remove_dir_all(&d);
+}

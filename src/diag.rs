@@ -141,6 +141,15 @@ impl Error {
                     .filter(|x| !d.extra_effects.contains(x))
                     .cloned()
                     .collect();
+                // 残る項が、余分な効果を含む上位のカテゴリ（`fs` が `fs.write` を含む）なら、外しても診断が消えない。
+                // 項の書き換え（カテゴリを狭める）が要るので、候補を出さない。
+                let covers = |t: &str, e: &str| e == t || e.starts_with(&format!("{t}."));
+                if d.extra_effects
+                    .iter()
+                    .any(|e| t.iter().any(|x| covers(x, e)))
+                {
+                    return vec![];
+                }
                 (
                     t,
                     format!(

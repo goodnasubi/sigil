@@ -28,6 +28,8 @@ pub enum Outcome {
     Passed,
     /// 誤りで止まった。
     Failed { kind: ErrorKind, diagnostic: usize },
+    /// 同じファイルの独立な宣言の誤りが複数あった（U1-4）。各要素は（種類, `diagnostics` の添字）で、宣言の順。
+    FailedAll { items: Vec<(ErrorKind, usize)> },
     /// ファイルを読めなかった。
     Unread { diagnostic: usize },
 }
@@ -452,6 +454,34 @@ pub fn checks_for_with(
                     Some(r),
                     Some(*diagnostic),
                 ),
+            )
+        }
+        Outcome::FailedAll { items } => {
+            // 効果の誤りがあれば `EffectCheck`、それ以外の検査の誤りがあれば `TypeCheck` が失敗。結ぶ診断は、それぞれの最初のもの。
+            let eff = items
+                .iter()
+                .find(|(k, _)| k.phase() == Phase::Check && is_effect_error(k))
+                .map(|(_, d)| *d);
+            let ty = items
+                .iter()
+                .find(|(k, _)| k.phase() == Phase::Check && !is_effect_error(k))
+                .map(|(_, d)| *d);
+            let first = items.first().map_or(0, |(_, d)| *d);
+            let side = |name: &str, bad: Option<usize>, other: &str| match bad {
+                Some(d) => entry(file, name, "Failed", None, Some(d)),
+                None => entry(
+                    file,
+                    name,
+                    "Unverified",
+                    Some(&format!(
+                        "誤りのある宣言の検査が完了していない（{other}で失敗）"
+                    )),
+                    Some(first),
+                ),
+            };
+            (
+                side("TypeCheck", ty, "効果検査"),
+                side("EffectCheck", eff, "型検査"),
             )
         }
         Outcome::Failed { kind, diagnostic } => match kind.phase() {

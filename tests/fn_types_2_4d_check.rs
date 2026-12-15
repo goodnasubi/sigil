@@ -26,6 +26,7 @@ fn opts() -> Options {
         raw_ops: vec![],
         embedded_extra: vec![],
         embedded_roots: vec![],
+        all_errors: false,
         table: EffectTable::standard(),
         primitives: vec![
             prim("run_query(q: String) -> Int", &["db"]),

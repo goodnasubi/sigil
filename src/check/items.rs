@@ -384,55 +384,101 @@ impl Ck {
             }
         }
         self.build_scc(file);
-        // 5. 篩型の条件と関数の本体
+        // 5. 篩型の条件と関数の本体。宣言ごとに独立に検査する（シグネチャ・型・大域変数は上で登録済みで、
+        // 本体の検査はそれだけを読む）。`all_errors` のときは、誤りのあった宣言を飛ばして続け、宣言ごとに最大 1 件を
+        // 集める（件数は `MAX_DIAGNOSTICS` まで。ADR 0019 の追記 U1-4）。そうでなければ最初の誤りで止まる。
+        let mut errs: Vec<Error> = vec![];
         for item in &file.items {
-            // 前の項目の値を引き継がない（利用者のコードにだけサーバー専用の型の検査をかける）。
-            self.own_gate = true;
-            match item {
-                Item::Type(t) => self.check_refinement(t)?,
-                Item::Global(g) => self.check_global(g)?,
-                Item::Fn(f) => {
-                    self.item_embedded = is_embedded_name(&f.name);
-                    self.own_gate = !self.item_embedded;
-                    let sig = self.fns[&f.name].clone();
-                    self.check_fn_origin(f, &sig)?;
+            if let Err(mut e) = self.check_item(item) {
+                if !self.all_errors {
+                    return Err(e);
                 }
-                Item::Impl(i) => {
-                    self.item_embedded = matches!(&i.ty, Type::Path { path, .. } if is_embedded_name(&path.join(".")));
-                    self.own_gate = !self.item_embedded;
-                    self.tparams = i.generics.iter().map(|g| g.name.clone()).collect();
-                    let r = self.resolve(&i.ty, Pos::Other);
-                    self.tparams.clear();
-                    let Ok(Ty::Named(tn, _)) = r else { continue };
-                    for f in &i.fns {
-                        let sig = self.methods[&(tn.clone(), f.name.clone())].clone();
-                        self.check_fn_origin(f, &sig)?;
+                // `impl` の中の関数ごとの誤りは、先頭にまとまって届く（1 つずつに開く）。
+                let rest = e.take_more();
+                for x in std::iter::once(e).chain(rest) {
+                    // 同じ原因（種類・位置・文面が同じ）の診断は重ねない。
+                    if !errs.iter().any(|y| same_diagnostic(y, &x)) {
+                        errs.push(x);
                     }
                 }
-                Item::ImplFor(i) => {
-                    let Some(&idx) = self.impl_index.get(&(i as *const ImplForDecl as usize))
-                    else {
-                        continue;
-                    };
-                    let imp = self.trait_impls[idx].clone();
-                    self.item_embedded = is_embedded_name(&i.trait_name)
-                        || matches!(&i.ty, Type::Path { path, .. } if is_embedded_name(&path.join(".")));
-                    self.own_gate = !self.item_embedded;
-                    for f in &i.fns {
-                        let sig = imp
-                            .fns
-                            .iter()
-                            .find(|(d, _)| d.name == f.name)
-                            .map(|(_, s)| s.clone())
-                            .expect("登録済みの実装の関数");
-                        self.check_fn_origin(f, &sig)?;
-                    }
+                if errs.len() >= MAX_DIAGNOSTICS {
+                    errs.truncate(MAX_DIAGNOSTICS);
+                    break;
                 }
-                _ => {}
             }
         }
         self.item_embedded = false;
         self.own_gate = false;
+        if errs.is_empty() {
+            return Ok(());
+        }
+        let first = errs.remove(0);
+        Err(first.with_more(errs))
+    }
+
+    /// 篩型の条件・大域変数・関数の本体 1 つ分の検査（宣言の単位。`run` の 5）。
+    fn check_item(&mut self, item: &Item) -> R<()> {
+        // 前の項目の値を引き継がない（利用者のコードにだけサーバー専用の型の検査をかける）。
+        self.own_gate = true;
+        match item {
+            Item::Type(t) => self.check_refinement(t)?,
+            Item::Global(g) => self.check_global(g)?,
+            Item::Fn(f) => {
+                self.item_embedded = is_embedded_name(&f.name);
+                self.own_gate = !self.item_embedded;
+                let sig = self.fns[&f.name].clone();
+                self.check_fn_origin(f, &sig)?;
+            }
+            Item::Impl(i) => {
+                self.item_embedded =
+                    matches!(&i.ty, Type::Path { path, .. } if is_embedded_name(&path.join(".")));
+                self.own_gate = !self.item_embedded;
+                self.tparams = i.generics.iter().map(|g| g.name.clone()).collect();
+                let r = self.resolve(&i.ty, Pos::Other);
+                self.tparams.clear();
+                let Ok(Ty::Named(tn, _)) = r else {
+                    return Ok(());
+                };
+                // 1 つの `impl` の中でも、関数ごとに独立（宣言の単位は関数）。
+                let mut errs: Vec<Error> = vec![];
+                for f in &i.fns {
+                    let sig = self.methods[&(tn.clone(), f.name.clone())].clone();
+                    if let Err(e) = self.check_fn_origin(f, &sig) {
+                        if !self.all_errors {
+                            return Err(e);
+                        }
+                        errs.push(e);
+                    }
+                }
+                return merge_errors(errs);
+            }
+            Item::ImplFor(i) => {
+                let Some(&idx) = self.impl_index.get(&(i as *const ImplForDecl as usize)) else {
+                    return Ok(());
+                };
+                let imp = self.trait_impls[idx].clone();
+                self.item_embedded = is_embedded_name(&i.trait_name)
+                    || matches!(&i.ty, Type::Path { path, .. } if is_embedded_name(&path.join(".")));
+                self.own_gate = !self.item_embedded;
+                let mut errs: Vec<Error> = vec![];
+                for f in &i.fns {
+                    let sig = imp
+                        .fns
+                        .iter()
+                        .find(|(d, _)| d.name == f.name)
+                        .map(|(_, s)| s.clone())
+                        .expect("登録済みの実装の関数");
+                    if let Err(e) = self.check_fn_origin(f, &sig) {
+                        if !self.all_errors {
+                            return Err(e);
+                        }
+                        errs.push(e);
+                    }
+                }
+                return merge_errors(errs);
+            }
+            _ => {}
+        }
         Ok(())
     }
 
@@ -698,4 +744,22 @@ fn first_decl_note(first: Option<Span>) -> String {
         Some(sp) if sp.line > 0 => format!("（最初の宣言は {}:{}）", sp.line, sp.col),
         _ => String::new(),
     }
+}
+
+/// 1 回の検査で返す診断の件数の上限（ADR 0019 の追記 U1-4）。誤りが多いファイルで、出力が長くなりすぎず、
+/// 連鎖で見当違いの診断が増える余地も限る。
+pub(super) const MAX_DIAGNOSTICS: usize = 10;
+
+/// 種類・位置・文面が同じ診断か（同じ原因を重ねて返さない）。
+fn same_diagnostic(a: &Error, b: &Error) -> bool {
+    a.kind == b.kind && a.span == b.span && a.message == b.message
+}
+
+/// 複数の診断を、先頭に残りをまとめた 1 つの `Err` にする（無ければ `Ok`）。
+fn merge_errors(mut errs: Vec<Error>) -> R<()> {
+    if errs.is_empty() {
+        return Ok(());
+    }
+    let first = errs.remove(0);
+    Err(first.with_more(errs))
 }

@@ -167,6 +167,9 @@ pub struct Options {
     pub embedded_extra: Vec<(String, String)>,
     /// 利用者の `use` なしに、プログラムへ暗黙に結ぶ埋め込みモジュール（ADR 0025 補足 A-6。経路は暗黙のみ）。
     pub embedded_roots: Vec<String>,
+    /// 本体の検査（宣言ごと）で、最初の誤りで止まらず、独立な宣言の誤りを宣言ごとに最大 1 件までまとめて返す
+    /// （`sigil check` だけが立てる。ADR 0019 の追記 U1-4）。既定は偽で、従来どおり最初の誤りで止まる。
+    pub all_errors: bool,
 }
 
 impl Default for Options {
@@ -179,6 +182,7 @@ impl Default for Options {
             raw_ops: vec![],
             embedded_extra: vec![],
             embedded_roots: vec![],
+            all_errors: false,
         }
     }
 }

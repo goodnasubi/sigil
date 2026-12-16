@@ -736,6 +736,13 @@ impl Ck {
     }
 }
 
+// 索引の「利用側が書く名前」で引ける部品だけを、既存の案内に添える（Issue #1296）。
+macro_rules! api_index {
+    ($first:literal $(, $other:literal)*) => {
+        concat!("。API 索引: docs/api-index/std-index.md（`", $first, "`" $(, "・`", $other, "`")*, "）")
+    };
+}
+
 impl Ck {
     /// `ns.name` の `ns` が名前空間（またはビルトインの型名）として存在するのに `name` が無いとき、
     /// 存在しないのがメンバーだと示す文面。変数・型と同名なら None（従来の解決に任せる）。
@@ -765,8 +772,12 @@ impl Ck {
             .map(|m| format!("`{ns}.{m}`"))
             .collect::<Vec<_>>()
             .join("・");
+        let index = match (ns, name) {
+            ("console", "read_all") => api_index!("console.read_line"),
+            _ => "",
+        };
         Some(format!(
-            "名前空間 `{ns}` に関数 `{name}` は無い（`{ns}` 自体はある）。ある関数: {list}"
+            "名前空間 `{ns}` に関数 `{name}` は無い（`{ns}` 自体はある）。ある関数: {list}{index}"
         ))
     }
 }
@@ -779,27 +790,40 @@ pub(crate) fn member_guidance(tn: &str, name: &str) -> Option<&'static str> {
         ("String", "new") => Some(
             "`String` に `new` は無い。空文字列は `\"\"`（文字列リテラル）、文字列は `\"…\"` で書く",
         ),
-        ("Path", "from") => {
-            Some("`Path` に `from` は無い。文字列から作るには `Path.new(&s)`（`s` は `String`）")
-        }
-        ("List", "first") => Some(
+        ("Path", "from") => Some(concat!(
+            "`Path` に `from` は無い。文字列から作るには `Path.new(&s)`（`s` は `String`）",
+            api_index!("Path.new")
+        )),
+        ("List", "first") => Some(concat!(
             "`List` に `first` は無い。先頭の要素は `get(0)`（`Option<&T>`。空なら `None`）",
-        ),
-        ("Option", "unwrap" | "expect") => Some(
+            api_index!("List.get")
+        )),
+        ("Option", "unwrap" | "expect") => Some(concat!(
             "`Option` に `unwrap`・`expect` は無い。値の取り出しは `match`、既定値があるなら `unwrap_or`",
-        ),
-        ("Result", "unwrap" | "expect") => Some(
+            api_index!("Option.unwrap_or")
+        )),
+        ("Result", "unwrap" | "expect") => Some(concat!(
             "`Result` に `unwrap`・`expect` は無い。値の取り出しは `match`、既定値があるなら `unwrap_or`",
-        ),
+            api_index!("Result.unwrap_or")
+        )),
         _ => None,
     }
 }
 
 fn len_guidance(tn: &str) -> Option<&'static str> {
     match tn {
-        "String" => Some("`String` に `len` は無い。文字数は `char_count`、バイト数は `byte_len`"),
-        "Bytes" => Some("`Bytes` に `len` は無い。バイト数は `byte_len`"),
-        "Secret" => Some("`Secret` に `len` は無い。バイト数は `byte_len`"),
+        "String" => Some(concat!(
+            "`String` に `len` は無い。文字数は `char_count`、バイト数は `byte_len`",
+            api_index!("String.char_count", "String.byte_len")
+        )),
+        "Bytes" => Some(concat!(
+            "`Bytes` に `len` は無い。バイト数は `byte_len`",
+            api_index!("Bytes.byte_len")
+        )),
+        "Secret" => Some(concat!(
+            "`Secret` に `len` は無い。バイト数は `byte_len`",
+            api_index!("Secret.byte_len")
+        )),
         _ => None,
     }
 }

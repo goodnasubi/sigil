@@ -146,3 +146,4 @@ AGENTS.md のとおり、ADR の PR は ADR だけにする（実装を混ぜな
 | [0101](0101-opaque-struct.md) | 構造体単位で中身を閉じる印（`opaque struct`。ADR 0021 決定 4 の改訂） | 提案（Issue #1242。型の不変条件に関わるため要承認。typesafe-ai 正式判定は Issue 起票時に実施済み） |
 | [0102](0102-stdlib-gaps-first-parts.md) | 標準ライブラリの穴埋めの最初の部品（`Int.to_string`・`String.concat`・`join`。ADR 0013 決定 2 の補足、U3-1） | 提案（予約: Issue #1268。typesafe-ai 正式判定は実施済みで 5 問とも一致（整数の文字列化と `join` は接戦）。入出力を records/ に記録。実装は U3-2 以降） |
 | [0103](0103-canonical-form-enforcement.md) | 正規形を `sigil check` で強制するか（選択肢・AI が書く前提での効果と副作用・移行の手順・実装 PR の分け方。ADR 0002 規則 1 の扱い、U4-4） | 承認（予約: Issue #1308、PR #1309。typesafe-ai 正式判定で決定 D（`check` では強制せず、`fmt --check` を試験と CI で広げる）を採択。入出力を records/ に記録。移行は段 D-1〜D-5。問い 3（標準ライブラリの整形）は決まらず D-4 で別判断） |
+| [0104](0104-p7-kagami.md) | Kagami（P7 ブラウザ）の範囲と段割り | 承認（Issue #1331。初版は段 1 のローカル文書のみ。WebMCP の P7 算入は段 5 開始前または P7 完了判定前に補足判断） |

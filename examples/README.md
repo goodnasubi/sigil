@@ -44,6 +44,7 @@
 root=$(mktemp -d)
 mkdir -p "$root/examples"
 cp examples/05-control/control.sigil "$root/examples/control.sigil"   # module examples.control
+# 複製したファイルを編集したら、検査の前に sigil fmt "$root/examples/control.sigil" を実行する
 sigil check --root "$root" "$root/examples/control.sigil"
 sigil run --root "$root" "$root/examples/control.sigil" sign 5   # 1 を表示
 ```

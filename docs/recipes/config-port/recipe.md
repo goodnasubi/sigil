@@ -104,6 +104,7 @@ pub fn main() -> Int
 <!-- run:begin -->
 ```sh
 cd docs/recipes/config-port
+# main.sigil を編集したら、検査の前に sigil fmt main.sigil を実行する
 sigil check main.sigil
 # 設定ファイルの値（用意するファイル: cfg.txt）
 sigil --allow console --allow env.args --allow env.get=APP_PORT --allow fs.read=. --raw-argv main.sigil 'cfg.txt'

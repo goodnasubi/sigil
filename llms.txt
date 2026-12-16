@@ -48,6 +48,8 @@ The long-term plan (ADR 0005) has stages P0 to P7.
 
 ## Writing Sigil code: recipes and API index
 
+After writing or editing a Sigil file, run `sigil fmt <file>` first, then `sigil check <file>`. Use `sigil fmt --check <file>` to verify formatting without rewriting the file.
+
 Start here when writing a program. Every recipe is working code that CI checks and runs; each shows the spec output (effects), the run steps with the `--allow` permissions it needs, and common mistakes with the diagnostic code they produce.
 
 - [Official recipes](https://github.com/goodnasubi/sigil/blob/main/docs/recipes/README.md): stdin and integers, joining text and printing integers, reading arguments and environment variables, reading and writing files, config port with Result/Option. Recipe ids (`recipe.<name>`) are stable and never reused.

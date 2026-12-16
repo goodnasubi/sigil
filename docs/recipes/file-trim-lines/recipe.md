@@ -104,6 +104,7 @@ pub fn main() -> Int
 <!-- run:begin -->
 ```sh
 cd docs/recipes/file-trim-lines
+# main.sigil を編集したら、検査の前に sigil fmt main.sigil を実行する
 sigil check main.sigil
 # 前後の空白を除く（用意するファイル: in.txt）
 sigil --allow console --allow env.args --allow fs.read=. --allow fs.write=. --raw-argv main.sigil 'in.txt' 'out.txt'

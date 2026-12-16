@@ -136,7 +136,9 @@ def gen_blocks(sigil, name, recipe):
     d = os.path.join(RECIPES, name)
     code = read(os.path.join(d, "main.sigil"))
     spec = spec_text(sigil, name)
-    steps = ["```sh", "cd docs/recipes/%s" % name, "sigil check main.sigil"]
+    steps = ["```sh", "cd docs/recipes/%s" % name,
+             "# main.sigil を編集したら、検査の前に sigil fmt main.sigil を実行する",
+             "sigil check main.sigil"]
     for c in recipe["cases"]:
         if c.get("negative"):
             continue

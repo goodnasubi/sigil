@@ -1,6 +1,6 @@
 # 0103: 正規形を `sigil check` で強制するか（U4-4。ADR 0002 規則 1 の扱い）
 
-- **状態**: 提案（[Issue #1308](https://github.com/goodnasubi/sigil/issues/1308)。typesafe-ai 正式判定は未実施（起草環境にキーが無い）。問いと材料を下の「判断の手順に委ねる点」に記録し、レビュー側の判断手順に委ねる）
+- **状態**: 承認（[Issue #1308](https://github.com/goodnasubi/sigil/issues/1308)、[PR #1309](https://github.com/goodnasubi/sigil/pull/1309)。typesafe-ai 正式判定を 2026-12-16（JST）に実施し、**決定 D（`fmt_only_plus_ci`）**とした。問い 1 `Enforcement` は D の確率 0.82（confidence 0.77）、問い 2 `ScopeOfCi` は `tracked_sources_with_exclusions` の確率 0.99（confidence 0.98）。入出力を [records/](records/typesafe-adr0103-20261216-input.json) に記録。移行は下の「D（推奨案）が採られた場合」の段 D-1〜D-5 に従う（D-1 は [Issue #1310](https://github.com/goodnasubi/sigil/issues/1310)）。問い 3 `StdlibFormatting` は noul 0.4 で決まらず、D-4 で別に判断する）
 - **日付**: 2026-12-16（JST）
 - **対象**: [Issue #1308](https://github.com/goodnasubi/sigil/issues/1308)、レーン E（本 PR は ADR と一覧だけ。コード・診断・レシピ・検査の挙動は変えない）
 - **置き換え・補足の対象**: [ADR 0002](0002-syntax-family.md) の「採用に伴う規則」1（正規形の強制）の**扱いを決める**。推奨案が採られた場合は規則 1 の補足になる（下の「影響」）。元の ADR の本文は直さない。

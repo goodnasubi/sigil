@@ -8,39 +8,49 @@ fn private_handler(req: &AppRequest) -> HttpResponse
   ensures none
   effects none
 {
-  match req.identity() {
-    Some(identity) => { return HttpResponse.new(200, identity.subject().as_bytes()); }
-    None => { return HttpResponse.new(500, "missing identity".as_bytes()); }
-  }
+  return match req.identity() {
+    Some(identity) => HttpResponse.new(200, identity.subject().as_bytes()),
+    None => HttpResponse.new(500, "missing identity".as_bytes()),
+  };
 }
+
 fn public_handler(req: &AppRequest) -> HttpResponse
   intent "公開経路に主体を付けない"
   requires none
   ensures none
   effects none
 {
-  match req.identity() {
-    Some(_) => { return HttpResponse.new(500, "unexpected identity".as_bytes()); }
-    None => { return HttpResponse.new(200, "public".as_bytes()); }
-  }
+  return match req.identity() {
+    Some(_) => HttpResponse.new(500, "unexpected identity".as_bytes()),
+    None => HttpResponse.new(200, "public".as_bytes()),
+  };
 }
+
 fn before(req: &AppRequest) -> Option<HttpResponse>
   intent "成功後だけ前処理を実行する"
   requires none
   ensures none
   effects console
-{ console.log(&"before"); return None; }
+{
+  console.log(&"before");
+  return None;
+}
+
 fn after(req: &AppRequest, response: HttpResponse) -> HttpResponse
   intent "最終出力にも秘密や理由を加えない"
   requires none
   ensures none
   effects console
-{ console.log(&"after"); return response.with_header(&"x-after", &"safe".as_bytes()); }
+{
+  console.log(&"after");
+  return response.with_header(&"x-after", &"safe".as_bytes());
+}
+
 fn configured() -> Result<Router, ConfigError>
   intent "すべての起動確認を待受より前に行う"
   requires none
   ensures none
-  effects env, clock
+  effects clock, env
 {
   let config = web.load_bearer_config()?;
   let verifier = config.into_verifier()?;
@@ -50,6 +60,7 @@ fn configured() -> Result<Router, ConfigError>
   router = router.before(BeforeHook { run: before }).after(AfterHook { run: after });
   return Ok(router);
 }
+
 fn describe(response: HttpResponse) -> String
   intent "試験用の最終応答を全見出しと本文で比較する"
   requires none
@@ -61,54 +72,68 @@ fn describe(response: HttpResponse) -> String
   let mut i = 0;
   while i < headers.len() {
     match headers.get(i) {
-      Some(h) => { text = text.concat(&"|".as_bytes()).concat(&h.name().as_bytes()).concat(&":".as_bytes()).concat(&h.value()); }
+      Some(h) => {
+        text = text.concat(&"|".as_bytes()).concat(&h.name().as_bytes()).concat(&":".as_bytes()).concat(&h.value());
+      }
       None => {}
     }
     i = i + 1;
   }
   return text.to_string_utf8().unwrap_or("invalid utf8");
 }
+
 fn dispatch(wire: String) -> String
   intent "設定を所有する既存ルーターを直接 dispatch する"
   requires none
   ensures none
-  effects env, clock, console, db, random, task
+  effects clock, console, db, env, random, task
 {
   match configured() {
-    Err(e) => { return e.name(); }
+    Err(e) => {
+      return e.name();
+    }
     Ok(router) => {
       let mut parser = http.parser(&http.default_limits());
-      match parser.feed(&wire.as_bytes(), 0) {
-        Ok(progress) => {
-          match progress {
-            HttpProgress.Done(req, _) => { return describe(router.dispatch(&req)); }
-            HttpProgress.NeedMore => { return "incomplete"; }
-          }
-        }
-        Err(_) => { return "parse error"; }
-      }
+      return match parser.feed(&wire.as_bytes(), 0) {
+        Ok(progress) => match progress {
+          HttpProgress.Done(req, _) => describe(router.dispatch(&req)),
+          HttpProgress.NeedMore => "incomplete",
+        },
+        Err(_) => "parse error",
+      };
     }
   }
 }
+
 fn serve() -> Int
   intent "起動設定失敗なら待受せず一接続だけ処理する試験サーバー"
   requires none
   ensures none
-  effects env, clock, console, db, random, task, net.server
+  effects clock, console, db, env, net.server, random, task
 {
   match configured() {
-    Err(e) => { console.log(&e.name()); return 1; }
+    Err(e) => {
+      console.log(&e.name());
+      return 1;
+    }
     Ok(router) => {
       let shared = SyncShared.new(router);
       match net.listen(&"127.0.0.1", 0, 4) {
-        Err(_) => { return 2; }
+        Err(_) => {
+          return 2;
+        }
         Ok(listener) => {
           console.log(&listener.local_port());
           match listener.accept() {
-            Err(_) => { return 3; }
+            Err(_) => {
+              return 3;
+            }
             Ok(stream) => {
               let conn = http.conn(stream);
-              http.serve_conn(&conn, &http.default_limits(), move |req| { let router_ref = shared.borrow(); return router_ref.dispatch(&req); });
+              http.serve_conn(&conn, &http.default_limits(), move |req| {
+                let router_ref = shared.borrow();
+                return router_ref.dispatch(&req);
+              });
             }
           }
         }

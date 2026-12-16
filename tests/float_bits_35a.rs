@@ -277,10 +277,10 @@ fn fmod_mutations_are_caught() {
     let orig = float_src();
     let muts: &[(&str, &str)] = &[
         (
-            "ay == 0 || ay > 0x7FF0000000000000",
-            "ay > 0x7FF0000000000000",
+            "ay == 0 || ay > 0x7ff0000000000000",
+            "ay > 0x7ff0000000000000",
         ),
-        ("ax >= 0x7FF0000000000000", "ax > 0x7FF0000000000000"),
+        ("ax >= 0x7ff0000000000000", "ax > 0x7ff0000000000000"),
         (
             "if ax == ay {\n      return Float.from_bits(sign);",
             "if ax == ay + 1 {\n      return Float.from_bits(sign);",
@@ -293,8 +293,8 @@ fn fmod_mutations_are_caught() {
             "if d > 0 {\n      if d == 0 {",
         ),
         (
-            "return Float.from_bits(sign | (mx >> (1 - e)));",
-            "return Float.from_bits(sign | (mx >> (2 - e)));",
+            "return Float.from_bits(sign | mx >> 1 - e);",
+            "return Float.from_bits(sign | mx >> 2 - e);",
         ),
         ("if e > 0 {", "if e > 2 {"),
     ];

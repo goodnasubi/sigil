@@ -19,7 +19,11 @@ fn thread_with_body(new_body: &str) -> String {
         .map(|(_, s)| *s)
         .expect("std.os.thread が登録されている");
     let a = src.find("fn body(arg: Addr)").expect("body がある");
-    let end = src[a..].find("\n}\n").expect("body の終わり") + a + 3;
+    // 空の body は整形すると {} になるため、次の関数を境界にする。
+    let end = src[a..]
+        .find("\npub fn thread_main")
+        .expect("thread_main がある")
+        + a;
     format!("{}{}{}", &src[..a], new_body, &src[end..])
 }
 

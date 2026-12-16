@@ -20,7 +20,7 @@ src/stdlib/core_float.sigil | 正規形でない | 標準ライブラリ。整�
 src/stdlib/core_int.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
 src/stdlib/core_int_text.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
 src/stdlib/core_string_text.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
-src/stdlib/crypto.sigil | 正規形でない | 標準ライブラリ。整形器が 16 進の定数を 10 進に直す（D-4 で判断する）。それまで除外
+src/stdlib/crypto.sigil | 正規形でない | 標準ライブラリ。16 進の定数は保つようになった（#1322）が、ビット演算の括弧の除去などの扱いを D-4 の次段で判断する。それまで除外
 src/stdlib/http.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
 src/stdlib/http_limits.sigil | 正規形でない | 標準ライブラリ。D-4 で判断する。変更には所有者承認が要る（CODEOWNERS）
 src/stdlib/json.sigil | 読めない | 標準ライブラリ。予約名を定義しており、利用者のコードとしては読めない（標準ライブラリは別の扱いで読まれる。D-4）

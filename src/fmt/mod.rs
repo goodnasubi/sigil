@@ -1,7 +1,8 @@
 //! 整形器（`sigil fmt`。ADR 0009 の決定 11、ADR 0008 の決定 2・8）。
 //!
 //! 構文木とコメントとソースの行から正規形を出力する。出力は「先頭の shebang」
-//! 「構文木」「コメントの位置と本文」「ブロックの中の空行の有無」から一意に決まる。
+//! 「構文木」「コメントの位置と本文」「ブロックの中の空行の有無」「整数リテラルの基数
+//! （16 進・2 進は小文字の綴りで保つ。ADR 0023 決定 3）」から一意に決まる。
 //! `fmt --check` は、出力が入力と一致するかを見る。
 //!
 //! 出力は行の並び（各行に、対応するソースの行番号を付ける）として作り、行末コメントは
@@ -21,9 +22,25 @@ pub use write::{write_atomic_if_unchanged, Stamp};
 
 use crate::ast::*;
 use crate::error::{Error, ErrorKind, Span};
-use crate::lexer::Comment;
-use crate::parser::parse_with_comments;
+use crate::lexer::{lex, Comment, Tok, Token};
+use crate::parser::{parse, parse_std};
 use std::collections::BTreeMap;
+
+/// 入力の読み方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// 利用者コード（予約名を拒否する。`sigil fmt`・言語サーバーが使う）。
+    User,
+    /// 標準ライブラリ（`parser::parse_std` と同じく予約名の検査をしない。ADR 0103 D-4、Issue #1322）。
+    Std,
+}
+
+fn parse_as(src: &str, reading: Reading) -> Result<File, Error> {
+    match reading {
+        Reading::User => parse(src),
+        Reading::Std => parse_std(src),
+    }
+}
 
 /// 整形した結果を返す。構文エラーならそのエラー。
 ///
@@ -31,33 +48,92 @@ use std::collections::BTreeMap;
 /// もう一度整形しても変わらないこと。満たさなければ `ErrorKind::FmtVerify` を返す
 /// （書き込む側はファイルを変更しない）。
 pub fn format(src: &str) -> Result<String, Error> {
-    let out = render(src, false)?;
+    format_as(src, Reading::User)
+}
+
+/// 標準ライブラリのソースを整形する（ADR 0103 D-4、Issue #1322）。
+///
+/// `parser::parse_std` と同じく予約名の検査をしない読み方で読む。それ以外（出力の規則と
+/// 検証）は [`format`] と同じ。試験などライブラリからだけ使う入口で、`sigil fmt`（CLI）と
+/// 言語サーバーからは使わない（利用者コードの予約名の拒否を変えないため）。
+pub fn format_std(src: &str) -> Result<String, Error> {
+    format_as(src, Reading::Std)
+}
+
+fn format_as(src: &str, reading: Reading) -> Result<String, Error> {
+    let out = render(src, false, reading)?;
     let bad = |msg: String| Error::new(ErrorKind::FmtVerify, Span::default(), msg);
-    if let Err(e) = parse_with_comments(&out) {
+    if let Err(e) = parse_as(&out, reading) {
         return Err(bad(format!(
             "整形結果が構文解析できない（深さの上限を超える場合を含む）: {e}"
         )));
     }
-    if render(src, true)? != render(&out, true)? {
+    if render(src, true, reading)? != render(&out, true, reading)? {
         return Err(bad("整形結果の構文木が入力と一致しない".to_string()));
     }
-    if render(&out, false)? != out {
+    if render(&out, false, reading)? != out {
         return Err(bad("整形結果をもう一度整形すると変わる".to_string()));
     }
     Ok(out)
 }
 
+/// 整数リテラルの綴り（入力の出現順）。値（10 進の文字列）と、16 進・2 進なら小文字にした
+/// 綴り（10 進なら `None`）。字句解析は値を 10 進にするので、基数はソースから読み戻す
+/// （ADR 0023 決定 3: 整形器は 16 進・2 進を保ち、小文字 `0x...`・`0b...` に統一する）。
+fn int_spellings(src: &str, tokens: &[Token]) -> Vec<(String, Option<String>)> {
+    let lines: Vec<&str> = src.split('\n').collect();
+    tokens
+        .iter()
+        .filter_map(|t| match &t.tok {
+            Tok::Int(v) => Some((v, t.span)),
+            _ => None,
+        })
+        .map(|(v, span)| {
+            let mut cs = lines
+                .get((span.line as usize).wrapping_sub(1))
+                .map(|l| l.chars().skip((span.col as usize).saturating_sub(1)))
+                .into_iter()
+                .flatten()
+                .peekable();
+            let radix = matches!(
+                (cs.next(), cs.peek()),
+                (Some('0'), Some('x' | 'X' | 'b' | 'B'))
+            );
+            let text = radix.then(|| {
+                std::iter::once('0')
+                    .chain(cs.take_while(|c| c.is_ascii_alphanumeric() || *c == '_'))
+                    .collect::<String>()
+                    .to_ascii_lowercase()
+            });
+            (v.clone(), text)
+        })
+        .collect()
+}
+
 /// `full` のとき、原始式以外をすべて括弧で囲み、コメントと空行を除いて出力する（構文木の比較用）。
-fn render(src: &str, full: bool) -> Result<String, Error> {
-    let parsed = parse_with_comments(src)?;
-    let mut p = Printer::new(src, &parsed.comments);
+/// 比較用の出力では整数リテラルを値（10 進）で書く（基数の綴りではなく値を比べる）。
+fn render(src: &str, full: bool, reading: Reading) -> Result<String, Error> {
+    let lexed = lex(src)?;
+    let file = parse_as(src, reading)?;
+    let mut p = Printer::new(src, &lexed.comments);
     p.full = full;
     if full {
         // 比較用の出力にはコメントと空行を含めない（置き場所は整形で変わりうる）。
         p.own.clear();
         p.trailing.clear();
+    } else {
+        p.ints = Some(int_spellings(src, &lexed.tokens));
     }
-    p.file(&parsed.file);
+    p.file(&file);
+    if let Some(ints) = &p.ints {
+        if p.int_bad || p.int_i != ints.len() {
+            return Err(Error::new(
+                ErrorKind::FmtVerify,
+                Span::default(),
+                "整形の出力の整数リテラルの並びが入力と一致しない（基数を保てない）".to_string(),
+            ));
+        }
+    }
     let mut out = p.finish();
     // 字句解析が読み飛ばす先頭行を、改行までそのまま戻す。
     if let Some(line) = src
@@ -149,6 +225,12 @@ struct Printer<'a> {
     pub(super) full: bool,
     /// 文の先頭の式を出力中（`match` は括弧で囲まないと文の `match` になる）。
     pub(super) lead: bool,
+    /// 入力の整数リテラルの綴り（出現順。`int_spellings`）。`None` なら値（10 進）で書く。
+    pub(super) ints: Option<Vec<(String, Option<String>)>>,
+    /// 次に出力する整数リテラルの `ints` の位置。
+    pub(super) int_i: usize,
+    /// 出力の順と `ints` の値が食い違った。
+    pub(super) int_bad: bool,
 }
 
 /// 名前 `Unit` の型（`Unit` は予約名なので、構文だけで判定できる。ADR 0011 の決定 2）。
@@ -197,6 +279,9 @@ impl<'a> Printer<'a> {
             trailing: comments.iter().filter(|c| c.trailing).collect(),
             full: false,
             lead: false,
+            ints: None,
+            int_i: 0,
+            int_bad: false,
         }
     }
 
@@ -269,6 +354,27 @@ impl<'a> Printer<'a> {
     pub(super) fn w(&mut self, s: &str) {
         if let Some(l) = self.lines.last_mut() {
             l.text.push_str(s);
+        }
+    }
+
+    /// 整数リテラル（値 `v`）を書く。入力で 16 進・2 進なら、その基数のまま小文字で書く。
+    pub(super) fn int_lit(&mut self, v: &str) {
+        let text = match &self.ints {
+            None => None,
+            Some(ints) => match ints.get(self.int_i) {
+                Some((val, text)) if val == v => {
+                    self.int_i += 1;
+                    text.clone()
+                }
+                _ => {
+                    self.int_bad = true;
+                    None
+                }
+            },
+        };
+        match text {
+            Some(t) => self.w(&t),
+            None => self.w(v),
         }
     }
 

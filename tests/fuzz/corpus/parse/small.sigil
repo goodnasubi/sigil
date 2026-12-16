@@ -9,12 +9,12 @@ fn f(x: Int) -> Int
   ensures none
   effects none
 {
-  let mut y = x; // 行末
+  let mut y = x;  // 行末
   while y < 10 {
     y = y + 1;
   }
-  match y {
-    10 => { return y; }
-    _ => { return 0; }
-  }
+  return match y {
+    10 => y,
+    _ => 0,
+  };
 }

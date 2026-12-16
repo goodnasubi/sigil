@@ -15,9 +15,6 @@ examples/01-average/a-sexpr.sigil | 読めない | 比較のために置いた�
 examples/01-average/b-indent.sigil | 読めない | 比較のために置いた別表記の案（字下げの書き方。Sigil の構文ではない）
 examples/02-read-port/a-sexpr.sigil | 読めない | 比較のために置いた別表記の案（S 式の書き方。Sigil の構文ではない）
 examples/02-read-port/b-indent.sigil | 読めない | 比較のために置いた別表記の案（字下げの書き方。Sigil の構文ではない）
-examples/12-bearer-auth/main.sigil | 正規形でない | D-3 の対象。整形して外す（レーン E）
-examples/14-browser-js/app/main.sigil | 正規形でない | D-3 の対象。整形して外す（レーン E）
-ide/server.sigil | 正規形でない | D-3 の対象。整形して外す（レーン D1）
 src/stdlib/core_bytes.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
 src/stdlib/core_float.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
 src/stdlib/core_int.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外

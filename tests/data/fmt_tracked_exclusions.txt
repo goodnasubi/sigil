@@ -1,0 +1,61 @@
+# 正規形の検査（tests/fmt_tracked_1312.rs）から外す、追跡する .sigil の一覧（ADR 0103 D-2、Issue #1312）。
+#
+# 書き方: 1 行 1 件、`<パス> | <種別> | <理由>`。パスはリポジトリ直下からの相対で、パスの順に並べる。
+# 種別は次のどちらか。試験は、載せた種別が今の実物と合うかも確かめる。
+#   正規形でない: 読めるが sigil::fmt::check が違いを報告する
+#   読めない:     sigil::fmt::check が構文・字句のエラーを返す
+# 整形して正規形になったファイルは、この一覧から外す（外さないと試験が落ちる。ADR 0103 D-3）。
+# 新しく足すのは、正規形でないこと自体が目的のファイル（崩した入力、別表記の案、意図的な誤りの例）だけにする。
+#
+# 最初の一覧は 2026-12-16（JST）の main（ce570a3）で実測した。追跡する .sigil 117 件のうち、
+# 正規形 68、正規形でない 39、読めない 10。
+
+docs/recipes/stdin-sum/mistakes/for-in-loop/main.sigil | 読めない | 意図的な誤りの例（`for … in` が予約語 `in` で字句エラーになること自体が目的）
+examples/01-average/a-sexpr.sigil | 読めない | 比較のために置いた別表記の案（S 式の書き方。Sigil の構文ではない）
+examples/01-average/b-indent.sigil | 読めない | 比較のために置いた別表記の案（字下げの書き方。Sigil の構文ではない）
+examples/02-read-port/a-sexpr.sigil | 読めない | 比較のために置いた別表記の案（S 式の書き方。Sigil の構文ではない）
+examples/02-read-port/b-indent.sigil | 読めない | 比較のために置いた別表記の案（字下げの書き方。Sigil の構文ではない）
+examples/12-bearer-auth/main.sigil | 正規形でない | D-3 の対象。整形して外す（レーン E）
+examples/14-browser-js/app/main.sigil | 正規形でない | D-3 の対象。整形して外す（レーン E）
+ide/server.sigil | 正規形でない | D-3 の対象。整形して外す（レーン D1）
+src/stdlib/core_bytes.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/core_float.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/core_int.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/core_int_text.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/core_string_text.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/crypto.sigil | 正規形でない | 標準ライブラリ。整形器が 16 進の定数を 10 進に直す（D-4 で判断する）。それまで除外
+src/stdlib/http.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/http_limits.sigil | 正規形でない | 標準ライブラリ。D-4 で判断する。変更には所有者承認が要る（CODEOWNERS）
+src/stdlib/json.sigil | 読めない | 標準ライブラリ。予約名を定義しており、利用者のコードとしては読めない（標準ライブラリは別の扱いで読まれる。D-4）
+src/stdlib/os_alloc.sigil | 読めない | 標準ライブラリ。予約名を定義しており、利用者のコードとしては読めない（標準ライブラリは別の扱いで読まれる。D-4）
+src/stdlib/os_clock.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/os_console.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/os_fs.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/os_io.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/os_net.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/os_process.sigil | 読めない | 標準ライブラリ。予約名を定義しており、利用者のコードとしては読めない（標準ライブラリは別の扱いで読まれる。D-4）
+src/stdlib/os_sched.sigil | 読めない | 標準ライブラリ。予約名を定義しており、利用者のコードとしては読めない（標準ライブラリは別の扱いで読まれる。D-4）
+src/stdlib/os_thread.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/pg.sigil | 読めない | 標準ライブラリ。予約名を定義しており、利用者のコードとしては読めない（標準ライブラリは別の扱いで読まれる。D-4）
+src/stdlib/pg_scram.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+src/stdlib/web.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
+tests/agent_benchmark/reference/c3_tax.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/client_programs_901/greet.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/data/bearer_fuzz_512.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/data/bearer_ratelimit_659.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/data/bearer_web_509.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/data/messy.sigil | 正規形でない | 正規形でないこと自体が目的（tests/fmt.rs の整形器の試験の崩した入力）
+tests/fullstack_911/client.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/fullstack_911/server_main.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/fullstack_bearer_browser_1001/client.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/fullstack_bearer_browser_1001/server_main.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/fullstack_browser_949/client.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/fullstack_browser_949/server_main.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/fullstack_container_947/server_main.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/fuzz/corpus/parse/messy.sigil | 正規形でない | 正規形でないこと自体が目的（tests/data/messy.sigil と同じ内容の、構文解析の fuzz の種）
+tests/fuzz/corpus/parse/small.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/fuzz/http_request_driver.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/fuzz/scram_driver.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/server_e2e_909/main.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/ui_programs_896/list.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
+tests/ui_programs_896/validation.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する

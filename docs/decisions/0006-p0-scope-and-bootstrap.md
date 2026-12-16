@@ -1,7 +1,7 @@
 # 0006: P0 の範囲と実装の始め方
 
 - **状態**: 承認（2026-10-25。所有者の委任を受けて Claude が決定。計測による再検証の条件は末尾を参照）
-- **置き換え・補足された記録**: [ADR 0084](0084-shared-cell-nested-and-boundary.md)（`Shared`・`Cell` の意味）、[ADR 0094](0094-contract-prover-adoption.md)（決定 5）。本文は当時の記録として直さない。有効な決定は後の ADR に従う
+- **置き換え・補足された記録**: [ADR 0084](0084-shared-cell-nested-and-boundary.md)（`Shared`・`Cell` の意味）、[ADR 0094](0094-contract-prover-adoption.md)（決定 5）、[ADR 0103](0103-canonical-form-enforcement.md)（前提の「正規形以外はコンパイルエラー」。ADR 0002 規則 1 の補足）。本文は当時の記録として直さない。有効な決定は後の ADR に従う
 
 ## 背景
 

@@ -60,7 +60,7 @@ sigil run --root "$root" "$root/examples/control.sigil" sign 5   # 1 を表示
 - `effects` 節は `of(...)` を先に、カテゴリを文字の順に並べ、下位がそろったら上位に畳む。`targets` も文字の順に並べる。
 - 失敗しうる処理は `Result` で返し、`?` で早期に返す。
 - コメントは `//` だけ。型・列挙型の値は大文字始まり、関数・変数は小文字の `_` 区切り。文は `;` で終える。比較は連鎖させず、`&&` と `||` を混ぜるときは括弧を付ける。式は途中で折り返さない（[ADR 0009](../docs/decisions/0009-lexical-and-grammar.md)）。
-- 正規形（公式の整形器が出力する形）以外はコンパイルエラーにする。
+- 正規形は、公式の整形器 `sigil fmt` が出力し、`sigil fmt --check` が検査する形とする。`sigil check` は、正規形でないこと自体を理由にエラーとしない（構文解析が受け付けない形は、これまでどおり構文エラー）。リポジトリの中では、試験と CI で正規形を守る（[ADR 0103](../docs/decisions/0103-canonical-form-enforcement.md) の決定 D。[ADR 0002](../docs/decisions/0002-syntax-family.md) の規則 1 の補足）。
 
 比較の詳細と根拠の限界は [ADR 0002](../docs/decisions/0002-syntax-family.md) を参照してください。
 

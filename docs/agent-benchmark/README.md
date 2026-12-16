@@ -46,3 +46,5 @@ python3 scripts/agent-benchmark.py summarize docs/agent-benchmark/results/<記�
 部品（`Int.to_string`・`String.concat`・`join`）が入ったあとの再測定は `results/remeasure-2026-12-15-claude-sonnet-5-5.md`（U3-5、Issue #1276）。最終的な成功 9/9・初回成功 2/9・幻覚 19（試行ごとの異なる名前の合計）。現状値と条件が同じでない点（sigil・`llms.txt`・`spec --std`）と、1 課題 1 試行の限界は記録に書いてある。
 
 条件B（`README.md` + `llms.txt` + `llms-full.txt`）の同条件3回測定は `results/condition-b-2026-12-16-muse-spark.md`（Issue #1284、Meta / Muse Spark、9課題×3回）。最終成功 27/27・初回成功 25/27・幻覚 0。被験モデルが過去の測定と違うため、過去の値と直接の優劣比較はしない。
+
+失敗分類のうち書き方のぶれ（`style_variance`）の記録を一覧にし、項目ごとに寄せ方（整形・診断・レシピ・ADR）と根拠を付けたものは [書き方のぶれの棚卸しと寄せ方](../style-variance-inventory.md)（U4-1）。

@@ -3,19 +3,19 @@ module app.main
   trust none
 
 struct Item {
-  id: Int
+  id: Int,
 }
 
 struct Model {
   items: List<Item>,
-  next: Int
+  next: Int,
 }
 
 enum Event {
   Add,
   Remove(Int),
   First(Int),
-  Reverse
+  Reverse,
 }
 
 fn button(label: String, ev: Event) -> UiNode<Event>
@@ -59,7 +59,7 @@ fn view(m: &Model) -> UiNode<Event>
   return ui.element(UiTag.Div, List.new(), top);
 }
 
-fn update(m: &mut Model, e: Event) -> Unit
+fn update(m: &mut Model, e: Event)
   intent "一覧を更新する"
   requires none
   ensures none

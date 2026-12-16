@@ -43,14 +43,10 @@ fn with_tax(amount: Int) -> Result<Int, Int>
   ensures none
   effects fs.read
 {
-  match tax_rate() {
-    Result.Ok(r) => {
-      return Ok(amount + amount * r / 100);
-    }
-    Result.Err(e) => {
-      return Err(e);
-    }
-  }
+  return match tax_rate() {
+    Result.Ok(r) => Ok(amount + amount * r / 100),
+    Result.Err(e) => Err(e),
+  };
 }
 
 pub fn main() -> Int

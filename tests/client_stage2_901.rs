@@ -18,8 +18,8 @@ fn refined_greet() -> String {
         1,
     );
     let s = s.replacen(
-        "  greeting: String,\n  count: Int\n}",
-        "  greeting: String,\n  count: Count\n}",
+        "  greeting: String,\n  count: Int,\n}",
+        "  greeting: String,\n  count: Count,\n}",
         1,
     );
     assert!(s.contains("count: Count"));

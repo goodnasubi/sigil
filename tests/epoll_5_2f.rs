@@ -20,7 +20,11 @@ fn thread_source() -> String {
         .map(|(_, s)| *s)
         .expect("std.os.thread が登録されている");
     let a = src.find("fn body(arg: Addr)").expect("body がある");
-    let end = src[a..].find("\n}\n").expect("body の終わり") + a + 3;
+    // 空の body は整形すると {} になるため、次の関数を境界にする。
+    let end = src[a..]
+        .find("\npub fn thread_main")
+        .expect("thread_main がある")
+        + a;
     let body = format!(
         "fn body(arg: Addr)\n{TAIL}  unchecked \"試験用の本体。引数は io_new が返した状態\"\n{{\n  io_loop(raw.addr_to_int(arg));\n}}\n"
     );
@@ -493,13 +497,7 @@ fn mutation_without_oneshot_is_caught() {
 
 #[test]
 fn mutation_reversed_deadline_order_is_caught() {
-    must_fail(
-        &mutate(
-            "if di != dj { return di < dj; }",
-            "if di != dj { return di > dj; }",
-        ),
-        TIMER_BODY,
-    );
+    must_fail(&mutate("return di < dj;", "return di > dj;"), TIMER_BODY);
 }
 
 #[test]
@@ -638,8 +636,8 @@ fn mutation_ignoring_the_generation_is_caught() {
 
 fn mutate_gen() -> String {
     mutate(
-        "ld(r, 3 * i + 1) == token && ld(r, 3 * i + 2) == gen { return i; }",
-        "ld(r, 3 * i + 1) == token { return i; }",
+        "ld(r, 3 * i + 1) == token && ld(r, 3 * i + 2) == gen",
+        "ld(r, 3 * i + 1) == token",
     )
 }
 

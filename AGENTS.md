@@ -76,6 +76,9 @@ Agent-Env: cloud
 
 ## PR を出す前の確認（ローカルは最小限、全量は CI）
 
+`.sigil` を書いたり直したりしたら、まず `sigil fmt <ファイル>` で整形し、次に `sigil check <ファイル>` で検査する。
+正規形の検査は `sigil fmt --check` が担い、`sigil check` は正規形でないこと自体を理由にエラーとしない（ADR 0103 決定 D）。
+
 ```
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings

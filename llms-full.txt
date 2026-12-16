@@ -37,6 +37,11 @@ AI が Sigil を書くときの「探せば正解がある」状態を作るた�
 
 `recipe.md` の節は、何ができるか → コード → 仕様表示（効果の一覧。`sigil spec` の出力そのもの）→ 実行手順 → 書き方のポイント → よくある誤りとその診断、の順です。
 
+### レシピを書く・直すとき
+
+レシピのディレクトリで `main.sigil` を書いたり直したりしたら、まず `sigil fmt main.sigil` で整形し、次に `sigil check main.sigil` で検査します。
+正規形の検査は `sigil fmt --check` が担い、`sigil check` は正規形でないこと自体を理由にエラーにしません（[ADR 0103 決定 D](../decisions/0103-canonical-form-enforcement.md)）。
+
 ### 検査（CI）
 
 `python3 scripts/recipes.py check`（試験 `tests/recipes_1260.rs` が実行する）が、レシピごとに次を確かめます。
@@ -181,6 +186,7 @@ pub fn main() -> Int
 <!-- run:begin -->
 ```sh
 cd docs/recipes/config-port
+# main.sigil を編集したら、検査の前に sigil fmt main.sigil を実行する
 sigil check main.sigil
 # 設定ファイルの値（用意するファイル: cfg.txt）
 sigil --allow console --allow env.args --allow env.get=APP_PORT --allow fs.read=. --raw-argv main.sigil 'cfg.txt'
@@ -288,6 +294,7 @@ pub fn main() -> Int
 <!-- run:begin -->
 ```sh
 cd docs/recipes/env-args
+# main.sigil を編集したら、検査の前に sigil fmt main.sigil を実行する
 sigil check main.sigil
 # 引数 2 個・環境変数あり
 GREETING='こんにちは' sigil --allow console --allow env.args --allow env.get=GREETING --raw-argv main.sigil 'a' 'b'
@@ -430,6 +437,7 @@ pub fn main() -> Int
 <!-- run:begin -->
 ```sh
 cd docs/recipes/file-trim-lines
+# main.sigil を編集したら、検査の前に sigil fmt main.sigil を実行する
 sigil check main.sigil
 # 前後の空白を除く（用意するファイル: in.txt）
 sigil --allow console --allow env.args --allow fs.read=. --allow fs.write=. --raw-argv main.sigil 'in.txt' 'out.txt'
@@ -551,6 +559,7 @@ pub fn main() -> Int
 <!-- run:begin -->
 ```sh
 cd docs/recipes/join-text
+# main.sigil を編集したら、検査の前に sigil fmt main.sigil を実行する
 sigil check main.sigil
 # 整数をつなぐ
 printf '42
@@ -676,6 +685,7 @@ pub fn main() -> Int
 <!-- run:begin -->
 ```sh
 cd docs/recipes/stdin-sum
+# main.sigil を編集したら、検査の前に sigil fmt main.sigil を実行する
 sigil check main.sigil
 # 合計
 printf '1

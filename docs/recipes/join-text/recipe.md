@@ -79,6 +79,7 @@ pub fn main() -> Int
 <!-- run:begin -->
 ```sh
 cd docs/recipes/join-text
+# main.sigil を編集したら、検査の前に sigil fmt main.sigil を実行する
 sigil check main.sigil
 # 整数をつなぐ
 printf '42

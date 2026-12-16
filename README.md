@@ -97,6 +97,7 @@ fn greet() -> Int
 `hello.sigil` を置いたディレクトリで実行します。モジュールを探す根（`--root`）の既定は現在のディレクトリで、根の外にあるファイルは扱えません。
 
 ```bash
+sigil fmt hello.sigil          # 正規形に整形する
 sigil check hello.sigil        # 検査する（hello.sigil: ok と表示される）
 sigil run hello.sigil greet    # 実行すると 42 が表示される
 sigil spec hello.sigil         # 人間がレビューする仕様を表示する

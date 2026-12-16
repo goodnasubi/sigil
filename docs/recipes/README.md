@@ -29,6 +29,11 @@ AI が Sigil を書くときの「探せば正解がある」状態を作るた�
 
 `recipe.md` の節は、何ができるか → コード → 仕様表示（効果の一覧。`sigil spec` の出力そのもの）→ 実行手順 → 書き方のポイント → よくある誤りとその診断、の順です。
 
+### レシピを書く・直すとき
+
+レシピのディレクトリで `main.sigil` を書いたり直したりしたら、まず `sigil fmt main.sigil` で整形し、次に `sigil check main.sigil` で検査します。
+正規形の検査は `sigil fmt --check` が担い、`sigil check` は正規形でないこと自体を理由にエラーにしません（[ADR 0103 決定 D](../decisions/0103-canonical-form-enforcement.md)）。
+
 ### 検査（CI）
 
 `python3 scripts/recipes.py check`（試験 `tests/recipes_1260.rs` が実行する）が、レシピごとに次を確かめます。

@@ -319,7 +319,7 @@ impl Ck {
                         }
                     }
                 }
-                let (tn, _) = match &rt {
+                let (tn, targs) = match &rt {
                     _ if clone_sig.is_some() => (self.sh(&rt), vec![]),
                     Ty::Named(tn, a) => (tn.clone(), a.clone()),
                     Ty::Str => ("String".to_string(), vec![]),
@@ -361,9 +361,10 @@ impl Ck {
                                 if let Some(hint) = member_guidance(&tn, name) {
                                     return self.err(ErrorKind::NoSuchMember, hint);
                                 }
+                                let hint = self.option_member_hint(&tn, &targs, name);
                                 return self.err(
                                     ErrorKind::NoSuchMember,
-                                    format!("型 `{tn}` にメソッド `{name}` がない"),
+                                    format!("型 `{tn}` にメソッド `{name}` がない{hint}"),
                                 );
                             }
                         },
@@ -779,6 +780,67 @@ impl Ck {
         Some(format!(
             "名前空間 `{ns}` に関数 `{name}` は無い（`{ns}` 自体はある）。ある関数: {list}{index}"
         ))
+    }
+}
+
+/// `Option` の中身を取り出さずに使ったときの案内の結び（U4-2、Issue #1304）。
+const OPTION_MATCH_EXAMPLE: &str = "例: docs/recipes/stdin-sum/recipe.md";
+
+impl Ck {
+    /// `Option<T>` の値に、中身 `T` のメソッドを呼んだときの案内（U4-2、Issue #1304）。
+    /// 中身の型にそのメソッド（受け手のあるもの）があるときだけ、`match` で取り出す直し方を返す（無ければ空）。文面だけで、検査は緩めない。
+    fn option_member_hint(&self, tn: &str, targs: &[Ty], name: &str) -> String {
+        let [inner] = targs else {
+            return String::new();
+        };
+        if tn != "Option" {
+            return String::new();
+        }
+        let inner = match self.zonk(inner) {
+            Ty::Ref(_, t) => *t,
+            t => t,
+        };
+        let inner_tn = match &inner {
+            Ty::Named(n, _) => n.clone(),
+            Ty::Str => "String".to_string(),
+            Ty::Int => "Int".to_string(),
+            Ty::Float => "Float".to_string(),
+            Ty::Bool => "Bool".to_string(),
+            _ => return String::new(),
+        };
+        // 受け手のない型関数（`List.new` など）は、取り出しても `x.name(...)` とは呼べないので案内しない。
+        if !self
+            .methods
+            .get(&(inner_tn, name.to_string()))
+            .is_some_and(|s| s.has_self)
+        {
+            return String::new();
+        }
+        format!(
+            "。`{name}` は中身の `{}` のメソッドなので、`match` で `Option.Some(x)` の腕から中身を取り出してから `x.{name}(...)` と呼ぶ（`Option.None` の腕も書く。{OPTION_MATCH_EXAMPLE}）",
+            show(&inner)
+        )
+    }
+
+    /// 性質 `prop` の要る所に `Option<T>` を渡し、中身 `T` はその性質を持つときの案内（U4-2、Issue #1304）。
+    /// 今は `Displayable`（`console.log` など）だけ。当たらなければ空。文面だけで、検査は緩めない。
+    pub(super) fn option_prop_hint(&self, ty: &Ty, prop: Prop) -> String {
+        if prop != Prop::Displayable {
+            return String::new();
+        }
+        let Ty::Named(n, args) = self.zonk(ty) else {
+            return String::new();
+        };
+        let [inner] = args.as_slice() else {
+            return String::new();
+        };
+        if n != "Option" || self.holds(inner, prop, 0) != Some(true) {
+            return String::new();
+        }
+        format!(
+            "。中身の `{}` を使うには、`match` で `Option.Some(x)` の腕から取り出してから渡す（`Option.None` の腕も書く。{OPTION_MATCH_EXAMPLE}）",
+            show(inner)
+        )
     }
 }
 

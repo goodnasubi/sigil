@@ -53,7 +53,7 @@
 
 - 数値計算・ML の部品（`sqrt`・`exp`・テンソル等）: [ADR 0095](decisions/0095-p3-scope.md) で別 ADR に送られている。
 - `for … in`・`loop`（予約語の誤用）・効果の宣言での `env.args`・`env.get`: 標準ライブラリの穴ではなく、言語の書き方と宣言の誤り。診断・レシピ（[recipe.env-args](recipes/env-args/recipe.md)）の領域。
-- 診断から API 索引への導線: U2 の後段で、本段に含めない。
+- 診断から API 索引への導線は **Issue #1296 で実施済み**。下の「診断から引けるレシピと API 索引」を参照。
 - 再測定で見えた診断の材料不足（部品の追加ではなく診断の領域。U3-5 は修正しない。**Issue #1278 で実施済み**。下の「診断側の対応」）: `Path.from`・`List.first` の診断が直し方（`Path.new`・`get`）を示さない。`Option.unwrap` の診断が `match`・`unwrap_or` を示さない。`console.read_all` のような存在しないメンバーが「名前 `console` が見つからない」と出て、存在しないのがメンバーであることが分かりにくい（S2 の AI が「誤誘導で数回余計にかかった」と報告）。いずれも U1 の延長として別 Issue で扱う案。
 
 ## 次段の順序（一意）
@@ -86,6 +86,34 @@
 
 各段は、部品の追加・組み込み表の更新・`surface-names.tsv` と索引の再生成・レシピ・試験・[gaps.md](api-index/gaps.md) の「そもそも標準に無いもの」の更新を 1 組で行う。安全性の上限（`src/limits.rs` 等）には触れない。
 
+### 診断から引けるレシピと API 索引（Issue #1296）
+
+変更前の `sigil check --json` の `recipes` は次の 7 組に対応していた（生成表 [diag_recipes.rs](../src/diag_recipes.rs)、試験 [diagnostic_recipes_1264](../tests/diagnostic_recipes_1264.rs)）。表の識別子から各レシピの本文を開ける。
+
+| コード | `kind` | `recipes` |
+|---|---|---|
+| E1008 | `FutureReservedWord` | [recipe.stdin-sum](recipes/stdin-sum/recipe.md) |
+| E3028 | `TypeMismatch` | [recipe.file-trim-lines](recipes/file-trim-lines/recipe.md) |
+| E3029 | `OperandTypes` | [recipe.join-text](recipes/join-text/recipe.md) |
+| E3034 | `NoSuchMember` | [recipe.join-text](recipes/join-text/recipe.md)・[recipe.stdin-sum](recipes/stdin-sum/recipe.md) |
+| E3080 | `UnknownEffect` | [recipe.env-args](recipes/env-args/recipe.md) |
+| E3082 | `EffectMissing` | `env` → [recipe.env-args](recipes/env-args/recipe.md)、`fs` → [recipe.file-trim-lines](recipes/file-trim-lines/recipe.md)、`console` → [recipe.stdin-sum](recipes/stdin-sum/recipe.md) |
+| E3085 | `PatternMismatch` | [recipe.config-port](recipes/config-port/recipe.md) |
+
+E3082 は `missingEffects` の名前かドットの前のカテゴリで絞る。対応が無い場合（例 E3002 `UnknownName`）は空配列。E3034 は受け手やメンバーを問わず同じ 2 件で、個々の直し方に対応するレシピや索引の項目までは分からなかった。
+
+そこで [ADR 0019](decisions/0019-m6-machine-spec-and-language-server.md) の U2-2 に従い、`recipe.json` の `mistakes` から決まる `recipes` は変更せず、直し方を示す文面の末尾に [API 索引](api-index/std-index.md) のパスと検索名を添えた。これで通常出力と JSON の `message` のどちらからも引ける。診断は 1 件 1 行のまま、位置も変えない。
+
+| E3034 の対象 | 索引の「利用側が書く名前」 |
+|---|---|
+| `Path.from`・`List.first` | 順に `Path.new`・`List.get` |
+| `Option`・`Result` の `unwrap`・`expect` | 型に応じて `Option.unwrap_or`・`Result.unwrap_or` |
+| `String.len` | `String.char_count`・`String.byte_len` |
+| `Bytes.len`・`Secret.len` | 順に `Bytes.byte_len`・`Secret.byte_len` |
+| `console.read_all`（呼び出し・値参照） | `console.read_line`（1 行の読み取り） |
+
+`String.new` の直し方は文字列リテラルなので索引を付けない。表にないメンバーにも検索名を推測して付けない。[diagnostic_hints_1278](../tests/diagnostic_hints_1278.rs) で実際の診断と索引を照合し、索引の名前を意図的に変えると不一致になることも確かめる。生成物の鮮度は `scripts/recipes.py check` と `scripts/api-index.py check` で検査する。
+
 ## 変更履歴
 
 - 2026-12-15: 初版（Issue #1268）。
@@ -94,3 +122,4 @@
 - 2026-12-15: 診断側の対応を実施（Issue #1278）。
 - 2026-12-16: 診断側の残件を実施（Issue #1280）。
 - 2026-12-16: 再測定で AI に届かなかったレシピ・API 索引の実体を `llms-full.txt` で届く形にした（Issue #1282）。
+- 2026-12-16: 診断とレシピの対応を棚卸しし、API 索引への導線を追加（Issue #1296）。

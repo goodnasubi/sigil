@@ -39,7 +39,9 @@ pub fn shutdown_signal() -> Result<ShutdownSignal, NetError>
   effects net.server
 {
   let prepared = shutdown_prepare();
-  if prepared < 0 { return Err(classify(prepared)); }
+  if prepared < 0 {
+    return Err(classify(prepared));
+  }
   let fd = shutdown_open();
   if fd < 0 {
     return Err(classify(fd));
@@ -57,9 +59,15 @@ impl ShutdownSignal {
   {
     while true {
       let r = shutdown_read(self.fd);
-      if r == 15 || r == 2 { return Ok(unit()); }
-      if r != -11 { return Err(classify(r)); }
-      if raw.io_wait_fd(self.fd, 1) < 0 { return Err(NetError.Other); }
+      if r == 15 || r == 2 {
+        return Ok(unit());
+      }
+      if r != -11 {
+        return Err(classify(r));
+      }
+      if raw.io_wait_fd(self.fd, 1) < 0 {
+        return Err(NetError.Other);
+      }
     }
     return Err(NetError.Other);
   }
@@ -90,8 +98,7 @@ fn unit()
   requires none
   ensures none
   effects none
-{
-}
+{}
 
 fn classify(r: Int) -> NetError
   intent "負の errno（-r）を NetError の腕にする。EADDRINUSE(98)→AddrInUse、EACCES(13)・EPERM(1)→PermissionDenied、相手のリセット・切断・壊れた接続（EPIPE 32・ECONNABORTED 103・ECONNRESET 104・ENOTCONN 107・ETIMEDOUT 110）→Closed、それ以外→Other"
@@ -198,7 +205,7 @@ fn parse_groups(b: &Bytes, start: Int, end: Int, temp: Addr) -> Int
       if digits == 0 || digits > 4 || cur > 65535 || count >= 8 {
         return -1;
       }
-      raw.store_u8(raw.offset(temp, count * 2), (cur >> 8) & 255);
+      raw.store_u8(raw.offset(temp, count * 2), cur >> 8 & 255);
       raw.store_u8(raw.offset(temp, count * 2 + 1), cur & 255);
       count = count + 1;
       cur = 0;
@@ -366,11 +373,11 @@ fn sockaddr(ip: Int, port: Int) -> Addr
   let a = raw.alloc(16, 8);
   raw.set(a, 0, 16);
   raw.store_u8(a, 2);
-  raw.store_u8(raw.offset(a, 2), (port >> 8) & 255);
+  raw.store_u8(raw.offset(a, 2), port >> 8 & 255);
   raw.store_u8(raw.offset(a, 3), port & 255);
-  raw.store_u8(raw.offset(a, 4), (ip >> 24) & 255);
-  raw.store_u8(raw.offset(a, 5), (ip >> 16) & 255);
-  raw.store_u8(raw.offset(a, 6), (ip >> 8) & 255);
+  raw.store_u8(raw.offset(a, 4), ip >> 24 & 255);
+  raw.store_u8(raw.offset(a, 5), ip >> 16 & 255);
+  raw.store_u8(raw.offset(a, 6), ip >> 8 & 255);
   raw.store_u8(raw.offset(a, 7), ip & 255);
   return a;
 }
@@ -386,7 +393,7 @@ fn sockaddr6(ip6_addr: Addr, port: Int) -> Addr
   raw.set(a, 0, 28);
   raw.store_u8(a, 10);
   raw.store_u8(raw.offset(a, 1), 0);
-  raw.store_u8(raw.offset(a, 2), (port >> 8) & 255);
+  raw.store_u8(raw.offset(a, 2), port >> 8 & 255);
   raw.store_u8(raw.offset(a, 3), port & 255);
   let mut i = 0;
   while i < 16 {
@@ -565,9 +572,9 @@ fn fill_buffer(buf: Addr, data: &Bytes, off: Int, k: Int)
   while i + 4 <= k {
     let v = data.read_u32_be(off + i).unwrap_or(0);
     let q = raw.offset(buf, i);
-    raw.store_u8(q, (v >> 24) & 255);
-    raw.store_u8(raw.offset(q, 1), (v >> 16) & 255);
-    raw.store_u8(raw.offset(q, 2), (v >> 8) & 255);
+    raw.store_u8(q, v >> 24 & 255);
+    raw.store_u8(raw.offset(q, 1), v >> 16 & 255);
+    raw.store_u8(raw.offset(q, 2), v >> 8 & 255);
     raw.store_u8(raw.offset(q, 3), v & 255);
     i = i + 4;
   }
@@ -668,7 +675,7 @@ fn push_dec(out: &mut Bytes, v: Int)
     out.push(48 + v / 100);
   }
   if v >= 10 {
-    out.push(48 + (v / 10) % 10);
+    out.push(48 + v / 10 % 10);
   }
   out.push(48 + v % 10);
 }
@@ -696,17 +703,17 @@ fn push_hex(out: &mut Bytes, v: Int)
     return;
   }
   let mut started = false;
-  let d0 = (v >> 12) & 15;
+  let d0 = v >> 12 & 15;
   if d0 > 0 {
     out.push(hex_char(d0));
     started = true;
   }
-  let d1 = (v >> 8) & 15;
+  let d1 = v >> 8 & 15;
   if started || d1 > 0 {
     out.push(hex_char(d1));
     started = true;
   }
-  let d2 = (v >> 4) & 15;
+  let d2 = v >> 4 & 15;
   if started || d2 > 0 {
     out.push(hex_char(d2));
     started = true;
@@ -985,7 +992,6 @@ fn client_send_once(fd: Int, data: &Bytes, off: Int) -> Int
   return r;
 }
 
-
 fn connect_once(fd: Int, ip: Int, port: Int) -> Int
   intent "非ブロッキング接続を開始する。0 は即時完了、負は errno"
   requires none
@@ -1152,7 +1158,6 @@ impl TcpClient {
     }
     return Ok(unit());
   }
-
 }
 
 // ---------------------------------------------------------------------------
@@ -1243,7 +1248,6 @@ fn udp_recv_info(buf: Addr, src: Addr, alen: Addr, r: Int, max: Int, out: &mut B
   return UdpRecvInfo { n: n, ip: ip, port: port };
 }
 
-
 fn ipv4_string(ip: Int) -> String
   intent "32 ビットの IPv4 アドレスを通常のドット 10 進表記にする"
   requires none
@@ -1251,11 +1255,11 @@ fn ipv4_string(ip: Int) -> String
   effects none
 {
   let mut b = Bytes.new();
-  push_dec(&mut b, (ip >> 24) & 255);
+  push_dec(&mut b, ip >> 24 & 255);
   b.push(46);
-  push_dec(&mut b, (ip >> 16) & 255);
+  push_dec(&mut b, ip >> 16 & 255);
   b.push(46);
-  push_dec(&mut b, (ip >> 8) & 255);
+  push_dec(&mut b, ip >> 8 & 255);
   b.push(46);
   push_dec(&mut b, ip & 255);
   return b.to_string_utf8().unwrap_or("");

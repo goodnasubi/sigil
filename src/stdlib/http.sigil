@@ -153,40 +153,7 @@ pub fn parser(limits: &HttpLimits) -> HttpParser
   ensures none
   effects none
 {
-  return HttpParser {
-    lim_line: limits.request_line(),
-    lim_head: limits.head(),
-    lim_count: limits.headers(),
-    lim_body: limits.body(),
-    lim_chunk: limits.chunk_line(),
-    lim_encoded: limits.encoded_body(),
-    phase: 0,
-    failed: 0,
-    used: 0,
-    line: Bytes.new(),
-    line_len: 0,
-    spaces: 0,
-    head_bytes: 0,
-    count: 0,
-    stored: 0,
-    method: "",
-    target: Bytes.new(),
-    query_pos: -1,
-    version: 0,
-    headers: List.new(),
-    body: Bytes.new(),
-    cl: -1,
-    te: false,
-    hosts: 0,
-    expect: 0,
-    remaining: 0,
-    encoded: 0,
-    digits: 0,
-    size: 0,
-    lead_zero: false,
-    chunk_len: 0,
-    trailer: false
-  };
+  return HttpParser { lim_line: limits.request_line(), lim_head: limits.head(), lim_count: limits.headers(), lim_body: limits.body(), lim_chunk: limits.chunk_line(), lim_encoded: limits.encoded_body(), phase: 0, failed: 0, used: 0, line: Bytes.new(), line_len: 0, spaces: 0, head_bytes: 0, count: 0, stored: 0, method: "", target: Bytes.new(), query_pos: -1, version: 0, headers: List.new(), body: Bytes.new(), cl: -1, te: false, hosts: 0, expect: 0, remaining: 0, encoded: 0, digits: 0, size: 0, lead_zero: false, chunk_len: 0, trailer: false };
 }
 
 fn error_of(code: Int) -> HttpError
@@ -417,13 +384,7 @@ impl HttpParser {
     effects none
   {
     if self.in_body() {
-      return Some(HttpRequestHead {
-        head_method: self.method.clone(),
-        head_target: self.target.clone(),
-        head_query_pos: self.query_pos,
-        head_version: self.version,
-        head_headers: self.headers.clone()
-      });
+      return Some(HttpRequestHead { head_method: self.method.clone(), head_target: self.target.clone(), head_query_pos: self.query_pos, head_version: self.version, head_headers: self.headers.clone() });
     }
     return None;
   }
@@ -443,14 +404,7 @@ impl HttpParser {
     ensures none
     effects none
   {
-    let req = HttpRequest {
-      req_method: self.method.clone(),
-      req_target: self.target.clone(),
-      req_query_pos: self.query_pos,
-      req_version: self.version,
-      req_headers: self.headers.clone(),
-      req_body: self.body.clone()
-    };
+    let req = HttpRequest { req_method: self.method.clone(), req_target: self.target.clone(), req_query_pos: self.query_pos, req_version: self.version, req_headers: self.headers.clone(), req_body: self.body.clone() };
     self.reset();
     return HttpProgress.Done(req, next);
   }
@@ -914,32 +868,16 @@ impl HttpError {
     ensures none
     effects none
   {
-    match self {
-      HttpError.BadRequest => {
-        return 400;
-      }
-      HttpError.UriTooLong => {
-        return 414;
-      }
-      HttpError.HeadersTooLarge => {
-        return 431;
-      }
-      HttpError.BodyTooLarge => {
-        return 413;
-      }
-      HttpError.NotImplemented => {
-        return 501;
-      }
-      HttpError.VersionNotSupported => {
-        return 505;
-      }
-      HttpError.ExpectationFailed => {
-        return 417;
-      }
-      HttpError.Timeout => {
-        return 408;
-      }
-    }
+    return match self {
+      HttpError.BadRequest => 400,
+      HttpError.UriTooLong => 414,
+      HttpError.HeadersTooLarge => 431,
+      HttpError.BodyTooLarge => 413,
+      HttpError.NotImplemented => 501,
+      HttpError.VersionNotSupported => 505,
+      HttpError.ExpectationFailed => 417,
+      HttpError.Timeout => 408,
+    };
   }
 }
 
@@ -1051,13 +989,7 @@ impl HttpRequest {
     ensures none
     effects none
   {
-    return HttpRequestHead {
-      head_method: self.req_method.clone(),
-      head_target: self.req_target.clone(),
-      head_query_pos: self.req_query_pos,
-      head_version: self.req_version,
-      head_headers: self.req_headers.clone()
-    };
+    return HttpRequestHead { head_method: self.req_method.clone(), head_target: self.req_target.clone(), head_query_pos: self.req_query_pos, head_version: self.req_version, head_headers: self.req_headers.clone() };
   }
 
   pub fn request_head(self: &HttpRequest) -> HttpRequestHead
@@ -1320,39 +1252,105 @@ fn reason(status: Int) -> String
   ensures none
   effects none
 {
-  if status == 200 { return "OK"; }
-  if status == 201 { return "Created"; }
-  if status == 202 { return "Accepted"; }
-  if status == 204 { return "No Content"; }
-  if status == 205 { return "Reset Content"; }
-  if status == 206 { return "Partial Content"; }
-  if status == 301 { return "Moved Permanently"; }
-  if status == 302 { return "Found"; }
-  if status == 303 { return "See Other"; }
-  if status == 304 { return "Not Modified"; }
-  if status == 307 { return "Temporary Redirect"; }
-  if status == 308 { return "Permanent Redirect"; }
-  if status == 400 { return "Bad Request"; }
-  if status == 401 { return "Unauthorized"; }
-  if status == 403 { return "Forbidden"; }
-  if status == 404 { return "Not Found"; }
-  if status == 405 { return "Method Not Allowed"; }
-  if status == 408 { return "Request Timeout"; }
-  if status == 409 { return "Conflict"; }
-  if status == 411 { return "Length Required"; }
-  if status == 413 { return "Content Too Large"; }
-  if status == 414 { return "URI Too Long"; }
-  if status == 415 { return "Unsupported Media Type"; }
-  if status == 417 { return "Expectation Failed"; }
-  if status == 422 { return "Unprocessable Content"; }
-  if status == 429 { return "Too Many Requests"; }
-  if status == 431 { return "Request Header Fields Too Large"; }
-  if status == 500 { return "Internal Server Error"; }
-  if status == 501 { return "Not Implemented"; }
-  if status == 502 { return "Bad Gateway"; }
-  if status == 503 { return "Service Unavailable"; }
-  if status == 504 { return "Gateway Timeout"; }
-  if status == 505 { return "HTTP Version Not Supported"; }
+  if status == 200 {
+    return "OK";
+  }
+  if status == 201 {
+    return "Created";
+  }
+  if status == 202 {
+    return "Accepted";
+  }
+  if status == 204 {
+    return "No Content";
+  }
+  if status == 205 {
+    return "Reset Content";
+  }
+  if status == 206 {
+    return "Partial Content";
+  }
+  if status == 301 {
+    return "Moved Permanently";
+  }
+  if status == 302 {
+    return "Found";
+  }
+  if status == 303 {
+    return "See Other";
+  }
+  if status == 304 {
+    return "Not Modified";
+  }
+  if status == 307 {
+    return "Temporary Redirect";
+  }
+  if status == 308 {
+    return "Permanent Redirect";
+  }
+  if status == 400 {
+    return "Bad Request";
+  }
+  if status == 401 {
+    return "Unauthorized";
+  }
+  if status == 403 {
+    return "Forbidden";
+  }
+  if status == 404 {
+    return "Not Found";
+  }
+  if status == 405 {
+    return "Method Not Allowed";
+  }
+  if status == 408 {
+    return "Request Timeout";
+  }
+  if status == 409 {
+    return "Conflict";
+  }
+  if status == 411 {
+    return "Length Required";
+  }
+  if status == 413 {
+    return "Content Too Large";
+  }
+  if status == 414 {
+    return "URI Too Long";
+  }
+  if status == 415 {
+    return "Unsupported Media Type";
+  }
+  if status == 417 {
+    return "Expectation Failed";
+  }
+  if status == 422 {
+    return "Unprocessable Content";
+  }
+  if status == 429 {
+    return "Too Many Requests";
+  }
+  if status == 431 {
+    return "Request Header Fields Too Large";
+  }
+  if status == 500 {
+    return "Internal Server Error";
+  }
+  if status == 501 {
+    return "Not Implemented";
+  }
+  if status == 502 {
+    return "Bad Gateway";
+  }
+  if status == 503 {
+    return "Service Unavailable";
+  }
+  if status == 504 {
+    return "Gateway Timeout";
+  }
+  if status == 505 {
+    return "HTTP Version Not Supported";
+  }
   return "Status";
 }
 
@@ -1501,31 +1499,22 @@ fn handler_fault(code: Int)
   requires code == 0
   ensures none
   effects none
-{
-}
+{}
 
 fn send(c: &HttpConn, limits: &HttpLimits, data: &Bytes) -> Bool
   intent "data を送信の時間の上限の内側で全部書く。書けたら true。時間切れ・書けない接続は false"
   requires none
   ensures none
-  effects net.server, clock, task.spawn, task.suspend, task.share
+  effects clock, net.server, task
 {
   c.stage.store(3);
-  match task.timeout(limits.send_ms(), || c.stream.write_all(&data)) {
-    Some(r) => {
-      match r {
-        Ok(u) => {
-          return true;
-        }
-        Err(e) => {
-          return false;
-        }
-      }
-    }
-    None => {
-      return false;
-    }
-  }
+  return match task.timeout(limits.send_ms(), || c.stream.write_all(&data)) {
+    Some(r) => match r {
+      Ok(u) => true,
+      Err(e) => false,
+    },
+    None => false,
+  };
 }
 
 fn finish_close(c: &HttpConn)
@@ -1544,7 +1533,7 @@ fn send_error(c: &HttpConn, limits: &HttpLimits, status: Int)
   intent "本文が空で Connection: close を付けた応答（固定の文は 6-4）を送って閉じる"
   requires none
   ensures none
-  effects net.server, clock, task.spawn, task.suspend, task.share
+  effects clock, net.server, task
 {
   let none_headers = List.new();
   let bytes = render(status, &none_headers, &Bytes.new(), false, true);
@@ -1603,23 +1592,13 @@ fn is_head_done(s: &HttpStep) -> Bool
   ensures none
   effects none
 {
-  match s {
-    HttpStep.HeadDone => {
-      return true;
-    }
-    HttpStep.Got(r) => {
-      return false;
-    }
-    HttpStep.Eof => {
-      return false;
-    }
-    HttpStep.Bad(e) => {
-      return false;
-    }
-    HttpStep.Broken => {
-      return false;
-    }
-  }
+  return match s {
+    HttpStep.HeadDone => true,
+    HttpStep.Got(r) => false,
+    HttpStep.Eof => false,
+    HttpStep.Bad(e) => false,
+    HttpStep.Broken => false,
+  };
 }
 
 fn read_max(limits: &HttpLimits) -> Int
@@ -1638,11 +1617,11 @@ fn read_max(limits: &HttpLimits) -> Int
   return m;
 }
 
-pub fn serve_conn(c: &HttpConn, limits: &HttpLimits, h: fn(&HttpRequest) -> HttpResponse) -> Unit
+pub fn serve_conn(c: &HttpConn, limits: &HttpLimits, h: fn(&HttpRequest) -> HttpResponse)
   intent "1 つの接続の要求を順に読み、ハンドラを呼び、応答を送る（持続接続・パイプライン・100-continue・時間と回数の上限・応答の検査）"
   requires none
   ensures none
-  effects net.server, clock, task.spawn, task.suspend, task.share, of(h)
+  effects of(h), clock, net.server, task
 {
   let max = read_max(&limits);
   let mut p = parser(&limits);
@@ -1754,11 +1733,11 @@ pub fn serve_conn(c: &HttpConn, limits: &HttpLimits, h: fn(&HttpRequest) -> Http
   }
 }
 
-pub fn abort_conn(c: HttpConn, limits: &HttpLimits) -> Unit
+pub fn abort_conn(c: HttpConn, limits: &HttpLimits)
   intent "異常停止した接続の後始末。読み取り中・ハンドラ中は固定の 500（Connection: close、本文なし）を書いて閉じ、送信中・待ちは何も書かずに閉じる（ADR 0032 決定 3-2）"
   requires none
   ensures none
-  effects net.server, clock, task.spawn, task.suspend, task.share
+  effects clock, net.server, task
 {
   let stage = c.stage.load();
   if stage == 1 || stage == 2 {

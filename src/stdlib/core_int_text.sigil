@@ -44,12 +44,8 @@ pub fn to_string(n: Int) -> String
       }
     }
   }
-  match out.to_string_utf8() {
-    Result.Ok(s) => {
-      return s;
-    }
-    Result.Err(_) => {
-      return "";
-    }
-  }
+  return match out.to_string_utf8() {
+    Result.Ok(s) => s,
+    Result.Err(_) => "",
+  };
 }

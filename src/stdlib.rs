@@ -2236,10 +2236,13 @@ mod tests {
         // 信頼基盤の増分は 0（`trust none`、`unchecked`・`raw.*` なし）。ファイルの効果（`fs.read`・`fs.write`）を持たない
         // （ディレクトリの横断を持ち込まない。ADR 0032 決定 6）。接続（6-3g-c）の関数が持てる効果は、ソケットと時間と
         // タスクの効果だけ（`net.server`・`clock`・`task.*`・`of(h)`）。解釈器と型の関数は I/O をしない（`none`）。
+        // `task` は `task.share`・`task.spawn`・`task.suspend` の 3 つを整形器が畳んだ形（ADR 0010 決定 12、
+        // 標準ライブラリの正規形の適用で現れる。ADR 0103 D-4、Issue #1325）。
         let allowed = [
             "none",
             "net.server",
             "clock",
+            "task",
             "task.spawn",
             "task.suspend",
             "task.share",

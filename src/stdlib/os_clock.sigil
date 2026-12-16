@@ -151,8 +151,7 @@ fn unit()
   requires none
   ensures none
   effects none
-{
-}
+{}
 
 fn adjustment_error(errno: Int) -> ClockAdjustError
   intent "Linux の負の errno を時計補正エラーへ変換する"

@@ -70,143 +70,256 @@ use std.os.thread.spawn;
 global mut SCHED: Int = 0
 
 global T_STATE: Int = 0
+
 global T_FRAME: Int = 1
+
 global T_RESUME: Int = 2
+
 global T_RESULT: Int = 3
+
 global T_RETDROP: Int = 4
+
 global T_SCOPE: Int = 5
+
 global T_JOINER: Int = 6
+
 global T_NEXT: Int = 7
+
 global T_WNEXT: Int = 8
+
 global T_ID: Int = 9
+
 global T_SLEEP_AT: Int = 10
+
 global T_SLEEP_SEQ: Int = 11
+
 global T_SNEXT: Int = 12
+
 global T_WAITSCOPE: Int = 13
+
 global T_HASRES: Int = 14
+
 global T_SIB: Int = 15
+
 global T_HASRESUME: Int = 16
+
 global T_SPIN_FP: Int = 17
+
 global T_SPIN_VER: Int = 18
+
 global T_SPIN_FLAG: Int = 19
+
 global T_ACTIVE: Int = 20
+
 global T_CANCEL: Int = 21
+
 // 0 は期限なし、正は task.timeout の子番号 + 1、負はドレインする集まりの -(番号 + 1)。
 global T_TMO: Int = 22
+
 global T_FIRED: Int = 23
+
 global T_WOBJ: Int = 24
+
 global T_WIH: Int = 25
+
 // 属するルートタスクのレコード（ルートタスク自身は自分。ADR 0031 決定 4）。
 global T_ROOT: Int = 26
+
 // `task.roots` が起動したルートタスク（`g`・`on_abort`）なら、その起動の記録（そうでなければ 0）。
 global T_SROOT: Int = 27
+
 // 異常停止したルートのタスク。このタスクが放した Lock は壊れる（ADR 0026 決定 4）。
 global T_BREAK: Int = 28
+
 // 選択した子のworkerが敗者を巻き戻している間1。ST_DONEでも外側の取り消しはこの完了を待つ。
 global T_SELECTING: Int = 29
+
 global T_WORDS: Int = 30
 
 global ST_READY: Int = 1
+
 global ST_RUNNING: Int = 2
+
 global ST_JOINING: Int = 3
+
 global ST_RECV: Int = 4
+
 global ST_LOCKWAIT: Int = 5
+
 global ST_SCOPING: Int = 6
+
 global ST_SLEEPING: Int = 7
+
 global ST_DONE: Int = 8
+
 global ST_IOWAIT: Int = 9
+
 global ST_ROOTWAIT: Int = 10
 
 global S_TASKS: Int = 0
+
 global S_SCOPES: Int = 3
+
 global S_CHANS: Int = 6
+
 global S_LOCKS: Int = 9
+
 global S_RHEAD: Int = 12
+
 global S_RTAIL: Int = 13
+
 global S_SLEEP: Int = 14
+
 global S_CLOCK: Int = 15
+
 global S_SEQ: Int = 16
+
 global S_CUR: Int = 17
+
 global S_BLOCKED: Int = 18
+
 global S_RDONE: Int = 19
+
 global S_RRES: Int = 20
+
 global S_GHEAD: Int = 21
+
 global S_GTAIL: Int = 22
+
 global S_EHEAD: Int = 23
+
 global S_ETAIL: Int = 24
+
 global S_CANCEL_I: Int = 25
+
 global S_VER: Int = 26
+
 global S_YIELDED: Int = 27
+
 global S_SAVED: Int = 28
+
 global S_SCAN: Int = 29
+
 global S_MUTEX: Int = 30
+
 global S_EVENT: Int = 31
+
 global S_ACTIVE: Int = 32
+
 global S_STOP: Int = 33
+
 global S_WORKERS: Int = 34
+
 global S_HANDLES: Int = 35
+
 global S_IO: Int = 36
+
 global S_IOTHREAD: Int = 37
+
 global S_IOPEND: Int = 38
+
 global S_RT0: Int = 39
+
 global S_RTCLK0: Int = 40
+
 global S_TIMER_AT: Int = 41
+
 // ルートの集まり（task.roots）の表と、起動したルートの記録の表（ADR 0031 決定 4）。
 global S_GROUPS: Int = 42
+
 global S_STARTED: Int = 45
+
 // デッドロックで起動したルートを止めている間 1（他のワーカーはデッドロックを判定せずに待つ）。
 global S_ISO: Int = 48
+
 global S_WORDS: Int = 49
+
 // ワーカー専用の語（共有の塊の外。生成コードの TCB_UNWIND_OFF）: 異常停止の巻き戻しの途中なら 1。
 global S_UNWIND: Int = 50
+
 // ワーカー専用の語: 直前の通信路・Lock の操作が回収済みに当たった（操作は行っていない）。op_dead が読んで消す。
 global S_OPDEAD: Int = 51
 
 // ルートの集まりのレコードの語: 0 待つ範囲, 1 上限, 2 使っているスロット, 3 閉じた, 4 reserve の待機の先頭, 5 同末尾,
 // 6 取り消しの走査位置（起動の記録の添字 + 1。0 は未開始）, 7 取り消しを始めたタスク, 8 ルートの中の走査位置（タスクの添字 + 1）。
 global G_SID: Int = 0
+
 global G_LIMIT: Int = 1
+
 global G_USED: Int = 2
+
 global G_CLOSED: Int = 3
+
 global G_WQ: Int = 4
+
 global G_CI: Int = 6
+
 global G_ME: Int = 7
+
 global G_TI: Int = 8
+
 // 取り消しの間、外側の取り消し（task.timeout・範囲）の S_SAVED・S_SCAN を退避する所。
 global G_SAVED: Int = 9
+
 global G_SCAN: Int = 10
+
 // 0 は既存 task.roots の無期限待ち。正は本体が戻った時点からのドレイン猶予。
 global G_GRACE: Int = 11
+
 global G_WORDS: Int = 12
+
 // 起動の記録の語: 0 集まり, 1 いまのルートタスク, 2 接続の語, 3 接続の破棄, 4 on_abort の関数の値, 5 その破棄, 6 段階,
 // 7 取り消しの走査位置（タスクの添字 + 1）, 8 取り消しを始めたタスク。
 global R_GROUP: Int = 0
+
 global R_TASK: Int = 1
+
 global R_CONN: Int = 2
+
 global R_CONNDROP: Int = 3
+
 global R_ABORT: Int = 4
+
 global R_ABORTDROP: Int = 5
+
 global R_PHASE: Int = 6
+
 global R_CI: Int = 7
+
 global R_ME: Int = 8
+
 global R_SAVED: Int = 9
+
 global R_SCAN: Int = 10
+
 // 停止の処理を引き受けたワーカーがいる（1）。同じルートの別のタスクの異常停止・集まりの取り消しは、終わるまで手を出さない。
 global R_OWNER: Int = 11
+
 global R_WORDS: Int = 12
+
 // 段階: 1 g を実行中, 2 on_abort を実行中, 3 終わった。
 global PH_BODY: Int = 1
+
 global PH_ABORT: Int = 2
+
 global PH_DONE: Int = 3
+
 // チャネル: 4 作ったルート, 5 回収済み。Lock: 5 作ったルート, 6 壊れた, 7 回収済み。
 global C_ROOT: Int = 4
+
 global C_DEAD: Int = 5
+
 global C_WORDS: Int = 6
+
 global L_ROOT: Int = 5
+
 global L_BROKEN: Int = 6
+
 global L_DEAD: Int = 7
+
 // 作ったルートが止まったとき別のルートのタスクが持っていた: 値はその守りが放すときに捨てる。
 global L_DROPLATER: Int = 8
+
 global L_WORDS: Int = 9
 
 // 期限用のトークン（タスクのトークンは 番号 + 1 で、これより小さい。std.os.io の範囲は 1..2147483646）。
@@ -453,7 +566,9 @@ fn wq_remove(t: Int)
   effects none
 {
   let o = ld(t, T_WOBJ);
-  if o == 0 { return; }
+  if o == 0 {
+    return;
+  }
   let ih = ld(t, T_WIH);
   let head = ld(o, ih);
   if head == t {
@@ -465,7 +580,9 @@ fn wq_remove(t: Int)
     }
     if p != 0 {
       st(p, T_WNEXT, ld(t, T_WNEXT));
-      if ld(o, ih + 1) == t { st(o, ih + 1, p); }
+      if ld(o, ih + 1) == t {
+        st(o, ih + 1, p);
+      }
       st(t, T_WNEXT, 0);
       st(t, T_WOBJ, 0);
     }
@@ -582,7 +699,9 @@ fn settle(s: Int)
     let nx = ld(e, 0);
     let l = ld(e, 1);
     st(l, 1, 0);
-    if ld(e, 2) != 0 { st(l, L_BROKEN, 1); }
+    if ld(e, 2) != 0 {
+      st(l, L_BROKEN, 1);
+    }
     if ld(l, L_DROPLATER) != 0 {
       st(l, L_DROPLATER, 0);
       garbage_push(s, ld(l, 0), ld(l, 4));
@@ -614,9 +733,13 @@ fn next_task_locked() -> Int
   effects none
 {
   let s = sched();
-  if ld(s, S_STOP) != 0 || ld(s, S_RDONE) != 0 { return 0; }
+  if ld(s, S_STOP) != 0 || ld(s, S_RDONE) != 0 {
+    return 0;
+  }
   settle(s);
-  if ld(s, S_IO) != 0 { io_poll_locked(s); }
+  if ld(s, S_IO) != 0 {
+    io_poll_locked(s);
+  }
   st(s, S_BLOCKED, 0);
   let mut t = ld(s, S_RHEAD);
   let mut prev = 0;
@@ -624,9 +747,13 @@ fn next_task_locked() -> Int
     let nx = ld(t, T_NEXT);
     if ld(t, T_CANCEL) != 0 {
       // 取り消し済みの要素は残さない。idle が空でない列を見て空転するのを防ぐ。
-      if prev == 0 { ready_pop(s); } else {
+      if prev == 0 {
+        ready_pop(s);
+      } else {
         st(prev, T_NEXT, nx);
-        if ld(s, S_RTAIL) == t { st(s, S_RTAIL, prev); }
+        if ld(s, S_RTAIL) == t {
+          st(s, S_RTAIL, prev);
+        }
         st(t, T_NEXT, 0);
       }
     } else {
@@ -641,7 +768,9 @@ fn next_task_locked() -> Int
     ready_pop(s);
   } else {
     st(prev, T_NEXT, ld(t, T_NEXT));
-    if ld(s, S_RTAIL) == t { st(s, S_RTAIL, prev); }
+    if ld(s, S_RTAIL) == t {
+      st(s, S_RTAIL, prev);
+    }
     st(t, T_NEXT, 0);
   }
   st(t, T_ACTIVE, 1);
@@ -758,7 +887,9 @@ fn rt_clock(s: Int) -> Int
   effects none
 {
   let c = ld(s, S_RTCLK0) + (io_now() - ld(s, S_RT0)) / 1000000;
-  if c < ld(s, S_CLOCK) { return ld(s, S_CLOCK); }
+  if c < ld(s, S_CLOCK) {
+    return ld(s, S_CLOCK);
+  }
   return c;
 }
 
@@ -769,7 +900,9 @@ fn rt_clock_up(s: Int) -> Int
   effects none
 {
   let c = ld(s, S_RTCLK0) + (io_now() - ld(s, S_RT0) + 999999) / 1000000;
-  if c < ld(s, S_CLOCK) { return ld(s, S_CLOCK); }
+  if c < ld(s, S_CLOCK) {
+    return ld(s, S_CLOCK);
+  }
   return c;
 }
 
@@ -780,9 +913,13 @@ fn io_enter(s: Int) -> Bool
   effects none
   unchecked "SCHED の排他を取得済み。I/O の状態は io_new が返した値で、スレッドの本体（io_loop）が読む間は release まで生きる。ハンドルは release が一度だけ join する"
 {
-  if ld(s, S_IO) != 0 { return true; }
+  if ld(s, S_IO) != 0 {
+    return true;
+  }
   let io = io_new();
-  if io == 0 { return false; }
+  if io == 0 {
+    return false;
+  }
   let hook = s + 8 * S_EVENT;
   io_set_hook(io, hook);
   let h = spawn(raw.int_to_addr(io));
@@ -806,10 +943,16 @@ fn io_wait_locked(fd: Int, events: Int) -> Int
   let s = sched();
   let t = ld(s, S_CUR);
   let token = ld(t, T_ID) + 1;
-  if token >= TIMER_TOKEN { return 0 - 22; }
-  if !io_enter(s) { return 0 - 12; }
+  if token >= TIMER_TOKEN {
+    return 0 - 22;
+  }
+  if !io_enter(s) {
+    return 0 - 12;
+  }
   let r = io_wait_fd(ld(s, S_IO), fd, events, token);
-  if r < 0 { return r; }
+  if r < 0 {
+    return r;
+  }
   bump(s);
   st(t, T_RESUME, 0);
   st(t, T_STATE, ST_IOWAIT);
@@ -848,7 +991,9 @@ fn due_sleepers(s: Int, clock: Int)
       }
       t = ld(t, T_SNEXT);
     }
-    if ld(best, T_SLEEP_AT) > clock { return; }
+    if ld(best, T_SLEEP_AT) > clock {
+      return;
+    }
     sleep_unlink(s, best);
     wake_sleeper(s, best);
   }
@@ -861,7 +1006,9 @@ fn io_poll_locked(s: Int) -> Int
   effects none
 {
   let io = ld(s, S_IO);
-  if io == 0 { return 0; }
+  if io == 0 {
+    return 0;
+  }
   let out = rec(4);
   let mut n = 0;
   while io_take(io, out) == 1 {
@@ -882,7 +1029,9 @@ fn io_poll_locked(s: Int) -> Int
   let clock = rt_clock(s);
   due_sleepers(s, clock);
   st(s, S_CLOCK, clock);
-  if ld(s, S_RHEAD) != before { n = n + 1; }
+  if ld(s, S_RHEAD) != before {
+    n = n + 1;
+  }
   // 不変条件: 実時間モードでは、眠りの最小の期限が I/O 側のタイマーに反映されている。期限が変わる場所（新しい眠り、
   // 眠りを起こした直後、期限の完了を消費した直後）で、ここと sleep_locked が反映する。idle の分岐には置かない。
   arm_timer(s);
@@ -898,17 +1047,23 @@ fn arm_timer(s: Int)
   let mut at = 0;
   let mut t = ld(s, S_SLEEP);
   while t != 0 {
-    if at == 0 || ld(t, T_SLEEP_AT) < at { at = ld(t, T_SLEEP_AT); }
+    if at == 0 || ld(t, T_SLEEP_AT) < at {
+      at = ld(t, T_SLEEP_AT);
+    }
     t = ld(t, T_SNEXT);
   }
-  if at == 0 { return; }
+  if at == 0 {
+    return;
+  }
   // 時刻 0 の眠りは即座に届くので、ここへは来ない（due_sleepers が起こす）。ナノ秒への換算は飽和させる。
   let mut deadline = 9223372036854775807;
   if at - ld(s, S_RTCLK0) < 9000000000000 {
     deadline = ld(s, S_RT0) + (at - ld(s, S_RTCLK0)) * 1000000;
   }
   let armed = ld(s, S_TIMER_AT);
-  if armed != 0 && armed <= deadline { return; }
+  if armed != 0 && armed <= deadline {
+    return;
+  }
   io_cancel(ld(s, S_IO), TIMER_TOKEN);
   io_sleep_until(ld(s, S_IO), deadline, TIMER_TOKEN);
   st(s, S_TIMER_AT, deadline);
@@ -921,7 +1076,9 @@ fn idle_locked() -> Int
   effects none
 {
   let s = sched();
-  if ld(s, S_STOP) != 0 || ld(s, S_RDONE) != 0 { return 1; }
+  if ld(s, S_STOP) != 0 || ld(s, S_RDONE) != 0 {
+    return 1;
+  }
   if ld(s, S_ACTIVE) != 0 || ld(s, S_ISO) != 0 {
     wait_event(s);
     return 1;
@@ -929,7 +1086,9 @@ fn idle_locked() -> Int
   if ld(s, S_IO) != 0 {
     // 実時間モード: 時計を飛ばさず、完了と期限を待つ（fd の待ちが残る間はデッドロックにしない）。
     io_poll_locked(s);
-    if ld(s, S_RHEAD) != 0 { return 1; }
+    if ld(s, S_RHEAD) != 0 {
+      return 1;
+    }
     if ld(s, S_IOPEND) == 0 && ld(s, S_SLEEP) == 0 {
       st(s, S_CUR, 0);
       // デッドロックの判定はこのワーカーが引き受ける（他のワーカーは S_ISO が戻るまで待つ）。
@@ -939,7 +1098,9 @@ fn idle_locked() -> Int
     wait_event(s);
     return 1;
   }
-  if ld(s, S_RHEAD) != 0 { return 1; }
+  if ld(s, S_RHEAD) != 0 {
+    return 1;
+  }
   if ld(s, S_SLEEP) == 0 {
     // デッドロック: 最後にブロックしたタスクも取り消しの対象にする（枠はまだ片付けられていない）。
     st(s, S_CUR, 0);
@@ -1083,7 +1244,10 @@ pub fn select_wait(sid: Int) -> Int
   if ld(sc, 8) == 0 {
     st(sc, 8, 1);
     let mut c = ld(sc, 2);
-    while c != 0 { ready_push(s, c); c = ld(c, T_SIB); }
+    while c != 0 {
+      ready_push(s, c);
+      c = ld(c, T_SIB);
+    }
     notify();
   }
   let picked = ld(sc, 6);
@@ -1113,7 +1277,10 @@ pub fn select_result(sid: Int, index: Int) -> Int
   let sc = tab_get(sched(), S_SCOPES, sid);
   let mut c = ld(sc, 2);
   let mut i = 0;
-  while i < index { c = ld(c, T_SIB); i = i + 1; }
+  while i < index {
+    c = ld(c, T_SIB);
+    i = i + 1;
+  }
   let v = ld(c, T_RESULT);
   st(c, T_HASRES, 0);
   mutex_unlock();
@@ -1148,7 +1315,9 @@ pub fn select_discard(sid: Int)
   mutex_lock();
   let s = sched();
   let sc = tab_get(s, S_SCOPES, sid);
-  if ld(sc, 5) == 2 { select_discard_locked(s, sc); }
+  if ld(sc, 5) == 2 {
+    select_discard_locked(s, sc);
+  }
   mutex_unlock();
 }
 
@@ -1167,7 +1336,9 @@ pub fn select_finish(sid: Int)
   if w != 0 {
     st(sc, 1, 0);
     st(w, T_WAITSCOPE, 0 - 1);
-    if ld(w, T_CANCEL) == 0 && ld(w, T_STATE) == ST_SCOPING { wake(s, w, 0, false); }
+    if ld(w, T_CANCEL) == 0 && ld(w, T_STATE) == ST_SCOPING {
+      wake(s, w, 0, false);
+    }
   }
   notify();
   mutex_unlock();
@@ -1182,7 +1353,9 @@ pub fn select_done(sid: Int) -> Int
   mutex_lock();
   let sc = tab_get(sched(), S_SCOPES, sid);
   let mut done = 0;
-  if ld(sc, 0) == 0 && ld(sc, 6) == 0 { done = 1; }
+  if ld(sc, 0) == 0 && ld(sc, 6) == 0 {
+    done = 1;
+  }
   mutex_unlock();
   return done;
 }
@@ -1194,7 +1367,9 @@ fn select_keeps_result(s: Int, t: Int) -> Bool
   effects none
 {
   let sid = ld(t, T_SCOPE);
-  if sid < 0 { return false; }
+  if sid < 0 {
+    return false;
+  }
   let sc = tab_get(s, S_SCOPES, sid);
   return ld(sc, 5) == 2 && ld(ld(t, T_RESULT), 0) == 0;
 }
@@ -1248,8 +1423,14 @@ fn spawn_locked(sid: Int, frame: Int, retdrop: Int) -> Int
   let t = new_task(s, frame, retdrop, sid);
   // 取り消しの待機中に動いている親が作った子も、選択不能にして走査に含める。
   let cur = ld(s, S_CUR);
-  if (cur != 0 && ld(cur, T_CANCEL) != 0) || ld(sc, 6) != 0 { st(t, T_CANCEL, 1); }
-  if cur != 0 { st(t, T_ROOT, ld(cur, T_ROOT)); } else { st(t, T_ROOT, t); }
+  if (cur != 0 && ld(cur, T_CANCEL) != 0) || ld(sc, 6) != 0 {
+    st(t, T_CANCEL, 1);
+  }
+  if cur != 0 {
+    st(t, T_ROOT, ld(cur, T_ROOT));
+  } else {
+    st(t, T_ROOT, t);
+  }
   st(sc, 0, ld(sc, 0) + 1);
   let tail = ld(sc, 3);
   if tail == 0 {
@@ -1258,7 +1439,9 @@ fn spawn_locked(sid: Int, frame: Int, retdrop: Int) -> Int
     st(tail, T_SIB, t);
   }
   st(sc, 3, t);
-  if ld(sc, 5) == 0 { ready_push(s, t); }
+  if ld(sc, 5) == 0 {
+    ready_push(s, t);
+  }
   return ld(t, T_ID);
 }
 
@@ -1398,7 +1581,9 @@ fn sleep_enqueue(s: Int, t: Int, ms: Int)
   st(t, T_SLEEP_SEQ, seq);
   st(t, T_SNEXT, ld(s, S_SLEEP));
   st(s, S_SLEEP, t);
-  if ld(s, S_IO) != 0 { arm_timer(s); }
+  if ld(s, S_IO) != 0 {
+    arm_timer(s);
+  }
 }
 
 fn sleep_locked(ms: Int)
@@ -1462,21 +1647,27 @@ fn unwait(s: Int, t: Int)
 {
   io_unwait(s, t);
   timeout_unwait(s, t);
-  if ld(t, T_STATE) == ST_SLEEPING { sleep_unlink(s, t); }
+  if ld(t, T_STATE) == ST_SLEEPING {
+    sleep_unlink(s, t);
+  }
   wq_remove(t);
   // t が合流で待っている相手の、合流待ちの印を外す。
   let n = ld(s, S_TASKS + 1);
   let mut i = 0;
   while i < n {
     let o = tab_get(s, S_TASKS, i);
-    if ld(o, T_JOINER) == t { st(o, T_JOINER, 0); }
+    if ld(o, T_JOINER) == t {
+      st(o, T_JOINER, 0);
+    }
     i = i + 1;
   }
   // t が範囲の終わりを待っていれば、その待ち手の印を外す。
   let w = ld(t, T_WAITSCOPE);
   if w >= 0 {
     let sc = tab_get(s, S_SCOPES, w);
-    if ld(sc, 1) == t { st(sc, 1, 0); }
+    if ld(sc, 1) == t {
+      st(sc, 1, 0);
+    }
   }
 }
 
@@ -1602,7 +1793,9 @@ fn lock_acquire_locked(id: Int) -> Int
     st(s, S_OPDEAD, 1);
     return 0;
   }
-  if ld(l, L_BROKEN) != 0 { return 0 - 1; }
+  if ld(l, L_BROKEN) != 0 {
+    return 0 - 1;
+  }
   if ld(l, 1) == 0 {
     st(l, 1, cur);
     return l;
@@ -1625,7 +1818,9 @@ fn lock_release_locked(l: Int)
   // 解放の時点で、異常停止の巻き戻しの途中か、止めているルートのタスクの取り消しか（評価器の UNWINDING と同じく解放ごとに決める）。
   let cur = ld(s, S_CUR);
   let mut brk = ld(s, S_UNWIND);
-  if cur != 0 && ld(cur, T_BREAK) != 0 { brk = 1; }
+  if cur != 0 && ld(cur, T_BREAK) != 0 {
+    brk = 1;
+  }
   st(e, 2, brk);
   let tail = ld(s, S_ETAIL);
   if tail == 0 {
@@ -1645,7 +1840,9 @@ fn cur_root(s: Int) -> Int
   effects none
 {
   let cur = ld(s, S_CUR);
-  if cur == 0 { return 0; }
+  if cur == 0 {
+    return 0;
+  }
   return ld(cur, T_ROOT);
 }
 
@@ -1701,7 +1898,9 @@ fn reserve_locked(gid: Int) -> Int
   let s = sched();
   bump(s);
   let g = tab_get(s, S_GROUPS, gid);
-  if ld(g, G_CLOSED) != 0 { return 0 - 1; }
+  if ld(g, G_CLOSED) != 0 {
+    return 0 - 1;
+  }
   if ld(g, G_USED) < ld(g, G_LIMIT) {
     st(g, G_USED, ld(g, G_USED) + 1);
     return 1;
@@ -1728,7 +1927,9 @@ fn release_slot(s: Int, gid: Int)
       return;
     }
   }
-  if ld(g, G_USED) > 0 { st(g, G_USED, ld(g, G_USED) - 1); }
+  if ld(g, G_USED) > 0 {
+    st(g, G_USED, ld(g, G_USED) - 1);
+  }
 }
 
 fn root_new_locked(gid: Int, conn: Int, conndrop: Int, oa: Int, oadrop: Int) -> Int
@@ -1836,7 +2037,7 @@ fn stop_root_rest(s: Int, root: Int)
     let c = tab_get(s, S_CHANS, j);
     if ld(c, C_ROOT) == root {
       chan_drain(s, c);
-      while wq_pop(c, 2) != 0 { }
+      while wq_pop(c, 2) != 0 {}
       st(c, C_DEAD, 1);
     }
     j = j + 1;
@@ -1874,7 +2075,9 @@ fn root_finished(s: Int, r: Int, reclaim: Bool)
   effects none
 {
   bump(s);
-  if reclaim { reclaim_root(s, ld(r, R_TASK)); }
+  if reclaim {
+    reclaim_root(s, ld(r, R_TASK));
+  }
   st(r, R_PHASE, PH_DONE);
   garbage_push(s, ld(r, R_CONN), ld(r, R_CONNDROP));
   garbage_push(s, ld(r, R_ABORT), ld(r, R_ABORTDROP));
@@ -1884,7 +2087,9 @@ fn root_finished(s: Int, r: Int, reclaim: Bool)
   release_slot(s, gid);
   let g = tab_get(s, S_GROUPS, gid);
   let sc = tab_get(s, S_SCOPES, ld(g, G_SID));
-  if ld(sc, 0) > 0 { st(sc, 0, ld(sc, 0) - 1); }
+  if ld(sc, 0) > 0 {
+    st(sc, 0, ld(sc, 0) - 1);
+  }
   if ld(sc, 0) == 0 {
     let w = ld(sc, 1);
     if w != 0 {
@@ -1911,7 +2116,9 @@ fn mark_root(s: Int, root: Int, me: Int) -> Bool
       st(t, T_BREAK, 1);
       if t != me && (ld(t, T_STATE) != ST_DONE || ld(t, T_SELECTING) != 0) {
         st(t, T_CANCEL, 1);
-        if ld(t, T_ACTIVE) != 0 { active = true; }
+        if ld(t, T_ACTIVE) != 0 {
+          active = true;
+        }
       }
     }
     j = j + 1;
@@ -1958,10 +2165,14 @@ fn root_abort_locked(code: Int) -> Int
 {
   let s = sched();
   let t = ld(s, S_CUR);
-  if t == 0 || code <= 0 { return 0; }
+  if t == 0 || code <= 0 {
+    return 0;
+  }
   let root = ld(t, T_ROOT);
   let r = ld(root, T_SROOT);
-  if r == 0 || ld(r, R_PHASE) == PH_DONE { return 0; }
+  if r == 0 || ld(r, R_PHASE) == PH_DONE {
+    return 0;
+  }
   st(t, T_STATE, ST_DONE);
   st(t, T_FRAME, 0);
   st(t, T_BREAK, 1);
@@ -1972,7 +2183,9 @@ fn root_abort_locked(code: Int) -> Int
   st(t, T_CANCEL, 1);
   bump(s);
   // 同じルートの停止を別のワーカーがすでに引き受けている: このタスクは止めた扱いにして、そのワーカーに任せる（-1）。
-  if ld(r, R_OWNER) != 0 { return 0 - 1; }
+  if ld(r, R_OWNER) != 0 {
+    return 0 - 1;
+  }
   st(r, R_OWNER, 1);
   return r;
 }
@@ -1991,11 +2204,15 @@ fn deadlock_root_locked() -> Int
     let r = tab_get(s, S_STARTED, i);
     let ph = ld(r, R_PHASE);
     if (ph == PH_BODY || ph == PH_ABORT) && ld(r, R_OWNER) == 0 {
-      if best == 0 || ld(ld(r, R_TASK), T_ID) > ld(ld(best, R_TASK), T_ID) { best = r; }
+      if best == 0 || ld(ld(r, R_TASK), T_ID) > ld(ld(best, R_TASK), T_ID) {
+        best = r;
+      }
     }
     i = i + 1;
   }
-  if best != 0 { st(best, R_OWNER, 1); }
+  if best != 0 {
+    st(best, R_OWNER, 1);
+  }
   return best;
 }
 
@@ -2014,7 +2231,9 @@ fn root_cancel_next_locked(r: Int) -> Int
     st(r, R_SAVED, ld(s, S_SAVED));
     st(r, R_SCAN, ld(s, S_SCAN));
     st(s, S_SAVED, 0);
-    while mark_root(s, root, me) { wait_event(s); }
+    while mark_root(s, root, me) {
+      wait_event(s);
+    }
     st(r, R_CI, ld(s, S_TASKS + 1) + 1);
   }
   let me = ld(r, R_ME);
@@ -2060,14 +2279,18 @@ fn mark_group(s: Int, gid: Int, me: Int) -> Bool
     let r = tab_get(s, S_STARTED, i);
     if ld(r, R_GROUP) == gid && ld(r, R_PHASE) != PH_DONE && ld(r, R_PHASE) != 0 {
       // 別のワーカーがこのルートを止めている途中なら、終わるまで待つ。
-      if ld(r, R_OWNER) != 0 { active = true; }
+      if ld(r, R_OWNER) != 0 {
+        active = true;
+      }
       let root = ld(r, R_TASK);
       let mut j = 0;
       while j < ld(s, S_TASKS + 1) {
         let t = tab_get(s, S_TASKS, j);
         if t != me && ld(t, T_ROOT) == root && (ld(t, T_STATE) != ST_DONE || ld(t, T_SELECTING) != 0) {
           st(t, T_CANCEL, 1);
-          if ld(t, T_ACTIVE) != 0 { active = true; }
+          if ld(t, T_ACTIVE) != 0 {
+            active = true;
+          }
         }
         j = j + 1;
       }
@@ -2087,13 +2310,15 @@ fn group_cancel_next_locked(gid: Int) -> Int
   let g = tab_get(s, S_GROUPS, gid);
   if ld(g, G_CI) == 0 {
     st(g, G_CLOSED, 1);
-    while wq_pop(g, G_WQ) != 0 { }
+    while wq_pop(g, G_WQ) != 0 {}
     let me = ld(s, S_CUR);
     st(g, G_ME, me);
     st(g, G_SAVED, ld(s, S_SAVED));
     st(g, G_SCAN, ld(s, S_SCAN));
     st(s, S_SAVED, 0);
-    while mark_group(s, gid, me) { wait_event(s); }
+    while mark_group(s, gid, me) {
+      wait_event(s);
+    }
     st(g, G_CI, ld(s, S_STARTED + 1) + 1);
     st(g, G_TI, 0);
     let sc = tab_get(s, S_SCOPES, ld(g, G_SID));
@@ -2107,7 +2332,9 @@ fn group_cancel_next_locked(gid: Int) -> Int
     if ld(r, R_GROUP) == gid && ld(r, R_PHASE) != PH_DONE && ld(r, R_PHASE) != 0 {
       let root = ld(r, R_TASK);
       let mut ti = ld(g, G_TI);
-      if ti == 0 { ti = ld(s, S_TASKS + 1) + 1; }
+      if ti == 0 {
+        ti = ld(s, S_TASKS + 1) + 1;
+      }
       let f = root_pick(s, root, me, ti - 1, G_TI, g);
       if f != 0 {
         // 同じルートを続ける（次の呼び出しも ci から見る）。
@@ -2220,7 +2447,9 @@ fn mark_cancel(s: Int, sid: Int, me: Int) -> Bool
     if t != me && in_scope(s, t, sid) {
       st(t, T_CANCEL, 1);
       // 完了した子でも、選択の敗者を巻き戻している間は待つ。それ以外の完了済みタスクは待たない。
-      if ld(t, T_ACTIVE) != 0 && (ld(t, T_STATE) != ST_DONE || ld(t, T_SELECTING) != 0) { active = true; }
+      if ld(t, T_ACTIVE) != 0 && (ld(t, T_STATE) != ST_DONE || ld(t, T_SELECTING) != 0) {
+        active = true;
+      }
     }
     j = j + 1;
   }
@@ -2237,7 +2466,9 @@ fn scope_cancel_begin(s: Int, sid: Int)
   st(s, S_SAVED, me);
   // 排他を放す前に全子孫を選択不能にする。枠の巻き戻しは全員の停止後。
   // 待機中に spawn された子孫も、再走査してから走査範囲を確定する。
-  while mark_cancel(s, sid, me) { wait_event(s); }
+  while mark_cancel(s, sid, me) {
+    wait_event(s);
+  }
 }
 
 fn tmo_last_child(sc: Int, bound: Int) -> Int
@@ -2263,7 +2494,9 @@ fn tmo_pick(s: Int, sid: Int) -> Int
 {
   let sc = tab_get(s, S_SCOPES, sid);
   if ld(sc, 5) == 2 && (ld(sc, 0) != 0 || ld(sc, 6) != 0) {
-    if select_discard_locked(s, sc) { return 0 - 1; }
+    if select_discard_locked(s, sc) {
+      return 0 - 1;
+    }
   }
   let mut c = tmo_last_child(sc, 0);
   while c != 0 {
@@ -2274,7 +2507,9 @@ fn tmo_pick(s: Int, sid: Int) -> Int
       let inner = tab_get(s, S_SCOPES, k);
       if ld(inner, 4) == c {
         let r = tmo_pick(s, k);
-        if r != 0 { return r; }
+        if r != 0 {
+          return r;
+        }
       }
     }
     if ld(c, T_STATE) == ST_DONE && ld(c, T_HASRES) != 0 && !select_keeps_result(s, c) {
@@ -2302,7 +2537,9 @@ fn tmo_cancel_next_locked(sid: Int) -> Int
   effects none
 {
   let s = sched();
-  if ld(s, S_SAVED) == 0 { scope_cancel_begin(s, sid); }
+  if ld(s, S_SAVED) == 0 {
+    scope_cancel_begin(s, sid);
+  }
   let r = tmo_pick(s, sid);
   if r == 0 {
     st(s, S_CUR, ld(s, S_SAVED));
@@ -3047,7 +3284,9 @@ fn mutex_lock()
 {
   let s = sched();
   let a = raw.int_to_addr(s + 8 * S_MUTEX);
-  if raw.atomic_cas_i64(a, 0, 1) == 0 { return; }
+  if raw.atomic_cas_i64(a, 0, 1) == 0 {
+    return;
+  }
   while raw.atomic_swap_i64(a, 2) != 0 {
     raw.syscall(202, raw.addr_to_int(a), 128, 2, 0, 0, 0);
   }
@@ -3074,7 +3313,7 @@ fn notify()
   unchecked "SCHED の排他を取得済み。世代番号は 32 ビットで循環する"
 {
   let a = raw.int_to_addr(SCHED + 8 * S_EVENT);
-  let next = (raw.atomic_load_i64(a) + 1) & 4294967295;
+  let next = raw.atomic_load_i64(a) + 1 & 4294967295;
   raw.atomic_store_i64(a, next);
   raw.syscall(202, raw.addr_to_int(a), 129, 2147483647, 0, 0, 0);
 }
@@ -3091,7 +3330,9 @@ fn wait_event(s: Int)
   // 世代を読んだ後で、排他の外から届く事象（I/O の完了と期限）を取り込む。読む前に確認して眠ると、確認と世代の読み取りの間に
   // 届いた完了を取りこぼす。起こしたタスクがあれば、眠らずに戻る。
   if ld(s, S_IO) != 0 {
-    if io_poll_locked(s) > 0 { return; }
+    if io_poll_locked(s) > 0 {
+      return;
+    }
   }
   mutex_unlock();
   raw.syscall(202, raw.addr_to_int(a), 128, version, 0, 0, 0);
@@ -3127,7 +3368,9 @@ pub fn stopped() -> Int
   mutex_lock();
   let s = sched();
   let mut outcome = ld(s, S_STOP);
-  if outcome == 0 && ld(s, S_RDONE) != 0 { outcome = 0 - 1; }
+  if outcome == 0 && ld(s, S_RDONE) != 0 {
+    outcome = 0 - 1;
+  }
   mutex_unlock();
   return outcome;
 }
@@ -3140,7 +3383,9 @@ pub fn fail(code: Int)
 {
   mutex_lock();
   let s = sched();
-  if ld(s, S_STOP) == 0 { st(s, S_STOP, code); }
+  if ld(s, S_STOP) == 0 {
+    st(s, S_STOP, code);
+  }
   let t = ld(s, S_CUR);
   if t != 0 {
     st(t, T_STATE, ST_DONE);
@@ -3173,11 +3418,15 @@ fn worker_count() -> Int
       let c = raw.load_u8(raw.offset(data, i));
       if c < 48 || c > 57 || override > (2147483647 - (c - 48)) / 10 {
         valid = false;
-      } else { override = override * 10 + c - 48; }
+      } else {
+        override = override * 10 + c - 48;
+      }
       i = i + 1;
     }
     free(value);
-    if valid && override > 0 { return override; }
+    if valid && override > 0 {
+      return override;
+    }
   }
   let mut bytes = 128;
   while true {
@@ -3188,13 +3437,20 @@ fn worker_count() -> Int
       let mut i = 0;
       while i < r {
         let mut bits = raw.load_u8(raw.int_to_addr(mask + i));
-        while bits != 0 { count = count + (bits & 1); bits = bits >> 1; }
+        while bits != 0 {
+          count = count + (bits & 1);
+          bits = bits >> 1;
+        }
         i = i + 1;
       }
     }
     rec_free(mask, bytes / 8);
-    if count > 0 { return count; }
-    if r != 0 - 22 { return 1; }
+    if count > 0 {
+      return count;
+    }
+    if r != 0 - 22 {
+      return 1;
+    }
     bytes = bytes * 2;
   }
   return 1;
@@ -3216,7 +3472,9 @@ pub fn workers_start()
   let mut i = 1;
   while i < count {
     let h = spawn(raw.addr_null());
-    if raw.addr_to_int(h) == 0 { raw.syscall(231, 70, 0, 0, 0, 0, 0); }
+    if raw.addr_to_int(h) == 0 {
+      raw.syscall(231, 70, 0, 0, 0, 0, 0);
+    }
     st(handles, i, raw.addr_to_int(h));
     i = i + 1;
   }
@@ -3233,6 +3491,9 @@ pub fn workers_join()
   let count = ld(s, S_WORKERS);
   let handles = ld(s, S_HANDLES);
   let mut i = 1;
-  while i < count { join(raw.int_to_addr(ld(handles, i))); i = i + 1; }
+  while i < count {
+    join(raw.int_to_addr(ld(handles, i)));
+    i = i + 1;
+  }
   rec_free(handles, count);
 }

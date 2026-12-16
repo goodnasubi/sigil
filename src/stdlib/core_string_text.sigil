@@ -15,14 +15,10 @@ pub fn concat(a: &String, b: &String) -> String
   effects none
 {
   let joined = a.as_bytes().concat(&b.as_bytes());
-  match joined.to_string_utf8() {
-    Result.Ok(s) => {
-      return s;
-    }
-    Result.Err(e) => {
-      return "";
-    }
-  }
+  return match joined.to_string_utf8() {
+    Result.Ok(s) => s,
+    Result.Err(e) => "",
+  };
 }
 
 // `List<String>.join`（ADR 0102 決定 3、Issue #1274）。要素を `sep` でつないだ新しい文字列を返す。空の一覧は空文字列、
@@ -52,12 +48,8 @@ pub fn join(items: &List<String>, sep: &String) -> String
     }
     i = i + 1;
   }
-  match out.to_string_utf8() {
-    Result.Ok(s) => {
-      return s;
-    }
-    Result.Err(e) => {
-      return "";
-    }
-  }
+  return match out.to_string_utf8() {
+    Result.Ok(s) => s,
+    Result.Err(e) => "",
+  };
 }

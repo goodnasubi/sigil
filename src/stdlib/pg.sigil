@@ -11,6 +11,7 @@ module std.pg
 // BackendKeyData の秘密とサーバー詳細文は返さず、エラーは SQLSTATE だけを返す。
 // 最大値: wire 一メッセージ1MiB、結果4MiB/10000行/256列、SQL64KiB/256パラメータ。
 // 自前バッファは一メッセージ以下。型変換の一時値も wire 長以下（byteaは縮小）。
+
 use std.pg_scram.credential;
 use std.pg_scram.first;
 use std.pg_scram.respond;
@@ -835,7 +836,6 @@ impl PgColumn {
   }
 }
 
-
 // 接続は fd を一つだけ所有する。認証失敗と timeout はこの値を返さず、TcpClient の破棄で閉じる。
 pub struct PgConn {
   stream: Option<TcpClient>,
@@ -860,18 +860,34 @@ pub fn config(host: String, port: Int, user: String, database: String, password:
   ensures none
   effects none
 {
-  if port < 1 || port > 65535 { return Err(PgError.Protocol); }
+  if port < 1 || port > 65535 {
+    return Err(PgError.Protocol);
+  }
   let u = user.as_bytes();
   let d = database.as_bytes();
-  if u.byte_len() == 0 || d.byte_len() == 0 || u.byte_len() > 1024 || d.byte_len() > 1024 { return Err(PgError.UnsupportedCredential); }
+  if u.byte_len() == 0 || d.byte_len() == 0 || u.byte_len() > 1024 || d.byte_len() > 1024 {
+    return Err(PgError.UnsupportedCredential);
+  }
   let mut i = 0;
-  while i < u.byte_len() { if u.get(i).unwrap_or(0) == 0 { return Err(PgError.UnsupportedCredential); } i = i + 1; }
+  while i < u.byte_len() {
+    if u.get(i).unwrap_or(0) == 0 {
+      return Err(PgError.UnsupportedCredential);
+    }
+    i = i + 1;
+  }
   i = 0;
-  while i < d.byte_len() { if d.get(i).unwrap_or(0) == 0 { return Err(PgError.UnsupportedCredential); } i = i + 1; }
+  while i < d.byte_len() {
+    if d.get(i).unwrap_or(0) == 0 {
+      return Err(PgError.UnsupportedCredential);
+    }
+    i = i + 1;
+  }
   let pw = password.expose();
   let valid = credential(&pw);
   let wipe = Secret.from_bytes(pw);
-  if !valid { return Err(PgError.UnsupportedCredential); }
+  if !valid {
+    return Err(PgError.UnsupportedCredential);
+  }
   return Ok(PgConfig { host: host, port: port, user: user, database: database, password: password });
 }
 
@@ -891,7 +907,9 @@ impl PgConnectLimits {
     ensures none
     effects none
   {
-    if ms < 1 || ms > 10000 { return Err(PgError.LimitExceeded); }
+    if ms < 1 || ms > 10000 {
+      return Err(PgError.LimitExceeded);
+    }
     return Ok(PgConnectLimits { timeout_ms: ms });
   }
 }
@@ -900,12 +918,12 @@ pub fn connect(config: PgConfig, limits: &PgConnectLimits) -> Result<PgConn, PgE
   intent "SCRAMとStartupを期限内に完了しidle接続を返す"
   requires none
   ensures none
-  effects net.client, random, clock, task.spawn, task.suspend
+  effects clock, net.client, random, task.spawn, task.suspend
 {
-  match task.timeout(limits.timeout_ms, || connect_inner(&config)) {
-    Some(r) => { return r; }
-    None => { return Err(PgError.Timeout); }
-  }
+  return match task.timeout(limits.timeout_ms, || connect_inner(&config)) {
+    Some(r) => r,
+    None => Err(PgError.Timeout),
+  };
 }
 
 fn startup(user: &String, database: &String) -> Bytes
@@ -916,10 +934,16 @@ fn startup(user: &String, database: &String) -> Bytes
 {
   let mut body = Bytes.new();
   body.push_u32_be(196608);
-  body.extend(&"user\u{0}".as_bytes()); body.extend(&user.as_bytes()); body.push(0);
-  body.extend(&"database\u{0}".as_bytes()); body.extend(&database.as_bytes()); body.push(0);
+  body.extend(&"user\u{0}".as_bytes());
+  body.extend(&user.as_bytes());
+  body.push(0);
+  body.extend(&"database\u{0}".as_bytes());
+  body.extend(&database.as_bytes());
+  body.push(0);
   body.extend(&"client_encoding\u{0}UTF8\u{0}options\u{0}-c bytea_output=hex\u{0}\u{0}".as_bytes());
-  let mut out = Bytes.new(); out.push_u32_be(body.byte_len() + 4); out.extend(&body);
+  let mut out = Bytes.new();
+  out.push_u32_be(body.byte_len() + 4);
+  out.extend(&body);
   return out;
 }
 
@@ -947,13 +971,20 @@ fn receive(stream: &mut TcpClient, budget: &mut PgBudget) -> Result<PgFrame, PgE
   while true {
     match stream.read(1) {
       Ok(data) => {
-        if data.byte_len() == 0 { return Err(PgError.Connection); }
+        if data.byte_len() == 0 {
+          return Err(PgError.Connection);
+        }
         match d.feed(&data)? {
-          PgProgress.Done(f, n) => { budget.accept(&f)?; return Ok(f); }
+          PgProgress.Done(f, n) => {
+            budget.accept(&f)?;
+            return Ok(f);
+          }
           PgProgress.NeedMore(n) => {}
         }
       }
-      Err(e) => { return Err(PgError.Connection); }
+      Err(e) => {
+        return Err(PgError.Connection);
+      }
     }
   }
   return Err(PgError.Protocol);
@@ -965,7 +996,10 @@ fn send(stream: &mut TcpClient, data: &Bytes) -> Result<Bool, PgError>
   ensures none
   effects net.client, task.suspend
 {
-  match stream.write_all(&data) { Ok(v) => { return Ok(true); } Err(e) => { return Err(PgError.Connection); } }
+  return match stream.write_all(&data) {
+    Ok(v) => Ok(true),
+    Err(e) => Err(PgError.Connection),
+  };
 }
 
 fn auth(f: &PgFrame, code: Int) -> Result<Bytes, PgError>
@@ -974,9 +1008,15 @@ fn auth(f: &PgFrame, code: Int) -> Result<Bytes, PgError>
   ensures none
   effects none
 {
-  if f.tag != 82 || f.body.byte_len() < 4 { return Err(PgError.Authentication); }
-  if f.body.read_u32_be(0).unwrap_or(0 - 1) != code { return Err(PgError.Authentication); }
-  if f.body.byte_len() > 16388 { return Err(PgError.LimitExceeded); }
+  if f.tag != 82 || f.body.byte_len() < 4 {
+    return Err(PgError.Authentication);
+  }
+  if f.body.read_u32_be(0).unwrap_or(0 - 1) != code {
+    return Err(PgError.Authentication);
+  }
+  if f.body.byte_len() > 16388 {
+    return Err(PgError.LimitExceeded);
+  }
   return Ok(part(&f.body, 4, f.body.byte_len()));
 }
 
@@ -991,10 +1031,17 @@ fn sasl(mechanisms: &Bytes) -> Result<Bool, PgError>
   while r.pos < r.data.byte_len() {
     let name = cstring(&mut r)?;
     if name == "" {
-      if r.pos != r.data.byte_len() || !found { return Err(PgError.Authentication); }
+      if r.pos != r.data.byte_len() || !found {
+        return Err(PgError.Authentication);
+      }
       return Ok(true);
     }
-    if name == "SCRAM-SHA-256" { if found { return Err(PgError.Authentication); } found = true; }
+    if name == "SCRAM-SHA-256" {
+      if found {
+        return Err(PgError.Authentication);
+      }
+      found = true;
+    }
   }
   return Err(PgError.Authentication);
 }
@@ -1005,41 +1052,75 @@ fn connect_inner(c: &PgConfig) -> Result<PgConn, PgError>
   ensures none
   effects net.client, random, task.suspend
 {
-  let nonce = match random.bytes(24) { Some(b) => Ok(b), None => Err(PgError.Connection), }?;
-  let initial = match first(&nonce) { Ok(b) => Ok(b), Err(e) => Err(scram_error(e)), }?;
-  let mut stream = match net.connect(&c.host, c.port) { Ok(s) => Ok(s), Err(e) => Err(PgError.Connection), }?;
+  let nonce = match random.bytes(24) {
+    Some(b) => Ok(b),
+    None => Err(PgError.Connection),
+  }?;
+  let initial = match first(&nonce) {
+    Ok(b) => Ok(b),
+    Err(e) => Err(scram_error(e)),
+  }?;
+  let mut stream = match net.connect(&c.host, c.port) {
+    Ok(s) => Ok(s),
+    Err(e) => Err(PgError.Connection),
+  }?;
   send(&mut stream, &startup(&c.user, &c.database))?;
   let mut b = budget(4194304, 0)?;
   let methods = auth(&receive(&mut stream, &mut b)?, 10)?;
   sasl(&methods)?;
-  let mut body = "SCRAM-SHA-256\u{0}".as_bytes(); body.push_u32_be(initial.byte_len()); body.extend(&initial);
+  let mut body = "SCRAM-SHA-256\u{0}".as_bytes();
+  body.push_u32_be(initial.byte_len());
+  body.extend(&initial);
   send(&mut stream, &frame(112, body, 1048576)?)?;
   let challenge = auth(&receive(&mut stream, &mut b)?, 11)?;
-  let reply = match respond(&c.password, &nonce, &challenge) { Ok(r) => Ok(r), Err(e) => Err(scram_error(e)), }?;
+  let reply = match respond(&c.password, &nonce, &challenge) {
+    Ok(r) => Ok(r),
+    Err(e) => Err(scram_error(e)),
+  }?;
   send(&mut stream, &frame(112, reply.message, 1048576)?)?;
   let final = auth(&receive(&mut stream, &mut b)?, 12)?;
   match verify(&reply.signature, &final) {
     Ok(true) => {}
-    Ok(false) => { return Err(PgError.Authentication); }
-    Err(e) => { return Err(scram_error(e)); }
+    Ok(false) => {
+      return Err(PgError.Authentication);
+    }
+    Err(e) => {
+      return Err(scram_error(e));
+    }
   }
   let ok = auth(&receive(&mut stream, &mut b)?, 0)?;
-  if ok.byte_len() != 0 { return Err(PgError.Authentication); }
+  if ok.byte_len() != 0 {
+    return Err(PgError.Authentication);
+  }
   let mut encoding = false;
   let mut key = false;
   while true {
     let f = receive(&mut stream, &mut b)?;
     match backend(&f, &List.new())? {
       PgBackend.ParameterStatus(k, v) => {
-        if k == "client_encoding" { if v != "UTF8" { return Err(PgError.Protocol); } encoding = true; }
+        if k == "client_encoding" {
+          if v != "UTF8" {
+            return Err(PgError.Protocol);
+          }
+          encoding = true;
+        }
       }
-      PgBackend.BackendKeyData => { if key { return Err(PgError.Protocol); } key = true; }
+      PgBackend.BackendKeyData => {
+        if key {
+          return Err(PgError.Protocol);
+        }
+        key = true;
+      }
       PgBackend.NoticeResponse => {}
       PgBackend.ReadyForQuery(status) => {
-        if status != 73 || !encoding { return Err(PgError.Protocol); }
+        if status != 73 || !encoding {
+          return Err(PgError.Protocol);
+        }
         return Ok(PgConn { stream: Some(stream), ready_status: 73 });
       }
-      _ => { return Err(PgError.Protocol); }
+      _ => {
+        return Err(PgError.Protocol);
+      }
     }
   }
   return Err(PgError.Protocol);
@@ -1077,7 +1158,9 @@ impl PgQueryLimits {
     ensures none
     effects none
   {
-    if ms < 1 || ms > 30000 { return Err(PgError.LimitExceeded); }
+    if ms < 1 || ms > 30000 {
+      return Err(PgError.LimitExceeded);
+    }
     return Ok(PgQueryLimits { timeout_ms: ms, max_wire: self.max_wire, max_rows: self.max_rows });
   }
 
@@ -1087,7 +1170,9 @@ impl PgQueryLimits {
     ensures none
     effects none
   {
-    if wire < 1 || wire > 4194304 || rows < 0 || rows > 10000 { return Err(PgError.LimitExceeded); }
+    if wire < 1 || wire > 4194304 || rows < 0 || rows > 10000 {
+      return Err(PgError.LimitExceeded);
+    }
     return Ok(PgQueryLimits { timeout_ms: self.timeout_ms, max_wire: wire, max_rows: rows });
   }
 }
@@ -1098,42 +1183,54 @@ impl PgResult {
     requires none
     ensures none
     effects none
-  { return self.result_cols.len(); }
+  {
+    return self.result_cols.len();
+  }
 
   pub fn rows(self: &PgResult) -> Int
     intent "行数を返す"
     requires none
     ensures none
     effects none
-  { return self.result_rows.len(); }
+  {
+    return self.result_rows.len();
+  }
 
   pub fn column(self: &PgResult, index: Int) -> Option<&PgColumn>
     intent "列情報を借用して返す"
     requires none
     ensures none
     effects none
-  { return self.result_cols.get(index); }
+  {
+    return self.result_cols.get(index);
+  }
 
   pub fn row(self: &PgResult, index: Int) -> Option<&List<Option<PgValue>>>
     intent "行を借用して返す"
     requires none
     ensures none
     effects none
-  { return self.result_rows.get(index); }
+  {
+    return self.result_rows.get(index);
+  }
 
   pub fn command(self: &PgResult) -> String
     intent "完了タグを返す"
     requires none
     ensures none
     effects none
-  { return self.command_tag.clone(); }
+  {
+    return self.command_tag.clone();
+  }
 
   pub fn status(self: &PgResult) -> Int
     intent "同期時のトランザクション状態を返す"
     requires none
     ensures none
     effects none
-  { return self.ready_status; }
+  {
+    return self.ready_status;
+  }
 }
 
 impl PgConn {
@@ -1142,19 +1239,25 @@ impl PgConn {
     requires none
     ensures none
     effects none
-  { return self.stream.is_none(); }
+  {
+    return self.stream.is_none();
+  }
 
   pub fn query(self: &mut PgConn, sql: &String, params: &List<PgParam>, limits: &PgQueryLimits) -> Result<PgResult, PgError>
     intent "単一文を期限内に実行し同期できた接続だけを保持する"
     requires none
     ensures none
-    effects net.client, clock, task.spawn, task.suspend
+    effects clock, net.client, task.spawn, task.suspend
   {
     let mut pending = self.stream.take();
     self.ready_status = 0;
-    if pending.is_none() { return Err(PgError.Connection); }
+    if pending.is_none() {
+      return Err(PgError.Connection);
+    }
     match task.timeout(limits.timeout_ms, || query_pending(&mut pending, &sql, &params, &limits)) {
-      None => { return Err(PgError.Timeout); }
+      None => {
+        return Err(PgError.Timeout);
+      }
       Some(done) => {
         let (saved, status, answer) = done;
         self.stream = saved;
@@ -1171,10 +1274,10 @@ fn query_pending(pending: &mut Option<TcpClient>, sql: &String, params: &List<Pg
   ensures none
   effects net.client, task.suspend
 {
-  match pending.take() {
-    Some(stream) => { return query_owned(stream, &sql, &params, &limits); }
-    None => { return (None, 0, Err(PgError.Connection)); }
-  }
+  return match pending.take() {
+    Some(stream) => query_owned(stream, &sql, &params, &limits),
+    None => (None, 0, Err(PgError.Connection)),
+  };
 }
 
 fn query_owned(owned_stream: TcpClient, sql: &String, params: &List<PgParam>, limits: &PgQueryLimits) -> (Option<TcpClient>, Int, Result<PgResult, PgError>)
@@ -1186,16 +1289,27 @@ fn query_owned(owned_stream: TcpClient, sql: &String, params: &List<PgParam>, li
   let mut stream = owned_stream;
   // 全入力の検査・符号化を送信より前、同じ期限内で行う。
   match query_request(&sql, &params) {
-    Err(e) => { return (Some(stream), 0, Err(e)); }
+    Err(e) => {
+      return (Some(stream), 0, Err(e));
+    }
     Ok(request) => {
       match send(&mut stream, &request) {
-        Err(e) => { return (None, 0, Err(PgError.OutcomeUnknown)); }
+        Err(e) => {
+          return (None, 0, Err(PgError.OutcomeUnknown));
+        }
         Ok(v) => {}
       }
       match query_receive(&mut stream, &limits) {
-        Ok(done) => { let (status, answer) = done; return (Some(stream), status, answer); }
-        Err(PgError.Connection) => { return (None, 0, Err(PgError.OutcomeUnknown)); }
-        Err(e) => { return (None, 0, Err(e)); }
+        Ok(done) => {
+          let (status, answer) = done;
+          return (Some(stream), status, answer);
+        }
+        Err(PgError.Connection) => {
+          return (None, 0, Err(PgError.OutcomeUnknown));
+        }
+        Err(e) => {
+          return (None, 0, Err(e));
+        }
       }
     }
   }
@@ -1233,51 +1347,77 @@ fn query_receive(stream: &mut TcpClient, limits: &PgQueryLimits) -> Result<(Int,
     match backend(&f, &columns)? {
       PgBackend.NoticeResponse => {}
       PgBackend.ParameterStatus(k, v) => {
-        if (k == "client_encoding" && v != "UTF8") || (k == "bytea_output" && v != "hex") { return Err(PgError.Protocol); }
+        if (k == "client_encoding" && v != "UTF8") || (k == "bytea_output" && v != "hex") {
+          return Err(PgError.Protocol);
+        }
       }
       PgBackend.ErrorResponse(state) => {
-        if phase >= 4 || error != "" { return Err(PgError.Protocol); }
+        if phase >= 4 || error != "" {
+          return Err(PgError.Protocol);
+        }
         error = state;
         phase = 5;
       }
       PgBackend.ReadyForQuery(status) => {
-        if phase == 5 { return Ok((status, Err(PgError.SqlState(error)))); }
-        if phase != 4 { return Err(PgError.Protocol); }
+        if phase == 5 {
+          return Ok((status, Err(PgError.SqlState(error))));
+        }
+        if phase != 4 {
+          return Err(PgError.Protocol);
+        }
         return Ok((status, Ok(PgResult { result_cols: columns, result_rows: rows, command_tag: command, ready_status: status })));
       }
       PgBackend.ParseComplete => {
-        if phase != 0 { return Err(PgError.Protocol); }
+        if phase != 0 {
+          return Err(PgError.Protocol);
+        }
         phase = 1;
       }
       PgBackend.BindComplete => {
-        if phase != 1 { return Err(PgError.Protocol); }
+        if phase != 1 {
+          return Err(PgError.Protocol);
+        }
         phase = 2;
       }
       PgBackend.RowDescription(cs) => {
-        if phase != 2 { return Err(PgError.Protocol); }
+        if phase != 2 {
+          return Err(PgError.Protocol);
+        }
         columns = cs;
         phase = 3;
       }
       PgBackend.NoData => {
-        if phase != 2 { return Err(PgError.Protocol); }
+        if phase != 2 {
+          return Err(PgError.Protocol);
+        }
         phase = 3;
       }
       PgBackend.DataRow(row) => {
-        if phase != 3 || columns.len() == 0 { return Err(PgError.Protocol); }
-        if row.len() > limits.max_wire / 4 - cells { return Err(PgError.LimitExceeded); }
+        if phase != 3 || columns.len() == 0 {
+          return Err(PgError.Protocol);
+        }
+        if row.len() > limits.max_wire / 4 - cells {
+          return Err(PgError.LimitExceeded);
+        }
         cells = cells + row.len();
         rows.push(row);
       }
       PgBackend.CommandComplete(tag) => {
-        if phase != 3 { return Err(PgError.Protocol); }
+        if phase != 3 {
+          return Err(PgError.Protocol);
+        }
         command = tag;
         phase = 4;
       }
       PgBackend.EmptyQueryResponse => {
-        if phase != 3 || columns.len() != 0 { return Err(PgError.Protocol); }
+        if phase != 3 || columns.len() != 0 {
+          return Err(PgError.Protocol);
+        }
         phase = 4;
       }
-      _ => { return Err(PgError.Protocol); }
+      _ => {
+        return Err(PgError.Protocol);
+      }
     }
   }
   return Err(PgError.Protocol);
@@ -1350,7 +1490,9 @@ impl PgPoolLimits {
     ensures none
     effects none
   {
-    if connections < 1 || connections > 16 || waiters < 1 || waiters > 64 { return Err(PgError.LimitExceeded); }
+    if connections < 1 || connections > 16 || waiters < 1 || waiters > 64 {
+      return Err(PgError.LimitExceeded);
+    }
     return Ok(PgPoolLimits { connections: connections, waiters: waiters, connect_ms: self.connect_ms, query_ms: self.query_ms, cleanup_ms: self.cleanup_ms, acquire_ms: self.acquire_ms });
   }
 
@@ -1360,7 +1502,9 @@ impl PgPoolLimits {
     ensures none
     effects none
   {
-    if connect_ms < 1 || connect_ms > 10000 || query_ms < 1 || query_ms > 30000 || cleanup_ms < 1 || cleanup_ms > 5000 || acquire_ms < 1 || acquire_ms > 30000 { return Err(PgError.LimitExceeded); }
+    if connect_ms < 1 || connect_ms > 10000 || query_ms < 1 || query_ms > 30000 || cleanup_ms < 1 || cleanup_ms > 5000 || acquire_ms < 1 || acquire_ms > 30000 {
+      return Err(PgError.LimitExceeded);
+    }
     return Ok(PgPoolLimits { connections: self.connections, waiters: self.waiters, connect_ms: connect_ms, query_ms: query_ms, cleanup_ms: cleanup_ms, acquire_ms: acquire_ms });
   }
 
@@ -1369,7 +1513,9 @@ impl PgPoolLimits {
     requires none
     ensures none
     effects none
-  { return self.connections * 4194304; }
+  {
+    return self.connections * 4194304;
+  }
 }
 
 pub fn pool(config: PgConfig, limits: &PgPoolLimits) -> Result<PgPool, PgError>
@@ -1378,26 +1524,15 @@ pub fn pool(config: PgConfig, limits: &PgPoolLimits) -> Result<PgPool, PgError>
   ensures none
   effects none
 {
-  let connections = match Capacity.new(limits.connections) { Some(c) => Ok(c), None => Err(PgError.LimitExceeded), }?;
-  let waiters = match Capacity.new(limits.waiters) { Some(c) => Ok(c), None => Err(PgError.LimitExceeded), }?;
-  let idle = PgIdle {
-    slot0: None,
-    slot1: None,
-    slot2: None,
-    slot3: None,
-    slot4: None,
-    slot5: None,
-    slot6: None,
-    slot7: None,
-    slot8: None,
-    slot9: None,
-    slot10: None,
-    slot11: None,
-    slot12: None,
-    slot13: None,
-    slot14: None,
-    slot15: None,
-  };
+  let connections = match Capacity.new(limits.connections) {
+    Some(c) => Ok(c),
+    None => Err(PgError.LimitExceeded),
+  }?;
+  let waiters = match Capacity.new(limits.waiters) {
+    Some(c) => Ok(c),
+    None => Err(PgError.LimitExceeded),
+  }?;
+  let idle = PgIdle { slot0: None, slot1: None, slot2: None, slot3: None, slot4: None, slot5: None, slot6: None, slot7: None, slot8: None, slot9: None, slot10: None, slot11: None, slot12: None, slot13: None, slot14: None, slot15: None };
   return Ok(PgPool { config: Lock.new(config), idle: SyncShared.new(Lock.new(idle)), connections: connections, waiters: waiters, connect_ms: limits.connect_ms, query_ms: limits.query_ms, cleanup_ms: limits.cleanup_ms, acquire_ms: limits.acquire_ms });
 }
 
@@ -1415,13 +1550,13 @@ impl PgPool {
     intent "期限内に排他所有する接続を一つだけ借り出す"
     requires none
     ensures none
-    effects net.client, random, clock, task.spawn, task.share, task.suspend
+    effects clock, net.client, random, task
   {
     let pool = self.clone();
-    match task.timeout(pool.acquire_ms, || acquire_inner(&pool)) {
-      None => { return Err(PgError.Timeout); }
-      Some(answer) => { return answer; }
-    }
+    return match task.timeout(pool.acquire_ms, || acquire_inner(&pool)) {
+      None => Err(PgError.Timeout),
+      Some(answer) => answer,
+    };
   }
 }
 
@@ -1431,22 +1566,54 @@ fn idle_take(idle: &mut PgIdle) -> Option<PgPooled>
   ensures none
   effects none
 {
-  if idle.slot0.is_some() { return idle.slot0.take(); }
-  if idle.slot1.is_some() { return idle.slot1.take(); }
-  if idle.slot2.is_some() { return idle.slot2.take(); }
-  if idle.slot3.is_some() { return idle.slot3.take(); }
-  if idle.slot4.is_some() { return idle.slot4.take(); }
-  if idle.slot5.is_some() { return idle.slot5.take(); }
-  if idle.slot6.is_some() { return idle.slot6.take(); }
-  if idle.slot7.is_some() { return idle.slot7.take(); }
-  if idle.slot8.is_some() { return idle.slot8.take(); }
-  if idle.slot9.is_some() { return idle.slot9.take(); }
-  if idle.slot10.is_some() { return idle.slot10.take(); }
-  if idle.slot11.is_some() { return idle.slot11.take(); }
-  if idle.slot12.is_some() { return idle.slot12.take(); }
-  if idle.slot13.is_some() { return idle.slot13.take(); }
-  if idle.slot14.is_some() { return idle.slot14.take(); }
-  if idle.slot15.is_some() { return idle.slot15.take(); }
+  if idle.slot0.is_some() {
+    return idle.slot0.take();
+  }
+  if idle.slot1.is_some() {
+    return idle.slot1.take();
+  }
+  if idle.slot2.is_some() {
+    return idle.slot2.take();
+  }
+  if idle.slot3.is_some() {
+    return idle.slot3.take();
+  }
+  if idle.slot4.is_some() {
+    return idle.slot4.take();
+  }
+  if idle.slot5.is_some() {
+    return idle.slot5.take();
+  }
+  if idle.slot6.is_some() {
+    return idle.slot6.take();
+  }
+  if idle.slot7.is_some() {
+    return idle.slot7.take();
+  }
+  if idle.slot8.is_some() {
+    return idle.slot8.take();
+  }
+  if idle.slot9.is_some() {
+    return idle.slot9.take();
+  }
+  if idle.slot10.is_some() {
+    return idle.slot10.take();
+  }
+  if idle.slot11.is_some() {
+    return idle.slot11.take();
+  }
+  if idle.slot12.is_some() {
+    return idle.slot12.take();
+  }
+  if idle.slot13.is_some() {
+    return idle.slot13.take();
+  }
+  if idle.slot14.is_some() {
+    return idle.slot14.take();
+  }
+  if idle.slot15.is_some() {
+    return idle.slot15.take();
+  }
   return None;
 }
 
@@ -1456,22 +1623,70 @@ fn idle_put(idle: &mut PgIdle, held: PgPooled) -> Bool
   ensures none
   effects none
 {
-  if idle.slot0.is_none() { idle.slot0 = Some(held); return true; }
-  if idle.slot1.is_none() { idle.slot1 = Some(held); return true; }
-  if idle.slot2.is_none() { idle.slot2 = Some(held); return true; }
-  if idle.slot3.is_none() { idle.slot3 = Some(held); return true; }
-  if idle.slot4.is_none() { idle.slot4 = Some(held); return true; }
-  if idle.slot5.is_none() { idle.slot5 = Some(held); return true; }
-  if idle.slot6.is_none() { idle.slot6 = Some(held); return true; }
-  if idle.slot7.is_none() { idle.slot7 = Some(held); return true; }
-  if idle.slot8.is_none() { idle.slot8 = Some(held); return true; }
-  if idle.slot9.is_none() { idle.slot9 = Some(held); return true; }
-  if idle.slot10.is_none() { idle.slot10 = Some(held); return true; }
-  if idle.slot11.is_none() { idle.slot11 = Some(held); return true; }
-  if idle.slot12.is_none() { idle.slot12 = Some(held); return true; }
-  if idle.slot13.is_none() { idle.slot13 = Some(held); return true; }
-  if idle.slot14.is_none() { idle.slot14 = Some(held); return true; }
-  if idle.slot15.is_none() { idle.slot15 = Some(held); return true; }
+  if idle.slot0.is_none() {
+    idle.slot0 = Some(held);
+    return true;
+  }
+  if idle.slot1.is_none() {
+    idle.slot1 = Some(held);
+    return true;
+  }
+  if idle.slot2.is_none() {
+    idle.slot2 = Some(held);
+    return true;
+  }
+  if idle.slot3.is_none() {
+    idle.slot3 = Some(held);
+    return true;
+  }
+  if idle.slot4.is_none() {
+    idle.slot4 = Some(held);
+    return true;
+  }
+  if idle.slot5.is_none() {
+    idle.slot5 = Some(held);
+    return true;
+  }
+  if idle.slot6.is_none() {
+    idle.slot6 = Some(held);
+    return true;
+  }
+  if idle.slot7.is_none() {
+    idle.slot7 = Some(held);
+    return true;
+  }
+  if idle.slot8.is_none() {
+    idle.slot8 = Some(held);
+    return true;
+  }
+  if idle.slot9.is_none() {
+    idle.slot9 = Some(held);
+    return true;
+  }
+  if idle.slot10.is_none() {
+    idle.slot10 = Some(held);
+    return true;
+  }
+  if idle.slot11.is_none() {
+    idle.slot11 = Some(held);
+    return true;
+  }
+  if idle.slot12.is_none() {
+    idle.slot12 = Some(held);
+    return true;
+  }
+  if idle.slot13.is_none() {
+    idle.slot13 = Some(held);
+    return true;
+  }
+  if idle.slot14.is_none() {
+    idle.slot14 = Some(held);
+    return true;
+  }
+  if idle.slot15.is_none() {
+    idle.slot15 = Some(held);
+    return true;
+  }
   return false;
 }
 
@@ -1482,7 +1697,9 @@ fn pool_config(pool: &PgPool) -> Result<PgConfig, PgError>
   effects task.share, task.suspend
 {
   match pool.config.acquire() {
-    Err(e) => { return Err(PgError.LockBroken); }
+    Err(e) => {
+      return Err(PgError.LockBroken);
+    }
     Ok(g) => {
       let c = g.get();
       return Ok(PgConfig { host: c.host.clone(), port: c.port, user: c.user.clone(), database: c.database.clone(), password: Secret.from_bytes(c.password.expose()) });
@@ -1498,8 +1715,13 @@ fn take_idle(pool: &PgPool) -> Result<Option<PgPooled>, PgError>
 {
   let idle_lock = pool.idle.borrow();
   match idle_lock.acquire() {
-    Err(e) => { return Err(PgError.LockBroken); }
-    Ok(g0) => { let mut g = g0; return Ok(idle_take(g.get_mut())); }
+    Err(e) => {
+      return Err(PgError.LockBroken);
+    }
+    Ok(g0) => {
+      let mut g = g0;
+      return Ok(idle_take(g.get_mut()));
+    }
   }
 }
 
@@ -1507,18 +1729,22 @@ fn acquire_inner(pool: &PgPool) -> Result<PgLease, PgError>
   intent "idleと接続枠を検査し満杯の間だけ上限付き待機枠を所有する"
   requires none
   ensures none
-  effects net.client, random, clock, task.spawn, task.share, task.suspend
+  effects clock, net.client, random, task
 {
   let mut waiting = None;
   while true {
     let reused = take_idle(&pool)?;
     match reused {
-      Some(held) => { return Ok(PgLease { held: Some(held), pool: pool.clone() }); }
+      Some(held) => {
+        return Ok(PgLease { held: Some(held), pool: pool.clone() });
+      }
       None => {}
     }
     match pool.connections.try_acquire() {
       Some(permit) => {
-        if waiting.is_some() { let returned_waiter = waiting.take(); }
+        if waiting.is_some() {
+          let returned_waiter = waiting.take();
+        }
         let cfg = pool_config(&pool)?;
         let limits = PgConnectLimits { timeout_ms: pool.connect_ms };
         let conn = connect(cfg, &limits)?;
@@ -1528,8 +1754,12 @@ fn acquire_inner(pool: &PgPool) -> Result<PgLease, PgError>
     }
     if waiting.is_none() {
       match pool.waiters.try_acquire() {
-        Some(permit) => { waiting = Some(permit); }
-        None => { return Err(PgError.LimitExceeded); }
+        Some(permit) => {
+          waiting = Some(permit);
+        }
+        None => {
+          return Err(PgError.LimitExceeded);
+        }
       }
     }
     task.yield();
@@ -1542,13 +1772,17 @@ impl PgLease {
     intent "leaseの接続を操作の子へ移し取消では接続と容量を一緒に捨てる"
     requires none
     ensures none
-    effects net.client, clock, task.spawn, task.suspend
+    effects clock, net.client, task.spawn, task.suspend
   {
     let mut pending = self.held.take();
     let mut ms = self.pool.query_ms;
-    if limits.timeout_ms < ms { ms = limits.timeout_ms; }
+    if limits.timeout_ms < ms {
+      ms = limits.timeout_ms;
+    }
     match task.timeout(ms, || lease_query(&mut pending, &sql, &params, &limits)) {
-      None => { return Err(PgError.Timeout); }
+      None => {
+        return Err(PgError.Timeout);
+      }
       Some(done) => {
         let (held, answer) = done;
         self.held = held;
@@ -1561,14 +1795,14 @@ impl PgLease {
     intent "正常な明示返却だけを期限付き清掃しidleへ戻す"
     requires none
     ensures none
-    effects net.client, clock, task.spawn, task.share, task.suspend
+    effects clock, net.client, task
   {
     let pool = self.pool.clone();
     let mut pending = self.held;
-    match task.timeout(pool.cleanup_ms, || release_pending(&pool, &mut pending)) {
-      None => { return Err(PgError.Timeout); }
-      Some(answer) => { return answer; }
-    }
+    return match task.timeout(pool.cleanup_ms, || release_pending(&pool, &mut pending)) {
+      None => Err(PgError.Timeout),
+      Some(answer) => answer,
+    };
   }
 }
 
@@ -1576,14 +1810,18 @@ fn lease_query(pending: &mut Option<PgPooled>, sql: &String, params: &List<PgPar
   intent "子が接続と枠を所有し閉鎖された接続をleaseへ残さない"
   requires none
   ensures none
-  effects net.client, clock, task.spawn, task.suspend
+  effects clock, net.client, task.spawn, task.suspend
 {
   match pending.take() {
-    None => { return (None, Err(PgError.Connection)); }
+    None => {
+      return (None, Err(PgError.Connection));
+    }
     Some(owned) => {
       let mut held = owned;
       let answer = held.conn.query(&sql, &params, &limits);
-      if held.conn.is_closed() { return (None, answer); }
+      if held.conn.is_closed() {
+        return (None, answer);
+      }
       return (Some(held), answer);
     }
   }
@@ -1593,22 +1831,35 @@ fn release_pending(pool: &PgPool, pending: &mut Option<PgPooled>) -> Result<Bool
   intent "idle確認とDISCARD ALLとhex再設定がすべて成功した接続だけを返す"
   requires none
   ensures none
-  effects net.client, clock, task.spawn, task.share, task.suspend
+  effects clock, net.client, task
 {
   match pending.take() {
-    None => { return Ok(false); }
+    None => {
+      return Ok(false);
+    }
     Some(owned) => {
       let mut held = owned;
-      if held.conn.ready_status != 73 || held.conn.is_closed() { return Ok(false); }
+      if held.conn.ready_status != 73 || held.conn.is_closed() {
+        return Ok(false);
+      }
       let limits = PgQueryLimits { timeout_ms: pool.cleanup_ms, max_wire: 4194304, max_rows: 10000 };
       let discarded = held.conn.query(&"DISCARD ALL", &List.new(), &limits)?;
-      if discarded.status() != 73 || discarded.command() != "DISCARD ALL" { return Err(PgError.Protocol); }
+      if discarded.status() != 73 || discarded.command() != "DISCARD ALL" {
+        return Err(PgError.Protocol);
+      }
       let reset = held.conn.query(&"SET bytea_output = 'hex'", &List.new(), &limits)?;
-      if reset.status() != 73 || reset.command() != "SET" { return Err(PgError.Protocol); }
+      if reset.status() != 73 || reset.command() != "SET" {
+        return Err(PgError.Protocol);
+      }
       let idle_lock = pool.idle.borrow();
       match idle_lock.acquire() {
-        Err(e) => { return Err(PgError.LockBroken); }
-        Ok(g0) => { let mut g = g0; return Ok(idle_put(g.get_mut(), held)); }
+        Err(e) => {
+          return Err(PgError.LockBroken);
+        }
+        Ok(g0) => {
+          let mut g = g0;
+          return Ok(idle_put(g.get_mut(), held));
+        }
       }
     }
   }

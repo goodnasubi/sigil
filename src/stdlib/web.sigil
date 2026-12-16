@@ -452,14 +452,10 @@ pub fn load_static(router: Router) -> Result<Router, ServerError>
   ensures none
   effects fs
 {
-  match load_static_inner(router) {
-    Some(r) => {
-      return Ok(r);
-    }
-    None => {
-      return Err(ServerError.Static);
-    }
-  }
+  return match load_static_inner(router) {
+    Some(r) => Ok(r),
+    None => Err(ServerError.Static),
+  };
 }
 
 fn load_static_inner(router: Router) -> Option<Router>
@@ -569,14 +565,10 @@ pub fn serve(router: Router, port: Int) -> Result<Unit, ServerError>
           }
         }
       }
-      match load_static(ready) {
-        Err(e) => {
-          return Err(e);
-        }
-        Ok(loaded) => {
-          return run_server(loaded, &config, port);
-        }
-      }
+      return match load_static(ready) {
+        Err(e) => Err(e),
+        Ok(loaded) => run_server(loaded, &config, port),
+      };
     }
   }
 }
@@ -728,13 +720,12 @@ pub fn json_find(fields: &List<JsonField>, name: &String) -> Option<Int>
   return None;
 }
 
-pub fn unit() -> Unit
+pub fn unit()
   intent "Unit の値（組の空の形を書けないので、生成した復号が使う）"
   requires none
   ensures none
   effects none
-{
-}
+{}
 
 pub fn json_int_ok(value: Int) -> Bool
   intent "JSON の Int は絶対値が 2^53-1 以下（ADR 0041 決定 5）"
@@ -1531,7 +1522,7 @@ impl Router {
     return Some(0);
   }
 
-  pub fn register(self: &mut Router, method: String, path: String, handler: RouteHandler, public: Bool) -> Unit
+  pub fn register(self: &mut Router, method: String, path: String, handler: RouteHandler, public: Bool)
     intent "経路を所有したままその場で登録する。形の誤り・重なりはルーターを無効にし、serve が起動を拒否する"
     requires none
     ensures none
@@ -1551,8 +1542,7 @@ impl Router {
     }
   }
 
-
-  pub fn register_static(self: &mut Router, url_prefix: String, fs_path: String) -> Unit
+  pub fn register_static(self: &mut Router, url_prefix: String, fs_path: String)
     intent "静的配信のディレクトリを紐付ける。形の誤りはルーターを無効にし、serve が起動を拒否する"
     requires none
     ensures none
@@ -1815,8 +1805,12 @@ pub fn load_bearer_config() -> Result<BearerConfig, ConfigError>
   let audience_text = env.get(&"SIGIL_AUTH_AUDIENCE");
   let mut key = "";
   match key_text {
-    Some(text) => { key = text; }
-    None => { return Err(ConfigError { config_name: "SIGIL_AUTH_HMAC_KEY_HEX", config_kind: "missing" }); }
+    Some(text) => {
+      key = text;
+    }
+    None => {
+      return Err(ConfigError { config_name: "SIGIL_AUTH_HMAC_KEY_HEX", config_kind: "missing" });
+    }
   }
   let key_bytes = key.as_bytes();
   if key_bytes.byte_len() != 64 {
@@ -1840,8 +1834,12 @@ pub fn load_bearer_config() -> Result<BearerConfig, ConfigError>
   let secret = Secret.from_bytes(decoded);
   let mut audience = "";
   match audience_text {
-    Some(text) => { audience = text; }
-    None => { return Err(ConfigError { config_name: "SIGIL_AUTH_AUDIENCE", config_kind: "missing" }); }
+    Some(text) => {
+      audience = text;
+    }
+    None => {
+      return Err(ConfigError { config_name: "SIGIL_AUTH_AUDIENCE", config_kind: "missing" });
+    }
   }
   if !bearer_identifier(&audience.as_bytes(), 128) {
     return Err(ConfigError { config_name: "SIGIL_AUTH_AUDIENCE", config_kind: "invalid" });
@@ -1855,8 +1853,12 @@ fn bearer_hex(c: Int) -> Int
   ensures none
   effects none
 {
-  if c >= 48 && c <= 57 { return c - 48; }
-  if c >= 97 && c <= 102 { return c - 87; }
+  if c >= 48 && c <= 57 {
+    return c - 48;
+  }
+  if c >= 97 && c <= 102 {
+    return c - 87;
+  }
   return -1;
 }
 
@@ -1868,7 +1870,9 @@ impl BearerConfig {
     effects clock
   {
     match clock.unix_seconds() {
-      None => { return Err(ConfigError { config_name: "clock.unix_seconds", config_kind: "unavailable" }); }
+      None => {
+        return Err(ConfigError { config_name: "clock.unix_seconds", config_kind: "unavailable" });
+      }
       Some(_) => {}
     }
     let config = self;
@@ -1895,8 +1899,12 @@ fn bearer_rate_limited(rate: &BearerRate, now: Int) -> Option<Int>
 {
   // 壁時計が巻き戻ったとき（now < rate_start）もウィンドウの外として扱う。
   // 巻き戻しをウィンドウ内とみなすと、制限が巻き戻し分だけ長く続いてしまう。
-  if rate.rate_start < 0 || now < rate.rate_start || now >= rate.rate_start + 60 { return None; }
-  if rate.rate_count < 100 { return None; }
+  if rate.rate_start < 0 || now < rate.rate_start || now >= rate.rate_start + 60 {
+    return None;
+  }
+  if rate.rate_count < 100 {
+    return None;
+  }
   return Some(rate.rate_start + 60 - now);
 }
 
@@ -1922,10 +1930,10 @@ fn bearer_rate_gate(rate: &SyncShared<Lock<BearerRate>>, now: Int) -> Option<Int
   effects task.share, task.suspend
 {
   let lock = rate.borrow();
-  match lock.acquire() {
-    Err(_) => { return None; }
-    Ok(g) => { return bearer_rate_limited(g.get(), now); }
-  }
+  return match lock.acquire() {
+    Err(_) => None,
+    Ok(g) => bearer_rate_limited(g.get(), now),
+  };
 }
 
 fn bearer_rate_record(rate: &SyncShared<Lock<BearerRate>>, now: Int)
@@ -1953,14 +1961,20 @@ fn bearer_request(config: &BearerConfig, rate: &SyncShared<Lock<BearerRate>>, re
   // 不正ヘッダでも時計を一回だけ取得する。公開経路では呼ばれない。
   let now = clock.unix_seconds();
   match now {
-    None => { return Err(bearer_unauthorized()); }
+    None => {
+      return Err(bearer_unauthorized());
+    }
     Some(sec) => {
       match bearer_rate_gate(&rate, sec) {
-        Some(retry) => { return Err(bearer_too_many(retry)); }
+        Some(retry) => {
+          return Err(bearer_too_many(retry));
+        }
         None => {}
       }
       match bearer_attempt(&config, &req, sec) {
-        Ok(identity) => { return Ok(identity); }
+        Ok(identity) => {
+          return Ok(identity);
+        }
         Err(response) => {
           bearer_rate_record(&rate, sec);
           return Err(response);
@@ -1976,16 +1990,22 @@ fn bearer_attempt(config: &BearerConfig, req: &AppRequest, sec: Int) -> Result<A
   ensures none
   effects none
 {
-  if req.header_count(&"authorization") != 1 { return Err(bearer_unauthorized()); }
-  let value = req.header(&"authorization").unwrap_or(Bytes.new());
-  if value.byte_len() < 8 { return Err(bearer_unauthorized()); }
-  let prefix = value.slice(0, 7).unwrap_or(Bytes.new());
-  if !bearer_scheme(&prefix) { return Err(bearer_unauthorized()); }
-  let token = value.slice(7, value.byte_len()).unwrap_or(Bytes.new());
-  match verify_bearer(&config.bearer_key, &config.bearer_audience, &token, sec) {
-    Ok(identity) => { return Ok(identity); }
-    Err(_) => { return Err(bearer_unauthorized()); }
+  if req.header_count(&"authorization") != 1 {
+    return Err(bearer_unauthorized());
   }
+  let value = req.header(&"authorization").unwrap_or(Bytes.new());
+  if value.byte_len() < 8 {
+    return Err(bearer_unauthorized());
+  }
+  let prefix = value.slice(0, 7).unwrap_or(Bytes.new());
+  if !bearer_scheme(&prefix) {
+    return Err(bearer_unauthorized());
+  }
+  let token = value.slice(7, value.byte_len()).unwrap_or(Bytes.new());
+  return match verify_bearer(&config.bearer_key, &config.bearer_audience, &token, sec) {
+    Ok(identity) => Ok(identity),
+    Err(_) => Err(bearer_unauthorized()),
+  };
 }
 
 fn bearer_scheme(prefix: &Bytes) -> Bool
@@ -1995,12 +2015,18 @@ fn bearer_scheme(prefix: &Bytes) -> Bool
   effects none
 {
   let expected = "bearer ".as_bytes();
-  if prefix.byte_len() != 7 { return false; }
+  if prefix.byte_len() != 7 {
+    return false;
+  }
   let mut i = 0;
   while i < 7 {
     let mut c = prefix.get(i).unwrap_or(256);
-    if c >= 65 && c <= 90 { c = c + 32; }
-    if c != expected.get(i).unwrap_or(257) { return false; }
+    if c >= 65 && c <= 90 {
+      c = c + 32;
+    }
+    if c != expected.get(i).unwrap_or(257) {
+      return false;
+    }
     i = i + 1;
   }
   return true;
@@ -2035,29 +2061,48 @@ pub fn verify_bearer(key: &Secret, audience: &String, token: &Bytes, now: Int) -
   ensures none
   effects none
 {
-  if key.byte_len() != 32 || now < 0 || now > 253402300799 { return Err("unauthorized"); }
+  if key.byte_len() != 32 || now < 0 || now > 253402300799 {
+    return Err("unauthorized");
+  }
   let expected_aud = audience.as_bytes();
-  if !bearer_identifier(&expected_aud, 128) { return Err("unauthorized"); }
-  if token.byte_len() > 1024 || token.byte_len() < 9 { return Err("unauthorized"); }
+  if !bearer_identifier(&expected_aud, 128) {
+    return Err("unauthorized");
+  }
+  if token.byte_len() > 1024 || token.byte_len() < 9 {
+    return Err("unauthorized");
+  }
   let mut dots = 0;
   let mut split = 0;
   let mut i = 0;
   while i < token.byte_len() {
-    if token.get(i).unwrap_or(0) == 46 { dots = dots + 1; split = i; }
+    if token.get(i).unwrap_or(0) == 46 {
+      dots = dots + 1;
+      split = i;
+    }
     i = i + 1;
   }
-  if dots != 2 { return Err("unauthorized"); }
+  if dots != 2 {
+    return Err("unauthorized");
+  }
   let prefix = token.slice(0, 7).unwrap_or(Bytes.new());
-  if prefix != "sigil1.".as_bytes() || split <= 7 { return Err("unauthorized"); }
+  if prefix != "sigil1.".as_bytes() || split <= 7 {
+    return Err("unauthorized");
+  }
   let encoded = token.slice(7, split).unwrap_or(Bytes.new());
   let tag_text = token.slice(split + 1, token.byte_len()).unwrap_or(Bytes.new());
-  if tag_text.byte_len() != 43 { return Err("unauthorized"); }
+  if tag_text.byte_len() != 43 {
+    return Err("unauthorized");
+  }
   // ここでは復号と正規形・サイズの確認のみ。フィールドには触れない。
   let payload = bearer_base64url(&encoded, 404)?;
   let tag = bearer_base64url(&tag_text, 32)?;
-  if tag.byte_len() != 32 { return Err("unauthorized"); }
+  if tag.byte_len() != 32 {
+    return Err("unauthorized");
+  }
   let signed = token.slice(0, split).unwrap_or(Bytes.new());
-  if !ct_bearer_signature(&key, &signed, &tag) { return Err("unauthorized"); }
+  if !ct_bearer_signature(&key, &signed, &tag) {
+    return Err("unauthorized");
+  }
   // 署名後の意味解釈はこの一箇所だけ。HMAC は上の一回だけ。
   return bearer_claims(&payload, &expected_aud, now);
 }
@@ -2079,11 +2124,21 @@ fn bearer_digit(c: Int) -> Int
   ensures none
   effects none
 {
-  if c >= 65 && c <= 90 { return c - 65; }
-  if c >= 97 && c <= 122 { return c - 71; }
-  if c >= 48 && c <= 57 { return c + 4; }
-  if c == 45 { return 62; }
-  if c == 95 { return 63; }
+  if c >= 65 && c <= 90 {
+    return c - 65;
+  }
+  if c >= 97 && c <= 122 {
+    return c - 71;
+  }
+  if c >= 48 && c <= 57 {
+    return c + 4;
+  }
+  if c == 45 {
+    return 62;
+  }
+  if c == 95 {
+    return 63;
+  }
   return 0 - 1;
 }
 
@@ -2093,26 +2148,32 @@ fn bearer_base64url(data: &Bytes, max: Int) -> Result<Bytes, String>
   ensures none
   effects none
 {
-  if data.byte_len() == 0 || data.byte_len() % 4 == 1 || data.byte_len() > ((max * 4 + 2) / 3) { return Err("unauthorized"); }
+  if data.byte_len() == 0 || data.byte_len() % 4 == 1 || data.byte_len() > (max * 4 + 2) / 3 {
+    return Err("unauthorized");
+  }
   let mut out = Bytes.new();
   let mut acc = 0;
   let mut bits = 0;
   let mut i = 0;
   while i < data.byte_len() {
     let value = bearer_digit(data.get(i).unwrap_or(0));
-    if value < 0 { return Err("unauthorized"); }
-    acc = (acc << 6) | value;
+    if value < 0 {
+      return Err("unauthorized");
+    }
+    acc = acc << 6 | value;
     bits = bits + 6;
     if bits >= 8 {
       bits = bits - 8;
-      out.push((acc >> bits) & 255);
-      acc = acc & ((1 << bits) - 1);
+      out.push(acc >> bits & 255);
+      acc = acc & (1 << bits) - 1;
     }
     i = i + 1;
   }
   // 正規アルファベット、不可能長の排除、未使用ビットゼロは
   // 復号して再符号化した文字列との完全一致と同値。
-  if acc != 0 || out.byte_len() > max { return Err("unauthorized"); }
+  if acc != 0 || out.byte_len() > max {
+    return Err("unauthorized");
+  }
   return Ok(out);
 }
 
@@ -2122,11 +2183,15 @@ fn bearer_identifier(data: &Bytes, max: Int) -> Bool
   ensures none
   effects none
 {
-  if data.byte_len() == 0 || data.byte_len() > max { return false; }
+  if data.byte_len() == 0 || data.byte_len() > max {
+    return false;
+  }
   let mut i = 0;
   while i < data.byte_len() {
     let c = data.get(i).unwrap_or(0);
-    if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 46 || c == 95 || c == 58 || c == 45) { return false; }
+    if !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 46 || c == 95 || c == 58 || c == 45) {
+      return false;
+    }
     i = i + 1;
   }
   return true;
@@ -2143,7 +2208,9 @@ fn bearer_time(data: &Bytes, offset: Int) -> Result<Int, String>
   while i < 8 {
     let b = data.get(offset + i).unwrap_or(0);
     // 乗算・加算より先に 9999 年末の範囲を検査する。
-    if value > (253402300799 - b) / 256 { return Err("unauthorized"); }
+    if value > (253402300799 - b) / 256 {
+      return Err("unauthorized");
+    }
     value = value * 256 + b;
     i = i + 1;
   }
@@ -2156,19 +2223,33 @@ fn bearer_claims(data: &Bytes, audience: &Bytes, now: Int) -> Result<AuthIdentit
   ensures none
   effects none
 {
-  if data.byte_len() < 22 { return Err("unauthorized"); }
+  if data.byte_len() < 22 {
+    return Err("unauthorized");
+  }
   let iat = bearer_time(&data, 0)?;
   let exp = bearer_time(&data, 8)?;
-  if exp <= iat || iat > now || now >= exp { return Err("unauthorized"); }
-  if exp - iat > 3600 { return Err("unauthorized"); }
+  if exp <= iat || iat > now || now >= exp {
+    return Err("unauthorized");
+  }
+  if exp - iat > 3600 {
+    return Err("unauthorized");
+  }
   let aud_len = data.get(16).unwrap_or(0) * 256 + data.get(17).unwrap_or(0);
-  if aud_len < 1 || aud_len > 128 || 20 + aud_len > data.byte_len() { return Err("unauthorized"); }
+  if aud_len < 1 || aud_len > 128 || 20 + aud_len > data.byte_len() {
+    return Err("unauthorized");
+  }
   let aud = data.slice(18, 18 + aud_len).unwrap_or(Bytes.new());
-  if !bearer_identifier(&aud, 128) || aud != audience { return Err("unauthorized"); }
+  if !bearer_identifier(&aud, 128) || aud != audience {
+    return Err("unauthorized");
+  }
   let pos = 18 + aud_len;
   let sub_len = data.get(pos).unwrap_or(0) * 256 + data.get(pos + 1).unwrap_or(0);
-  if sub_len < 1 || sub_len > 256 || pos + 2 + sub_len != data.byte_len() { return Err("unauthorized"); }
+  if sub_len < 1 || sub_len > 256 || pos + 2 + sub_len != data.byte_len() {
+    return Err("unauthorized");
+  }
   let sub = data.slice(pos + 2, data.byte_len()).unwrap_or(Bytes.new());
-  if !bearer_identifier(&sub, 256) { return Err("unauthorized"); }
+  if !bearer_identifier(&sub, 256) {
+    return Err("unauthorized");
+  }
   return Ok(AuthIdentity.new(sub.to_string_utf8().unwrap_or("")));
 }

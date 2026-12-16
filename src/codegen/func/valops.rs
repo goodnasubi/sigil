@@ -25,6 +25,9 @@ const ROOT_SLOT: i64 = 1 << 60;
 // Capacity の共有実体と、一枠の所有権。型の隠れた表現だけに付ける印。
 const CAPACITY_STATE: i64 = 1 << 59;
 const CAPACITY_PERMIT: i64 = 1 << 58;
+/// `SyncShared`・`Atomic` の外側の塊（スレッド間で共有する持ち手。ADR 0007 決定 2）の印。
+/// 参照の数を別ワーカーからも増減するので、原子的に変える（#1155）。
+const SYNC_SHARED: i64 = 1 << 57;
 /// 解放した塊の参照の数の場所に書く印（`val.rs` の `FREED` と同じ）。
 const FREED: i64 = 0x5afe_dead_0000_0001;
 /// 二重解放の停止の報告（補足 G-4）。
@@ -120,6 +123,23 @@ impl<'a, 'p> Fx<'a, 'p> {
             .band_imm_s(flags, CAPACITY_STATE | CAPACITY_PERMIT)
     }
 
+    /// 参照の数を原子的に変える塊か（容量の部品と `SyncShared`・`Atomic`）。
+    fn atomic_rc_mark(&mut self, w: Value) -> Value {
+        let h = self.b.ins().iadd_imm_s(w, -16);
+        let flags = self.ld(h, 0);
+        self.b
+            .ins()
+            .band_imm_s(flags, CAPACITY_STATE | CAPACITY_PERMIT | SYNC_SHARED)
+    }
+
+    /// `SyncShared`・`Atomic` の外側の塊 `w` に印を立てる。以後の写しと破棄は参照の数を原子的に変える。
+    pub(super) fn mark_sync_shared(&mut self, w: Value) {
+        let h = self.b.ins().iadd_imm_s(w, -16);
+        let hw = self.ld(h, 0);
+        let s = self.b.ins().bor_imm_s(hw, SYNC_SHARED);
+        self.st(s, h, 0);
+    }
+
     pub(super) fn capacity_retain(&mut self, w: Value) {
         self.rc_inc(w);
     }
@@ -148,7 +168,7 @@ impl<'a, 'p> Fx<'a, 'p> {
 
     fn rc_change(&mut self, w: Value, delta: i64) -> Value {
         let r = self.b.ins().iadd_imm_s(w, -8);
-        let marked = self.capacity_mark(w);
+        let marked = self.atomic_rc_mark(w);
         self.branch(
             marked,
             |s| {
@@ -490,7 +510,7 @@ impl<'a, 'p> Fx<'a, 'p> {
         let hd = self.ld(h, 0);
         let n = self.b.ins().band_imm_s(
             hd,
-            !(SILENT | GUARD | ROOT_SLOT | CAPACITY_STATE | CAPACITY_PERMIT),
+            !(SILENT | GUARD | ROOT_SLOT | CAPACITY_STATE | CAPACITY_PERMIT | SYNC_SHARED),
         );
         let total = self.b.ins().iadd_imm_s(n, 16);
         let eight = self.ic(8);

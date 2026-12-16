@@ -1114,6 +1114,8 @@ impl<'a, 'p> Fx<'a, 'p> {
                 self.st(x, inner, 0);
                 let outer = self.blk(8);
                 self.st(inner, outer, 0);
+                // 写しは別ワーカーのタスクへ渡るので、参照の数を原子的に変える印を立てる（#1155）。
+                self.mark_sync_shared(outer);
                 (outer, u)
             }
             ScopeSpawn => {

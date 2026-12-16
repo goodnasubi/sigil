@@ -36,12 +36,7 @@ src/stdlib/os_thread.sigil | 正規形でない | 標準ライブラリ。整形
 src/stdlib/pg.sigil | 読めない | 標準ライブラリ。予約名を定義しており、利用者のコードとしては読めない（標準ライブラリは別の扱いで読まれる。D-4）
 src/stdlib/pg_scram.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
 src/stdlib/web.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
-tests/data/bearer_fuzz_512.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
-tests/data/bearer_ratelimit_659.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
-tests/data/bearer_web_509.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
 tests/data/messy.sigil | 正規形でない | 正規形でないこと自体が目的（tests/fmt.rs の整形器の試験の崩した入力）
-tests/fullstack_911/client.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
-tests/fullstack_911/server_main.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
 tests/fullstack_bearer_browser_1001/client.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
 tests/fullstack_bearer_browser_1001/server_main.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
 tests/fullstack_browser_949/client.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する

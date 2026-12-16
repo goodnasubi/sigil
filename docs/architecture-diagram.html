@@ -323,7 +323,7 @@
       <header class="top">
         <div>
           <h1>Sigil リポジトリ構成図</h1>
-          <p class="intro">プログラミング言語 <strong>Sigil</strong> と、その上で動くサーバー部品の一族、<strong>全32リポジトリ</strong>の構成図です。AIに秘密を見せない実行金庫 <strong>Kura</strong>（sigil-kura-vault）は、K15b（PR #67）とK16a（PR #69）がマージ済みで、K16b（PR #71）がオープンな開発中です。民生防災・オフライン状況共有の <strong>Relay</strong>（sigil-relay-mesh）は、ADR 0002の順序1〜4（PR #16・#18・#20・#22）がマージ済みですが、通信媒体・画面は未実装の開発中です。CADソフト <strong>Sumitsubo</strong>（sigil-sumitsubo-line）は段0〜5が完了し使える状態で、段6k（PR #50）までマージ済み、段6が進行中です。2Dキャラクターアニメーション部品 <strong>Karakuri</strong>（sigil-karakuri-stage）は段0 ADR 0001が確定し、段1仕様チェッカ（PR #5）とADR 0002（PR #8）がマージ済み、段2-1（PR #12）がオープンな開発中です。3Dキャラクター・シーン制作部品 <strong>Kugutsu</strong>（sigil-kugutsu-puppet）は段1a（PR #6）と段1b（PR #8）がマージ済みで、段1cは依存待ち（Issue #9）の開発中です。全32件の内訳は、完了16件／使える状態8件／開発中6件／計画のみ2件です。各部品を選ぶと、下に詳しい説明が表示されます。</p>
+          <p class="intro">プログラミング言語 <strong>Sigil</strong> と、その上で動くサーバー部品の一族、<strong>全32リポジトリ</strong>の構成図です。AIに秘密を見せない実行金庫 <strong>Kura</strong>（sigil-kura-vault）は、欄の可視性修正（段0〜段4）まで完了し、Advisory 公開済み（2026-12-15）で使える状態です。オープンな Issue・PR は0件です。民生防災・オフライン状況共有の <strong>Relay</strong>（sigil-relay-mesh）は、ADR 0002の順序1〜4（PR #16・#18・#20・#22）がマージ済みですが、通信媒体・画面は未実装の開発中です。CADソフト <strong>Sumitsubo</strong>（sigil-sumitsubo-line）は段0〜5が完了し使える状態で、段6k（PR #50）までマージ済み、段6が進行中です。2Dキャラクターアニメーション部品 <strong>Karakuri</strong>（sigil-karakuri-stage）は段4完了（PR #42・#43・#44、2026-12-15）で使える状態です。実署名接続済みで署名CIの verify が Verified、オープンな Issue・PR は0件です。段5とカメラ・音声入力は未着手です。3Dキャラクター・シーン制作部品 <strong>Kugutsu</strong>（sigil-kugutsu-puppet）は段1a（PR #6）と段1b（PR #8）がマージ済みで、段1cは依存待ち（Issue #9）の開発中です。全32件の内訳は、完了16件／使える状態10件／開発中4件／計画のみ2件です。各部品を選ぶと、下に詳しい説明が表示されます。</p>
         </div>
         <aside class="legend" aria-label="凡例">
           <h2>凡例（状態）</h2>
@@ -384,7 +384,7 @@
               <span class="ms-status"><span class="chip plan">計画のみ</span></span>
             </div>
           </div>
-          <p class="ms-note">P2 は完了宣言済みです（2026-12-11、PR #1092）。後回しにしていた P3（Python の置き換えと Python 連携）が始まりました。範囲は ADR 0095 で、P3-1 スクリプト実行（ADR 0096、段 P3-1a〜P3-1d がマージ済み）と P3-2 対話実行（ADR 0097、sigil repl の入口と式の評価、fn 定義までマージ済み）が進んでいます。P6 では OS の sigil-os を作っています。これとは別に、旧段階 P2 の完了後に始まった後続の作業として、P2系（P2-1 JavaScript 出力、P2-2 std.ui、P2-3、P2-4）は完了し、契約証明器（ADR 0094）は段1〜5まで実装されました（2026-12-10、PR #1041〜#1053 がマージ）。IDE 画面1まわりの整備も進んでいます。P3-3c（Python 束縛の値・契約検査・例外、PR #1199）がマージ済みです。AI実測の土台U0（PR #1236）も2026年12月14日にマージ済みです。</p>
+          <p class="ms-note">P2 は完了宣言済みです（2026-12-11、PR #1092）。後回しにしていた P3（Python の置き換えと Python 連携）が始まりました。範囲は ADR 0095 で、P3-1 スクリプト実行（ADR 0096、段 P3-1a〜P3-1d がマージ済み）と P3-2 対話実行（ADR 0097、sigil repl の入口と式の評価、fn 定義までマージ済み）が進んでいます。P6 では OS の sigil-os を作っています。これとは別に、旧段階 P2 の完了後に始まった後続の作業として、P2系（P2-1 JavaScript 出力、P2-2 std.ui、P2-3、P2-4）は完了し、契約証明器（ADR 0094）は段1〜5まで実装されました（2026-12-10、PR #1041〜#1053 がマージ）。IDE 画面1まわりの整備も進んでいます。P3-3c（Python 束縛の値・契約検査・例外、PR #1199）がマージ済みです。AI実測の土台U0（PR #1236）も2026年12月14日にマージ済みです。AI向け改善 U1（エラーを先生にする）・U2（公式レシピとAPI索引）・U3（標準ライブラリの欠け解消）が2026年12月16日までに完了しました。</p>
         </div>
 
         <div class="ms-group">
@@ -500,8 +500,8 @@
             </button>
             <button type="button" class="ms-row" data-id="kura">
               <span class="ms-name"><span class="mn-role">実行金庫 Kura</span><span class="mn-repo">sigil-kura-vault</span></span>
-              <span class="ms-track" style="--n:7"><span class="ms-mark cur" style="--i:2"></span></span>
-              <span class="ms-status"><span class="chip dev">開発中</span></span>
+              <span class="ms-track" style="--n:7"><span class="ms-mark usable" style="--i:2"></span></span>
+              <span class="ms-status"><span class="chip done">使える状態</span></span>
             </button>
             <button type="button" class="ms-row" data-id="relay">
               <span class="ms-name"><span class="mn-role">防災状況共有 Relay</span><span class="mn-repo">sigil-relay-mesh</span></span>
@@ -515,8 +515,8 @@
             </button>
             <button type="button" class="ms-row" data-id="karakuri">
               <span class="ms-name"><span class="mn-role">2Dキャラクターアニメ Karakuri</span><span class="mn-repo">sigil-karakuri-stage</span></span>
-              <span class="ms-track" style="--n:7"><span class="ms-mark cur" style="--i:5"></span></span>
-              <span class="ms-status"><span class="chip dev">開発中</span></span>
+              <span class="ms-track" style="--n:7"><span class="ms-mark usable" style="--i:5"></span></span>
+              <span class="ms-status"><span class="chip done">使える状態</span></span>
             </button>
             <button type="button" class="ms-row" data-id="kugutsu">
               <span class="ms-name"><span class="mn-role">3D制作基盤 Kugutsu</span><span class="mn-repo">sigil-kugutsu-puppet</span></span>
@@ -524,7 +524,7 @@
               <span class="ms-status"><span class="chip dev">開発中</span></span>
             </button>
           </div>
-          <p class="ms-note">Kagami は本体の段階 P7、Atelier は長期目標 G8 に置かれています。Kura と Relay は2026年12月12日に追加されました。Kura は K15b（PR #67）と K16a（PR #69）がマージ済みで、K16b（PR #71）がオープンな開発中です。Relay は ADR 0002 の順序1〜4（PR #16・#18・#20・#22）がマージ済みですが、通信媒体・画面は未実装の開発中です。Atelier は現行版に加え、第2フェーズ「工房化」も工房段(iii-b)まで実装済みで、検品室に Sumitsubo 部品検査画面も追加済み（PR #18・#20）の使える状態です。Sumitsubo は2026年12月12日に追加された CAD ソフトで、段0〜5（仕様チェッカ、生成・読み戻し照合、干渉・製造条件検査とDXF、出所証明とレビュー画面、部品ライブラリ・アセンブリ・PMI）が完了し使える状態です。段6k（PR #50）までマージ済みで、段6が進行中です。Karakuri（2Dキャラクターアニメーション）は段0 ADR 0001が確定し、段1仕様チェッカ（PR #5）と ADR 0002（PR #8）がマージ済み、段2-1（PR #12）がオープンな開発中です。Kugutsu（3Dキャラクター・シーン制作）は段1a（PR #6）と段1b（PR #8）がマージ済みで、段1cは依存待ち（Issue #9）の開発中です。</p>
+          <p class="ms-note">Kagami は本体の段階 P7、Atelier は長期目標 G8 に置かれています。Kura と Relay は2026年12月12日に追加されました。Kura は欄の可視性修正（段0〜段4）まで完了し、Advisory 公開済み（2026-12-15）で使える状態です。オープンな Issue・PR は0件です。Relay は ADR 0002 の順序1〜4（PR #16・#18・#20・#22）がマージ済みですが、通信媒体・画面は未実装の開発中です。Atelier は現行版に加え、第2フェーズ「工房化」も工房段(iii-b)まで実装済みで、検品室に Sumitsubo 部品検査画面も追加済み（PR #18・#20）の使える状態です。Sumitsubo は2026年12月12日に追加された CAD ソフトで、段0〜5（仕様チェッカ、生成・読み戻し照合、干渉・製造条件検査とDXF、出所証明とレビュー画面、部品ライブラリ・アセンブリ・PMI）が完了し使える状態です。段6k（PR #50）までマージ済みで、段6が進行中です。Karakuri（2Dキャラクターアニメーション）は段4完了（PR #42・#43・#44、2026-12-15）で使える状態です。実署名接続済みで署名CIの verify が Verified、オープンな Issue・PR は0件です。段5とカメラ・音声入力は未着手です。Kugutsu（3Dキャラクター・シーン制作）は段1a（PR #6）と段1b（PR #8）がマージ済みで、段1cは依存待ち（Issue #9）の開発中です。</p>
         </div>
       </section>
 
@@ -637,7 +637,7 @@
       <!-- 第4層 -->
       <section class="layer" aria-labelledby="l4">
         <div class="layer-head"><span class="layer-tag">LAYER 4</span><h2 class="layer-title" id="l4">横断する役割</h2></div>
-        <p class="layer-sub">特定の経路ではなく、全部品と横断的につながる役割です（点線の枠で示しています）。セキュリティ・信頼系に、AIに秘密を見せない実行金庫 sigil-kura-vault（製品名 Kura、開発中）を追加しました。</p>
+        <p class="layer-sub">特定の経路ではなく、全部品と横断的につながる役割です（点線の枠で示しています）。セキュリティ・信頼系に、AIに秘密を見せない実行金庫 sigil-kura-vault（製品名 Kura、使える状態）を追加しました。</p>
         <div class="cross-band">
           <div class="grid-cross">
             <button type="button" class="node st-full" data-id="observe" title="全部品のログ・メトリクスを常時監視">
@@ -681,10 +681,10 @@
                 <span class="nm">sigil-forge-attest <span class="chip full">完了</span></span>
                 <span class="rl">署名と出所・完全性の検証</span>
               </button>
-              <button type="button" class="node st-dev" data-id="kura" title="AIに秘密を見せない実行金庫（製品名 Kura）">
+              <button type="button" class="node st-done" data-id="kura" title="AIに秘密を見せない実行金庫（製品名 Kura）">
                 <span class="core-badge">新規追加</span>
-                <span class="nm">sigil-kura-vault <span class="chip dev">開発中</span></span>
-                <span class="rl">実行金庫（製品名 Kura）— AIに秘密を見せず、許可された操作だけ代行し監査記録を残す。K15b・K16aがマージ済み、K16b（PR #71）がオープン</span>
+                <span class="nm">sigil-kura-vault <span class="chip done">使える状態</span></span>
+                <span class="rl">実行金庫（製品名 Kura）— AIに秘密を見せず、許可された操作だけ代行し監査記録を残す。欄の可視性修正（段0〜段4）まで完了し、Advisory 公開済み（2026-12-15）。オープンな Issue・PR は0件</span>
               </button>
             </div>
           </div>
@@ -781,10 +781,10 @@
             </div>
           </div>
           <div class="app-main">
-            <button type="button" class="node st-dev" data-id="karakuri" title="2Dキャラクターアニメーション Karakuri。動きの仕様を正本とし、宣言した可動範囲で絵が崩れたら通さない">
+            <button type="button" class="node st-done" data-id="karakuri" title="2Dキャラクターアニメーション Karakuri。動きの仕様を正本とし、宣言した可動範囲で絵が崩れたら通さない">
               <span class="core-badge">新規追加</span>
-              <span class="nm">sigil-karakuri-stage <span class="chip dev">開発中</span></span>
-              <span class="rl">2Dキャラクターアニメーション（製品名 Karakuri）— AIが動きの仕様を書き、人間はパラメータと破綻条件をレビューする。段0 ADR 0001確定、段1仕様チェッカとADR 0002がマージ済み、段2-1（PR #12）がオープン</span>
+              <span class="nm">sigil-karakuri-stage <span class="chip done">使える状態</span></span>
+              <span class="rl">2Dキャラクターアニメーション（製品名 Karakuri）— AIが動きの仕様を書き、人間はパラメータと破綻条件をレビューする。段4完了（PR #42・#43・#44、2026-12-15）。実署名接続済みで署名CIの verify が Verified。オープンな Issue・PR は0件。段5とカメラ・音声入力は未着手</span>
             </button>
             <div class="app-note">
               <strong>核に絞るもの</strong>
@@ -837,13 +837,13 @@
         </details>
       </div>
 
-      <footer class="note">状態は2026年12月14日時点のものです。バックエンド部品18件は、中心の sigix を含め、開発中の sigil-kura-vault を除き、いずれも完了または使える状態の段階です（全32件の内訳は、完了16件／使える状態8件／開発中6件（sigil、sigil-os、sigil-relay-mesh、sigil-kura-vault、sigil-karakuri-stage、sigil-kugutsu-puppet）／計画のみ2件（sigil-polis-os、sigil-mirror-pane））。アプリケーション・ツール層の8件は、sigil-lantern-stream と sigil-agora-post が完了、sigil-mirror-pane は計画のみ（リポジトリ作成済み）、sigil-relay-mesh は ADR 0002 の順序1〜4（PR #16・#18・#20・#22）がマージ済みの開発中（通信媒体・画面は未実装）、sigil-atelier-desk は現行版に加え第2フェーズ「工房化」も工房段(iii-b)まで実装済みで、検品室に Sumitsubo 部品検査画面も追加済み（PR #18・#20）の使える状態、sigil-sumitsubo-line は段0〜5が完了し使える状態（段6k PR #50までマージ済み、段6進行中）、sigil-karakuri-stage は段0 ADR 0001確定・段1仕様チェッカ（PR #5）と ADR 0002（PR #8）がマージ済み・段2-1（PR #12）がオープンな開発中、sigil-kugutsu-puppet は段1a（PR #6）と段1b（PR #8）がマージ済み・段1cは依存待ち（Issue #9）の開発中です（sigil-lantern-stream は計画下書き §18、sigil-agora-post は §19、sigil-anima-llm は §20、sigil-polis-os は §21 に記録済み）。</footer>
+      <footer class="note">状態は2026年12月16日時点のものです。バックエンド部品18件は、中心の sigix を含め、いずれも完了または使える状態の段階です（全32件の内訳は、完了16件／使える状態10件／開発中4件（sigil、sigil-os、sigil-relay-mesh、sigil-kugutsu-puppet）／計画のみ2件（sigil-polis-os、sigil-mirror-pane））。アプリケーション・ツール層の8件は、sigil-lantern-stream と sigil-agora-post が完了、sigil-mirror-pane は計画のみ（リポジトリ作成済み）、sigil-relay-mesh は ADR 0002 の順序1〜4（PR #16・#18・#20・#22）がマージ済みの開発中（通信媒体・画面は未実装）、sigil-atelier-desk は現行版に加え第2フェーズ「工房化」も工房段(iii-b)まで実装済みで、検品室に Sumitsubo 部品検査画面も追加済み（PR #18・#20）の使える状態、sigil-sumitsubo-line は段0〜5が完了し使える状態（段6k PR #50までマージ済み、段6進行中）、sigil-karakuri-stage は段4完了（PR #42・#43・#44、2026-12-15）で使える状態（実署名接続済みで署名CIの verify が Verified、オープンな Issue・PR は0件。段5とカメラ・音声入力は未着手）、sigil-kugutsu-puppet は段1a（PR #6）と段1b（PR #8）がマージ済み・段1cは依存待ち（Issue #9）の開発中です（sigil-lantern-stream は計画下書き §18、sigil-agora-post は §19、sigil-anima-llm は §20、sigil-polis-os は §21 に記録済み）。</footer>
     </div>
 
     <script>
       var DETAILS = {
         sigil: { name: "sigil", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第1層・土台）",
-          desc: "プログラミング言語 Sigil そのものと標準ライブラリです。Sigil 一族すべての土台で、段階 P1〜P6 の計画に沿って開発が進んでいます。旧段階 P2 の完了後に始まった後続作業では、P2系（JavaScript 出力・std.ui 等）は完了し、契約証明器（ADR 0094）の段1〜5まで実装されました（2026-12-10、PR #1041〜#1053 がマージ）。IDE 画面1まわりの整備も進んでいます。P2 は完了宣言済みです（2026-12-11、PR #1092）。P3（Python の置き換えと Python 連携、ADR 0095）が始まり、P3-1 スクリプト実行（ADR 0096、段 P3-1a〜P3-1d がマージ済み）と P3-2 対話実行（ADR 0097、sigil repl の入口と式の評価、fn 定義までマージ済み）が進んでいます。P3-3c（Python 束縛の値・契約検査・例外、PR #1199）がマージ済みです。AI実測の土台U0（PR #1236）も2026年12月14日にマージ済みです。P6 OS も開発中です。",
+          desc: "プログラミング言語 Sigil そのものと標準ライブラリです。Sigil 一族すべての土台で、段階 P1〜P6 の計画に沿って開発が進んでいます。旧段階 P2 の完了後に始まった後続作業では、P2系（JavaScript 出力・std.ui 等）は完了し、契約証明器（ADR 0094）の段1〜5まで実装されました（2026-12-10、PR #1041〜#1053 がマージ）。IDE 画面1まわりの整備も進んでいます。P2 は完了宣言済みです（2026-12-11、PR #1092）。P3（Python の置き換えと Python 連携、ADR 0095）が始まり、P3-1 スクリプト実行（ADR 0096、段 P3-1a〜P3-1d がマージ済み）と P3-2 対話実行（ADR 0097、sigil repl の入口と式の評価、fn 定義までマージ済み）が進んでいます。P3-3c（Python 束縛の値・契約検査・例外、PR #1199）がマージ済みです。AI実測の土台U0（PR #1236）も2026年12月14日にマージ済みです。AI向け改善 U1（エラーを先生にする）・U2（公式レシピとAPI索引）・U3（標準ライブラリの欠け解消）が2026年12月16日までに完了しました。P6 OS も開発中です。",
           links: "第2層の追加のうち UDP ソケットはこの sigil 側の作業です。TLS 1.3 向け暗号部品は sigil-shield-tls の Sigil 実装で使える状態になりました。" },
         db: { name: "sigil-db", chip: "使える状態", chipClass: "done", kind: "リポジトリ（第1層・土台）",
           desc: "Sigil で書かれたデータベースです。アプリに組み込んで使う組み込み DB と、PostgreSQL の通信方式で話すサーバーとして使う形の両方に対応します。段階 P4 で実装されました。今後: 計画した実装は完了しています。日付時刻や JSON など、まだ対応していないデータ型は、必要になったときに別の設計文書で決めて足します。それ以外は、他の部品から使われながら必要に応じて改良します。" },
@@ -921,8 +921,8 @@
         mirror: { name: "sigil-mirror-pane", chip: "計画のみ", chipClass: "plan", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
           desc: "Webブラウザです（製品名 Kagami、正式表記は Sigil Kagami）。Sigil 本体の長期目標 P7 に対応し、HTML・CSS の表示、JavaScript の実行、Sigil の WebAssembly 出力の実行を目指します。WebMCP への対応も目標に含みます。現在は計画のみで、リポジトリは作成済みです。",
           links: "土台は言語 <span class='mono'>sigil</span> 本体（長期目標 P7）です。リポジトリ：<span class='mono'>goodnasubi/sigil-mirror-pane</span>。" },
-        kura: { name: "sigil-kura-vault", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第4層・セキュリティ・信頼系）",
-          desc: "AIエージェントに秘密を見せないまま仕事をさせる実行金庫です（製品名 Kura、正式表記は Sigil Kura。蔵＝大切なものを守って預かる場所）。APIキー・資格情報・個人情報・機密データを預かり、AIには中身を渡さず、人間が決めた上限と承認条件の範囲だけ操作を代行し、誰が何をどの根拠で許可したかを監査記録に残します。初期範囲はAPIキー保管・操作代行・承認フロー・監査ログの4点です。K1「封筒暗号化の保管庫」（PR #4）と CI 雛形（PR #6）が2026年12月13日にマージ済みです。その後も開発が進み、K15b（PR #67）と K16a（PR #69、2026年12月14日）がマージ済みで、K16b（PR #71）がオープンな開発中です。",
+        kura: { name: "sigil-kura-vault", chip: "使える状態", chipClass: "done", kind: "リポジトリ（第4層・セキュリティ・信頼系）",
+          desc: "AIエージェントに秘密を見せないまま仕事をさせる実行金庫です（製品名 Kura、正式表記は Sigil Kura。蔵＝大切なものを守って預かる場所）。APIキー・資格情報・個人情報・機密データを預かり、AIには中身を渡さず、人間が決めた上限と承認条件の範囲だけ操作を代行し、誰が何をどの根拠で許可したかを監査記録に残します。初期範囲はAPIキー保管・操作代行・承認フロー・監査ログの4点です。K1「封筒暗号化の保管庫」（PR #4）と CI 雛形（PR #6）が2026年12月13日にマージ済みです。その後も開発が進み、欄の可視性修正（段0〜段4）まで完了し、Advisory 公開済み（2026-12-15）で使える状態です。オープンな Issue・PR は0件です。",
           links: "認証は <span class='mono'>sigil-rune-auth</span>、隔離は <span class='mono'>sigil-container</span>、出所証明は <span class='mono'>sigil-forge-attest</span> とつながる想定です。リポジトリ：<span class='mono'>goodnasubi/sigil-kura-vault</span>。" },
         relay: { name: "sigil-relay-mesh", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
           desc: "通信が切れても動く、災害・自治体向けの状況共有・伝達基盤です（製品名 Relay、正式表記は Sigil Relay）。平時は自治体の防災・訓練、非常時はオフライン保存と再接続時同期、署名付きメッセージ、優先度付き伝達、受領確認、監査記録を核とします。民生の防災・行政継続が主目的です。初期範囲は署名付き状況メッセージ、オフライン保存と再接続時同期、優先度と期限、受領確認の4点で、ADR 0001の実装順序1〜4としてすべて実装と検証まで完了しています。鍵・権限・失効情報の配布は ADR 0002（PR #14、2026年12月13日マージ）で確定し、その順序1〜4（PR #16・#18・#20・#22）もマージ済みです。現在は開発中で、通信媒体・画面・運用統合は未実装のため、現場でそのまま使える製品にはまだなっていません。",
@@ -930,8 +930,8 @@
         sumitsubo: { name: "sigil-sumitsubo-line", chip: "使える状態", chipClass: "done", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
           desc: "CAD ソフトです（製品名 Sumitsubo、正式表記は Sigil Sumitsubo。墨壺＝糸を張って正確な線を打つ大工道具で、『宣言した線どおりに作る』という核を表します）。AI が設計コードを書き、人間は寸法・公差・材料・干渉・製造条件・効果からなる設計仕様だけをレビューし、生成した部品モデル（STEP 等）が宣言した仕様と一致しなければ通さない形を目指します。方式は、Sigil 上のパラメトリック設計 DSL／仕様を正本とし、初期の幾何実行は交換可能な既存バックエンドに任せる B案です。対象は汎用製造・保守部品・防災等の一般用途から始めます。段0〜5が完了し使える状態です。仕様チェッカ（Sigil実装）、生成・読み戻し照合（build123dバックエンド、STEP/STL書き出しと読み戻し測定の公差照合）、干渉・製造条件検査とDXF、出所証明とレビュー画面、部品ライブラリ・アセンブリ・AP242 PMIまで実装・マージ済みです。段6k（PR #50）までマージ済みで、段6が進行中です。",
           links: "出所証明は <span class='mono'>sigil-forge-attest</span>、仕様と検査結果のレビュー画面は <span class='mono'>sigil-atelier-desk</span> とつながっています。リポジトリ：<span class='mono'>goodnasubi/sigil-sumitsubo-line</span>。" },
-        karakuri: { name: "sigil-karakuri-stage", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
-          desc: "2Dキャラクターアニメーション基盤です（製品名 Karakuri、正式表記は Sigil Karakuri。からくり＝仕掛けで動く人形・舞台装置）。AI が動きの仕様を書き、人間はパラメータと破綻条件だけをレビューし、宣言した可動範囲で絵が崩れたら通さない形を目指します。方式は、Sigil 上の動き仕様 DSL を正本とし、実行部は交換可能なバックエンド（初期はブラウザ先行）に任せる B案です。Live2D互換はうたわず、既存形式への対応はライセンス調査後に判断します。シジが最初の実証です。段0 ADR 0001が確定し、段1仕様チェッカ（PR #5）と ADR 0002（PR #8）がマージ済みで、段2-1（PR #12）がオープンな開発中です。",
+        karakuri: { name: "sigil-karakuri-stage", chip: "使える状態", chipClass: "done", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
+          desc: "2Dキャラクターアニメーション基盤です（製品名 Karakuri、正式表記は Sigil Karakuri。からくり＝仕掛けで動く人形・舞台装置）。AI が動きの仕様を書き、人間はパラメータと破綻条件だけをレビューし、宣言した可動範囲で絵が崩れたら通さない形を目指します。方式は、Sigil 上の動き仕様 DSL を正本とし、実行部は交換可能なバックエンド（初期はブラウザ先行）に任せる B案です。Live2D互換はうたわず、既存形式への対応はライセンス調査後に判断します。シジが最初の実証です。段4完了（PR #42・#43・#44、2026-12-15）で使える状態です。実署名接続済みで署名CIの verify が Verified、オープンな Issue・PR は0件です。段5とカメラ・音声入力は未着手です。",
           links: "仕様と検査結果のレビュー画面は <span class='mono'>sigil-atelier-desk</span>、出所証明は <span class='mono'>sigil-forge-attest</span> とつながる想定です。リポジトリ：<span class='mono'>goodnasubi/sigil-karakuri-stage</span>。" },
         kugutsu: { name: "sigil-kugutsu-puppet", chip: "開発中", chipClass: "dev", kind: "リポジトリ（第5層・アプリケーション・ツール層）",
           desc: "3Dキャラクター・シーン制作基盤です（製品名 Kugutsu、正式表記は Sigil Kugutsu。傀儡＝糸で操る人形）。AI が設計コードを書き、人間は寸法・比率・材質・配置などの設計仕様だけをレビューし、生成物が宣言した仕様と一致しなければ通さない形を目指します。方式は、Sigil 上の設計 DSL／仕様を正本とし、幾何・描画の実行は交換可能なバックエンド（初期は Blender ヘッドレス別プロセス）に任せる A案です。段1a（PR #6）と段1b（PR #8）がマージ済みで、段1cは依存待ち（Issue #9）の開発中です。",

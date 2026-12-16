@@ -24,8 +24,11 @@ module std.os.thread
 use std.os.alloc.enable_mt;
 
 global mut ENTRY: Addr = raw.addr_null()
+
 global REGION: Int = 268435456
+
 global CLONE_FLAGS: Int = 2428672
+
 global HANDLE_BYTES: Int = 48
 
 fn map(len: Int) -> Int
@@ -109,8 +112,7 @@ fn body(arg: Addr)
   requires none
   ensures none
   effects none
-{
-}
+{}
 
 pub fn thread_main(h: Addr)
   intent "新しいスレッドの入口（生成コードの sigil_thread_entry が呼ぶ）。body(引数) を実行して戻る"

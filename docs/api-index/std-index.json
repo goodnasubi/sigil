@@ -635,7 +635,7 @@
    "namespace": "string_text",
    "kind": "fn",
    "name": "join",
-   "line": 32,
+   "line": 28,
    "signature": "join(items: &List<String>, sep: &String) -> String",
    "effects": [],
    "intent": "items の要素を sep でつないだ新しい文字列を返す（空の一覧は空文字列、要素 1 つは sep なし。引数は変えない。失敗しない）",
@@ -693,7 +693,7 @@
    "namespace": "crypto",
    "kind": "enum",
    "name": "EcdhP256Error",
-   "line": 4798,
+   "line": 4727,
    "variants": [
     "InvalidPrivateKey",
     "InvalidPublicKey"
@@ -704,7 +704,7 @@
    "namespace": "crypto",
    "kind": "struct",
    "name": "EcdhP256PrivateKey",
-   "line": 4803,
+   "line": 4732,
    "opaque": false,
    "fields": [
     "key: Secret"
@@ -715,7 +715,7 @@
    "namespace": "crypto",
    "kind": "struct",
    "name": "EcdhP256PublicKey",
-   "line": 4807,
+   "line": 4736,
    "opaque": false,
    "fields": [
     "bytes: Bytes"
@@ -726,7 +726,7 @@
    "namespace": "crypto",
    "kind": "enum",
    "name": "EcdsaP256Error",
-   "line": 4168,
+   "line": 4101,
    "variants": [
     "InvalidPrivateKey",
     "InvalidPublicKey",
@@ -739,7 +739,7 @@
    "namespace": "crypto",
    "kind": "struct",
    "name": "EcdsaP256PrivateKey",
-   "line": 4175,
+   "line": 4108,
    "opaque": false,
    "fields": [
     "key: Secret"
@@ -750,7 +750,7 @@
    "namespace": "crypto",
    "kind": "struct",
    "name": "EcdsaP256PublicKey",
-   "line": 4179,
+   "line": 4112,
    "opaque": false,
    "fields": [
     "bytes: Bytes"
@@ -761,7 +761,7 @@
    "namespace": "crypto",
    "kind": "struct",
    "name": "EcdsaP256Signature",
-   "line": 4183,
+   "line": 4116,
    "opaque": false,
    "fields": [
     "r: Bytes",
@@ -843,7 +843,7 @@
    "namespace": "crypto",
    "kind": "struct",
    "name": "X25519Error",
-   "line": 2277,
+   "line": 2271,
    "opaque": false,
    "fields": [
     "invalid_key_length: Bool"
@@ -854,7 +854,7 @@
    "namespace": "crypto",
    "kind": "struct",
    "name": "X25519PrivateKey",
-   "line": 2269,
+   "line": 2263,
    "opaque": false,
    "fields": [
     "key: Secret"
@@ -865,7 +865,7 @@
    "namespace": "crypto",
    "kind": "struct",
    "name": "X25519PublicKey",
-   "line": 2273,
+   "line": 2267,
    "opaque": false,
    "fields": [
     "bytes: Bytes"
@@ -909,7 +909,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "EcdhP256PrivateKey.from_secret",
-   "line": 4824,
+   "line": 4753,
    "signature": "EcdhP256PrivateKey.from_secret(key: Secret) -> Result<EcdhP256PrivateKey, EcdhP256Error>",
    "effects": [],
    "intent": "32 バイトの秘密を 1 以上 n 未満のスカラーとして取り込む",
@@ -920,7 +920,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "EcdhP256PublicKey.from_bytes",
-   "line": 4842,
+   "line": 4771,
    "signature": "EcdhP256PublicKey.from_bytes(encoded: &Bytes) -> Result<EcdhP256PublicKey, EcdhP256Error>",
    "effects": [],
    "intent": "SEC 1 の非圧縮点（65 バイト）を曲線上の点として検査して取り込む",
@@ -931,7 +931,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "EcdhP256PublicKey.to_bytes",
-   "line": 4851,
+   "line": 4780,
    "signature": "EcdhP256PublicKey.to_bytes(self: &EcdhP256PublicKey) -> Bytes",
    "effects": [],
    "intent": "公開鍵を SEC 1 の非圧縮点（65 バイト）で返す",
@@ -942,7 +942,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "EcdsaP256PrivateKey.from_secret",
-   "line": 4485,
+   "line": 4418,
    "signature": "EcdsaP256PrivateKey.from_secret(key: Secret) -> Result<EcdsaP256PrivateKey, EcdsaP256Error>",
    "effects": [],
    "intent": "32 バイトの秘密を 1 以上 n 未満のスカラーとして取り込む",
@@ -953,7 +953,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "EcdsaP256PublicKey.from_bytes",
-   "line": 4536,
+   "line": 4469,
    "signature": "EcdsaP256PublicKey.from_bytes(encoded: &Bytes) -> Result<EcdsaP256PublicKey, EcdsaP256Error>",
    "effects": [],
    "intent": "SEC 1 の非圧縮点（65 バイト）を検査して公開鍵として取り込む",
@@ -964,7 +964,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "EcdsaP256PublicKey.to_bytes",
-   "line": 4545,
+   "line": 4478,
    "signature": "EcdsaP256PublicKey.to_bytes(self: &EcdsaP256PublicKey) -> Bytes",
    "effects": [],
    "intent": "公開鍵を SEC 1 の非圧縮点（65 バイト）で返す",
@@ -975,7 +975,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "EcdsaP256Signature.from_der",
-   "line": 4726,
+   "line": 4659,
    "signature": "EcdsaP256Signature.from_der(encoded: &Bytes) -> Result<EcdsaP256Signature, EcdsaP256Error>",
    "effects": [],
    "intent": "DER の署名を厳密に読み、r と s が 1 以上 n 未満であることを確かめる",
@@ -986,7 +986,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "EcdsaP256Signature.to_der",
-   "line": 4735,
+   "line": 4668,
    "signature": "EcdsaP256Signature.to_der(self: &EcdsaP256Signature) -> Bytes",
    "effects": [],
    "intent": "署名を最短の DER（最大 72 バイト）で返す",
@@ -1107,7 +1107,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "X25519Error.is_all_zero_shared_secret",
-   "line": 2291,
+   "line": 2285,
    "signature": "X25519Error.is_all_zero_shared_secret(self: &X25519Error) -> Bool",
    "effects": [],
    "intent": "共有値が全ゼロだったか確かめる",
@@ -1118,7 +1118,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "X25519Error.is_invalid_key_length",
-   "line": 2282,
+   "line": 2276,
    "signature": "X25519Error.is_invalid_key_length(self: &X25519Error) -> Bool",
    "effects": [],
    "intent": "鍵長の誤りか確かめる",
@@ -1129,7 +1129,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "X25519PrivateKey.from_secret",
-   "line": 2302,
+   "line": 2296,
    "signature": "X25519PrivateKey.from_secret(key: Secret) -> Result<X25519PrivateKey, X25519Error>",
    "effects": [],
    "intent": "32 バイトの秘密を X25519 秘密鍵に取り込む",
@@ -1140,7 +1140,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "X25519PublicKey.as_bytes",
-   "line": 2328,
+   "line": 2322,
    "signature": "X25519PublicKey.as_bytes(self: &X25519PublicKey) -> Bytes",
    "effects": [],
    "intent": "X25519 公開鍵の 32 バイトを返す",
@@ -1151,7 +1151,7 @@
    "namespace": "crypto",
    "kind": "method",
    "name": "X25519PublicKey.from_bytes",
-   "line": 2316,
+   "line": 2310,
    "signature": "X25519PublicKey.from_bytes(bytes: Bytes) -> Result<X25519PublicKey, X25519Error>",
    "effects": [],
    "intent": "32 バイトのバイト列を X25519 公開鍵に取り込む",
@@ -1206,7 +1206,7 @@
    "namespace": "crypto",
    "kind": "fn",
    "name": "chacha20_poly1305_open",
-   "line": 2242,
+   "line": 2236,
    "signature": "chacha20_poly1305_open(key: &ChaCha20Poly1305Key, nonce: &Nonce96, aad: &Bytes, sealed: &Bytes) -> Result<Secret, AeadError>",
    "effects": [],
    "intent": "ChaCha20-Poly1305 のタグを検証し、成功したときだけ復号した平文を返す",
@@ -1217,7 +1217,7 @@
    "namespace": "crypto",
    "kind": "fn",
    "name": "chacha20_poly1305_seal",
-   "line": 2226,
+   "line": 2220,
    "signature": "chacha20_poly1305_seal(key: &ChaCha20Poly1305Key, nonce: Nonce96, aad: &Bytes, plaintext: &Secret) -> Result<Bytes, AeadError>",
    "effects": [],
    "intent": "ChaCha20-Poly1305 で暗号化し、暗号文にタグ 16 バイトを連結して返す",
@@ -1228,7 +1228,7 @@
    "namespace": "crypto",
    "kind": "fn",
    "name": "ecdh_p256_public_key",
-   "line": 4861,
+   "line": 4790,
    "signature": "ecdh_p256_public_key(private: &EcdhP256PrivateKey) -> EcdhP256PublicKey",
    "effects": [],
    "intent": "秘密鍵から公開鍵を導出する",
@@ -1239,7 +1239,7 @@
    "namespace": "crypto",
    "kind": "fn",
    "name": "ecdh_p256_shared_secret",
-   "line": 4870,
+   "line": 4799,
    "signature": "ecdh_p256_shared_secret(private: &EcdhP256PrivateKey, peer: &EcdhP256PublicKey) -> Secret",
    "effects": [],
    "intent": "共有点の X 座標を 32 バイトの秘密として返す（検証済みの点と範囲内の鍵だけが入口）",
@@ -1250,7 +1250,7 @@
    "namespace": "crypto",
    "kind": "fn",
    "name": "ecdsa_p256_public_key",
-   "line": 4572,
+   "line": 4505,
    "signature": "ecdsa_p256_public_key(private: &EcdsaP256PrivateKey) -> EcdsaP256PublicKey",
    "effects": [],
    "intent": "秘密鍵から公開鍵を導出する",
@@ -1261,7 +1261,7 @@
    "namespace": "crypto",
    "kind": "fn",
    "name": "ecdsa_p256_sign",
-   "line": 4417,
+   "line": 4350,
    "signature": "ecdsa_p256_sign(private: &EcdsaP256PrivateKey, message: &Bytes) -> Result<EcdsaP256Signature, EcdsaP256Error>",
    "effects": [],
    "intent": "メッセージを SHA-256 でハッシュし、RFC 6979 の決定的な nonce で署名する",
@@ -1272,7 +1272,7 @@
    "namespace": "crypto",
    "kind": "fn",
    "name": "ecdsa_p256_verify",
-   "line": 4745,
+   "line": 4678,
    "signature": "ecdsa_p256_verify(public: &EcdsaP256PublicKey, message: &Bytes, signature: &EcdsaP256Signature) -> Bool",
    "effects": [],
    "intent": "署名を検証する（形が正しくても照合に失敗すれば false）",
@@ -1406,7 +1406,7 @@
    "namespace": "crypto",
    "kind": "fn",
    "name": "x25519_public_key",
-   "line": 2882,
+   "line": 2846,
    "signature": "x25519_public_key(private: &X25519PrivateKey) -> X25519PublicKey",
    "effects": [],
    "intent": "X25519 の秘密鍵から公開鍵を導出する",
@@ -1417,7 +1417,7 @@
    "namespace": "crypto",
    "kind": "fn",
    "name": "x25519_shared_secret",
-   "line": 2898,
+   "line": 2862,
    "signature": "x25519_shared_secret(private: &X25519PrivateKey, peer: &X25519PublicKey) -> Result<Secret, X25519Error>",
    "effects": [],
    "intent": "X25519 の共有値を導出し、全ゼロなら失敗する",
@@ -1566,7 +1566,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpError.status",
-   "line": 911,
+   "line": 865,
    "signature": "HttpError.status(self: &HttpError) -> Int",
    "effects": [],
    "intent": "応答の状態コード（表で固定。ADR 0032 決定 2-2）",
@@ -1577,7 +1577,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpHeader.name",
-   "line": 1196,
+   "line": 1128,
    "signature": "HttpHeader.name(self: &HttpHeader) -> String",
    "effects": [],
    "intent": "見出しの名前（小文字）",
@@ -1588,7 +1588,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpHeader.value",
-   "line": 1205,
+   "line": 1137,
    "signature": "HttpHeader.value(self: &HttpHeader) -> Bytes",
    "effects": [],
    "intent": "見出しの値（前後の OWS を除いた生のバイト列）",
@@ -1599,7 +1599,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpParser.consumed",
-   "line": 377,
+   "line": 344,
    "signature": "HttpParser.consumed(self: &HttpParser) -> Int",
    "effects": [],
    "intent": "いまの要求のために消費したバイト数（feed をまたいだ合計。失敗のときは失敗の前まで）",
@@ -1610,7 +1610,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpParser.feed",
-   "line": 319,
+   "line": 286,
    "signature": "HttpParser.feed(self: &mut HttpParser, data: &Bytes, start: Int) -> Result<HttpProgress, HttpError>",
    "effects": [],
    "intent": "data の start 以降を解釈の状態に足す。要求が完成したら、その要求と data の中の次の位置を返す（残りは写さない）。足りなければ NeedMore。解釈の失敗は Err で、以後も同じ Err",
@@ -1621,7 +1621,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpParser.head",
-   "line": 431,
+   "line": 392,
    "signature": "HttpParser.head(self: &HttpParser) -> Option<HttpRequestHead>",
    "effects": [],
    "intent": "パーサーが検証した要求ヘッド（リクエスト行・ヘッダー）を取り出す（見出し検証完了前は None）",
@@ -1632,7 +1632,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpParser.held",
-   "line": 386,
+   "line": 353,
    "signature": "HttpParser.held(self: &HttpParser) -> Int",
    "effects": [],
    "intent": "保持しているバイト数（未完の行・解釈した要求の行と見出し・復号した本文の和）",
@@ -1643,7 +1643,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpParser.in_body",
-   "line": 395,
+   "line": 362,
    "signature": "HttpParser.in_body(self: &HttpParser) -> Bool",
    "effects": [],
    "intent": "見出しを読み終え、本文を読んでいるか（時間の上限の段階を分けるため）",
@@ -1654,7 +1654,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpParser.request_head",
-   "line": 413,
+   "line": 380,
    "signature": "HttpParser.request_head(self: &HttpParser) -> Option<HttpRequestHead>",
    "effects": [],
    "intent": "パーサーが検証した要求ヘッド（リクエスト行・ヘッダー）を取り出す（見出し検証完了前は None）",
@@ -1665,7 +1665,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpParser.wants_continue",
-   "line": 404,
+   "line": 371,
    "signature": "HttpParser.wants_continue(self: &HttpParser) -> Bool",
    "effects": [],
    "intent": "HTTP/1.1 の Expect: 100-continue の要求の見出しを上限の検査まで通し、本文を読んでいるか（100 Continue を送ってよいか）",
@@ -1676,7 +1676,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequest.body",
-   "line": 1030,
+   "line": 968,
    "signature": "HttpRequest.body(self: &HttpRequest) -> Bytes",
    "effects": [],
    "intent": "復号した本文",
@@ -1687,7 +1687,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequest.body_len",
-   "line": 1039,
+   "line": 977,
    "signature": "HttpRequest.body_len(self: &HttpRequest) -> Int",
    "effects": [],
    "intent": "復号した本文の長さ",
@@ -1698,7 +1698,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequest.head",
-   "line": 1048,
+   "line": 986,
    "signature": "HttpRequest.head(self: &HttpRequest) -> HttpRequestHead",
    "effects": [],
    "intent": "検証済みの要求ヘッド（リクエスト行・ヘッダー）を取り出す",
@@ -1709,7 +1709,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequest.header",
-   "line": 1007,
+   "line": 945,
    "signature": "HttpRequest.header(self: &HttpRequest, name: &String) -> Option<Bytes>",
    "effects": [],
    "intent": "名前（大文字小文字を区別しない）が一致する最初の見出しの値",
@@ -1720,7 +1720,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequest.headers",
-   "line": 998,
+   "line": 936,
    "signature": "HttpRequest.headers(self: &HttpRequest) -> List<HttpHeader>",
    "effects": [],
    "intent": "見出しの並び（届いた順。名前は小文字。トレーラーは含まない）",
@@ -1731,7 +1731,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequest.method",
-   "line": 947,
+   "line": 885,
    "signature": "HttpRequest.method(self: &HttpRequest) -> String",
    "effects": [],
    "intent": "メソッド（token。大文字小文字はそのまま）",
@@ -1742,7 +1742,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequest.path",
-   "line": 965,
+   "line": 903,
    "signature": "HttpRequest.path(self: &HttpRequest) -> Bytes",
    "effects": [],
    "intent": "対象の `?` の前（百分率の符号は解かず、正規化もしない。`OPTIONS *` は `*`）",
@@ -1753,7 +1753,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequest.query",
-   "line": 977,
+   "line": 915,
    "signature": "HttpRequest.query(self: &HttpRequest) -> Bytes",
    "effects": [],
    "intent": "対象の最初の `?` の後（無ければ空）",
@@ -1764,7 +1764,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequest.request_head",
-   "line": 1063,
+   "line": 995,
    "signature": "HttpRequest.request_head(self: &HttpRequest) -> HttpRequestHead",
    "effects": [],
    "intent": "検証済みの要求ヘッド（リクエスト行・ヘッダー）を取り出す",
@@ -1775,7 +1775,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequest.target",
-   "line": 956,
+   "line": 894,
    "signature": "HttpRequest.target(self: &HttpRequest) -> Bytes",
    "effects": [],
    "intent": "要求対象（request-target。正規化せずそのまま。`OPTIONS *` は `*`）",
@@ -1786,7 +1786,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequest.version",
-   "line": 989,
+   "line": 927,
    "signature": "HttpRequest.version(self: &HttpRequest) -> Int",
    "effects": [],
    "intent": "版（HTTP/1.0 は 10、HTTP/1.1 は 11）",
@@ -1797,7 +1797,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequestHead.bytes",
-   "line": 1157,
+   "line": 1089,
    "signature": "HttpRequestHead.bytes(self: &HttpRequestHead) -> Bytes",
    "effects": [],
    "intent": "リクエスト行と全見出しをワイヤ形式のバイト列として返す",
@@ -1808,7 +1808,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequestHead.header",
-   "line": 1134,
+   "line": 1066,
    "signature": "HttpRequestHead.header(self: &HttpRequestHead, name: &String) -> Option<Bytes>",
    "effects": [],
    "intent": "名前（大文字小文字を区別しない）が一致する最初の見出しの値",
@@ -1819,7 +1819,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequestHead.headers",
-   "line": 1125,
+   "line": 1057,
    "signature": "HttpRequestHead.headers(self: &HttpRequestHead) -> List<HttpHeader>",
    "effects": [],
    "intent": "見出しの並び（届いた順。名前は小文字。トレーラーは含まない）",
@@ -1830,7 +1830,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequestHead.method",
-   "line": 1074,
+   "line": 1006,
    "signature": "HttpRequestHead.method(self: &HttpRequestHead) -> String",
    "effects": [],
    "intent": "メソッド（token。大文字小文字はそのまま）",
@@ -1841,7 +1841,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequestHead.path",
-   "line": 1092,
+   "line": 1024,
    "signature": "HttpRequestHead.path(self: &HttpRequestHead) -> Bytes",
    "effects": [],
    "intent": "対象の `?` の前（百分率の符号は解かず、正規化もしない。`OPTIONS *` は `*`）",
@@ -1852,7 +1852,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequestHead.query",
-   "line": 1104,
+   "line": 1036,
    "signature": "HttpRequestHead.query(self: &HttpRequestHead) -> Bytes",
    "effects": [],
    "intent": "対象の最初の `?` の後（無ければ空）",
@@ -1863,7 +1863,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequestHead.target",
-   "line": 1083,
+   "line": 1015,
    "signature": "HttpRequestHead.target(self: &HttpRequestHead) -> Bytes",
    "effects": [],
    "intent": "要求対象（request-target。正規化せずそのまま。`OPTIONS *` は `*`）",
@@ -1874,7 +1874,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpRequestHead.version",
-   "line": 1116,
+   "line": 1048,
    "signature": "HttpRequestHead.version(self: &HttpRequestHead) -> Int",
    "effects": [],
    "intent": "版（HTTP/1.0 は 10、HTTP/1.1 は 11）",
@@ -1885,7 +1885,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpResponse.body",
-   "line": 1263,
+   "line": 1195,
    "signature": "HttpResponse.body(self: &HttpResponse) -> Bytes",
    "effects": [],
    "intent": "本文",
@@ -1896,7 +1896,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpResponse.headers",
-   "line": 1254,
+   "line": 1186,
    "signature": "HttpResponse.headers(self: &HttpResponse) -> List<HttpHeader>",
    "effects": [],
    "intent": "見出しの並び（足した順）",
@@ -1907,7 +1907,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpResponse.new",
-   "line": 1216,
+   "line": 1148,
    "signature": "HttpResponse.new(status: Int, body: Bytes) -> HttpResponse",
    "effects": [],
    "intent": "状態と本文から応答を作る（見出しの検査・Content-Length・Connection の付与は送る側。6-3g-c）",
@@ -1918,7 +1918,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpResponse.status",
-   "line": 1245,
+   "line": 1177,
    "signature": "HttpResponse.status(self: &HttpResponse) -> Int",
    "effects": [],
    "intent": "状態コード",
@@ -1929,7 +1929,7 @@
    "namespace": "http",
    "kind": "method",
    "name": "HttpResponse.with_header",
-   "line": 1225,
+   "line": 1157,
    "signature": "HttpResponse.with_header(self: HttpResponse, name: &String, value: &Bytes) -> HttpResponse",
    "effects": [],
    "intent": "見出しを 1 つ足した応答を返す（名前・値の検査は送る側。ADR 0032 決定 6）",
@@ -1940,7 +1940,7 @@
    "namespace": "http",
    "kind": "fn",
    "name": "abort_conn",
-   "line": 1757,
+   "line": 1736,
    "signature": "abort_conn(c: HttpConn, limits: &HttpLimits)",
    "effects": [
     "clock",
@@ -1955,7 +1955,7 @@
    "namespace": "http",
    "kind": "fn",
    "name": "conn",
-   "line": 1275,
+   "line": 1207,
    "signature": "conn(s: TcpStream) -> HttpConn",
    "effects": [],
    "intent": "接続を HttpConn に包む（送信の段階は待ち）。ルートへ移して serve_conn・abort_conn で使う",
@@ -1988,7 +1988,7 @@
    "namespace": "http",
    "kind": "fn",
    "name": "serve_conn",
-   "line": 1641,
+   "line": 1620,
    "signature": "serve_conn(c: &HttpConn, limits: &HttpLimits, h: call fn(&HttpRequest) -> HttpResponse)",
    "effects": [
     "of(h)",
@@ -2487,7 +2487,7 @@
    "namespace": "json",
    "kind": "fn",
    "name": "parse",
-   "line": 606,
+   "line": 618,
    "signature": "parse(data: &Bytes) -> Result<JsonValue, Int>",
    "effects": [],
    "intent": "深さ64までの JSON を明示フレームで読む",
@@ -2498,7 +2498,7 @@
    "namespace": "json",
    "kind": "fn",
    "name": "stringify",
-   "line": 903,
+   "line": 915,
    "signature": "stringify(value: &JsonValue) -> Result<Bytes, Int>",
    "effects": [],
    "intent": "不正な参照・循環・深さ65・非有限数・重複キーを拒否し反復で書く",
@@ -2509,7 +2509,7 @@
    "namespace": "alloc",
    "kind": "fn",
    "name": "alloc",
-   "line": 486,
+   "line": 496,
    "signature": "alloc(size: Int, align: Int) -> Addr",
    "effects": [],
    "intent": "size バイト・align 境界の領域を確保する（ネイティブの raw.alloc の実体）。複数スレッド時は排他の下で行う",
@@ -2520,7 +2520,7 @@
    "namespace": "alloc",
    "kind": "fn",
    "name": "enable_mt",
-   "line": 35,
+   "line": 43,
    "signature": "enable_mt()",
    "effects": [],
    "intent": "複数スレッドが動き始める前に呼び、確保器の排他を有効にする",
@@ -2531,7 +2531,7 @@
    "namespace": "alloc",
    "kind": "fn",
    "name": "free",
-   "line": 579,
+   "line": 589,
    "signature": "free(a: Addr, size: Int, align: Int)",
    "effects": [],
    "intent": "alloc で得た領域を返す（ネイティブの raw.free の実体）。複数スレッド時は排他の下で行う",
@@ -2542,7 +2542,7 @@
    "namespace": "alloc",
    "kind": "fn",
    "name": "live_blocks",
-   "line": 638,
+   "line": 648,
    "signature": "live_blocks() -> Int",
    "effects": [],
    "intent": "生きているブロックの数（SIGIL_RT_LIVE の sigil_blocks=）。複数スレッド時は排他の下で読む",
@@ -2629,7 +2629,7 @@
    "namespace": "clock",
    "kind": "fn",
    "name": "slew_realtime",
-   "line": 198,
+   "line": 197,
    "signature": "slew_realtime(rate_ppb: Int) -> Result<ClockSlewStatus, ClockAdjustError>",
    "effects": [
     "clock_adjust"
@@ -2642,7 +2642,7 @@
    "namespace": "clock",
    "kind": "fn",
    "name": "step_realtime",
-   "line": 177,
+   "line": 176,
    "signature": "step_realtime(unix_sec: Int, nsec: Int) -> Result<Unit, ClockAdjustError>",
    "effects": [
     "clock_adjust"
@@ -2707,7 +2707,7 @@
    "namespace": "console",
    "kind": "fn",
    "name": "read_line",
-   "line": 101,
+   "line": 99,
    "signature": "read_line() -> Option<String>",
    "effects": [
     "console"
@@ -2742,7 +2742,7 @@
    "namespace": "fs",
    "kind": "struct",
    "name": "Dir",
-   "line": 1373,
+   "line": 1379,
    "opaque": false,
    "fields": [
     "fd: Int",
@@ -2755,7 +2755,7 @@
    "namespace": "fs",
    "kind": "struct",
    "name": "DirEntry",
-   "line": 977,
+   "line": 1045,
    "opaque": false,
    "fields": [
     "ent_name: String",
@@ -2769,7 +2769,7 @@
    "namespace": "fs",
    "kind": "struct",
    "name": "File",
-   "line": 561,
+   "line": 574,
    "opaque": false,
    "fields": [
     "fd: Int",
@@ -2782,7 +2782,7 @@
    "namespace": "fs",
    "kind": "struct",
    "name": "OpenOptions",
-   "line": 1022,
+   "line": 1090,
    "opaque": false,
    "fields": [
     "opt_read: Bool",
@@ -2799,7 +2799,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "Dir.close",
-   "line": 2012,
+   "line": 2025,
    "signature": "Dir.close(self: Dir) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -2812,7 +2812,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "Dir.create_file",
-   "line": 1618,
+   "line": 1628,
    "signature": "Dir.create_file(self: &Dir, subpath: &Path) -> Result<File, IoError>",
    "effects": [
     "fs"
@@ -2825,7 +2825,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "Dir.file_mode",
-   "line": 1729,
+   "line": 1741,
    "signature": "Dir.file_mode(self: &Dir, subpath: &Path) -> Result<Int, IoError>",
    "effects": [
     "fs"
@@ -2838,7 +2838,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "Dir.open",
-   "line": 1380,
+   "line": 1386,
    "signature": "Dir.open(p: &Path) -> Result<Dir, IoError>",
    "effects": [
     "fs"
@@ -2851,7 +2851,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "Dir.open_file",
-   "line": 1514,
+   "line": 1522,
    "signature": "Dir.open_file(self: &Dir, subpath: &Path, options: &OpenOptions) -> Result<File, IoError>",
    "effects": [
     "fs"
@@ -2864,7 +2864,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "Dir.read_entries",
-   "line": 1892,
+   "line": 1910,
    "signature": "Dir.read_entries(self: &Dir, max_entries: Int) -> Result<List<DirEntry>, IoError>",
    "effects": [
     "fs"
@@ -2877,7 +2877,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "Dir.read_link",
-   "line": 1763,
+   "line": 1779,
    "signature": "Dir.read_link(self: &Dir, subpath: &Path, max_len: Int) -> Result<Bytes, IoError>",
    "effects": [
     "fs"
@@ -2890,7 +2890,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "Dir.remove_file",
-   "line": 1628,
+   "line": 1638,
    "signature": "Dir.remove_file(self: &Dir, subpath: &Path) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -2903,7 +2903,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "Dir.set_file_mode",
-   "line": 1746,
+   "line": 1760,
    "signature": "Dir.set_file_mode(self: &Dir, subpath: &Path, mode: Int) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -2916,7 +2916,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "Dir.sync",
-   "line": 1995,
+   "line": 2008,
    "signature": "Dir.sync(self: &Dir) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -2929,7 +2929,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "DirEntry.is_dir",
-   "line": 994,
+   "line": 1062,
    "signature": "DirEntry.is_dir(self: &DirEntry) -> Bool",
    "effects": [],
    "intent": "エントリがディレクトリか判定する",
@@ -2940,7 +2940,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "DirEntry.is_file",
-   "line": 1003,
+   "line": 1071,
    "signature": "DirEntry.is_file(self: &DirEntry) -> Bool",
    "effects": [],
    "intent": "エントリが通常ファイルか判定する",
@@ -2951,7 +2951,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "DirEntry.is_symlink",
-   "line": 1012,
+   "line": 1080,
    "signature": "DirEntry.is_symlink(self: &DirEntry) -> Bool",
    "effects": [],
    "intent": "エントリがシンボリックリンクか判定する",
@@ -2962,7 +2962,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "DirEntry.name",
-   "line": 985,
+   "line": 1053,
    "signature": "DirEntry.name(self: &DirEntry) -> String",
    "effects": [],
    "intent": "エントリの名前を返す",
@@ -2973,7 +2973,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.byte_len",
-   "line": 861,
+   "line": 929,
    "signature": "File.byte_len(self: &File) -> Result<Int, IoError>",
    "effects": [
     "fs"
@@ -2986,7 +2986,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.close",
-   "line": 957,
+   "line": 1025,
    "signature": "File.close(self: File) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -2999,7 +2999,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.mode",
-   "line": 833,
+   "line": 901,
    "signature": "File.mode(self: &File) -> Result<Int, IoError>",
    "effects": [
     "fs"
@@ -3012,7 +3012,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.mtime",
-   "line": 890,
+   "line": 958,
    "signature": "File.mtime(self: &File) -> Result<Int, IoError>",
    "effects": [
     "fs"
@@ -3025,7 +3025,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.read",
-   "line": 675,
+   "line": 726,
    "signature": "File.read(self: &mut File, buf: &mut Bytes) -> Result<Int, IoError>",
    "effects": [
     "fs"
@@ -3038,7 +3038,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.read_at",
-   "line": 568,
+   "line": 581,
    "signature": "File.read_at(self: &File, buf: &mut Bytes, offset: Int) -> Result<Int, IoError>",
    "effects": [
     "fs"
@@ -3051,7 +3051,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.read_exact_at",
-   "line": 591,
+   "line": 612,
    "signature": "File.read_exact_at(self: &File, buf: &mut Bytes, offset: Int) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -3064,7 +3064,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.set_mode",
-   "line": 919,
+   "line": 987,
    "signature": "File.set_mode(self: &File, mode: Int) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -3077,7 +3077,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.sync_all",
-   "line": 799,
+   "line": 867,
    "signature": "File.sync_all(self: &File) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -3090,7 +3090,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.sync_data",
-   "line": 816,
+   "line": 884,
    "signature": "File.sync_data(self: &File) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -3103,7 +3103,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.try_lock_exclusive",
-   "line": 742,
+   "line": 810,
    "signature": "File.try_lock_exclusive(self: &File) -> Result<Bool, IoError>",
    "effects": [
     "fs"
@@ -3116,7 +3116,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.try_lock_shared",
-   "line": 762,
+   "line": 830,
    "signature": "File.try_lock_shared(self: &File) -> Result<Bool, IoError>",
    "effects": [
     "fs"
@@ -3129,7 +3129,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.unlock",
-   "line": 782,
+   "line": 850,
    "signature": "File.unlock(self: &File) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -3142,7 +3142,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.write",
-   "line": 697,
+   "line": 754,
    "signature": "File.write(self: &mut File, buf: &Bytes) -> Result<Int, IoError>",
    "effects": [
     "fs"
@@ -3155,7 +3155,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.write_all",
-   "line": 719,
+   "line": 782,
    "signature": "File.write_all(self: &mut File, buf: &Bytes) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -3168,7 +3168,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.write_all_at",
-   "line": 651,
+   "line": 692,
    "signature": "File.write_all_at(self: &File, buf: &Bytes, offset: Int) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -3181,7 +3181,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "File.write_at",
-   "line": 627,
+   "line": 658,
    "signature": "File.write_at(self: &File, buf: &Bytes, offset: Int) -> Result<Int, IoError>",
    "effects": [
     "fs"
@@ -3194,7 +3194,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "OpenOptions.append",
-   "line": 1135,
+   "line": 1155,
    "signature": "OpenOptions.append(self: OpenOptions, val: Bool) -> OpenOptions",
    "effects": [],
    "intent": "末尾追記を設定する",
@@ -3205,7 +3205,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "OpenOptions.create",
-   "line": 1084,
+   "line": 1128,
    "signature": "OpenOptions.create(self: OpenOptions, val: Bool) -> OpenOptions",
    "effects": [],
    "intent": "ファイル作成を設定する",
@@ -3216,7 +3216,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "OpenOptions.create_new",
-   "line": 1101,
+   "line": 1137,
    "signature": "OpenOptions.create_new(self: OpenOptions, val: Bool) -> OpenOptions",
    "effects": [],
    "intent": "排他的ファイル作成を設定する",
@@ -3227,7 +3227,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "OpenOptions.follow_symlinks",
-   "line": 1152,
+   "line": 1164,
    "signature": "OpenOptions.follow_symlinks(self: OpenOptions, val: Bool) -> OpenOptions",
    "effects": [],
    "intent": "symlink 追従可否を設定する（既定: false）",
@@ -3238,7 +3238,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "OpenOptions.new",
-   "line": 1033,
+   "line": 1101,
    "signature": "OpenOptions.new() -> OpenOptions",
    "effects": [],
    "intent": "既定のオープン設定（読み取りのみ、symlink追従なし）を作る",
@@ -3249,7 +3249,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "OpenOptions.open",
-   "line": 1169,
+   "line": 1173,
    "signature": "OpenOptions.open(self: &OpenOptions, p: &Path) -> Result<File, IoError>",
    "effects": [
     "fs"
@@ -3262,7 +3262,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "OpenOptions.read",
-   "line": 1050,
+   "line": 1110,
    "signature": "OpenOptions.read(self: OpenOptions, val: Bool) -> OpenOptions",
    "effects": [],
    "intent": "読み取り可否を設定する",
@@ -3273,7 +3273,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "OpenOptions.truncate",
-   "line": 1118,
+   "line": 1146,
    "signature": "OpenOptions.truncate(self: OpenOptions, val: Bool) -> OpenOptions",
    "effects": [],
    "intent": "切り詰めを設定する",
@@ -3284,7 +3284,7 @@
    "namespace": "fs",
    "kind": "method",
    "name": "OpenOptions.write",
-   "line": 1067,
+   "line": 1119,
    "signature": "OpenOptions.write(self: OpenOptions, val: Bool) -> OpenOptions",
    "effects": [],
    "intent": "書き込み可否を設定する",
@@ -3295,7 +3295,7 @@
    "namespace": "fs",
    "kind": "fn",
    "name": "create_dir",
-   "line": 2041,
+   "line": 2054,
    "signature": "create_dir(p: &Path) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -3308,7 +3308,7 @@
    "namespace": "fs",
    "kind": "fn",
    "name": "create_dir_all",
-   "line": 2065,
+   "line": 2080,
    "signature": "create_dir_all(p: &Path) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -3321,7 +3321,7 @@
    "namespace": "fs",
    "kind": "fn",
    "name": "open_dir",
-   "line": 2032,
+   "line": 2045,
    "signature": "open_dir(p: &Path) -> Result<Dir, IoError>",
    "effects": [
     "fs"
@@ -3334,7 +3334,7 @@
    "namespace": "fs",
    "kind": "fn",
    "name": "open_options",
-   "line": 1331,
+   "line": 1337,
    "signature": "open_options() -> OpenOptions",
    "effects": [],
    "intent": "既定の OpenOptions を作る",
@@ -3371,7 +3371,7 @@
    "namespace": "fs",
    "kind": "fn",
    "name": "remove_dir",
-   "line": 2153,
+   "line": 2170,
    "signature": "remove_dir(p: &Path) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -3384,7 +3384,7 @@
    "namespace": "fs",
    "kind": "fn",
    "name": "remove_file",
-   "line": 2208,
+   "line": 2231,
    "signature": "remove_file(p: &Path) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -3397,7 +3397,7 @@
    "namespace": "fs",
    "kind": "fn",
    "name": "rename",
-   "line": 2177,
+   "line": 2196,
    "signature": "rename(from: &Path, to: &Path) -> Result<Unit, IoError>",
    "effects": [
     "fs"
@@ -3436,7 +3436,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_cancel",
-   "line": 723,
+   "line": 783,
    "signature": "io_cancel(s: Int, token: Int) -> Int",
    "effects": [],
    "intent": "token の登録（記述子は epoll から外す）・期限・取り出していない完了を外す。外した数を返す",
@@ -3447,7 +3447,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_count",
-   "line": 803,
+   "line": 867,
    "signature": "io_count(s: Int, which: Int) -> Int",
    "effects": [],
    "intent": "数を返す（0 期限の数・1 記述子の登録の数・2 取り出していない完了の数・3 epoll の記述子・4 eventfd）",
@@ -3458,7 +3458,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_forget_fd",
-   "line": 680,
+   "line": 738,
    "signature": "io_forget_fd(s: Int, fd: Int) -> Int",
    "effects": [],
    "intent": "記述子 fd の登録を外す（記述子を閉じる前に呼ぶ）。外したら 1、登録がなければ 0",
@@ -3469,7 +3469,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_free",
-   "line": 622,
+   "line": 674,
    "signature": "io_free(s: Int)",
    "effects": [],
    "intent": "I/O の状態を返す（記述子を閉じ、ヒープ・登録の表・完了の列・受け取り領域を返す）",
@@ -3480,7 +3480,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_loop",
-   "line": 898,
+   "line": 978,
    "signature": "io_loop(s: Int)",
    "effects": [],
    "intent": "I/O スレッドの本体。io_stop が呼ばれるまで epoll_wait を回し、準備完了と届いた期限を完了の列へ積む",
@@ -3491,7 +3491,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_new",
-   "line": 585,
+   "line": 635,
    "signature": "io_new() -> Int",
    "effects": [],
    "intent": "I/O の状態を作る（epoll と eventfd を作り、eventfd を epoll に結ぶ）。失敗なら 0",
@@ -3502,7 +3502,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_now",
-   "line": 640,
+   "line": 696,
    "signature": "io_now() -> Int",
    "effects": [],
    "intent": "実時間の単調な時計（ナノ秒）。決定的モードの仮想の時計とは別",
@@ -3513,7 +3513,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_set_hook",
-   "line": 611,
+   "line": 663,
    "signature": "io_set_hook(s: Int, hook: Int)",
    "effects": [],
    "intent": "完了を列に積んだら、この番地の語（8 バイト整列の futex 語）に 1 を足して眠っている全員を起こす（結線。ADR 0031 決定 2）。0 で解除",
@@ -3524,7 +3524,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_sleep",
-   "line": 712,
+   "line": 772,
    "signature": "io_sleep(s: Int, ms: Int, token: Int) -> Int",
    "effects": [],
    "intent": "いまから ms ミリ秒後に token を起こす期限を足し、その期限を返す",
@@ -3535,7 +3535,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_sleep_until",
-   "line": 698,
+   "line": 756,
    "signature": "io_sleep_until(s: Int, deadline: Int, token: Int)",
    "effects": [],
    "intent": "実時間の時刻 deadline（io_now の単位）に token を完了の列へ積む期限を足す。最も近い期限になるなら I/O スレッドを起こす",
@@ -3546,7 +3546,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_stop",
-   "line": 820,
+   "line": 894,
    "signature": "io_stop(s: Int)",
    "effects": [],
    "intent": "I/O スレッドと io_take_wait に停止を知らせる（その後 I/O スレッドを join し、io_free を呼ぶ）",
@@ -3557,7 +3557,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_take",
-   "line": 776,
+   "line": 836,
    "signature": "io_take(s: Int, out: Int) -> Int",
    "effects": [],
    "intent": "完了の列の先頭を out（4 語: トークン・種類 1=記述子 2=期限・値 = 準備完了の印・時刻）に書いて外す。待たない。なければ 0、あれば 1",
@@ -3568,7 +3568,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_take_wait",
-   "line": 788,
+   "line": 848,
    "signature": "io_take_wait(s: Int, out: Int) -> Int",
    "effects": [],
    "intent": "完了が来るまで futex で眠り、先頭を out に書いて外す。io_stop の後で列が空なら 0、取れたら 1",
@@ -3579,7 +3579,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "io_wait_fd",
-   "line": 649,
+   "line": 705,
    "signature": "io_wait_fd(s: Int, fd: Int, events: Int, token: Int) -> Int",
    "effects": [],
    "intent": "記述子 fd が events（EPOLLIN=1・EPOLLOUT=4）の準備完了になったら、token を完了の列に 1 度だけ積む（EPOLLONESHOT）。登録し直しもこれで行う。成功は 0、失敗は負の errno",
@@ -3590,7 +3590,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "shutdown_block",
-   "line": 950,
+   "line": 1039,
    "signature": "shutdown_block() -> Int",
    "effects": [],
    "intent": "SIGTERM と SIGINT をブロックし、変更前の二つのビットか負の errno を返す",
@@ -3601,7 +3601,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "shutdown_close",
-   "line": 1014,
+   "line": 1113,
    "signature": "shutdown_close(fd: Int)",
    "effects": [],
    "intent": "shutdown_open が返した fd を閉じる",
@@ -3612,7 +3612,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "shutdown_open",
-   "line": 983,
+   "line": 1076,
    "signature": "shutdown_open() -> Int",
    "effects": [
     "net.server"
@@ -3625,7 +3625,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "shutdown_prepare",
-   "line": 925,
+   "line": 1008,
    "signature": "shutdown_prepare() -> Int",
    "effects": [],
    "intent": "終了合図を使うプログラムだけ、ワーカー起動前に主スレッドでマスクを準備する",
@@ -3636,7 +3636,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "shutdown_read",
-   "line": 997,
+   "line": 1090,
    "signature": "shutdown_read(fd: Int) -> Int",
    "effects": [
     "net.server"
@@ -3649,7 +3649,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "shutdown_restore",
-   "line": 969,
+   "line": 1062,
    "signature": "shutdown_restore(previous: Int) -> Int",
    "effects": [],
    "intent": "shutdown_block が変更した二つのシグナルだけを元に戻す",
@@ -3660,7 +3660,7 @@
    "namespace": "io",
    "kind": "fn",
    "name": "shutdown_seal",
-   "line": 939,
+   "line": 1026,
    "signature": "shutdown_seal()",
    "effects": [],
    "intent": "ワーカー生成前に終了合図の新規設定を封じる",
@@ -3671,7 +3671,7 @@
    "namespace": "net",
    "kind": "enum",
    "name": "NetError",
-   "line": 81,
+   "line": 89,
    "variants": [
     "AddrInUse",
     "PermissionDenied",
@@ -3695,7 +3695,7 @@
    "namespace": "net",
    "kind": "struct",
    "name": "TcpClient",
-   "line": 77,
+   "line": 85,
    "opaque": false,
    "fields": [
     "fd: Int"
@@ -3706,7 +3706,7 @@
    "namespace": "net",
    "kind": "struct",
    "name": "TcpListener",
-   "line": 68,
+   "line": 76,
    "opaque": false,
    "fields": [
     "fd: Int"
@@ -3717,7 +3717,7 @@
    "namespace": "net",
    "kind": "struct",
    "name": "TcpStream",
-   "line": 72,
+   "line": 80,
    "opaque": false,
    "fields": [
     "fd: Int"
@@ -3728,7 +3728,7 @@
    "namespace": "net",
    "kind": "struct",
    "name": "UdpClient",
-   "line": 1179,
+   "line": 1184,
    "opaque": false,
    "fields": [
     "fd: Int"
@@ -3739,7 +3739,7 @@
    "namespace": "net",
    "kind": "enum",
    "name": "UdpReceiveError",
-   "line": 1183,
+   "line": 1188,
    "variants": [
     "DatagramTooLarge",
     "AddrInUse",
@@ -3753,7 +3753,7 @@
    "namespace": "net",
    "kind": "struct",
    "name": "UdpSocket",
-   "line": 1174,
+   "line": 1179,
    "opaque": false,
    "fields": [
     "fd: Int"
@@ -3764,7 +3764,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "ShutdownSignal.wait",
-   "line": 51,
+   "line": 53,
    "signature": "ShutdownSignal.wait(self: &ShutdownSignal) -> Result<Unit, NetError>",
    "effects": [
     "net.server",
@@ -3778,7 +3778,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "TcpClient.read",
-   "line": 1107,
+   "line": 1113,
    "signature": "TcpClient.read(self: &mut TcpClient, max: Int) -> Result<Bytes, NetError>",
    "effects": [
     "net.client",
@@ -3792,7 +3792,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "TcpClient.write_all",
-   "line": 1130,
+   "line": 1136,
    "signature": "TcpClient.write_all(self: &mut TcpClient, data: &Bytes) -> Result<Unit, NetError>",
    "effects": [
     "net.client",
@@ -3806,7 +3806,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "TcpListener.accept",
-   "line": 638,
+   "line": 645,
    "signature": "TcpListener.accept(self: &TcpListener) -> Result<TcpStream, NetError>",
    "effects": [
     "net.server",
@@ -3820,7 +3820,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "TcpListener.local_port",
-   "line": 629,
+   "line": 636,
    "signature": "TcpListener.local_port(self: &TcpListener) -> Int",
    "effects": [
     "net.server"
@@ -3833,7 +3833,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "TcpStream.local_addr",
-   "line": 940,
+   "line": 947,
    "signature": "TcpStream.local_addr(self: &TcpStream) -> Result<(String, Int), NetError>",
    "effects": [
     "net.server"
@@ -3846,7 +3846,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "TcpStream.peer_addr",
-   "line": 931,
+   "line": 938,
    "signature": "TcpStream.peer_addr(self: &TcpStream) -> Result<(String, Int), NetError>",
    "effects": [
     "net.server"
@@ -3859,7 +3859,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "TcpStream.read",
-   "line": 868,
+   "line": 875,
    "signature": "TcpStream.read(self: &TcpStream, max: Int) -> Result<Bytes, NetError>",
    "effects": [
     "net.server",
@@ -3873,7 +3873,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "TcpStream.shutdown",
-   "line": 917,
+   "line": 924,
    "signature": "TcpStream.shutdown(self: &TcpStream) -> Result<Unit, NetError>",
    "effects": [
     "net.server"
@@ -3886,7 +3886,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "TcpStream.write_all",
-   "line": 891,
+   "line": 898,
    "signature": "TcpStream.write_all(self: &TcpStream, data: &Bytes) -> Result<Unit, NetError>",
    "effects": [
     "net.server",
@@ -3900,7 +3900,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "UdpClient.local_port",
-   "line": 1519,
+   "line": 1523,
    "signature": "UdpClient.local_port(self: &UdpClient) -> Int",
    "effects": [
     "net.client"
@@ -3913,7 +3913,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "UdpClient.recv_from",
-   "line": 1557,
+   "line": 1561,
    "signature": "UdpClient.recv_from(self: &mut UdpClient, max: Int) -> Result<(Bytes, String, Int), UdpReceiveError>",
    "effects": [
     "net.client",
@@ -3927,7 +3927,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "UdpClient.send_to",
-   "line": 1528,
+   "line": 1532,
    "signature": "UdpClient.send_to(self: &mut UdpClient, data: &Bytes, host: &String, port: Int) -> Result<Unit, NetError>",
    "effects": [
     "net.client",
@@ -3941,7 +3941,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "UdpSocket.local_port",
-   "line": 1383,
+   "line": 1387,
    "signature": "UdpSocket.local_port(self: &UdpSocket) -> Int",
    "effects": [
     "net.server"
@@ -3954,7 +3954,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "UdpSocket.recv_from",
-   "line": 1421,
+   "line": 1425,
    "signature": "UdpSocket.recv_from(self: &mut UdpSocket, max: Int) -> Result<(Bytes, String, Int), UdpReceiveError>",
    "effects": [
     "net.server",
@@ -3968,7 +3968,7 @@
    "namespace": "net",
    "kind": "method",
    "name": "UdpSocket.send_to",
-   "line": 1392,
+   "line": 1396,
    "signature": "UdpSocket.send_to(self: &mut UdpSocket, data: &Bytes, host: &String, port: Int) -> Result<Unit, NetError>",
    "effects": [
     "net.server",
@@ -3982,7 +3982,7 @@
    "namespace": "net",
    "kind": "fn",
    "name": "close_fd",
-   "line": 618,
+   "line": 625,
    "signature": "close_fd(fd: Int)",
    "effects": [
     "net.server"
@@ -3995,7 +3995,7 @@
    "namespace": "net",
    "kind": "fn",
    "name": "connect",
-   "line": 1040,
+   "line": 1046,
    "signature": "connect(host: &String, port: Int) -> Result<TcpClient, NetError>",
    "effects": [
     "net.client",
@@ -4009,7 +4009,7 @@
    "namespace": "net",
    "kind": "fn",
    "name": "listen",
-   "line": 448,
+   "line": 455,
    "signature": "listen(host: &String, port: Int, backlog: Int) -> Result<TcpListener, NetError>",
    "effects": [
     "net.server"
@@ -4035,7 +4035,7 @@
    "namespace": "net",
    "kind": "fn",
    "name": "udp_bind",
-   "line": 1264,
+   "line": 1268,
    "signature": "udp_bind(host: &String, port: Int) -> Result<UdpSocket, NetError>",
    "effects": [
     "net.server"
@@ -4048,7 +4048,7 @@
    "namespace": "net",
    "kind": "fn",
    "name": "udp_open",
-   "line": 1290,
+   "line": 1294,
    "signature": "udp_open() -> Result<UdpClient, NetError>",
    "effects": [
     "net.client"
@@ -4117,7 +4117,7 @@
    "namespace": "process",
    "kind": "fn",
    "name": "run",
-   "line": 950,
+   "line": 949,
    "signature": "run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<ProcessOutput, ProcessError>",
    "effects": [
     "process"
@@ -4143,7 +4143,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "blocked",
-   "line": 2512,
+   "line": 2749,
    "signature": "blocked() -> Int",
    "effects": [],
    "intent": "排他の下で blocked を行う",
@@ -4154,7 +4154,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "cancel_next",
-   "line": 2832,
+   "line": 3069,
    "signature": "cancel_next() -> Int",
    "effects": [],
    "intent": "排他の下で cancel_next を行う",
@@ -4165,7 +4165,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "chan_new",
-   "line": 2760,
+   "line": 2997,
    "signature": "chan_new() -> Int",
    "effects": [],
    "intent": "排他の下で chan_new を行う",
@@ -4176,7 +4176,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "chan_recv",
-   "line": 2784,
+   "line": 3021,
    "signature": "chan_recv(id: Int) -> Int",
    "effects": [],
    "intent": "排他の下で chan_recv を行う",
@@ -4187,7 +4187,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "chan_send",
-   "line": 2772,
+   "line": 3009,
    "signature": "chan_send(id: Int, v: Int, dropfn: Int)",
    "effects": [],
    "intent": "排他の下で chan_send を行う",
@@ -4198,7 +4198,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "collect_garbage",
-   "line": 2867,
+   "line": 3104,
    "signature": "collect_garbage()",
    "effects": [],
    "intent": "排他の下で collect_garbage を行う",
@@ -4209,7 +4209,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "deadlock_root",
-   "line": 2950,
+   "line": 3187,
    "signature": "deadlock_root() -> Int",
    "effects": [],
    "intent": "排他の下で deadlock_root を行う",
@@ -4220,7 +4220,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "defer_drop",
-   "line": 2844,
+   "line": 3081,
    "signature": "defer_drop(v: Int, dropfn: Int)",
    "effects": [],
    "intent": "排他の下で defer_drop を行う",
@@ -4231,7 +4231,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "fail",
-   "line": 3135,
+   "line": 3378,
    "signature": "fail(code: Int)",
    "effects": [],
    "intent": "最初の停止を記録し、ワーカー全員に知らせる。失敗した枠は生成コードが破棄済み",
@@ -4242,7 +4242,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "finish_task",
-   "line": 2668,
+   "line": 2905,
    "signature": "finish_task(v: Int) -> Int",
    "effects": [],
    "intent": "排他の下で finish_task を行う",
@@ -4253,7 +4253,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "garbage_free",
-   "line": 2476,
+   "line": 2713,
    "signature": "garbage_free(n: Int)",
    "effects": [],
    "intent": "排他の下で garbage_free を行う",
@@ -4264,7 +4264,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "garbage_pop",
-   "line": 2464,
+   "line": 2701,
    "signature": "garbage_pop() -> Int",
    "effects": [],
    "intent": "排他の下で garbage_pop を行う",
@@ -4275,7 +4275,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "group_cancel_next",
-   "line": 2986,
+   "line": 3223,
    "signature": "group_cancel_next(gid: Int) -> Int",
    "effects": [],
    "intent": "排他の下で group_cancel_next を行う",
@@ -4286,7 +4286,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "group_closed",
-   "line": 2902,
+   "line": 3139,
    "signature": "group_closed(gid: Int) -> Int",
    "effects": [],
    "intent": "排他の下で group_closed を行う",
@@ -4297,7 +4297,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "has_resume",
-   "line": 2536,
+   "line": 2773,
    "signature": "has_resume() -> Int",
    "effects": [],
    "intent": "排他の下で has_resume を行う",
@@ -4308,7 +4308,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "idle",
-   "line": 2548,
+   "line": 2785,
    "signature": "idle() -> Int",
    "effects": [],
    "intent": "排他の下で idle を行う",
@@ -4319,7 +4319,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "io_main",
-   "line": 2693,
+   "line": 2930,
    "signature": "io_main(io: Int)",
    "effects": [],
    "intent": "I/O スレッドの本体（生成コードのスレッドの入口が、引数が空でないときに呼ぶ）。io_stop まで epoll_wait を回す",
@@ -4330,7 +4330,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "io_wait",
-   "line": 2681,
+   "line": 2918,
    "signature": "io_wait(fd: Int, events: Int) -> Int",
    "effects": [],
    "intent": "io.wait_fd: 現在のタスクを fd の準備完了まで待たせる。ブロックしたら 0（起床の値が準備のできたイベントの印）、登録の失敗はブロックせず負の errno",
@@ -4341,7 +4341,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "lock_acquire",
-   "line": 2808,
+   "line": 3045,
    "signature": "lock_acquire(id: Int) -> Int",
    "effects": [],
    "intent": "排他の下で lock_acquire を行う",
@@ -4352,7 +4352,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "lock_new",
-   "line": 2796,
+   "line": 3033,
    "signature": "lock_new(v: Int, dropfn: Int) -> Int",
    "effects": [],
    "intent": "排他の下で lock_new を行う",
@@ -4363,7 +4363,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "lock_release",
-   "line": 2820,
+   "line": 3057,
    "signature": "lock_release(l: Int)",
    "effects": [],
    "intent": "排他の下で lock_release を行う",
@@ -4374,7 +4374,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "next_task",
-   "line": 2500,
+   "line": 2737,
    "signature": "next_task() -> Int",
    "effects": [],
    "intent": "排他の下で next_task を行う",
@@ -4385,7 +4385,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "note_yield",
-   "line": 2583,
+   "line": 2820,
    "signature": "note_yield(fp: Int)",
    "effects": [],
    "intent": "排他の下で note_yield を行う",
@@ -4396,7 +4396,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "op_dead",
-   "line": 2998,
+   "line": 3235,
    "signature": "op_dead() -> Int",
    "effects": [],
    "intent": "直前の通信路・Lock の操作が回収済みに当たったか（1 / 0）。読むと印を消す（ワーカー専用の語）",
@@ -4407,7 +4407,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "release",
-   "line": 3032,
+   "line": 3269,
    "signature": "release()",
    "effects": [],
    "intent": "全ワーカー合流後、主スレッドが状態を返す",
@@ -4418,7 +4418,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "reserve",
-   "line": 2914,
+   "line": 3151,
    "signature": "reserve(gid: Int) -> Int",
    "effects": [],
    "intent": "排他の下で reserve を行う",
@@ -4429,7 +4429,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "root_abort",
-   "line": 2938,
+   "line": 3175,
    "signature": "root_abort(code: Int) -> Int",
    "effects": [],
    "intent": "排他の下で root_abort を行う",
@@ -4440,7 +4440,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "root_abort_end",
-   "line": 2974,
+   "line": 3211,
    "signature": "root_abort_end(r: Int) -> Int",
    "effects": [],
    "intent": "排他の下で root_abort_end を行う",
@@ -4451,7 +4451,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "root_cancel_next",
-   "line": 2962,
+   "line": 3199,
    "signature": "root_cancel_next(r: Int) -> Int",
    "effects": [],
    "intent": "排他の下で root_cancel_next を行う",
@@ -4462,7 +4462,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "root_done",
-   "line": 2595,
+   "line": 2832,
    "signature": "root_done() -> Int",
    "effects": [],
    "intent": "排他の下で root_done を行う",
@@ -4473,7 +4473,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "root_launch",
-   "line": 3021,
+   "line": 3258,
    "signature": "root_launch(r: Int, frame: Int, retdrop: Int)",
    "effects": [],
    "intent": "排他の下で root_launch を行う",
@@ -4484,7 +4484,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "root_new",
-   "line": 2926,
+   "line": 3163,
    "signature": "root_new(gid: Int, conn: Int, conndrop: Int, oa: Int, oadrop: Int) -> Int",
    "effects": [],
    "intent": "排他の下で root_new を行う",
@@ -4495,7 +4495,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "root_result",
-   "line": 2607,
+   "line": 2844,
    "signature": "root_result() -> Int",
    "effects": [],
    "intent": "排他の下で root_result を行う",
@@ -4506,7 +4506,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "roots_begin",
-   "line": 2878,
+   "line": 3115,
    "signature": "roots_begin(limit: Int, grace: Int) -> Int",
    "effects": [],
    "intent": "排他の下で roots_begin を行う",
@@ -4517,7 +4517,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "roots_end",
-   "line": 2890,
+   "line": 3127,
    "signature": "roots_end(gid: Int) -> Int",
    "effects": [],
    "intent": "排他の下で roots_end を行う",
@@ -4528,7 +4528,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "scope_begin",
-   "line": 2619,
+   "line": 2856,
    "signature": "scope_begin() -> Int",
    "effects": [],
    "intent": "排他の下で scope_begin を行う",
@@ -4539,7 +4539,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "scope_cancel_next",
-   "line": 2855,
+   "line": 3092,
    "signature": "scope_cancel_next(sid: Int) -> Int",
    "effects": [],
    "intent": "排他の下で scope_cancel_next を行う",
@@ -4550,7 +4550,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "scope_end",
-   "line": 2631,
+   "line": 2868,
    "signature": "scope_end(sid: Int) -> Int",
    "effects": [],
    "intent": "排他の下で scope_end を行う",
@@ -4561,7 +4561,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "select_begin",
-   "line": 1060,
+   "line": 1221,
    "signature": "select_begin(mode: Int) -> Int",
    "effects": [],
    "intent": "選択する範囲を作る",
@@ -4572,7 +4572,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "select_discard",
-   "line": 1142,
+   "line": 1309,
    "signature": "select_discard(sid: Int)",
    "effects": [],
    "intent": "all_ok が蓄えた成功値を入力順の逆に捨てる",
@@ -4583,7 +4583,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "select_done",
-   "line": 1176,
+   "line": 1347,
    "signature": "select_done(sid: Int) -> Int",
    "effects": [],
    "intent": "all_ok が全成功済みかを返す（取り消された親の再開で結果を構成するため）",
@@ -4594,7 +4594,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "select_finish",
-   "line": 1155,
+   "line": 1324,
    "signature": "select_finish(sid: Int)",
    "effects": [],
    "intent": "敗者の巻き戻しが終わってから選択の待ち手を起こす",
@@ -4605,7 +4605,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "select_result",
-   "line": 1106,
+   "line": 1270,
    "signature": "select_result(sid: Int, index: Int) -> Int",
    "effects": [],
    "intent": "入力順 index の成功した子の結果の所有権を渡す",
@@ -4616,7 +4616,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "select_wait",
-   "line": 1073,
+   "line": 1234,
    "signature": "select_wait(sid: Int) -> Int",
    "effects": [],
    "intent": "最初の完了または全成功を待つ。選択した子の番号 + 1、全成功なら 0",
@@ -4627,7 +4627,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "sleep",
-   "line": 2749,
+   "line": 2986,
    "signature": "sleep(ms: Int)",
    "effects": [],
    "intent": "排他の下で sleep を行う",
@@ -4638,7 +4638,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "slot_release",
-   "line": 3010,
+   "line": 3247,
    "signature": "slot_release(gid: Int)",
    "effects": [],
    "intent": "排他の下で、起動せずに捨てた RootSlot のスロットを返す",
@@ -4649,7 +4649,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "start",
-   "line": 2487,
+   "line": 2724,
    "signature": "start(frame: Int, retdrop: Int) -> Int",
    "effects": [],
    "intent": "排他の下で start を行う",
@@ -4660,7 +4660,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "step_end",
-   "line": 3101,
+   "line": 3342,
    "signature": "step_end()",
    "effects": [],
    "intent": "枠の保存・破棄・指紋の計算が終わってから、他のワーカーへの受け渡しを許す",
@@ -4671,7 +4671,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "stopped",
-   "line": 3121,
+   "line": 3362,
    "signature": "stopped() -> Int",
    "effects": [],
    "intent": "停止の符号、または正常完了なら -1 を返す。実行中は 0",
@@ -4682,7 +4682,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "take_resume",
-   "line": 2524,
+   "line": 2761,
    "signature": "take_resume() -> Int",
    "effects": [],
    "intent": "排他の下で take_resume を行う",
@@ -4693,7 +4693,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "task_join",
-   "line": 2656,
+   "line": 2893,
    "signature": "task_join(tid: Int) -> Int",
    "effects": [],
    "intent": "排他の下で join を行う",
@@ -4704,7 +4704,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "task_spawn",
-   "line": 2643,
+   "line": 2880,
    "signature": "task_spawn(sid: Int, frame: Int, retdrop: Int) -> Int",
    "effects": [],
    "intent": "排他の下で spawn を行う",
@@ -4715,7 +4715,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "timeout_wait",
-   "line": 2702,
+   "line": 2939,
    "signature": "timeout_wait(tid: Int, ms: Int) -> Int",
    "effects": [],
    "intent": "task.timeout: 排他の下で timeout_wait を行う",
@@ -4726,7 +4726,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "tmo_cancel_next",
-   "line": 2714,
+   "line": 2951,
    "signature": "tmo_cancel_next(sid: Int) -> Int",
    "effects": [],
    "intent": "排他の下で tmo_cancel_next を行う",
@@ -4737,7 +4737,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "tmo_fired",
-   "line": 2726,
+   "line": 2963,
    "signature": "tmo_fired() -> Int",
    "effects": [],
    "intent": "排他の下で tmo_fired を行う",
@@ -4748,7 +4748,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "workers_join",
-   "line": 3225,
+   "line": 3483,
    "signature": "workers_join()",
    "effects": [],
    "intent": "全ワーカーが実行の輪を離れてからハンドルを回収する。共有状態の解放はこの後だけ",
@@ -4759,7 +4759,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "workers_start",
-   "line": 3203,
+   "line": 3459,
    "signature": "workers_start()",
    "effects": [],
    "intent": "主スレッドを含めて指定数のワーカーを起こす。作成失敗は exit_group(70)",
@@ -4770,7 +4770,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "yield_plain",
-   "line": 2560,
+   "line": 2797,
    "signature": "yield_plain()",
    "effects": [],
    "intent": "排他の下で yield_plain を行う",
@@ -4781,7 +4781,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "yield_val",
-   "line": 2738,
+   "line": 2975,
    "signature": "yield_val(v: Int)",
    "effects": [],
    "intent": "排他の下で yield_val を行う",
@@ -4792,7 +4792,7 @@
    "namespace": "sched",
    "kind": "fn",
    "name": "yielded",
-   "line": 2571,
+   "line": 2808,
    "signature": "yielded() -> Int",
    "effects": [],
    "intent": "排他の下で yielded を行う",
@@ -4803,7 +4803,7 @@
    "namespace": "thread",
    "kind": "fn",
    "name": "join",
-   "line": 91,
+   "line": 94,
    "signature": "join(h: Addr)",
    "effects": [],
    "intent": "スレッドが終わるのを待ち、そのスタックとハンドルを返す",
@@ -4814,7 +4814,7 @@
    "namespace": "thread",
    "kind": "fn",
    "name": "spawn",
-   "line": 51,
+   "line": 54,
    "signature": "spawn(arg: Addr) -> Addr",
    "effects": [],
    "intent": "新しいスレッドを作り、body(arg) を実行させる。ハンドルを返す。失敗なら空番地",
@@ -4825,7 +4825,7 @@
    "namespace": "thread",
    "kind": "fn",
    "name": "thread_main",
-   "line": 115,
+   "line": 117,
    "signature": "thread_main(h: Addr)",
    "effects": [],
    "intent": "新しいスレッドの入口（生成コードの sigil_thread_entry が呼ぶ）。body(引数) を実行して戻る",
@@ -4836,7 +4836,7 @@
    "namespace": "pg",
    "kind": "enum",
    "name": "PgBackend",
-   "line": 78,
+   "line": 79,
    "variants": [
     "RowDescription(List<PgColumn>)",
     "DataRow(List<Option<PgValue>>)",
@@ -4857,7 +4857,7 @@
    "namespace": "pg",
    "kind": "struct",
    "name": "PgBudget",
-   "line": 66,
+   "line": 67,
    "opaque": false,
    "fields": [
     "wire: Int",
@@ -4871,7 +4871,7 @@
    "namespace": "pg",
    "kind": "struct",
    "name": "PgColumn",
-   "line": 45,
+   "line": 46,
    "opaque": false,
    "fields": [
     "name: String",
@@ -4921,7 +4921,7 @@
    "namespace": "pg",
    "kind": "struct",
    "name": "PgDecoder",
-   "line": 60,
+   "line": 61,
    "opaque": false,
    "fields": [
     "data: Bytes",
@@ -4934,7 +4934,7 @@
    "namespace": "pg",
    "kind": "enum",
    "name": "PgError",
-   "line": 19,
+   "line": 20,
    "variants": [
     "UnsupportedCredential",
     "SqlState(String)",
@@ -4954,7 +4954,7 @@
    "namespace": "pg",
    "kind": "struct",
    "name": "PgFrame",
-   "line": 50,
+   "line": 51,
    "opaque": false,
    "fields": [
     "tag: Int",
@@ -4966,7 +4966,7 @@
    "namespace": "pg",
    "kind": "struct",
    "name": "PgIdle",
-   "line": 1293,
+   "line": 1433,
    "opaque": false,
    "fields": [
     "slot0: Option<PgPooled>",
@@ -4992,7 +4992,7 @@
    "namespace": "pg",
    "kind": "struct",
    "name": "PgLease",
-   "line": 1332,
+   "line": 1472,
    "opaque": false,
    "fields": [
     "held: Option<PgPooled>",
@@ -5004,7 +5004,7 @@
    "namespace": "pg",
    "kind": "struct",
    "name": "PgParam",
-   "line": 40,
+   "line": 41,
    "opaque": false,
    "fields": [
     "oid: Int",
@@ -5016,7 +5016,7 @@
    "namespace": "pg",
    "kind": "struct",
    "name": "PgPool",
-   "line": 1321,
+   "line": 1461,
    "opaque": false,
    "fields": [
     "config: Lock<PgConfig>",
@@ -5034,7 +5034,7 @@
    "namespace": "pg",
    "kind": "struct",
    "name": "PgPoolLimits",
-   "line": 1312,
+   "line": 1452,
    "opaque": false,
    "fields": [
     "connections: Int",
@@ -5050,7 +5050,7 @@
    "namespace": "pg",
    "kind": "struct",
    "name": "PgPooled",
-   "line": 1287,
+   "line": 1427,
    "opaque": false,
    "fields": [
     "conn: PgConn",
@@ -5062,7 +5062,7 @@
    "namespace": "pg",
    "kind": "enum",
    "name": "PgProgress",
-   "line": 55,
+   "line": 56,
    "variants": [
     "NeedMore(Int)",
     "Done(PgFrame, Int)"
@@ -5073,7 +5073,7 @@
    "namespace": "pg",
    "kind": "struct",
    "name": "PgQueryLimits",
-   "line": 1058,
+   "line": 1139,
    "opaque": false,
    "fields": [
     "timeout_ms: Int",
@@ -5086,7 +5086,7 @@
    "namespace": "pg",
    "kind": "struct",
    "name": "PgResult",
-   "line": 1051,
+   "line": 1132,
    "opaque": false,
    "fields": [
     "result_cols: List<PgColumn>",
@@ -5100,7 +5100,7 @@
    "namespace": "pg",
    "kind": "enum",
    "name": "PgValue",
-   "line": 33,
+   "line": 34,
    "variants": [
     "Boolean(Bool)",
     "Integer(Int)",
@@ -5113,7 +5113,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgBudget.accept",
-   "line": 391,
+   "line": 392,
    "signature": "PgBudget.accept(self: &mut PgBudget, f: &PgFrame) -> Result<Bool, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5124,7 +5124,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgColumn.column_name",
-   "line": 819,
+   "line": 820,
    "signature": "PgColumn.column_name(self: &PgColumn) -> String",
    "effects": [],
    "intent": "列名を写す",
@@ -5135,7 +5135,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgColumn.type_oid",
-   "line": 828,
+   "line": 829,
    "signature": "PgColumn.type_oid(self: &PgColumn) -> Int",
    "effects": [],
    "intent": "列のOIDを読む",
@@ -5146,7 +5146,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgConn.is_closed",
-   "line": 1140,
+   "line": 1237,
    "signature": "PgConn.is_closed(self: &PgConn) -> Bool",
    "effects": [],
    "intent": "同期不明や期限切れで破棄された接続を識別する",
@@ -5157,7 +5157,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgConn.query",
-   "line": 1147,
+   "line": 1246,
    "signature": "PgConn.query(self: &mut PgConn, sql: &String, params: &List<PgParam>, limits: &PgQueryLimits) -> Result<PgResult, PgError>",
    "effects": [
     "clock",
@@ -5173,7 +5173,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgConnectLimits.with_timeout",
-   "line": 888,
+   "line": 904,
    "signature": "PgConnectLimits.with_timeout(self: PgConnectLimits, ms: Int) -> Result<PgConnectLimits, PgError>",
    "effects": [],
    "intent": "期限を10秒以下に狭める",
@@ -5184,7 +5184,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgDecoder.feed",
-   "line": 309,
+   "line": 310,
    "signature": "PgDecoder.feed(self: &mut PgDecoder, input: &Bytes) -> Result<PgProgress, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5195,7 +5195,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgDecoder.finish",
-   "line": 345,
+   "line": 346,
    "signature": "PgDecoder.finish(self: &mut PgDecoder) -> Result<Bool, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5206,7 +5206,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgLease.query",
-   "line": 1541,
+   "line": 1771,
    "signature": "PgLease.query(self: &mut PgLease, sql: &String, params: &List<PgParam>, limits: &PgQueryLimits) -> Result<PgResult, PgError>",
    "effects": [
     "clock",
@@ -5222,7 +5222,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgLease.release",
-   "line": 1560,
+   "line": 1794,
    "signature": "PgLease.release(self: PgLease) -> Result<Bool, PgError>",
    "effects": [
     "clock",
@@ -5237,7 +5237,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgPool.acquire",
-   "line": 1414,
+   "line": 1549,
    "signature": "PgPool.acquire(self: &PgPool) -> Result<PgLease, PgError>",
    "effects": [
     "clock",
@@ -5253,7 +5253,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgPool.clone",
-   "line": 1405,
+   "line": 1540,
    "signature": "PgPool.clone(self: &PgPool) -> PgPool",
    "effects": [],
    "intent": "同じ接続保管庫と容量を参照するプールの持ち手を作る",
@@ -5264,7 +5264,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgPoolLimits.max_result_wire",
-   "line": 1367,
+   "line": 1511,
    "signature": "PgPoolLimits.max_result_wire(self: &PgPoolLimits) -> Int",
    "effects": [],
    "intent": "全接続の一回の結果wire保持上限を値で返す",
@@ -5275,7 +5275,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgPoolLimits.with_capacity",
-   "line": 1347,
+   "line": 1487,
    "signature": "PgPoolLimits.with_capacity(self: PgPoolLimits, connections: Int, waiters: Int) -> Result<PgPoolLimits, PgError>",
    "effects": [],
    "intent": "接続と待機の容量をADRの上限以下へ狭める",
@@ -5286,7 +5286,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgPoolLimits.with_timeouts",
-   "line": 1357,
+   "line": 1499,
    "signature": "PgPoolLimits.with_timeouts(self: PgPoolLimits, connect_ms: Int, query_ms: Int, cleanup_ms: Int, acquire_ms: Int) -> Result<PgPoolLimits, PgError>",
    "effects": [],
    "intent": "接続と操作と清掃と借出の期限を最大値以下へ狭める",
@@ -5297,7 +5297,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgQueryLimits.with_result_bounds",
-   "line": 1084,
+   "line": 1167,
    "signature": "PgQueryLimits.with_result_bounds(self: PgQueryLimits, wire: Int, rows: Int) -> Result<PgQueryLimits, PgError>",
    "effects": [],
    "intent": "結果の累積wireと行数の上限を狭める",
@@ -5308,7 +5308,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgQueryLimits.with_timeout",
-   "line": 1074,
+   "line": 1155,
    "signature": "PgQueryLimits.with_timeout(self: PgQueryLimits, ms: Int) -> Result<PgQueryLimits, PgError>",
    "effects": [],
    "intent": "一操作の期限を30秒以下に狭める",
@@ -5319,7 +5319,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgResult.column",
-   "line": 1110,
+   "line": 1199,
    "signature": "PgResult.column(self: &PgResult, index: Int) -> Option<&PgColumn>",
    "effects": [],
    "intent": "列情報を借用して返す",
@@ -5330,7 +5330,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgResult.columns",
-   "line": 1096,
+   "line": 1181,
    "signature": "PgResult.columns(self: &PgResult) -> Int",
    "effects": [],
    "intent": "列数を返す",
@@ -5341,7 +5341,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgResult.command",
-   "line": 1124,
+   "line": 1217,
    "signature": "PgResult.command(self: &PgResult) -> String",
    "effects": [],
    "intent": "完了タグを返す",
@@ -5352,7 +5352,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgResult.row",
-   "line": 1117,
+   "line": 1208,
    "signature": "PgResult.row(self: &PgResult, index: Int) -> Option<&List<Option<PgValue>>>",
    "effects": [],
    "intent": "行を借用して返す",
@@ -5363,7 +5363,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgResult.rows",
-   "line": 1103,
+   "line": 1190,
    "signature": "PgResult.rows(self: &PgResult) -> Int",
    "effects": [],
    "intent": "行数を返す",
@@ -5374,7 +5374,7 @@
    "namespace": "pg",
    "kind": "method",
    "name": "PgResult.status",
-   "line": 1131,
+   "line": 1226,
    "signature": "PgResult.status(self: &PgResult) -> Int",
    "effects": [],
    "intent": "同期時のトランザクション状態を返す",
@@ -5385,7 +5385,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "backend",
-   "line": 581,
+   "line": 582,
    "signature": "backend(f: &PgFrame, cols: &List<PgColumn>) -> Result<PgBackend, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5396,7 +5396,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "bind",
-   "line": 711,
+   "line": 712,
    "signature": "bind(params: &List<PgParam>, max: Int) -> Result<Bytes, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5407,7 +5407,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "budget",
-   "line": 378,
+   "line": 379,
    "signature": "budget(max_wire: Int, max_rows: Int) -> Result<PgBudget, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5429,7 +5429,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "connect",
-   "line": 899,
+   "line": 917,
    "signature": "connect(config: PgConfig, limits: &PgConnectLimits) -> Result<PgConn, PgError>",
    "effects": [
     "clock",
@@ -5446,7 +5446,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "decode_value",
-   "line": 233,
+   "line": 234,
    "signature": "decode_value(oid: Int, data: &Bytes) -> Result<PgValue, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5457,7 +5457,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "decoder",
-   "line": 296,
+   "line": 297,
    "signature": "decoder(max: Int) -> Result<PgDecoder, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5468,7 +5468,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "default_connect_limits",
-   "line": 878,
+   "line": 894,
    "signature": "default_connect_limits() -> PgConnectLimits",
    "effects": [],
    "intent": "認証全体の上限を10秒にする",
@@ -5479,7 +5479,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "default_pool_limits",
-   "line": 1337,
+   "line": 1477,
    "signature": "default_pool_limits() -> PgPoolLimits",
    "effects": [],
    "intent": "プール16接続と64待機および各期限の最大値を選ぶ",
@@ -5490,7 +5490,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "default_query_limits",
-   "line": 1064,
+   "line": 1145,
    "signature": "default_query_limits() -> PgQueryLimits",
    "effects": [],
    "intent": "一操作30秒と結果の固定上限を選ぶ",
@@ -5501,7 +5501,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "describe",
-   "line": 756,
+   "line": 757,
    "signature": "describe(max: Int) -> Result<Bytes, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5512,7 +5512,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "encode_value",
-   "line": 130,
+   "line": 131,
    "signature": "encode_value(p: &PgParam) -> Result<Option<Bytes>, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5523,7 +5523,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "execute",
-   "line": 768,
+   "line": 769,
    "signature": "execute(max: Int) -> Result<Bytes, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5534,7 +5534,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "frame",
-   "line": 359,
+   "line": 360,
    "signature": "frame(tag: Int, body: Bytes, max: Int) -> Result<Bytes, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5545,7 +5545,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "param",
-   "line": 111,
+   "line": 112,
    "signature": "param(oid: Int, value: Option<PgValue>) -> Result<PgParam, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5556,7 +5556,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "parse",
-   "line": 665,
+   "line": 666,
    "signature": "parse(sql: &String, params: &List<PgParam>, max: Int) -> Result<Bytes, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5567,7 +5567,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "pool",
-   "line": 1375,
+   "line": 1521,
    "signature": "pool(config: PgConfig, limits: &PgPoolLimits) -> Result<PgPool, PgError>",
    "effects": [],
    "intent": "明示上限の未接続プールを作る",
@@ -5578,7 +5578,7 @@
    "namespace": "pg",
    "kind": "fn",
    "name": "sync",
-   "line": 780,
+   "line": 781,
    "signature": "sync(max: Int) -> Result<Bytes, PgError>",
    "effects": [],
    "intent": "上限と形式を検査する",
@@ -5601,7 +5601,7 @@
    "namespace": "pg_scram",
    "kind": "struct",
    "name": "ScramReply",
-   "line": 7,
+   "line": 12,
    "opaque": false,
    "fields": [
     "message: Bytes",
@@ -5613,7 +5613,7 @@
    "namespace": "pg_scram",
    "kind": "fn",
    "name": "credential",
-   "line": 8,
+   "line": 17,
    "signature": "credential(password: &Bytes) -> Bool",
    "effects": [],
    "intent": "SCRAM の形式と上限を検査して認証する",
@@ -5624,7 +5624,7 @@
    "namespace": "pg_scram",
    "kind": "fn",
    "name": "ct_base64",
-   "line": 38,
+   "line": 49,
    "signature": "ct_base64(data: &Bytes) -> Bytes",
    "effects": [],
    "intent": "SCRAM の形式と上限を検査して認証する",
@@ -5635,7 +5635,7 @@
    "namespace": "pg_scram",
    "kind": "fn",
    "name": "ct_proof",
-   "line": 185,
+   "line": 283,
    "signature": "ct_proof(key: &Bytes, signature: &Bytes) -> Bytes",
    "effects": [],
    "intent": "SCRAM の形式と上限を検査して認証する",
@@ -5646,7 +5646,7 @@
    "namespace": "pg_scram",
    "kind": "fn",
    "name": "ct_signature",
-   "line": 202,
+   "line": 300,
    "signature": "ct_signature(signature: &Bytes, expected: &Bytes) -> Bool",
    "effects": [],
    "intent": "SCRAM の形式と上限を検査して認証する",
@@ -5657,7 +5657,7 @@
    "namespace": "pg_scram",
    "kind": "fn",
    "name": "first",
-   "line": 111,
+   "line": 155,
    "signature": "first(nonce: &Bytes) -> Result<Bytes, ScramError>",
    "effects": [],
    "intent": "SCRAM の形式と上限を検査して認証する",
@@ -5668,7 +5668,7 @@
    "namespace": "pg_scram",
    "kind": "fn",
    "name": "respond",
-   "line": 211,
+   "line": 309,
    "signature": "respond(password: &Secret, nonce: &Bytes, server_first: &Bytes) -> Result<ScramReply, ScramError>",
    "effects": [
     "task.suspend"
@@ -5681,7 +5681,7 @@
    "namespace": "pg_scram",
    "kind": "fn",
    "name": "respond_text",
-   "line": 221,
+   "line": 321,
    "signature": "respond_text(password: &Secret, nonce: &Bytes, server_first: &Bytes) -> Result<ScramReply, ScramError>",
    "effects": [
     "task.suspend"
@@ -5694,7 +5694,7 @@
    "namespace": "pg_scram",
    "kind": "fn",
    "name": "verify",
-   "line": 256,
+   "line": 364,
    "signature": "verify(signature: &Secret, server_final: &Bytes) -> Result<Bool, ScramError>",
    "effects": [],
    "intent": "SCRAM の形式と上限を検査して認証する",
@@ -5730,7 +5730,7 @@
    "namespace": "web",
    "kind": "enum",
    "name": "AppError",
-   "line": 660,
+   "line": 652,
    "variants": [
     "BadRequest",
     "NotFound",
@@ -5806,7 +5806,7 @@
    "namespace": "web",
    "kind": "struct",
    "name": "BearerConfig",
-   "line": 1802,
+   "line": 1792,
    "opaque": false,
    "fields": [
     "bearer_key: Secret",
@@ -5871,7 +5871,7 @@
    "namespace": "web",
    "kind": "enum",
    "name": "ServerError",
-   "line": 667,
+   "line": 659,
    "variants": [
     "Config",
     "Static",
@@ -6036,7 +6036,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.body",
-   "line": 1264,
+   "line": 1255,
    "signature": "AppRequest.body(self: &AppRequest) -> Bytes",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6047,7 +6047,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.header",
-   "line": 1286,
+   "line": 1277,
    "signature": "AppRequest.header(self: &AppRequest, name: &String) -> Option<Bytes>",
    "effects": [],
    "intent": "前段ヘッダーも未検証の生値としてのみ返す。名前は大文字小文字無視",
@@ -6058,7 +6058,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.header_count",
-   "line": 1308,
+   "line": 1299,
    "signature": "AppRequest.header_count(self: &AppRequest, name: &String) -> Int",
    "effects": [],
    "intent": "ヘッダーの全出現件数を取得する（大文字小文字無視）",
@@ -6069,7 +6069,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.identity",
-   "line": 1273,
+   "line": 1264,
    "signature": "AppRequest.identity(self: &AppRequest) -> Option<AuthIdentity>",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6080,7 +6080,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.json",
-   "line": 1367,
+   "line": 1358,
    "signature": "AppRequest.json(self: &AppRequest) -> Result<JsonValue, HttpResponse>",
    "effects": [],
    "intent": "JSONモジュールの深さ64・構文検査を適用し失敗を固定の400へ写す",
@@ -6091,7 +6091,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.json_int",
-   "line": 1392,
+   "line": 1383,
    "signature": "AppRequest.json_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>",
    "effects": [],
    "intent": "JSON の値を型付きで読み、欠落・型違いは400にする",
@@ -6102,7 +6102,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.json_string",
-   "line": 1376,
+   "line": 1367,
    "signature": "AppRequest.json_string(self: &AppRequest, name: &String) -> Result<String, HttpResponse>",
    "effects": [],
    "intent": "JSON の値を型付きで読み、欠落・型違いは400にする",
@@ -6113,7 +6113,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.method",
-   "line": 1246,
+   "line": 1237,
    "signature": "AppRequest.method(self: &AppRequest) -> String",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6124,7 +6124,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.param",
-   "line": 1331,
+   "line": 1322,
    "signature": "AppRequest.param(self: &AppRequest, name: &String) -> Result<String, HttpResponse>",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6135,7 +6135,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.param_int",
-   "line": 1349,
+   "line": 1340,
    "signature": "AppRequest.param_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6146,7 +6146,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.path",
-   "line": 1255,
+   "line": 1246,
    "signature": "AppRequest.path(self: &AppRequest) -> String",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6157,7 +6157,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.query",
-   "line": 1340,
+   "line": 1331,
    "signature": "AppRequest.query(self: &AppRequest, name: &String) -> Result<String, HttpResponse>",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6168,7 +6168,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AppRequest.query_int",
-   "line": 1358,
+   "line": 1349,
    "signature": "AppRequest.query_int(self: &AppRequest, name: &String) -> Result<Int, HttpResponse>",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6179,7 +6179,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AuthIdentity.new",
-   "line": 1160,
+   "line": 1151,
    "signature": "AuthIdentity.new(subject: String) -> AuthIdentity",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6190,7 +6190,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "AuthIdentity.subject",
-   "line": 1169,
+   "line": 1160,
    "signature": "AuthIdentity.subject(self: &AuthIdentity) -> String",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6201,7 +6201,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "BearerConfig.into_verifier",
-   "line": 1864,
+   "line": 1866,
    "signature": "BearerConfig.into_verifier(self: BearerConfig) -> Result<AuthVerifier, ConfigError>",
    "effects": [
     "clock"
@@ -6236,7 +6236,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "Router.after",
-   "line": 1624,
+   "line": 1614,
    "signature": "Router.after(self: Router, hook: AfterHook) -> Router",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6247,7 +6247,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "Router.before",
-   "line": 1613,
+   "line": 1603,
    "signature": "Router.before(self: Router, hook: BeforeHook) -> Router",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6258,7 +6258,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "Router.dispatch",
-   "line": 1672,
+   "line": 1662,
    "signature": "Router.dispatch(self: &Router, req: &HttpRequest) -> HttpResponse",
    "effects": [
     "clock",
@@ -6276,7 +6276,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "Router.needs_auth",
-   "line": 1572,
+   "line": 1562,
    "signature": "Router.needs_auth(self: &Router) -> Bool",
    "effects": [],
    "intent": "認証が必要な経路があるか",
@@ -6287,7 +6287,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "Router.new",
-   "line": 1410,
+   "line": 1401,
    "signature": "Router.new() -> Router",
    "effects": [],
    "intent": "認証検証器なし・問い合わせ上限100で既定拒否のルーターを作る",
@@ -6298,7 +6298,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "Router.public_route",
-   "line": 1439,
+   "line": 1430,
    "signature": "Router.public_route(self: Router, method: String, path: String, handler: RouteHandler) -> Result<Router, HttpResponse>",
    "effects": [],
    "intent": "明示した公開経路だけを認証から外す",
@@ -6309,7 +6309,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "Router.public_routes",
-   "line": 1646,
+   "line": 1636,
    "signature": "Router.public_routes(self: &Router) -> List<String>",
    "effects": [],
    "intent": "認証を外した経路を登録順で METHOD PATH の一覧として監査可能にする",
@@ -6320,7 +6320,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "Router.register",
-   "line": 1534,
+   "line": 1525,
    "signature": "Router.register(self: &mut Router, method: String, path: String, handler: RouteHandler, public: Bool)",
    "effects": [],
    "intent": "経路を所有したままその場で登録する。形の誤り・重なりはルーターを無効にし、serve が起動を拒否する",
@@ -6331,7 +6331,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "Router.register_static",
-   "line": 1555,
+   "line": 1545,
    "signature": "Router.register_static(self: &mut Router, url_prefix: String, fs_path: String)",
    "effects": [],
    "intent": "静的配信のディレクトリを紐付ける。形の誤りはルーターを無効にし、serve が起動を拒否する",
@@ -6342,7 +6342,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "Router.route",
-   "line": 1430,
+   "line": 1421,
    "signature": "Router.route(self: Router, method: String, path: String, handler: RouteHandler) -> Result<Router, HttpResponse>",
    "effects": [],
    "intent": "通常の経路は必ず認証必須として登録する",
@@ -6353,7 +6353,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "Router.with_auth",
-   "line": 1635,
+   "line": 1625,
    "signature": "Router.with_auth(self: Router, verifier: AuthVerifier) -> Router",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6364,7 +6364,7 @@
    "namespace": "web",
    "kind": "method",
    "name": "Router.with_limits",
-   "line": 1419,
+   "line": 1410,
    "signature": "Router.with_limits(self: Router, limits: &AppLimits) -> Router",
    "effects": [],
    "intent": "入力を検査して安全な結果を返す",
@@ -6375,7 +6375,7 @@
    "namespace": "web",
    "kind": "fn",
    "name": "app_error_response",
-   "line": 673,
+   "line": 665,
    "signature": "app_error_response(e: AppError) -> HttpResponse",
    "effects": [],
    "intent": "ハンドラの誤りを固定文の応答へ写す（内部の詳細・秘密を返さない）",
@@ -6397,7 +6397,7 @@
    "namespace": "web",
    "kind": "fn",
    "name": "json_find",
-   "line": 714,
+   "line": 706,
    "signature": "json_find(fields: &List<JsonField>, name: &String) -> Option<Int>",
    "effects": [],
    "intent": "オブジェクトの欄の値の位置を名前で引く（重複は解釈の段階で拒否済み）",
@@ -6408,7 +6408,7 @@
    "namespace": "web",
    "kind": "fn",
    "name": "json_input",
-   "line": 688,
+   "line": 680,
    "signature": "json_input(req: &AppRequest, limit: Int) -> Result<JsonValue, HttpResponse>",
    "effects": [],
    "intent": "型付きの要求の JSON を読む。GET は req クエリ、それ以外は本文。上限超過 413・構文と深さ 400",
@@ -6419,7 +6419,7 @@
    "namespace": "web",
    "kind": "fn",
    "name": "json_int_ok",
-   "line": 739,
+   "line": 730,
    "signature": "json_int_ok(value: Int) -> Bool",
    "effects": [],
    "intent": "JSON の Int は絶対値が 2^53-1 以下（ADR 0041 決定 5）",
@@ -6430,7 +6430,7 @@
    "namespace": "web",
    "kind": "fn",
    "name": "json_int_text",
-   "line": 748,
+   "line": 739,
    "signature": "json_int_text(value: Int) -> Option<Bytes>",
    "effects": [],
    "intent": "Int を JSON の数にする。範囲外は None",
@@ -6441,7 +6441,7 @@
    "namespace": "web",
    "kind": "fn",
    "name": "json_output",
-   "line": 705,
+   "line": 697,
    "signature": "json_output(body: Bytes) -> HttpResponse",
    "effects": [],
    "intent": "型付きの 200 応答。JSON・nosniff・no-store を必ず付ける",
@@ -6452,7 +6452,7 @@
    "namespace": "web",
    "kind": "fn",
    "name": "json_quote",
-   "line": 763,
+   "line": 754,
    "signature": "json_quote(text: &String) -> Bytes",
    "effects": [],
    "intent": "文字列を JSON の文字列リテラルにする（引用符・逆斜線・制御文字を退避する）",
@@ -6463,7 +6463,7 @@
    "namespace": "web",
    "kind": "fn",
    "name": "load_bearer_config",
-   "line": 1807,
+   "line": 1797,
    "signature": "load_bearer_config() -> Result<BearerConfig, ConfigError>",
    "effects": [
     "env"
@@ -6502,7 +6502,7 @@
    "namespace": "web",
    "kind": "fn",
    "name": "serve",
-   "line": 540,
+   "line": 536,
    "signature": "serve(router: Router, port: Int) -> Result<Unit, ServerError>",
    "effects": [
     "clock",
@@ -6521,7 +6521,7 @@
    "namespace": "web",
    "kind": "fn",
    "name": "unit",
-   "line": 731,
+   "line": 723,
    "signature": "unit()",
    "effects": [],
    "intent": "Unit の値（組の空の形を書けないので、生成した復号が使う）",
@@ -6532,7 +6532,7 @@
    "namespace": "web",
    "kind": "fn",
    "name": "validate",
-   "line": 650,
+   "line": 642,
    "signature": "validate<T>(value: Option<T>) -> Result<T, HttpResponse>",
    "effects": [],
    "intent": "篩型 T.check の Option を固定の 400 応答へ写す",
@@ -6543,7 +6543,7 @@
    "namespace": "web",
    "kind": "fn",
    "name": "verify_bearer",
-   "line": 2032,
+   "line": 2058,
    "signature": "verify_bearer(key: &Secret, audience: &String, token: &Bytes, now: Int) -> Result<AuthIdentity, String>",
    "effects": [],
    "intent": "受信トークンを署名検証後に解釈し主体だけを返す",
@@ -6623,7 +6623,7 @@
      "module": "std.crypto",
      "kind": "fn",
      "name": "chacha20_poly1305_open",
-     "line": 2242,
+     "line": 2236,
      "internal_types": false
     }
    ]
@@ -6638,7 +6638,7 @@
      "module": "std.crypto",
      "kind": "fn",
      "name": "chacha20_poly1305_seal",
-     "line": 2226,
+     "line": 2220,
      "internal_types": false
     }
    ]
@@ -6660,7 +6660,7 @@
      "module": "std.crypto",
      "kind": "fn",
      "name": "ecdh_p256_public_key",
-     "line": 4861,
+     "line": 4790,
      "internal_types": false
     }
    ]
@@ -6675,7 +6675,7 @@
      "module": "std.crypto",
      "kind": "fn",
      "name": "ecdh_p256_shared_secret",
-     "line": 4870,
+     "line": 4799,
      "internal_types": false
     }
    ]
@@ -6690,7 +6690,7 @@
      "module": "std.crypto",
      "kind": "fn",
      "name": "ecdsa_p256_public_key",
-     "line": 4572,
+     "line": 4505,
      "internal_types": false
     }
    ]
@@ -6705,7 +6705,7 @@
      "module": "std.crypto",
      "kind": "fn",
      "name": "ecdsa_p256_sign",
-     "line": 4417,
+     "line": 4350,
      "internal_types": false
     }
    ]
@@ -6720,7 +6720,7 @@
      "module": "std.crypto",
      "kind": "fn",
      "name": "ecdsa_p256_verify",
-     "line": 4745,
+     "line": 4678,
      "internal_types": false
     }
    ]
@@ -6884,7 +6884,7 @@
      "module": "std.crypto",
      "kind": "fn",
      "name": "x25519_public_key",
-     "line": 2882,
+     "line": 2846,
      "internal_types": false
     }
    ]
@@ -6899,7 +6899,7 @@
      "module": "std.crypto",
      "kind": "fn",
      "name": "x25519_shared_secret",
-     "line": 2898,
+     "line": 2862,
      "internal_types": false
     }
    ]
@@ -7064,7 +7064,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.body",
-     "line": 1264,
+     "line": 1255,
      "internal_types": false
     }
    ]
@@ -7079,7 +7079,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.header",
-     "line": 1286,
+     "line": 1277,
      "internal_types": false
     }
    ]
@@ -7094,7 +7094,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.header_count",
-     "line": 1308,
+     "line": 1299,
      "internal_types": false
     }
    ]
@@ -7109,7 +7109,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.identity",
-     "line": 1273,
+     "line": 1264,
      "internal_types": false
     }
    ]
@@ -7124,7 +7124,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.json",
-     "line": 1367,
+     "line": 1358,
      "internal_types": false
     }
    ]
@@ -7139,7 +7139,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.json_int",
-     "line": 1392,
+     "line": 1383,
      "internal_types": false
     }
    ]
@@ -7154,7 +7154,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.json_string",
-     "line": 1376,
+     "line": 1367,
      "internal_types": false
     }
    ]
@@ -7169,7 +7169,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.method",
-     "line": 1246,
+     "line": 1237,
      "internal_types": false
     }
    ]
@@ -7184,7 +7184,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.param",
-     "line": 1331,
+     "line": 1322,
      "internal_types": false
     }
    ]
@@ -7199,7 +7199,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.param_int",
-     "line": 1349,
+     "line": 1340,
      "internal_types": false
     }
    ]
@@ -7214,7 +7214,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.path",
-     "line": 1255,
+     "line": 1246,
      "internal_types": false
     }
    ]
@@ -7229,7 +7229,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.query",
-     "line": 1340,
+     "line": 1331,
      "internal_types": false
     }
    ]
@@ -7244,7 +7244,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AppRequest.query_int",
-     "line": 1358,
+     "line": 1349,
      "internal_types": false
     }
    ]
@@ -7259,7 +7259,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AuthIdentity.new",
-     "line": 1160,
+     "line": 1151,
      "internal_types": false
     }
    ]
@@ -7274,7 +7274,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "AuthIdentity.subject",
-     "line": 1169,
+     "line": 1160,
      "internal_types": false
     }
    ]
@@ -7289,7 +7289,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "BearerConfig.into_verifier",
-     "line": 1864,
+     "line": 1866,
      "internal_types": false
     }
    ]
@@ -7579,7 +7579,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "Dir.close",
-     "line": 2012,
+     "line": 2025,
      "internal_types": false
     }
    ]
@@ -7594,7 +7594,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "Dir.create_file",
-     "line": 1618,
+     "line": 1628,
      "internal_types": false
     }
    ]
@@ -7609,7 +7609,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "Dir.file_mode",
-     "line": 1729,
+     "line": 1741,
      "internal_types": false
     }
    ]
@@ -7624,7 +7624,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "Dir.open",
-     "line": 1380,
+     "line": 1386,
      "internal_types": false
     }
    ]
@@ -7639,7 +7639,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "Dir.open_file",
-     "line": 1514,
+     "line": 1522,
      "internal_types": false
     }
    ]
@@ -7654,7 +7654,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "Dir.read_entries",
-     "line": 1892,
+     "line": 1910,
      "internal_types": false
     }
    ]
@@ -7669,7 +7669,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "Dir.read_link",
-     "line": 1763,
+     "line": 1779,
      "internal_types": false
     }
    ]
@@ -7684,7 +7684,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "Dir.remove_file",
-     "line": 1628,
+     "line": 1638,
      "internal_types": false
     }
    ]
@@ -7699,7 +7699,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "Dir.set_file_mode",
-     "line": 1746,
+     "line": 1760,
      "internal_types": false
     }
    ]
@@ -7714,7 +7714,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "Dir.sync",
-     "line": 1995,
+     "line": 2008,
      "internal_types": false
     }
    ]
@@ -7729,7 +7729,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "DirEntry.is_dir",
-     "line": 994,
+     "line": 1062,
      "internal_types": false
     }
    ]
@@ -7744,7 +7744,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "DirEntry.is_file",
-     "line": 1003,
+     "line": 1071,
      "internal_types": false
     }
    ]
@@ -7759,7 +7759,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "DirEntry.is_symlink",
-     "line": 1012,
+     "line": 1080,
      "internal_types": false
     }
    ]
@@ -7774,7 +7774,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "DirEntry.name",
-     "line": 985,
+     "line": 1053,
      "internal_types": false
     }
    ]
@@ -7789,7 +7789,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "EcdhP256PrivateKey.from_secret",
-     "line": 4824,
+     "line": 4753,
      "internal_types": false
     }
    ]
@@ -7804,7 +7804,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "EcdhP256PublicKey.from_bytes",
-     "line": 4842,
+     "line": 4771,
      "internal_types": false
     }
    ]
@@ -7819,7 +7819,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "EcdhP256PublicKey.to_bytes",
-     "line": 4851,
+     "line": 4780,
      "internal_types": false
     }
    ]
@@ -7834,7 +7834,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "EcdsaP256PrivateKey.from_secret",
-     "line": 4485,
+     "line": 4418,
      "internal_types": false
     }
    ]
@@ -7849,7 +7849,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "EcdsaP256PublicKey.from_bytes",
-     "line": 4536,
+     "line": 4469,
      "internal_types": false
     }
    ]
@@ -7864,7 +7864,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "EcdsaP256PublicKey.to_bytes",
-     "line": 4545,
+     "line": 4478,
      "internal_types": false
     }
    ]
@@ -7879,7 +7879,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "EcdsaP256Signature.from_der",
-     "line": 4726,
+     "line": 4659,
      "internal_types": false
     }
    ]
@@ -7894,7 +7894,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "EcdsaP256Signature.to_der",
-     "line": 4735,
+     "line": 4668,
      "internal_types": false
     }
    ]
@@ -7909,7 +7909,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.byte_len",
-     "line": 861,
+     "line": 929,
      "internal_types": false
     }
    ]
@@ -7924,7 +7924,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.close",
-     "line": 957,
+     "line": 1025,
      "internal_types": false
     }
    ]
@@ -7939,7 +7939,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.mode",
-     "line": 833,
+     "line": 901,
      "internal_types": false
     }
    ]
@@ -7954,7 +7954,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.mtime",
-     "line": 890,
+     "line": 958,
      "internal_types": false
     }
    ]
@@ -7969,7 +7969,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.read",
-     "line": 675,
+     "line": 726,
      "internal_types": false
     }
    ]
@@ -7984,7 +7984,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.read_at",
-     "line": 568,
+     "line": 581,
      "internal_types": false
     }
    ]
@@ -7999,7 +7999,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.read_exact_at",
-     "line": 591,
+     "line": 612,
      "internal_types": false
     }
    ]
@@ -8014,7 +8014,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.set_mode",
-     "line": 919,
+     "line": 987,
      "internal_types": false
     }
    ]
@@ -8029,7 +8029,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.sync_all",
-     "line": 799,
+     "line": 867,
      "internal_types": false
     }
    ]
@@ -8044,7 +8044,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.sync_data",
-     "line": 816,
+     "line": 884,
      "internal_types": false
     }
    ]
@@ -8059,7 +8059,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.try_lock_exclusive",
-     "line": 742,
+     "line": 810,
      "internal_types": false
     }
    ]
@@ -8074,7 +8074,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.try_lock_shared",
-     "line": 762,
+     "line": 830,
      "internal_types": false
     }
    ]
@@ -8089,7 +8089,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.unlock",
-     "line": 782,
+     "line": 850,
      "internal_types": false
     }
    ]
@@ -8104,7 +8104,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.write",
-     "line": 697,
+     "line": 754,
      "internal_types": false
     }
    ]
@@ -8119,7 +8119,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.write_all",
-     "line": 719,
+     "line": 782,
      "internal_types": false
     }
    ]
@@ -8134,7 +8134,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.write_all_at",
-     "line": 651,
+     "line": 692,
      "internal_types": false
     }
    ]
@@ -8149,7 +8149,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "File.write_at",
-     "line": 627,
+     "line": 658,
      "internal_types": false
     }
    ]
@@ -8178,7 +8178,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpError.status",
-     "line": 911,
+     "line": 865,
      "internal_types": false
     }
    ]
@@ -8193,7 +8193,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpHeader.name",
-     "line": 1196,
+     "line": 1128,
      "internal_types": false
     }
    ]
@@ -8208,7 +8208,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpHeader.value",
-     "line": 1205,
+     "line": 1137,
      "internal_types": false
     }
    ]
@@ -8688,7 +8688,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpParser.consumed",
-     "line": 377,
+     "line": 344,
      "internal_types": false
     }
    ]
@@ -8703,7 +8703,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpParser.feed",
-     "line": 319,
+     "line": 286,
      "internal_types": false
     }
    ]
@@ -8718,7 +8718,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpParser.head",
-     "line": 431,
+     "line": 392,
      "internal_types": false
     }
    ]
@@ -8733,7 +8733,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpParser.held",
-     "line": 386,
+     "line": 353,
      "internal_types": false
     }
    ]
@@ -8748,7 +8748,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpParser.in_body",
-     "line": 395,
+     "line": 362,
      "internal_types": false
     }
    ]
@@ -8763,7 +8763,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpParser.request_head",
-     "line": 413,
+     "line": 380,
      "internal_types": false
     }
    ]
@@ -8778,7 +8778,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpParser.wants_continue",
-     "line": 404,
+     "line": 371,
      "internal_types": false
     }
    ]
@@ -8793,7 +8793,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequest.body",
-     "line": 1030,
+     "line": 968,
      "internal_types": false
     }
    ]
@@ -8808,7 +8808,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequest.body_len",
-     "line": 1039,
+     "line": 977,
      "internal_types": false
     }
    ]
@@ -8823,7 +8823,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequest.head",
-     "line": 1048,
+     "line": 986,
      "internal_types": false
     }
    ]
@@ -8838,7 +8838,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequest.header",
-     "line": 1007,
+     "line": 945,
      "internal_types": false
     }
    ]
@@ -8853,7 +8853,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequest.headers",
-     "line": 998,
+     "line": 936,
      "internal_types": false
     }
    ]
@@ -8868,7 +8868,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequest.method",
-     "line": 947,
+     "line": 885,
      "internal_types": false
     }
    ]
@@ -8883,7 +8883,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequest.path",
-     "line": 965,
+     "line": 903,
      "internal_types": false
     }
    ]
@@ -8898,7 +8898,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequest.query",
-     "line": 977,
+     "line": 915,
      "internal_types": false
     }
    ]
@@ -8913,7 +8913,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequest.request_head",
-     "line": 1063,
+     "line": 995,
      "internal_types": false
     }
    ]
@@ -8928,7 +8928,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequest.target",
-     "line": 956,
+     "line": 894,
      "internal_types": false
     }
    ]
@@ -8943,7 +8943,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequest.version",
-     "line": 989,
+     "line": 927,
      "internal_types": false
     }
    ]
@@ -8958,7 +8958,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequestHead.bytes",
-     "line": 1157,
+     "line": 1089,
      "internal_types": false
     }
    ]
@@ -8973,7 +8973,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequestHead.header",
-     "line": 1134,
+     "line": 1066,
      "internal_types": false
     }
    ]
@@ -8988,7 +8988,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequestHead.headers",
-     "line": 1125,
+     "line": 1057,
      "internal_types": false
     }
    ]
@@ -9003,7 +9003,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequestHead.method",
-     "line": 1074,
+     "line": 1006,
      "internal_types": false
     }
    ]
@@ -9018,7 +9018,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequestHead.path",
-     "line": 1092,
+     "line": 1024,
      "internal_types": false
     }
    ]
@@ -9033,7 +9033,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequestHead.query",
-     "line": 1104,
+     "line": 1036,
      "internal_types": false
     }
    ]
@@ -9048,7 +9048,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequestHead.target",
-     "line": 1083,
+     "line": 1015,
      "internal_types": false
     }
    ]
@@ -9063,7 +9063,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpRequestHead.version",
-     "line": 1116,
+     "line": 1048,
      "internal_types": false
     }
    ]
@@ -9078,7 +9078,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpResponse.body",
-     "line": 1263,
+     "line": 1195,
      "internal_types": false
     }
    ]
@@ -9093,7 +9093,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpResponse.headers",
-     "line": 1254,
+     "line": 1186,
      "internal_types": false
     }
    ]
@@ -9108,7 +9108,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpResponse.new",
-     "line": 1216,
+     "line": 1148,
      "internal_types": false
     }
    ]
@@ -9123,7 +9123,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpResponse.status",
-     "line": 1245,
+     "line": 1177,
      "internal_types": false
     }
    ]
@@ -9138,7 +9138,7 @@
      "module": "std.http",
      "kind": "method",
      "name": "HttpResponse.with_header",
-     "line": 1225,
+     "line": 1157,
      "internal_types": false
     }
    ]
@@ -9353,7 +9353,7 @@
      "module": "std.core.string_text",
      "kind": "fn",
      "name": "join",
-     "line": 32,
+     "line": 28,
      "internal_types": false
     }
    ]
@@ -9462,7 +9462,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "OpenOptions.append",
-     "line": 1135,
+     "line": 1155,
      "internal_types": false
     }
    ]
@@ -9477,7 +9477,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "OpenOptions.create",
-     "line": 1084,
+     "line": 1128,
      "internal_types": false
     }
    ]
@@ -9492,7 +9492,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "OpenOptions.create_new",
-     "line": 1101,
+     "line": 1137,
      "internal_types": false
     }
    ]
@@ -9507,7 +9507,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "OpenOptions.follow_symlinks",
-     "line": 1152,
+     "line": 1164,
      "internal_types": false
     }
    ]
@@ -9522,7 +9522,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "OpenOptions.new",
-     "line": 1033,
+     "line": 1101,
      "internal_types": false
     }
    ]
@@ -9537,7 +9537,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "OpenOptions.open",
-     "line": 1169,
+     "line": 1173,
      "internal_types": false
     }
    ]
@@ -9552,7 +9552,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "OpenOptions.read",
-     "line": 1050,
+     "line": 1110,
      "internal_types": false
     }
    ]
@@ -9567,7 +9567,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "OpenOptions.truncate",
-     "line": 1118,
+     "line": 1146,
      "internal_types": false
     }
    ]
@@ -9582,7 +9582,7 @@
      "module": "std.os.fs",
      "kind": "method",
      "name": "OpenOptions.write",
-     "line": 1067,
+     "line": 1119,
      "internal_types": false
     }
    ]
@@ -9705,7 +9705,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgColumn.column_name",
-     "line": 819,
+     "line": 820,
      "internal_types": false
     }
    ]
@@ -9720,7 +9720,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgColumn.type_oid",
-     "line": 828,
+     "line": 829,
      "internal_types": false
     }
    ]
@@ -9735,7 +9735,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgConn.is_closed",
-     "line": 1140,
+     "line": 1237,
      "internal_types": false
     }
    ]
@@ -9750,7 +9750,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgConn.query",
-     "line": 1147,
+     "line": 1246,
      "internal_types": false
     }
    ]
@@ -9765,7 +9765,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgConnectLimits.with_timeout",
-     "line": 888,
+     "line": 904,
      "internal_types": false
     }
    ]
@@ -9780,7 +9780,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgLease.query",
-     "line": 1541,
+     "line": 1771,
      "internal_types": false
     }
    ]
@@ -9795,7 +9795,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgLease.release",
-     "line": 1560,
+     "line": 1794,
      "internal_types": false
     }
    ]
@@ -9810,7 +9810,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgPool.acquire",
-     "line": 1414,
+     "line": 1549,
      "internal_types": false
     }
    ]
@@ -9825,7 +9825,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgPool.clone",
-     "line": 1405,
+     "line": 1540,
      "internal_types": false
     }
    ]
@@ -9840,7 +9840,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgPoolLimits.max_result_wire",
-     "line": 1367,
+     "line": 1511,
      "internal_types": false
     }
    ]
@@ -9855,7 +9855,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgPoolLimits.with_capacity",
-     "line": 1347,
+     "line": 1487,
      "internal_types": false
     }
    ]
@@ -9870,7 +9870,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgPoolLimits.with_timeouts",
-     "line": 1357,
+     "line": 1499,
      "internal_types": false
     }
    ]
@@ -9885,7 +9885,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgQueryLimits.with_result_bounds",
-     "line": 1084,
+     "line": 1167,
      "internal_types": false
     }
    ]
@@ -9900,7 +9900,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgQueryLimits.with_timeout",
-     "line": 1074,
+     "line": 1155,
      "internal_types": false
     }
    ]
@@ -9915,7 +9915,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgResult.column",
-     "line": 1110,
+     "line": 1199,
      "internal_types": false
     }
    ]
@@ -9930,7 +9930,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgResult.columns",
-     "line": 1096,
+     "line": 1181,
      "internal_types": false
     }
    ]
@@ -9945,7 +9945,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgResult.command",
-     "line": 1124,
+     "line": 1217,
      "internal_types": false
     }
    ]
@@ -9960,7 +9960,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgResult.row",
-     "line": 1117,
+     "line": 1208,
      "internal_types": false
     }
    ]
@@ -9975,7 +9975,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgResult.rows",
-     "line": 1103,
+     "line": 1190,
      "internal_types": false
     }
    ]
@@ -9990,7 +9990,7 @@
      "module": "std.pg",
      "kind": "method",
      "name": "PgResult.status",
-     "line": 1131,
+     "line": 1226,
      "internal_types": false
     }
    ]
@@ -10047,7 +10047,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "Router.after",
-     "line": 1624,
+     "line": 1614,
      "internal_types": false
     }
    ]
@@ -10062,7 +10062,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "Router.before",
-     "line": 1613,
+     "line": 1603,
      "internal_types": false
     }
    ]
@@ -10077,7 +10077,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "Router.dispatch",
-     "line": 1672,
+     "line": 1662,
      "internal_types": false
     }
    ]
@@ -10092,7 +10092,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "Router.needs_auth",
-     "line": 1572,
+     "line": 1562,
      "internal_types": false
     }
    ]
@@ -10107,7 +10107,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "Router.new",
-     "line": 1410,
+     "line": 1401,
      "internal_types": false
     }
    ]
@@ -10122,7 +10122,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "Router.public_route",
-     "line": 1439,
+     "line": 1430,
      "internal_types": false
     }
    ]
@@ -10137,7 +10137,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "Router.public_routes",
-     "line": 1646,
+     "line": 1636,
      "internal_types": false
     }
    ]
@@ -10152,7 +10152,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "Router.register",
-     "line": 1534,
+     "line": 1525,
      "internal_types": false
     }
    ]
@@ -10167,7 +10167,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "Router.register_static",
-     "line": 1555,
+     "line": 1545,
      "internal_types": false
     }
    ]
@@ -10182,7 +10182,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "Router.route",
-     "line": 1430,
+     "line": 1421,
      "internal_types": false
     }
    ]
@@ -10197,7 +10197,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "Router.with_auth",
-     "line": 1635,
+     "line": 1625,
      "internal_types": false
     }
    ]
@@ -10212,7 +10212,7 @@
      "module": "std.web",
      "kind": "method",
      "name": "Router.with_limits",
-     "line": 1419,
+     "line": 1410,
      "internal_types": false
     }
    ]
@@ -10383,7 +10383,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "ShutdownSignal.wait",
-     "line": 51,
+     "line": 53,
      "internal_types": false
     }
    ]
@@ -10517,7 +10517,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "TcpClient.read",
-     "line": 1107,
+     "line": 1113,
      "internal_types": false
     }
    ]
@@ -10532,7 +10532,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "TcpClient.write_all",
-     "line": 1130,
+     "line": 1136,
      "internal_types": false
     }
    ]
@@ -10547,7 +10547,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "TcpListener.accept",
-     "line": 638,
+     "line": 645,
      "internal_types": false
     }
    ]
@@ -10562,7 +10562,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "TcpListener.local_port",
-     "line": 629,
+     "line": 636,
      "internal_types": false
     }
    ]
@@ -10577,7 +10577,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "TcpStream.local_addr",
-     "line": 940,
+     "line": 947,
      "internal_types": false
     }
    ]
@@ -10592,7 +10592,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "TcpStream.peer_addr",
-     "line": 931,
+     "line": 938,
      "internal_types": false
     }
    ]
@@ -10607,7 +10607,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "TcpStream.read",
-     "line": 868,
+     "line": 875,
      "internal_types": false
     }
    ]
@@ -10622,7 +10622,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "TcpStream.shutdown",
-     "line": 917,
+     "line": 924,
      "internal_types": false
     }
    ]
@@ -10637,7 +10637,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "TcpStream.write_all",
-     "line": 891,
+     "line": 898,
      "internal_types": false
     }
    ]
@@ -10652,7 +10652,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "UdpClient.local_port",
-     "line": 1519,
+     "line": 1523,
      "internal_types": false
     }
    ]
@@ -10667,7 +10667,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "UdpClient.recv_from",
-     "line": 1557,
+     "line": 1561,
      "internal_types": false
     }
    ]
@@ -10682,7 +10682,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "UdpClient.send_to",
-     "line": 1528,
+     "line": 1532,
      "internal_types": false
     }
    ]
@@ -10697,7 +10697,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "UdpSocket.local_port",
-     "line": 1383,
+     "line": 1387,
      "internal_types": false
     }
    ]
@@ -10712,7 +10712,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "UdpSocket.recv_from",
-     "line": 1421,
+     "line": 1425,
      "internal_types": false
     }
    ]
@@ -10727,7 +10727,7 @@
      "module": "std.os.net",
      "kind": "method",
      "name": "UdpSocket.send_to",
-     "line": 1392,
+     "line": 1396,
      "internal_types": false
     }
    ]
@@ -10742,7 +10742,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "X25519Error.is_all_zero_shared_secret",
-     "line": 2291,
+     "line": 2285,
      "internal_types": false
     }
    ]
@@ -10757,7 +10757,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "X25519Error.is_invalid_key_length",
-     "line": 2282,
+     "line": 2276,
      "internal_types": false
     }
    ]
@@ -10772,7 +10772,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "X25519PrivateKey.from_secret",
-     "line": 2302,
+     "line": 2296,
      "internal_types": false
     }
    ]
@@ -10787,7 +10787,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "X25519PublicKey.as_bytes",
-     "line": 2328,
+     "line": 2322,
      "internal_types": false
     }
    ]
@@ -10802,7 +10802,7 @@
      "module": "std.crypto",
      "kind": "method",
      "name": "X25519PublicKey.from_bytes",
-     "line": 2316,
+     "line": 2310,
      "internal_types": false
     }
    ]
@@ -10862,7 +10862,7 @@
      "module": "std.os.clock",
      "kind": "fn",
      "name": "slew_realtime",
-     "line": 198,
+     "line": 197,
      "internal_types": false
     }
    ]
@@ -10877,7 +10877,7 @@
      "module": "std.os.clock",
      "kind": "fn",
      "name": "step_realtime",
-     "line": 177,
+     "line": 176,
      "internal_types": false
     }
    ]
@@ -10952,7 +10952,7 @@
      "module": "std.os.console",
      "kind": "fn",
      "name": "read_line",
-     "line": 101,
+     "line": 99,
      "internal_types": false
     }
    ]
@@ -10989,7 +10989,7 @@
      "module": "std.os.fs",
      "kind": "fn",
      "name": "create_dir",
-     "line": 2041,
+     "line": 2054,
      "internal_types": false
     }
    ]
@@ -11004,7 +11004,7 @@
      "module": "std.os.fs",
      "kind": "fn",
      "name": "create_dir_all",
-     "line": 2065,
+     "line": 2080,
      "internal_types": false
     }
    ]
@@ -11019,7 +11019,7 @@
      "module": "std.os.fs",
      "kind": "fn",
      "name": "open_dir",
-     "line": 2032,
+     "line": 2045,
      "internal_types": false
     }
    ]
@@ -11034,7 +11034,7 @@
      "module": "std.os.fs",
      "kind": "fn",
      "name": "open_options",
-     "line": 1331,
+     "line": 1337,
      "internal_types": false
     }
    ]
@@ -11079,7 +11079,7 @@
      "module": "std.os.fs",
      "kind": "fn",
      "name": "remove_dir",
-     "line": 2153,
+     "line": 2170,
      "internal_types": false
     }
    ]
@@ -11094,7 +11094,7 @@
      "module": "std.os.fs",
      "kind": "fn",
      "name": "remove_file",
-     "line": 2208,
+     "line": 2231,
      "internal_types": false
     }
    ]
@@ -11109,7 +11109,7 @@
      "module": "std.os.fs",
      "kind": "fn",
      "name": "rename",
-     "line": 2177,
+     "line": 2196,
      "internal_types": false
     }
    ]
@@ -11154,7 +11154,7 @@
      "module": "std.http",
      "kind": "fn",
      "name": "abort_conn",
-     "line": 1757,
+     "line": 1736,
      "internal_types": false
     }
    ]
@@ -11169,7 +11169,7 @@
      "module": "std.http",
      "kind": "fn",
      "name": "conn",
-     "line": 1275,
+     "line": 1207,
      "internal_types": false
     }
    ]
@@ -11214,7 +11214,7 @@
      "module": "std.http",
      "kind": "fn",
      "name": "serve_conn",
-     "line": 1641,
+     "line": 1620,
      "internal_types": false
     }
    ]
@@ -11229,7 +11229,7 @@
      "module": "std.json",
      "kind": "fn",
      "name": "parse",
-     "line": 606,
+     "line": 618,
      "internal_types": false
     }
    ]
@@ -11244,7 +11244,7 @@
      "module": "std.json",
      "kind": "fn",
      "name": "stringify",
-     "line": 903,
+     "line": 915,
      "internal_types": false
     }
    ]
@@ -11259,7 +11259,7 @@
      "module": "std.os.net",
      "kind": "fn",
      "name": "connect",
-     "line": 1040,
+     "line": 1046,
      "internal_types": false
     }
    ]
@@ -11274,7 +11274,7 @@
      "module": "std.os.net",
      "kind": "fn",
      "name": "listen",
-     "line": 448,
+     "line": 455,
      "internal_types": false
     }
    ]
@@ -11304,7 +11304,7 @@
      "module": "std.os.net",
      "kind": "fn",
      "name": "udp_bind",
-     "line": 1264,
+     "line": 1268,
      "internal_types": false
     }
    ]
@@ -11319,7 +11319,7 @@
      "module": "std.os.net",
      "kind": "fn",
      "name": "udp_open",
-     "line": 1290,
+     "line": 1294,
      "internal_types": false
     }
    ]
@@ -11349,7 +11349,7 @@
      "module": "std.pg",
      "kind": "fn",
      "name": "connect",
-     "line": 899,
+     "line": 917,
      "internal_types": false
     }
    ]
@@ -11364,7 +11364,7 @@
      "module": "std.pg",
      "kind": "fn",
      "name": "default_connect_limits",
-     "line": 878,
+     "line": 894,
      "internal_types": false
     }
    ]
@@ -11379,7 +11379,7 @@
      "module": "std.pg",
      "kind": "fn",
      "name": "default_pool_limits",
-     "line": 1337,
+     "line": 1477,
      "internal_types": false
     }
    ]
@@ -11394,7 +11394,7 @@
      "module": "std.pg",
      "kind": "fn",
      "name": "default_query_limits",
-     "line": 1064,
+     "line": 1145,
      "internal_types": false
     }
    ]
@@ -11409,7 +11409,7 @@
      "module": "std.pg",
      "kind": "fn",
      "name": "param",
-     "line": 111,
+     "line": 112,
      "internal_types": false
     }
    ]
@@ -11424,7 +11424,7 @@
      "module": "std.pg",
      "kind": "fn",
      "name": "pool",
-     "line": 1375,
+     "line": 1521,
      "internal_types": false
     }
    ]
@@ -11446,7 +11446,7 @@
      "module": "std.os.process",
      "kind": "fn",
      "name": "run",
-     "line": 950,
+     "line": 949,
      "internal_types": false
     }
    ]
@@ -11476,7 +11476,7 @@
      "module": "std.web",
      "kind": "fn",
      "name": "app_error_response",
-     "line": 673,
+     "line": 665,
      "internal_types": false
     }
    ]
@@ -11506,7 +11506,7 @@
      "module": "std.web",
      "kind": "fn",
      "name": "json_find",
-     "line": 714,
+     "line": 706,
      "internal_types": false
     }
    ]
@@ -11521,7 +11521,7 @@
      "module": "std.web",
      "kind": "fn",
      "name": "json_input",
-     "line": 688,
+     "line": 680,
      "internal_types": false
     }
    ]
@@ -11536,7 +11536,7 @@
      "module": "std.web",
      "kind": "fn",
      "name": "json_int_ok",
-     "line": 739,
+     "line": 730,
      "internal_types": false
     }
    ]
@@ -11551,7 +11551,7 @@
      "module": "std.web",
      "kind": "fn",
      "name": "json_int_text",
-     "line": 748,
+     "line": 739,
      "internal_types": false
     }
    ]
@@ -11566,7 +11566,7 @@
      "module": "std.web",
      "kind": "fn",
      "name": "json_output",
-     "line": 705,
+     "line": 697,
      "internal_types": false
     }
    ]
@@ -11581,7 +11581,7 @@
      "module": "std.web",
      "kind": "fn",
      "name": "json_quote",
-     "line": 763,
+     "line": 754,
      "internal_types": false
     }
    ]
@@ -11596,7 +11596,7 @@
      "module": "std.web",
      "kind": "fn",
      "name": "load_bearer_config",
-     "line": 1807,
+     "line": 1797,
      "internal_types": false
     }
    ]
@@ -11626,7 +11626,7 @@
      "module": "std.web",
      "kind": "fn",
      "name": "serve",
-     "line": 540,
+     "line": 536,
      "internal_types": false
     }
    ]
@@ -11641,7 +11641,7 @@
      "module": "std.web",
      "kind": "fn",
      "name": "unit",
-     "line": 731,
+     "line": 723,
      "internal_types": false
     }
    ]
@@ -11656,7 +11656,7 @@
      "module": "std.web",
      "kind": "fn",
      "name": "validate",
-     "line": 650,
+     "line": 642,
      "internal_types": false
     }
    ]
@@ -11671,7 +11671,7 @@
      "module": "std.web",
      "kind": "fn",
      "name": "verify_bearer",
-     "line": 2032,
+     "line": 2058,
      "internal_types": false
     }
    ]
@@ -11761,7 +11761,7 @@
      "module": "std.web",
      "kind": "enum",
      "name": "AppError",
-     "line": 660,
+     "line": 652,
      "internal_types": false
     }
    ]
@@ -11851,7 +11851,7 @@
      "module": "std.web",
      "kind": "struct",
      "name": "BearerConfig",
-     "line": 1802,
+     "line": 1792,
      "internal_types": false
     }
    ]
@@ -11965,7 +11965,7 @@
      "module": "std.os.fs",
      "kind": "struct",
      "name": "Dir",
-     "line": 1373,
+     "line": 1379,
      "internal_types": false
     }
    ]
@@ -11979,7 +11979,7 @@
      "module": "std.os.fs",
      "kind": "struct",
      "name": "DirEntry",
-     "line": 977,
+     "line": 1045,
      "internal_types": false
     }
    ]
@@ -11993,7 +11993,7 @@
      "module": "std.crypto",
      "kind": "enum",
      "name": "EcdhP256Error",
-     "line": 4798,
+     "line": 4727,
      "internal_types": false
     }
    ]
@@ -12007,7 +12007,7 @@
      "module": "std.crypto",
      "kind": "struct",
      "name": "EcdhP256PrivateKey",
-     "line": 4803,
+     "line": 4732,
      "internal_types": false
     }
    ]
@@ -12021,7 +12021,7 @@
      "module": "std.crypto",
      "kind": "struct",
      "name": "EcdhP256PublicKey",
-     "line": 4807,
+     "line": 4736,
      "internal_types": false
     }
    ]
@@ -12035,7 +12035,7 @@
      "module": "std.crypto",
      "kind": "enum",
      "name": "EcdsaP256Error",
-     "line": 4168,
+     "line": 4101,
      "internal_types": false
     }
    ]
@@ -12049,7 +12049,7 @@
      "module": "std.crypto",
      "kind": "struct",
      "name": "EcdsaP256PrivateKey",
-     "line": 4175,
+     "line": 4108,
      "internal_types": false
     }
    ]
@@ -12063,7 +12063,7 @@
      "module": "std.crypto",
      "kind": "struct",
      "name": "EcdsaP256PublicKey",
-     "line": 4179,
+     "line": 4112,
      "internal_types": false
     }
    ]
@@ -12077,7 +12077,7 @@
      "module": "std.crypto",
      "kind": "struct",
      "name": "EcdsaP256Signature",
-     "line": 4183,
+     "line": 4116,
      "internal_types": false
     }
    ]
@@ -12105,7 +12105,7 @@
      "module": "std.os.fs",
      "kind": "struct",
      "name": "File",
-     "line": 561,
+     "line": 574,
      "internal_types": false
     }
    ]
@@ -12345,7 +12345,7 @@
      "module": "std.os.net",
      "kind": "enum",
      "name": "NetError",
-     "line": 81,
+     "line": 89,
      "internal_types": false
     }
    ]
@@ -12373,7 +12373,7 @@
      "module": "std.os.fs",
      "kind": "struct",
      "name": "OpenOptions",
-     "line": 1022,
+     "line": 1090,
      "internal_types": false
     }
    ]
@@ -12399,7 +12399,7 @@
      "module": "std.pg",
      "kind": "struct",
      "name": "PgColumn",
-     "line": 45,
+     "line": 46,
      "internal_types": false
     }
    ]
@@ -12455,7 +12455,7 @@
      "module": "std.pg",
      "kind": "enum",
      "name": "PgError",
-     "line": 19,
+     "line": 20,
      "internal_types": false
     }
    ]
@@ -12469,7 +12469,7 @@
      "module": "std.pg",
      "kind": "struct",
      "name": "PgLease",
-     "line": 1332,
+     "line": 1472,
      "internal_types": false
     }
    ]
@@ -12483,7 +12483,7 @@
      "module": "std.pg",
      "kind": "struct",
      "name": "PgParam",
-     "line": 40,
+     "line": 41,
      "internal_types": false
     }
    ]
@@ -12497,7 +12497,7 @@
      "module": "std.pg",
      "kind": "struct",
      "name": "PgPool",
-     "line": 1321,
+     "line": 1461,
      "internal_types": false
     }
    ]
@@ -12511,7 +12511,7 @@
      "module": "std.pg",
      "kind": "struct",
      "name": "PgPoolLimits",
-     "line": 1312,
+     "line": 1452,
      "internal_types": false
     }
    ]
@@ -12525,7 +12525,7 @@
      "module": "std.pg",
      "kind": "struct",
      "name": "PgQueryLimits",
-     "line": 1058,
+     "line": 1139,
      "internal_types": false
     }
    ]
@@ -12539,7 +12539,7 @@
      "module": "std.pg",
      "kind": "struct",
      "name": "PgResult",
-     "line": 1051,
+     "line": 1132,
      "internal_types": false
     }
    ]
@@ -12553,7 +12553,7 @@
      "module": "std.pg",
      "kind": "enum",
      "name": "PgValue",
-     "line": 33,
+     "line": 34,
      "internal_types": false
     }
    ]
@@ -12681,7 +12681,7 @@
      "module": "std.web",
      "kind": "enum",
      "name": "ServerError",
-     "line": 667,
+     "line": 659,
      "internal_types": false
     }
    ]
@@ -12755,7 +12755,7 @@
      "module": "std.os.net",
      "kind": "struct",
      "name": "TcpClient",
-     "line": 77,
+     "line": 85,
      "internal_types": false
     }
    ]
@@ -12769,7 +12769,7 @@
      "module": "std.os.net",
      "kind": "struct",
      "name": "TcpListener",
-     "line": 68,
+     "line": 76,
      "internal_types": false
     }
    ]
@@ -12783,7 +12783,7 @@
      "module": "std.os.net",
      "kind": "struct",
      "name": "TcpStream",
-     "line": 72,
+     "line": 80,
      "internal_types": false
     }
    ]
@@ -12797,7 +12797,7 @@
      "module": "std.os.net",
      "kind": "struct",
      "name": "UdpClient",
-     "line": 1179,
+     "line": 1184,
      "internal_types": false
     }
    ]
@@ -12811,7 +12811,7 @@
      "module": "std.os.net",
      "kind": "enum",
      "name": "UdpReceiveError",
-     "line": 1183,
+     "line": 1188,
      "internal_types": false
     }
    ]
@@ -12825,7 +12825,7 @@
      "module": "std.os.net",
      "kind": "struct",
      "name": "UdpSocket",
-     "line": 1174,
+     "line": 1179,
      "internal_types": false
     }
    ]
@@ -12839,7 +12839,7 @@
      "module": "std.crypto",
      "kind": "struct",
      "name": "X25519Error",
-     "line": 2277,
+     "line": 2271,
      "internal_types": false
     }
    ]
@@ -12853,7 +12853,7 @@
      "module": "std.crypto",
      "kind": "struct",
      "name": "X25519PrivateKey",
-     "line": 2269,
+     "line": 2263,
      "internal_types": false
     }
    ]
@@ -12867,7 +12867,7 @@
      "module": "std.crypto",
      "kind": "struct",
      "name": "X25519PublicKey",
-     "line": 2273,
+     "line": 2267,
      "internal_types": false
     }
    ]

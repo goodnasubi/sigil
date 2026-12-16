@@ -12,7 +12,6 @@ module std.core.float
 // - それ以外: 仮数を 53 ビットの整数にそろえ、指数の差の回数だけ「引いて 1 ビット左へ」を繰り返す。
 // 整数はすべて 2^54 未満（符号付き 64 ビットのまま扱える）で、あふれる演算も範囲外のシフトもない。
 
-
 fn norm_exp(bits: Int) -> Int
   intent "有限で 0 でない値の絶対値のビット列から、仮数をそろえたときの指数（非正規数は 0 以下）を返す"
   requires none
@@ -38,7 +37,7 @@ fn norm_mant(bits: Int) -> Int
   effects none
 {
   if (bits >> 52) != 0 {
-    return (bits & 0xFFFFFFFFFFFFF) | 0x10000000000000;
+    return bits & 0xfffffffffffff | 0x10000000000000;
   }
   let mut m = bits;
   while m < 0x10000000000000 {
@@ -55,11 +54,11 @@ fn fmod(x: Float, y: Float) -> Float
 {
   let xb = Float.to_bits(x);
   let yb = Float.to_bits(y);
-  let ax = xb & 0x7FFFFFFFFFFFFFFF;
-  let ay = yb & 0x7FFFFFFFFFFFFFFF;
+  let ax = xb & 0x7fffffffffffffff;
+  let ay = yb & 0x7fffffffffffffff;
   let sign = xb & Int.min_value();
-  if ay == 0 || ay > 0x7FF0000000000000 || ax >= 0x7FF0000000000000 {
-    return (x * y) / (x * y);
+  if ay == 0 || ay > 0x7ff0000000000000 || ax >= 0x7ff0000000000000 {
+    return x * y / (x * y);
   }
   if ax <= ay {
     if ax == ay {
@@ -95,7 +94,7 @@ fn fmod(x: Float, y: Float) -> Float
     e = e - 1;
   }
   if e > 0 {
-    return Float.from_bits(sign | ((mx - 0x10000000000000) | (e << 52)));
+    return Float.from_bits(sign | (mx - 0x10000000000000 | e << 52));
   }
-  return Float.from_bits(sign | (mx >> (1 - e)));
+  return Float.from_bits(sign | mx >> 1 - e);
 }

@@ -44,15 +44,45 @@ enum Status {
     Unreadable(String),
 }
 
-fn classify(src: &str) -> Status {
-    match sigil::fmt::check(src) {
+/// 標準ライブラリのソース（`src/stdlib/` の下）か。標準ライブラリは処理系が
+/// `parser::parse_std`（予約名の検査をしない）で読むので、正規形の判定にも同じ読み方の
+/// `sigil::fmt::format_std` を使う（ADR 0103 D-4、Issue #1325）。利用者のコードの判定は変えない。
+fn is_stdlib(path: &str) -> bool {
+    path.starts_with("src/stdlib/")
+}
+
+fn classify(path: &str, src: &str) -> Status {
+    let checked = if is_stdlib(path) {
+        sigil::fmt::format_std(src).map(|want| first_diff(src, &want))
+    } else {
+        sigil::fmt::check(src).map(|d| d.map(|d| (d.line, d.found, d.expected)))
+    };
+    match checked {
         Ok(None) => Status::Canonical,
-        Ok(Some(d)) => Status::NotCanonical(format!(
-            "{} 行目: 実物 `{}` / 正規形 `{}`",
-            d.line, d.found, d.expected
-        )),
+        Ok(Some((line, found, expected))) => {
+            Status::NotCanonical(format!("{line} 行目: 実物 `{found}` / 正規形 `{expected}`"))
+        }
         Err(e) => Status::Unreadable(e.to_string()),
     }
+}
+
+/// 正規形との最初の違い（行番号・実物の行・正規形の行）。`sigil::fmt::check` の報告と同じ形。
+fn first_diff(src: &str, want: &str) -> Option<(usize, String, String)> {
+    if src == want {
+        return None;
+    }
+    let a: Vec<&str> = src.split('\n').collect();
+    let b: Vec<&str> = want.split('\n').collect();
+    (0..a.len().max(b.len())).find_map(|i| {
+        let (x, y) = (a.get(i).copied(), b.get(i).copied());
+        (x != y).then(|| {
+            (
+                i + 1,
+                x.unwrap_or("").to_string(),
+                y.unwrap_or("").to_string(),
+            )
+        })
+    })
 }
 
 /// 除外の一覧を読む。書き方の誤りは `Err` にまとめて返す。
@@ -115,7 +145,7 @@ fn audit(
                 continue;
             }
         };
-        let status = classify(&src);
+        let status = classify(path, &src);
         match (excluded.get(path).copied(), status) {
             (None, Status::Canonical) => {}
             (None, Status::NotCanonical(d)) => problems.push(format!(
@@ -229,9 +259,15 @@ fn run(files: Vec<(&'static str, String)>, list: &str) -> Vec<String> {
 
 #[test]
 fn canonical_sample_is_canonical() {
-    assert!(matches!(classify(CANON), Status::Canonical));
-    assert!(matches!(classify(&messy()), Status::NotCanonical(_)));
-    assert!(matches!(classify("module"), Status::Unreadable(_)));
+    assert!(matches!(classify("a.sigil", CANON), Status::Canonical));
+    assert!(matches!(
+        classify("a.sigil", &messy()),
+        Status::NotCanonical(_)
+    ));
+    assert!(matches!(
+        classify("a.sigil", "module"),
+        Status::Unreadable(_)
+    ));
 }
 
 #[test]
@@ -283,5 +319,46 @@ fn malformed_list_is_rejected() {
         "a.sigil | 読めない | 理由\na.sigil | 読めない | 理由\n",
     ] {
         assert!(parse_exclusions(bad).is_err(), "受け付けてしまう: {bad:?}");
+    }
+}
+
+/// 予約名（`state`）を定義する、標準ライブラリの読み方でだけ読めるソース。
+fn reserved() -> String {
+    CANON.replace("fn f(", "fn state(")
+}
+
+#[test]
+fn stdlib_is_judged_with_format_std() {
+    // 利用者のコードとしては読めない（予約名を拒否する判定は変えない）。
+    assert!(matches!(
+        classify("a.sigil", &reserved()),
+        Status::Unreadable(_)
+    ));
+    // 標準ライブラリとしては読め、正規形かどうかを判定できる。
+    assert!(matches!(
+        classify("src/stdlib/a.sigil", &reserved()),
+        Status::Canonical
+    ));
+    assert!(matches!(
+        classify(
+            "src/stdlib/a.sigil",
+            &reserved().replace("return x;", "return (x);")
+        ),
+        Status::NotCanonical(_)
+    ));
+    assert!(matches!(
+        classify("src/stdlib/a.sigil", "module"),
+        Status::Unreadable(_)
+    ));
+}
+
+#[test]
+fn stdlib_report_matches_check() {
+    // 利用者のコードと同じ形で最初の違いを報告する。
+    let user = classify("a.sigil", &messy());
+    let std = classify("src/stdlib/a.sigil", &messy());
+    match (user, std) {
+        (Status::NotCanonical(a), Status::NotCanonical(b)) => assert_eq!(a, b),
+        _ => panic!("どちらも正規形でないと報告するはず"),
     }
 }

@@ -36,8 +36,6 @@ src/stdlib/os_thread.sigil | 正規形でない | 標準ライブラリ。整形
 src/stdlib/pg.sigil | 読めない | 標準ライブラリ。予約名を定義しており、利用者のコードとしては読めない（標準ライブラリは別の扱いで読まれる。D-4）
 src/stdlib/pg_scram.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
 src/stdlib/web.sigil | 正規形でない | 標準ライブラリ。整形器が標準ライブラリの読み方を保てるかは D-4 で判断する。それまで除外
-tests/agent_benchmark/reference/c3_tax.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
-tests/client_programs_901/greet.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
 tests/data/bearer_fuzz_512.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
 tests/data/bearer_ratelimit_659.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
 tests/data/bearer_web_509.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
@@ -53,6 +51,3 @@ tests/fuzz/corpus/parse/messy.sigil | 正規形でない | 正規形でないこ
 tests/fuzz/corpus/parse/small.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
 tests/fuzz/http_request_driver.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
 tests/fuzz/scram_driver.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
-tests/server_e2e_909/main.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
-tests/ui_programs_896/list.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する
-tests/ui_programs_896/validation.sigil | 正規形でない | D-3 の対象。整形するかはこの試験の担当が判断する

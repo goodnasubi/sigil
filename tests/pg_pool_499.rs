@@ -396,6 +396,16 @@ fn exercise(port: Int, scenario: Int) -> Result<Int, PgError>
 
 #[test]
 fn sixteen_connections_and_sixty_four_waiters_are_bounded_and_recovered() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    // #1155: 失敗を検出した時点でサーバーが観測済みの件数。異常終了による切断も含む。
+    #[derive(Debug, Default)]
+    struct Observed {
+        accepted: AtomicUsize,
+        closed: AtomicUsize,
+    }
+
     let source = saturation_source();
     let extra = vec![("std.pg".into(), fixture())];
     let opts = Options {
@@ -418,13 +428,24 @@ fn sixteen_connections_and_sixty_four_waiters_are_bounded_and_recovered() {
     for mode in [0, 1, 4] {
         let l = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = l.local_addr().unwrap().port();
+        let observed = Arc::new(Observed::default());
+        let progress = Arc::clone(&observed);
         let server = std::thread::spawn(move || {
-            let mut sockets: Vec<_> = (0..16).map(|_| accept(&l)).collect();
+            let accept_one = || {
+                let socket = accept(&l);
+                progress.accepted.fetch_add(1, Ordering::Relaxed);
+                socket
+            };
+            let observe_close = |socket: &mut TcpStream| {
+                closed(socket);
+                progress.closed.fetch_add(1, Ordering::Relaxed);
+            };
+            let mut sockets: Vec<_> = (0..16).map(|_| accept_one()).collect();
             for s in &mut sockets {
-                closed(s);
+                observe_close(s);
             }
-            // 旧fdの閉鎖を全て観測してから、回収した枠への次の接続を確認する。
-            closed(&mut accept(&l));
+            // 旧fdの閉鎖を全て観測してから、回収した枠への次の接続（17本目）を確認する。
+            observe_close(&mut accept_one());
         });
         let value = if mode == 0 {
             sigil::ir_eval::run_with(
@@ -443,12 +464,10 @@ fn sixteen_connections_and_sixty_four_waiters_are_bounded_and_recovered() {
                 .arg("0")
                 .output()
                 .unwrap();
-            // 失敗したとき、終了の仕方（コード・シグナル）と標準出力・標準エラーを残す。CI で 2 回、`mode=4` だけ
-            // 標準エラーが空のまま失敗したが、原因（異常終了か、想定外の終了コードか）が記録から分からなかった
-            // （Issue #1150、#1147 の監査）。
             assert!(
                 out.status.success(),
-                "mode={mode}: status={:?}\nstdout={}\nstderr={}",
+                "mode={mode}: status={} ({:?})\n終了後の観測（終了による切断を含む）: {observed:?}\nstdout={}\nstderr={}",
+                out.status,
                 out.status,
                 String::from_utf8_lossy(&out.stdout),
                 String::from_utf8_lossy(&out.stderr)

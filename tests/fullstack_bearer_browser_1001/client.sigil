@@ -11,13 +11,13 @@ use app.shared_dto.greet_text;
 struct Model {
   token: String,
   out: String,
-  n: Int
+  n: Int,
 }
 
 enum Event {
   Token(String),
   Send,
-  Done(Result<GreetResp, ClientError>)
+  Done(Result<GreetResp, ClientError>),
 }
 
 fn to_done(r: Result<GreetResp, ClientError>) -> Event
@@ -76,7 +76,7 @@ fn view(m: &Model) -> UiNode<Event>
   return ui.element(UiTag.Div, List.new(), top);
 }
 
-fn update(m: &mut Model, e: Event) -> Unit
+fn update(m: &mut Model, e: Event)
   intent "入力と通信結果を反映する（失敗の種類を画面に出す）"
   requires none
   ensures none
@@ -112,7 +112,7 @@ fn update(m: &mut Model, e: Event) -> Unit
   }
 }
 
-fn effect(m: &Model, e: Event) -> Unit
+fn effect(m: &Model, e: Event)
   intent "送信イベントで認証つきの型付き要求を発行する"
   requires none
   ensures none

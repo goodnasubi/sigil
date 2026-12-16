@@ -8,9 +8,15 @@ fn hex_digit(c: Int) -> Int
   ensures none
   effects none
 {
-  if c >= 48 && c <= 57 { return c - 48; }
-  if c >= 97 && c <= 102 { return c - 87; }
-  if c >= 65 && c <= 70 { return c - 55; }
+  if c >= 48 && c <= 57 {
+    return c - 48;
+  }
+  if c >= 97 && c <= 102 {
+    return c - 87;
+  }
+  if c >= 65 && c <= 70 {
+    return c - 55;
+  }
   return 0;
 }
 
@@ -25,7 +31,7 @@ fn unhex(text: &Bytes, start: Int, end: Int) -> Bytes
   while i + 1 < end {
     let hi = hex_digit(text.get(i).unwrap_or(0));
     let lo = hex_digit(text.get(i + 1).unwrap_or(0));
-    out.push((hi << 4) | lo);
+    out.push(hi << 4 | lo);
     i = i + 2;
   }
   return out;
@@ -58,14 +64,38 @@ fn test_one(input: &Bytes) -> String
 
   let mut sig_bytes = Bytes.new();
   // RFC 7677 ServerSignature 32 bytes
-  sig_bytes.push(234); sig_bytes.push(186); sig_bytes.push(226); sig_bytes.push(77);
-  sig_bytes.push(16);  sig_bytes.push(98);  sig_bytes.push(219); sig_bytes.push(117);
-  sig_bytes.push(169); sig_bytes.push(69);  sig_bytes.push(31);  sig_bytes.push(240);
-  sig_bytes.push(182); sig_bytes.push(234); sig_bytes.push(126); sig_bytes.push(152);
-  sig_bytes.push(200); sig_bytes.push(84);  sig_bytes.push(101); sig_bytes.push(73);
-  sig_bytes.push(255); sig_bytes.push(116); sig_bytes.push(30);  sig_bytes.push(103);
-  sig_bytes.push(45);  sig_bytes.push(50);  sig_bytes.push(81);  sig_bytes.push(178);
-  sig_bytes.push(57);  sig_bytes.push(125); sig_bytes.push(228); sig_bytes.push(110);
+  sig_bytes.push(234);
+  sig_bytes.push(186);
+  sig_bytes.push(226);
+  sig_bytes.push(77);
+  sig_bytes.push(16);
+  sig_bytes.push(98);
+  sig_bytes.push(219);
+  sig_bytes.push(117);
+  sig_bytes.push(169);
+  sig_bytes.push(69);
+  sig_bytes.push(31);
+  sig_bytes.push(240);
+  sig_bytes.push(182);
+  sig_bytes.push(234);
+  sig_bytes.push(126);
+  sig_bytes.push(152);
+  sig_bytes.push(200);
+  sig_bytes.push(84);
+  sig_bytes.push(101);
+  sig_bytes.push(73);
+  sig_bytes.push(255);
+  sig_bytes.push(116);
+  sig_bytes.push(30);
+  sig_bytes.push(103);
+  sig_bytes.push(45);
+  sig_bytes.push(50);
+  sig_bytes.push(81);
+  sig_bytes.push(178);
+  sig_bytes.push(57);
+  sig_bytes.push(125);
+  sig_bytes.push(228);
+  sig_bytes.push(110);
   let signature = Secret.from_bytes(sig_bytes);
 
   if mode == 0 {

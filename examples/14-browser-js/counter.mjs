@@ -4,10 +4,10 @@ const INT_MIN = -(2n ** 63n);
 const INT_MAX = 2n ** 63n - 1n;
 const LIMIT = 201326592;
 const STOPS = [
-  { kind: "RequiresViolated", func: "main", line: 8, during: null },
-  { kind: "EnsuresViolated", func: "main", line: 9, during: null },
-  { kind: "Overflow", func: "main", line: 15, during: null },
+  { kind: "RequiresViolated", func: "main", line: 9, during: null },
+  { kind: "EnsuresViolated", func: "main", line: 10, during: null },
   { kind: "Overflow", func: "main", line: 16, during: null },
+  { kind: "Overflow", func: "main", line: 17, during: null },
 ];
 const NLOCALS = [11];
 const PARAMS = [[1]];

@@ -1,4 +1,5 @@
 // ブラウザ利用例（ADR 0039 決定 4）: 生成した .mjs を HTML から import して呼ぶ。
+
 module app.main
   targets browser
   trust none

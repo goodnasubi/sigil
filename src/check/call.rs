@@ -788,7 +788,7 @@ const OPTION_MATCH_EXAMPLE: &str = "例: docs/recipes/stdin-sum/recipe.md";
 
 impl Ck {
     /// `Option<T>` の値に、中身 `T` のメソッドを呼んだときの案内（U4-2、Issue #1304）。
-    /// 中身の型にそのメソッドがあるときだけ、`match` で取り出す直し方を返す（無ければ空）。文面だけで、検査は緩めない。
+    /// 中身の型にそのメソッド（受け手のあるもの）があるときだけ、`match` で取り出す直し方を返す（無ければ空）。文面だけで、検査は緩めない。
     fn option_member_hint(&self, tn: &str, targs: &[Ty], name: &str) -> String {
         let [inner] = targs else {
             return String::new();
@@ -808,7 +808,12 @@ impl Ck {
             Ty::Bool => "Bool".to_string(),
             _ => return String::new(),
         };
-        if !self.methods.contains_key(&(inner_tn, name.to_string())) {
+        // 受け手のない型関数（`List.new` など）は、取り出しても `x.name(...)` とは呼べないので案内しない。
+        if !self
+            .methods
+            .get(&(inner_tn, name.to_string()))
+            .is_some_and(|s| s.has_self)
+        {
             return String::new();
         }
         format!(

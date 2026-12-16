@@ -125,6 +125,14 @@ fn unrelated_cases_keep_the_old_message() {
     assert_eq!((code.as_str(), kind.as_str()), ("E3034", "NoSuchMember"));
     assert_eq!(msg, "型 `Option` にメソッド `frobnicate` がない");
 
+    // 中身の型の、受け手のない型関数（`List.new`）は、取り出しても呼べないので案内しない。
+    let (code, kind, msg) = diag(
+        "typefn",
+        "  let o = Option.Some(List.new());\n  let t = o.new();",
+    );
+    assert_eq!((code.as_str(), kind.as_str()), ("E3034", "NoSuchMember"));
+    assert_eq!(msg, "型 `Option` にメソッド `new` がない");
+
     // 既にある `unwrap` の案内は、そちらが優先される。
     let (_, kind, msg) = diag(
         "unwrap",

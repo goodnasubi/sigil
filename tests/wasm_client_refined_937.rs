@@ -265,8 +265,8 @@ const COUNT_DECL: &str = "type Count = Int where 0 <= self && self <= 100;\n\nst
 /// `GREET` の応答の `count` を篩型 `Count`（0〜100）にしたもの。
 fn refined_greet() -> String {
     GREET.replacen("struct GreetReq {", COUNT_DECL, 1).replacen(
-        "  greeting: String,\n  count: Int\n}",
-        "  greeting: String,\n  count: Count\n}",
+        "  greeting: String,\n  count: Int,\n}",
+        "  greeting: String,\n  count: Count,\n}",
         1,
     )
 }
@@ -518,8 +518,8 @@ fn unit_based_refined_response_matches_js() {
             1,
         )
         .replacen(
-            "  count: Count\n}",
-            "  count: Count,\n  nothing: Nothing\n}",
+            "  count: Count,\n}",
+            "  count: Count,\n  nothing: Nothing,\n}",
             1,
         );
     let v = parity(

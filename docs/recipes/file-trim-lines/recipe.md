@@ -136,4 +136,5 @@ sigil --allow console --allow env.args --allow fs.read=. --allow fs.write=. --ra
 |---|---|---|---|---|
 | `fs.read` を呼ぶのに `effects` 節へ `fs` を書かない | `E3082` | `EffectMissing` | `effects console, env, fs`（正規形では `fs.read` と `fs.write` は `fs` にまとまる） | [mistakes/missing-fs/main.sigil](mistakes/missing-fs/main.sigil) |
 | `fs.read` に `String` をそのまま渡す（引数は `&Path`） | `E3028` | `TypeMismatch` | `Path.new(&名前)` で `Path` にし、`&` を付けて渡す | [mistakes/string-as-path/main.sigil](mistakes/string-as-path/main.sigil) |
+| `text.lines()` の一時的な一覧をそのまま借りて持つ（`let cur = text.lines().get(i);`。一覧は文の終わりで破棄される） | `E3051` | `TempBorrow` | 先に `let lines = text.lines();` と一覧を変数に入れ、`lines.get(i)` で借りる | [mistakes/temp-borrow/main.sigil](mistakes/temp-borrow/main.sigil) |
 <!-- mistakes:end -->

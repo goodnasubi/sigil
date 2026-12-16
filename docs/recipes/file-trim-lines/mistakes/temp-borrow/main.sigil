@@ -1,0 +1,61 @@
+module main
+  targets server
+  trust none
+
+pub fn main() -> Int
+  intent "引数 1 のファイルを読み、各行の前後の空白を除いて引数 2 のファイルへ書く。読めなければ何も書かず終了コード 1"
+  requires none
+  ensures none
+  effects console, env, fs
+{
+  let args = env.args();
+  if args.len() != 2 {
+    console.err(&"使い方: <入力> <出力>");
+    return 2;
+  }
+  let mut src_name = "".clone();
+  match args.get(0) {
+    Option.Some(s) => {
+      src_name = s.clone();
+    }
+    Option.None => {}
+  }
+  let mut dst_name = "".clone();
+  match args.get(1) {
+    Option.Some(s) => {
+      dst_name = s.clone();
+    }
+    Option.None => {}
+  }
+  match fs.read(&Path.new(&src_name)) {
+    Result.Ok(text) => {
+      let lines = text.lines();
+      let mut out = Bytes.new();
+      let mut i = 0;
+      while i < lines.len() {
+        let cur = text.lines().get(i);
+        match cur {
+          Option.Some(line) => {
+            out.extend(&line.trim().as_bytes());
+            out.push(10);
+          }
+          Option.None => {}
+        }
+        i = i + 1;
+      }
+      match fs.write_bytes(&Path.new(&dst_name), &out, 1048576) {
+        Result.Ok(done) => {
+          return 0;
+        }
+        Result.Err(e) => {
+          console.err(&"書けなかった");
+          return 1;
+        }
+      }
+    }
+    Result.Err(e) => {
+      console.err(&"読めなかった");
+      return 1;
+    }
+  }
+}

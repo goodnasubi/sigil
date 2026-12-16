@@ -46,6 +46,12 @@ pub const LINKS: &[Link] = &[
         effects: &[],
     },
     Link {
+        code: "E3051",
+        kind: "TempBorrow",
+        recipe: "recipe.file-trim-lines",
+        effects: &[],
+    },
+    Link {
         code: "E3080",
         kind: "UnknownEffect",
         recipe: "recipe.env-args",

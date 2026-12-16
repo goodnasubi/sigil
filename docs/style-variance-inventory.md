@@ -31,7 +31,7 @@
 | ID | ぶれ（外れた書き方 → 正しい形） | 根拠（記録） | いまの状態 | 寄せ方 | ADR |
 |---|---|---|---|---|---|
 | V1 | 呼び出しの引数の借用 `&` を付けない（`console.log(n)`・`out.join(nl)`）→ 呼び出しの位置で `&n`・`&nl` と書く | 現状値「書き方のぶれ」の「借用の書き方（`&x`…）」。再測定 S3「借用の `&` を忘れて外れ、直した」（`join`） | 診断 E3028 `TypeMismatch` が「借用は呼び出しの位置で `&x`・`&mut x` と書く」と示す。レシピ stdin-sum・join-text の書き方のポイントに書いてある。`recipes` 欄は `recipe.file-trim-lines`（`Path` の誤りの例）を指す | 診断（済）・レシピ（済） | 不要 |
-| V2 | 一時値をそのまま借りて持つ（`let first = text.lines().get(0);`）→ 先に `let lines = text.lines();` に入れてから借りる | 現状値「一時的な値を `let` に入れてから借りる」。条件B C3 の 2・3 回目 | 診断 E3051 `TempBorrow` が直し方と例を示す。レシピ file-trim-lines の書き方のポイントに書いてある（PR #1289）。`recipes` 欄は空（`mistakes` に例が無い） | 診断（済）・レシピ（済。`mistakes` への例の追加は候補） | 不要 |
+| V2 | 一時値をそのまま借りて持つ（`let first = text.lines().get(0);`）→ 先に `let lines = text.lines();` に入れてから借りる | 現状値「一時的な値を `let` に入れてから借りる」。条件B C3 の 2・3 回目 | 診断 E3051 `TempBorrow` が直し方と例を示す。レシピ file-trim-lines の書き方のポイントに書いてある（PR #1289）。同レシピの `mistakes` に例（`let cur = text.lines().get(i);`）を足し、`recipes` 欄は `recipe.file-trim-lines` を指す（Issue #1306） | 診断（済）・レシピ（済） | 不要 |
 | V3 | `Option` と `Result` の取り違え（`parse_int` を `Option` の腕で分ける、`read_line()` の `Option` に `trim`）→ `parse_int` は `Result.Ok`・`Result.Err`、`read_line` は `Option.Some` の腕で取り出してから使う | 現状値「`Option` と `Result`（`parse_int` は `Result`）」。再測定 B2「`console.read_line()` の `Option` に `trim`」（記録では型の取り違えとし、幻覚に数えない） | 前者は診断 E3085 `PatternMismatch`（`recipes` 欄 `recipe.config-port`、レシピの `mistakes` に例あり）。後者は E3034 `NoSuchMember`「型 `Option` にメソッド `trim` がない」に、中身の型のメソッドなら `match` で `Option.Some(x)` の腕から取り出してから呼ぶ直し方を続ける（Issue #1304） | 診断（済）・レシピ（済） | 不要 |
 | V4 | `console.log` に `Option` をそのまま渡す → `match` で `Option.Some` の中身を取り出して渡す | 現状値「`console.log` に `Option` を渡す」 | 診断 E3072 `ConstraintUnsatisfied`「`Option<String>` は `Displayable` を持たない」に、`match` で `Option.Some(x)` の腕から中身を取り出してから渡す直し方を続ける（Issue #1304）。`recipes` 欄は空 | 診断（済）・レシピ（`match` での取り出しは config-port・stdin-sum にある） | 不要 |
 | V5 | `if` を式として書く（`let n = if c { 1 } else { 2 };`）→ 値を選ぶ分岐は `match` | 現状値「`if` が文であること」。再測定 S3 の「式としての `if`」（記録では構文の幻覚として数えた） | 構文エラー E2001 `Unexpected` が「`if` は文であり式ではない。値を選ぶ分岐は `match` で書く」と例付きで示す。examples の約束にある | 診断（済）・文書（約束にあり） | `if` を式にするなら要（ADR 0008 決定 2 の変更。本書では決めない） |
@@ -65,7 +65,7 @@
 順序は決めない。いずれも言語の変更を伴わない。
 
 1. **診断（V4・V3 の後者）**: `Option` を `Displayable` や `String` のメソッドが要る場所に渡したとき、`match` で取り出す直し方を示す。現状は直し方の無い診断が残る項目はこの 2 つだけ。→ 実施（Issue #1304。文面のみで、`recipes` 欄は E3072 全体に結ばれるため結ばない）。
-2. **レシピ（V2）**: file-trim-lines の `mistakes` に一時値の借用の例を足し、E3051 の `recipes` 欄から辿れるようにする。
+2. **レシピ（V2）**: file-trim-lines の `mistakes` に一時値の借用の例を足し、E3051 の `recipes` 欄から辿れるようにする。→ 実施（Issue #1306）。`recipes` 欄は E3051 の 3 つの出し方（一時値の参照を `let` で持つ・文の `match` の対象が一時値・`match` の腕の値の参照を外へ出す）すべてに結ばれる。どれも値が破棄された後の借用で、3 つ目もレシピの書き方のポイント（`.clone()` で取り出す）が当たるため結んだ。
 3. **再測定**: 条件B で、V1〜V6 が再び出るかを見る。現状値・再測定の 2 記録は各課題 1 試行で、ぶれの頻度は目安にとどまる。
 4. **ADR**: 正規形を `check` で強制するか（上の食い違い）。
 

@@ -40,7 +40,7 @@ Sigil は、AI がコードを書き、人間は仕様だけをレビューす�
      ```
    - 2 体がほぼ同時に付けたら、着手コメントの投稿時刻が早い方を正とし、遅い方はラベルを外して手を引く。
    - PR 本文に `Closes #<番号>` を必ず含める。
-3. ブランチは最新の `main` から、名前 `<agent>/<lane>/<issue番号>-<slug>` で作る（Duet の直接依頼など Issue の無い作業では、`<agent>/<lane>/<slug>` の形も可）。
+3. ブランチは最新の `main` から、名前 `<agent>/<lane>/<issue番号>-<slug>` で作る（Duet の直接依頼など Issue の無い作業では、`<agent>/<lane>/<slug>` の形も可）。Issue の無い作業では、2 のラベル付け・着手コメントと `Closes #<番号>` は不要。4 の作業ツリー名は `<短いパス>/sigil-<agent>-<slug>` のように `<issue>` を `<slug>` で代用する。
 4. ローカルでは独立した作業ツリーを作る。
    ```
    git fetch origin

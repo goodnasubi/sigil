@@ -17,7 +17,7 @@
     <meta property="og:locale" content="ja_JP" />
     <meta property="og:site_name" content="Sigil" />
     <meta property="og:title" content="Sigil ロードマップ — 段階 P0〜P7 と一族 32 リポジトリの状態" />
-    <meta property="og:description" content="段階 P0〜P2 は完了、P3 と P6 は開発中。一族 32 リポジトリは完了 16・使える状態 7・開発中 5・計画のみ 4。リポジトリの記録に基づき、時期の約束はしていません。" />
+    <meta property="og:description" content="段階 P0〜P2 と P7 は完了、P3 と P6 は開発中。一族 32 リポジトリは完了 17・使える状態 7・開発中 5・計画のみ 3。リポジトリの記録に基づき、時期の約束はしていません。" />
     <meta property="og:url" content="https://goodnasubi.github.io/sigil/docs/roadmap/" />
     <meta property="og:image" content="https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg" />
     <meta property="og:image:width" content="1408" />
@@ -25,7 +25,7 @@
     <meta property="og:image:alt" content="Sigil のロゴ" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Sigil ロードマップ — 段階 P0〜P7 と一族 32 リポジトリの状態" />
-    <meta name="twitter:description" content="P0〜P2 は完了、P3 と P6 は開発中。一族 32 リポジトリの状態を、時期の約束をせずに記録から示します。" />
+    <meta name="twitter:description" content="P0〜P2 と P7 は完了、P3 と P6 は開発中。一族 32 リポジトリの状態を、時期の約束をせずに記録から示します。" />
     <meta name="twitter:image" content="https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg" />
 
     <script type="application/ld+json">
@@ -39,7 +39,7 @@
             "name": "Sigil ロードマップ：段階 P0〜P7 と一族 32 リポジトリの状態",
             "description": "プログラミング言語 Sigil の段階計画（ADR 0005 の P0〜P7）と、Sigil 一族 32 リポジトリの状態を、完了・使える状態・開発中・計画のみに分けて示すページ。時期の見通しは書いていない。",
             "inLanguage": "ja",
-            "dateModified": "2026-12-13",
+            "dateModified": "2026-12-18",
             "isPartOf": { "@type": "WebSite", "name": "Sigil", "url": "https://goodnasubi.github.io/sigil/" },
             "breadcrumb": { "@id": "https://goodnasubi.github.io/sigil/docs/roadmap/#crumbs" },
             "image": "https://goodnasubi.github.io/sigil/sigil-logo-mint.jpg",
@@ -54,6 +54,7 @@
             "citation": [
               { "@type": "CreativeWork", "name": "ADR 0005 長期目標と段階計画", "url": "https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md" },
               { "@type": "CreativeWork", "name": "P2 完了条件の検証記録", "url": "https://github.com/goodnasubi/sigil/blob/main/docs/p2-completion-check.md" },
+              { "@type": "CreativeWork", "name": "P7 完了条件の検証記録", "url": "https://github.com/goodnasubi/sigil/blob/main/docs/p7-completion-check.md" },
               { "@type": "CreativeWork", "name": "Sigil リポジトリ構成図", "url": "https://goodnasubi.github.io/sigil/docs/architecture-diagram.html" }
             ]
           },
@@ -302,19 +303,19 @@
             <dl class="figures">
               <div>
                 <dt>段階 P0〜P7</dt>
-                <dd><span class="nb">3 段階が完了</span><small>P0・P1・P2 が完了。P3 と P6 が開発中です。</small></dd>
+                <dd><span class="nb">4 段階が完了</span><small>P0・P1・P2・P7 が完了。P3 と P6 が開発中です。</small></dd>
               </div>
               <div>
                 <dt>一族のリポジトリ</dt>
-                <dd>32<small>完了 16・使える状態 7・開発中 5・計画のみ 4</small></dd>
+                <dd>32<small>完了 17・使える状態 7・開発中 5・計画のみ 3</small></dd>
               </div>
             </dl>
-            <p class="asof">2026 年 12 月 13 日（日本時間）に main ブランチの記録で確かめました。一族の状態は構成図の 12 月 12 日時点の記録です。</p>
+            <p class="asof">2026 年 12 月 13 日（日本時間）に main ブランチの記録で確かめました。一族の状態は構成図の 12 月 12 日時点の記録です。P7 と sigil-mirror-pane だけは 12 月 18 日の P7 完了条件の検証記録で更新しました。</p>
           </div>
           <figure class="seal">
             <svg viewBox="-30 -30 460 460" role="img" aria-labelledby="seal-t seal-d">
               <title id="seal-t">段階 P0〜P7 の依存関係と状態</title>
-              <desc id="seal-d">円周に 8 つの段階を置き、ADR 0005 の決定 2 にある前提の関係を線で結んだ図。P0・P1・P2 は完了、P4・P5 は使える状態、P3・P6 は開発中、P7 は計画のみ。</desc>
+              <desc id="seal-d">円周に 8 つの段階を置き、ADR 0005 の決定 2 にある前提の関係を線で結んだ図。P0・P1・P2・P7 は完了、P4・P5 は使える状態、P3・P6 は開発中。</desc>
               <g fill="none" stroke="#9fd6c1" stroke-width="1">
                 <circle cx="200" cy="200" r="214" opacity=".3"/>
                 <circle cx="200" cy="200" r="176" opacity=".9"/>
@@ -340,7 +341,7 @@
               <rect x="191.50" y="341.50" width="17" height="17" transform="rotate(45 200.00 350.00)" fill="#0f131a" stroke="#9fd6c1" stroke-width="1.6"/><circle cx="200.00" cy="350.00" r="3" fill="#9fd6c1"/>
               <rect x="85.43" y="297.57" width="17" height="17" transform="rotate(45 93.93 306.07)" fill="#0f131a" stroke="#9fd6c1" stroke-width="1.6"/><circle cx="93.93" cy="306.07" r="3" fill="#9fd6c1"/>
               <rect x="36.50" y="186.50" width="27" height="27" transform="rotate(45 50.00 200.00)" fill="#d9472b" opacity=".22"/><rect x="41.50" y="191.50" width="17" height="17" transform="rotate(45 50.00 200.00)" fill="#d9472b" stroke="#d9472b"/>
-              <rect x="85.43" y="85.43" width="17" height="17" transform="rotate(45 93.93 93.93)" fill="#0f131a" stroke="#7d8696" stroke-dasharray="3 3"/>
+              <rect x="85.43" y="85.43" width="17" height="17" transform="rotate(45 93.93 93.93)" fill="#9fd6c1" stroke="#9fd6c1"/>
               <g fill="#efe9dd" font-family="Hiragino Mincho ProN,Yu Mincho,Noto Serif JP,serif" font-size="19" font-weight="600" text-anchor="middle" dominant-baseline="central">
                 <text x="200" y="4">P0</text>
                 <text x="339" y="61">P1</text>
@@ -365,7 +366,7 @@
       <section class="band" aria-labelledby="stages-h" id="stages">
         <div class="wrap">
           <div class="head">
-            <h2 id="stages-h"><small>段階 P0〜P7</small>三段を終え、<br />P3 と P6 へ。</h2>
+            <h2 id="stages-h"><small>段階 P0〜P7</small>四段を終え、<br />P3 と P6 へ。</h2>
             <p>段階の順序と内容は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md">ADR 0005</a> の決定 2 によります。P0〜P3 はこのリポジトリ（言語と標準ライブラリ）で、P4 以降はそれぞれ別のリポジトリで、Sigil で書くアプリケーションとして開発します。各段階の範囲は、その段階に入るときに ADR で決めます。</p>
           </div>
 
@@ -474,34 +475,34 @@
               <div class="stat"><span class="st dev"><i></i>開発中</span><span class="when">別リポジトリ</span></div>
               <p class="ev">範囲は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0054-p6-os.md">ADR 0054</a>。<a href="https://github.com/goodnasubi/sigil-os">sigil-os</a> は開発中で、起動まわりの作業を進めています。汎用 OS の <a href="https://github.com/goodnasubi/sigil-polis-os">sigil-polis-os</a> は計画のみです。</p>
             </li>
-            <li class="stage plan">
+            <li class="stage done">
               <div class="num">P7</div>
               <div>
                 <h3>ブラウザ（G9）</h3>
                 <p class="what">HTML・CSS の表示、JavaScript の実行、Sigil の WebAssembly 出力の実行</p>
                 <p class="dep">前提：P1・P2（P3〜P6 と並行して進められる）</p>
               </div>
-              <div class="stat"><span class="st plan"><i></i>計画のみ</span><span class="when">別リポジトリ</span></div>
-              <p class="ev">長期目標として ADR 0005 にあり、範囲を決める ADR はまだありません。<a href="https://github.com/goodnasubi/sigil-mirror-pane">sigil-mirror-pane</a> はリポジトリ作成済みで、計画のみです。</p>
+              <div class="stat"><span class="st done"><i></i>完了</span><span class="when">2026-12-18</span></div>
+              <p class="ev"><a href="https://github.com/goodnasubi/sigil/blob/main/docs/p7-completion-check.md">P7 完了条件の検証記録</a>。範囲は <a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0104-p7-kagami.md">ADR 0104</a> で、完了条件は段 1〜4（ローカル文書・HTTPS 閲覧・JS・Sigil の Wasm 出力の実行）。<a href="https://github.com/goodnasubi/sigil-mirror-pane">sigil-mirror-pane</a>（製品名 Kagami）が段 1〜4 に加え、拡張段の段 5（WebMCP の読み取り専用操作）まで実装済みです。対応は最小の例に限り、Web 全体の互換性は主張しません。</p>
             </li>
           </ol>
           </div>
-          <p class="note">P4〜P7 の状態は、<a href="../architecture-diagram.html">構成図</a>に記録された 2026 年 12 月 12 日時点のものです。P3 の「実装段はすべてマージ済み」は、ADR に挙げた実装段の Pull Request がすべてマージされたことを指します。P3 全体の完了は、P3-1〜P3-3 がそろって ADR 0095 の完了条件を満たしたときに記録されます。</p>
+          <p class="note">P4〜P6 の状態は、<a href="../architecture-diagram.html">構成図</a>に記録された 2026 年 12 月 12 日時点のものです。P7 は 2026 年 12 月 18 日の P7 完了条件の検証記録によります。P3 の「実装段はすべてマージ済み」は、ADR に挙げた実装段の Pull Request がすべてマージされたことを指します。P3 全体の完了は、P3-1〜P3-3 がそろって ADR 0095 の完了条件を満たしたときに記録されます。</p>
         </div>
       </section>
 
       <section class="band family" aria-labelledby="family-h" id="family">
         <div class="wrap">
           <div class="head">
-            <h2 id="family-h"><small>一族の部品群</small>一族 32、<br />うち 23 が使える。</h2>
-            <p>Sigil 本体を土台に、Sigil で書く部品を別々のリポジトリで開発しています。数と状態は<a href="../architecture-diagram.html">構成図</a>の 2026 年 12 月 12 日時点の記録です。各部品の設計判断は、このリポジトリか各リポジトリの ADR にあります。</p>
+            <h2 id="family-h"><small>一族の部品群</small>一族 32、<br />うち 24 が使える。</h2>
+            <p>Sigil 本体を土台に、Sigil で書く部品を別々のリポジトリで開発しています。数と状態は<a href="../architecture-diagram.html">構成図</a>の 2026 年 12 月 12 日時点の記録です。sigil-mirror-pane だけは、12 月 18 日の P7 完了条件の検証記録で更新しました。各部品の設計判断は、このリポジトリか各リポジトリの ADR にあります。</p>
           </div>
 
           <div class="tally" role="list" aria-label="状態ごとのリポジトリ数">
-            <div class="done" role="listitem"><span class="st done"><i></i>完了</span><b>16</b><span class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+            <div class="done" role="listitem"><span class="st done"><i></i>完了</span><b>17</b><span class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
             <div class="usable" role="listitem"><span class="st usable"><i></i>使える状態</span><b>7</b><span class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
             <div class="dev" role="listitem"><span class="st dev"><i></i>開発中</span><b>5</b><span class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
-            <div class="plan" role="listitem"><span class="st plan"><i></i>計画のみ</span><b>4</b><span class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+            <div class="plan" role="listitem"><span class="st plan"><i></i>計画のみ</span><b>3</b><span class="pips" aria-hidden="true"><i></i><i></i><i></i></span></div>
           </div>
 
           <div class="layers">
@@ -567,7 +568,7 @@
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-lantern-stream">sigil-lantern-stream</a><span class="role">動画配信</span><span class="st done"><i></i>完了<span class="adr">ADR 0080</span></span></li>
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-agora-post">sigil-agora-post</a><span class="role">SNS</span><span class="st done"><i></i>完了<span class="adr">ADR 0082</span></span></li>
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-relay-mesh">sigil-relay-mesh</a><span class="role">民生防災・オフライン状況共有（製品名 Relay）。実装順序 1〜4 は完了、通信媒体・鍵配布・画面などの運用部分は未実装</span><span class="st dev"><i></i>開発中<span class="adr">同リポジトリの ADR 0001</span></span></li>
-                <li><a class="repo" href="https://github.com/goodnasubi/sigil-mirror-pane">sigil-mirror-pane</a><span class="role">Web ブラウザ（製品名 Kagami、段階 P7）</span><span class="st plan"><i></i>計画のみ<span class="adr">ADR 未起草</span></span></li>
+                <li><a class="repo" href="https://github.com/goodnasubi/sigil-mirror-pane">sigil-mirror-pane</a><span class="role">Web ブラウザ（製品名 Kagami、段階 P7）</span><span class="st done"><i></i>完了<span class="adr">ADR 0104</span></span></li>
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-sumitsubo-line">sigil-sumitsubo-line</a><span class="role">CAD 部品（製品名 Sumitsubo）</span><span class="st plan"><i></i>計画のみ<span class="adr">ADR 確定・未実装</span></span></li>
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-karakuri-stage">sigil-karakuri-stage</a><span class="role">2D キャラクターアニメーション（製品名 Karakuri）</span><span class="st dev"><i></i>開発中<span class="adr">段 0 の ADR 確定・段 1 仕様チェッカ完了</span></span></li>
                 <li><a class="repo" href="https://github.com/goodnasubi/sigil-kugutsu-puppet">sigil-kugutsu-puppet</a><span class="role">3D キャラクター・シーン制作（製品名 Kugutsu）</span><span class="st plan"><i></i>計画のみ<span class="adr">段 0 の ADR 確定・未実装</span></span></li>
@@ -604,6 +605,7 @@
           <ul class="index">
             <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0005-long-term-goals.md"><span class="t">ADR 0005 長期目標と段階計画</span><span class="d">G1〜G10 の長期目標と、段階 P0〜P7 の順序・内容・前提。</span><span class="go" aria-hidden="true">↗</span></a></li>
             <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/p2-completion-check.md"><span class="t">P2 完了条件の検証記録</span><span class="d">P2 の完了条件ごとの確認と、既知の限界。</span><span class="go" aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/p7-completion-check.md"><span class="t">P7 完了条件の検証記録</span><span class="d">Kagami（ADR 0104）の段 1〜4 の完了条件ごとの確認と、既知の限界。</span><span class="go" aria-hidden="true">↗</span></a></li>
             <li><a href="../architecture-diagram.html"><span class="t">Sigil 一族の構成図</span><span class="d">32 リポジトリの層とつながり、各部品の状態。</span><span class="go" aria-hidden="true">→</span></a></li>
             <li><a href="https://github.com/goodnasubi/sigil/blob/main/docs/decisions/README.md"><span class="t">設計判断の記録（ADR）の一覧</span><span class="d">選んだ案と選ばなかった案、その理由。</span><span class="go" aria-hidden="true">↗</span></a></li>
             <li><a href="../trust/"><span class="t">信頼性とガバナンス</span><span class="d">人間の統制、安全上限、供給網、テストと CI、未認証の事項。</span><span class="go" aria-hidden="true">→</span></a></li>

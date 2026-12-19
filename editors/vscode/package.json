@@ -1,0 +1,47 @@
+{
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "grammars": [
+      {
+        "language": "sigil",
+        "path": "./syntaxes/sigil.tmLanguage.json",
+        "scopeName": "source.sigil"
+      }
+    ],
+    "languages": [
+      {
+        "aliases": [
+          "Sigil",
+          "sigil"
+        ],
+        "configuration": "./language-configuration.json",
+        "extensions": [
+          ".sigil"
+        ],
+        "id": "sigil"
+      }
+    ]
+  },
+  "description": "Sigil 言語のシンタックスハイライト（TextMate 文法）",
+  "displayName": "Sigil",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "license": "MIT",
+  "name": "sigil",
+  "publisher": "goodnasubi",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/goodnasubi/sigil"
+  },
+  "version": "0.1.0",
+  "scripts": {
+    "test": "node test/tokenize.mjs ../../examples/02-read-port/c-brace.sigil ../../examples/08-traits/traits.sigil"
+  },
+  "devDependencies": {
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.3.2"
+  }
+}

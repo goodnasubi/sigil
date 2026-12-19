@@ -1,0 +1,287 @@
+{
+    "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+    "fileTypes": [
+        "sigil"
+    ],
+    "name": "Sigil",
+    "patterns": [
+        {
+            "include": "#shebang"
+        },
+        {
+            "include": "#comment"
+        },
+        {
+            "include": "#string"
+        },
+        {
+            "include": "#declaration"
+        },
+        {
+            "include": "#keyword"
+        },
+        {
+            "include": "#constant"
+        },
+        {
+            "include": "#number"
+        },
+        {
+            "include": "#type"
+        },
+        {
+            "include": "#function-call"
+        },
+        {
+            "include": "#property"
+        },
+        {
+            "include": "#operator"
+        },
+        {
+            "include": "#variable"
+        }
+    ],
+    "repository": {
+        "comment": {
+            "match": "//.*$",
+            "name": "comment.line.double-slash.sigil"
+        },
+        "constant": {
+            "patterns": [
+                {
+                    "match": "\\b(?:true|false)\\b",
+                    "name": "constant.language.boolean.sigil"
+                },
+                {
+                    "match": "\\b(?:Some|None|Ok|Err)\\b",
+                    "name": "support.constant.variant.sigil"
+                },
+                {
+                    "match": "\\b(?:console|fs\\.(?:read|write)|net\\.(?:client|server)|db|clock_adjust|clock|random|env|process|dom|browser\\.storage|state|foreign|task\\.(?:spawn|suspend|share)|fs|net|task)\\b",
+                    "name": "support.type.effect.sigil"
+                },
+                {
+                    "match": "(?<=targets\\s)(?:bare|server|browser)(?:\\s*,\\s*(?:bare|server|browser))*",
+                    "name": "support.constant.target.sigil"
+                }
+            ]
+        },
+        "declaration": {
+            "patterns": [
+                {
+                    "captures": {
+                        "1": {
+                            "name": "storage.type.function.sigil"
+                        },
+                        "2": {
+                            "name": "entity.name.function.sigil"
+                        }
+                    },
+                    "match": "\\b(fn)\\s+([a-z][a-z0-9_]*)"
+                },
+                {
+                    "captures": {
+                        "1": {
+                            "name": "storage.type.sigil"
+                        },
+                        "2": {
+                            "name": "entity.name.type.sigil"
+                        }
+                    },
+                    "match": "\\b(struct|enum|trait|type)\\s+([A-Z][A-Za-z0-9]*)"
+                },
+                {
+                    "captures": {
+                        "1": {
+                            "name": "keyword.control.module.sigil"
+                        },
+                        "2": {
+                            "name": "entity.name.namespace.sigil"
+                        }
+                    },
+                    "match": "\\b(module)\\s+([a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)*)"
+                },
+                {
+                    "captures": {
+                        "1": {
+                            "name": "storage.type.impl.sigil"
+                        },
+                        "2": {
+                            "name": "entity.name.type.trait.sigil"
+                        },
+                        "3": {
+                            "name": "keyword.control.sigil"
+                        },
+                        "4": {
+                            "name": "entity.name.type.sigil"
+                        }
+                    },
+                    "match": "\\b(impl)\\s+([A-Z][A-Za-z0-9]*)\\s+(for)\\s+([A-Z][A-Za-z0-9]*)"
+                }
+            ]
+        },
+        "function-call": {
+            "patterns": [
+                {
+                    "captures": {
+                        "1": {
+                            "name": "punctuation.accessor.sigil"
+                        },
+                        "2": {
+                            "name": "entity.name.function.method.sigil"
+                        }
+                    },
+                    "match": "(\\.)([a-z][a-z0-9_]*)(?=\\s*\\()"
+                },
+                {
+                    "match": "\\b[a-z][a-z0-9_]*(?=\\s*\\()",
+                    "name": "entity.name.function.call.sigil"
+                }
+            ]
+        },
+        "keyword": {
+            "patterns": [
+                {
+                    "match": "\\b(?:if|else|while|match|return)\\b",
+                    "name": "keyword.control.sigil"
+                },
+                {
+                    "match": "\\b(?:fn|struct|enum|trait|impl|type|module|use|pub|opaque|global|properties)\\b",
+                    "name": "keyword.declaration.sigil"
+                },
+                {
+                    "match": "\\b(?:let|mut|move)\\b",
+                    "name": "storage.modifier.sigil"
+                },
+                {
+                    "match": "\\b(?:intent|requires|ensures|effects|unchecked|targets|trust|where|of|none)\\b",
+                    "name": "keyword.other.contract.sigil"
+                },
+                {
+                    "match": "\\b(?:self|result|old)\\b",
+                    "name": "variable.language.sigil"
+                },
+                {
+                    "match": "\\bfor\\b",
+                    "name": "keyword.other.sigil"
+                },
+                {
+                    "match": "\\b(?:in|loop|break|continue|const|as|async|await)\\b",
+                    "name": "invalid.illegal.reserved.sigil"
+                }
+            ]
+        },
+        "number": {
+            "patterns": [
+                {
+                    "match": "\\b0[xX][0-9A-Fa-f_]+\\b",
+                    "name": "constant.numeric.hex.sigil"
+                },
+                {
+                    "match": "\\b0[bB][01_]+\\b",
+                    "name": "constant.numeric.binary.sigil"
+                },
+                {
+                    "match": "\\b[0-9]+\\.[0-9]+\\b",
+                    "name": "constant.numeric.float.sigil"
+                },
+                {
+                    "match": "\\b[0-9]+\\b",
+                    "name": "constant.numeric.integer.sigil"
+                }
+            ]
+        },
+        "operator": {
+            "patterns": [
+                {
+                    "match": "->|=>",
+                    "name": "keyword.operator.arrow.sigil"
+                },
+                {
+                    "match": "==|!=|<=|>=|<|>",
+                    "name": "keyword.operator.comparison.sigil"
+                },
+                {
+                    "match": "&&|\\|\\||!",
+                    "name": "keyword.operator.logical.sigil"
+                },
+                {
+                    "match": "\\+|-|\\*|/|%|<<|>>|~|\\^",
+                    "name": "keyword.operator.arithmetic.sigil"
+                },
+                {
+                    "match": "=",
+                    "name": "keyword.operator.assignment.sigil"
+                },
+                {
+                    "match": "&",
+                    "name": "keyword.operator.borrow.sigil"
+                },
+                {
+                    "match": "\\|",
+                    "name": "keyword.operator.closure.sigil"
+                },
+                {
+                    "match": "\\?",
+                    "name": "keyword.operator.try.sigil"
+                }
+            ]
+        },
+        "property": {
+            "captures": {
+                "1": {
+                    "name": "punctuation.accessor.sigil"
+                },
+                "2": {
+                    "name": "variable.other.property.sigil"
+                }
+            },
+            "match": "(\\.)([a-z][a-z0-9_]*)"
+        },
+        "shebang": {
+            "match": "\\A#!.*$",
+            "name": "comment.line.shebang.sigil"
+        },
+        "string": {
+            "begin": "\"",
+            "end": "\"",
+            "name": "string.quoted.double.sigil",
+            "patterns": [
+                {
+                    "match": "\\\\(?:[\\\\\"nrt]|u\\{[0-9A-Fa-f]{1,6}\\})",
+                    "name": "constant.character.escape.sigil"
+                },
+                {
+                    "match": "\\\\.",
+                    "name": "invalid.illegal.escape.sigil"
+                }
+            ]
+        },
+        "type": {
+            "patterns": [
+                {
+                    "match": "\\b(?:Int|Float|Bool|String|List|Option|Result|Self)\\b",
+                    "name": "support.type.sigil"
+                },
+                {
+                    "match": "\\b[A-Z][A-Za-z0-9]*\\b",
+                    "name": "entity.name.type.sigil"
+                }
+            ]
+        },
+        "variable": {
+            "patterns": [
+                {
+                    "match": "(?<![A-Za-z0-9_])_(?![A-Za-z0-9_])",
+                    "name": "variable.language.underscore.sigil"
+                },
+                {
+                    "match": "\\b[a-z][a-z0-9_]*\\b",
+                    "name": "variable.other.sigil"
+                }
+            ]
+        }
+    },
+    "scopeName": "source.sigil"
+}

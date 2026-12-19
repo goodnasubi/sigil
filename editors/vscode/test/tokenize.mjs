@@ -93,6 +93,18 @@ for (const [text, scope] of expectations) {
     console.error(`NG: "${text}" に ${scope} が付いていない`);
   }
 }
+// 閉じ忘れた文字列は行末で終了し、次行を取り込まない（ADR 0009 決定 6）
+const unterminated = tokenize('let message = "unfinished\nlet answer = 42;');
+const nextLine = unterminated[1];
+if (nextLine.some((t) => t.scopes.includes("string.quoted.double.sigil"))) {
+  failed++;
+  console.error("NG: 閉じ忘れた文字列が次行まで続いている");
+}
+if (!nextLine.some((t) => t.text === "let" && t.scopes.includes("storage.modifier.sigil"))) {
+  failed++;
+  console.error("NG: 閉じ忘れた文字列の次行が通常コードとして扱われていない");
+}
+
 if (failed > 0) process.exit(1);
 console.log(`組み込みサンプル: ${expectations.length} 件のスコープ確認に合格`);
 

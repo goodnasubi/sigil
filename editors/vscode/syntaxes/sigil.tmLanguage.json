@@ -245,7 +245,7 @@
         },
         "string": {
             "begin": "\"",
-            "end": "\"",
+            "end": "\"|(?=$)",
             "name": "string.quoted.double.sigil",
             "patterns": [
                 {

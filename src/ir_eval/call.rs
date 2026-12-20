@@ -2658,8 +2658,15 @@ impl<'p> M<'p> {
 
     /// 影の実ファイルに対してパス引数のシステムコールを発行する（`rest` はパスの後ろの引数 2 つ）。
     fn shadow_syscall_path(&self, n: i64, real: &std::path::Path, rest: [i64; 2]) -> i64 {
-        use std::os::unix::ffi::OsStrExt;
-        let Ok(c) = std::ffi::CString::new(real.as_os_str().as_bytes()) else {
+        #[cfg(unix)]
+        let bytes = {
+            use std::os::unix::ffi::OsStrExt;
+            real.as_os_str().as_bytes()
+        };
+        // 影ファイル層は Unix 専用（Unix 以外では影の根を作れず、ここへ来ない）。コンパイルだけ通す。
+        #[cfg(not(unix))]
+        let bytes = real.as_os_str().as_encoded_bytes();
+        let Ok(c) = std::ffi::CString::new(bytes) else {
             return -22;
         };
         // newfstatat(AT_FDCWD, path, statbuf, flags)

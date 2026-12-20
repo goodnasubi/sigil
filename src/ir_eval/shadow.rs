@@ -23,13 +23,29 @@ pub(super) struct Shadow {
     files: BTreeSet<String>,
 }
 
+/// 影の根を所有者だけが入れる権限（0700）で作る。
+#[cfg(unix)]
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().mode(0o700).create(dir)
+}
+
+/// Unix 以外では所有者だけの権限を再現できない（権限意味論を作れない）ので、影ファイル層は未対応。
+/// 黙って緩い権限で作らず、fail-closed のまま明示的なエラーで止める。
+#[cfg(not(unix))]
+fn create_private_dir(_dir: &Path) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "このOSでは影ファイル層（--fs-double）は未対応です（所有者だけの権限の再現が未実装）",
+    ))
+}
+
 impl Shadow {
     /// 影の根（まだ作っていなければ作る）。シンボリックリンクを解決した絶対パス。
     pub(super) fn ensure_root(&mut self) -> std::io::Result<PathBuf> {
         if let Some(r) = &self.root {
             return Ok(r.clone());
         }
-        use std::os::unix::fs::DirBuilderExt;
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.subsec_nanos())
@@ -39,7 +55,7 @@ impl Shadow {
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::SeqCst)
         ));
-        std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        create_private_dir(&dir)?;
         let root = std::fs::canonicalize(&dir)?;
         self.root = Some(root.clone());
         Ok(root)
@@ -135,6 +151,7 @@ mod tests {
         assert!(!requires_dir("/v/a.b"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn shadow_root_is_private_and_removed_on_drop() {
         let root;

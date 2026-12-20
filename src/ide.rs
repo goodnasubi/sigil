@@ -137,7 +137,8 @@ fn cache_key(exe: &Path) -> Result<String, String> {
     Ok(format!("{h:016x}"))
 }
 
-/// キャッシュの場所。`SIGIL_IDE_CACHE`、`$XDG_CACHE_HOME/sigil/ide`、`$HOME/.cache/sigil/ide` の順で、どれも無ければエラー
+/// キャッシュの場所。`SIGIL_IDE_CACHE`、`$XDG_CACHE_HOME/sigil/ide`、Windows なら `%LOCALAPPDATA%\\sigil\\ide`（無ければ `%APPDATA%`）、
+/// それ以外は `$HOME/.cache/sigil/ide` の順で、どれも無ければエラー
 /// （共有の一時ディレクトリへ黙って落とさない。予測できる共有の場所に他者が先置きした生成物を配信しないため）。
 fn cache_base() -> Result<PathBuf, String> {
     if let Some(p) = std::env::var_os("SIGIL_IDE_CACHE").filter(|p| !p.is_empty()) {
@@ -145,6 +146,17 @@ fn cache_base() -> Result<PathBuf, String> {
     }
     if let Some(p) = std::env::var_os("XDG_CACHE_HOME").filter(|p| !p.is_empty()) {
         return Ok(PathBuf::from(p).join("sigil").join("ide"));
+    }
+    if cfg!(windows) {
+        for var in ["LOCALAPPDATA", "APPDATA"] {
+            if let Some(p) = std::env::var_os(var).filter(|p| !p.is_empty()) {
+                return Ok(PathBuf::from(p).join("sigil").join("ide"));
+            }
+        }
+        return Err(
+            "キャッシュの場所が決まらない（SIGIL_IDE_CACHE・XDG_CACHE_HOME・LOCALAPPDATA・APPDATA のどれかが要る）"
+                .into(),
+        );
     }
     if let Some(p) = std::env::var_os("HOME").filter(|p| !p.is_empty()) {
         return Ok(PathBuf::from(p).join(".cache").join("sigil").join("ide"));

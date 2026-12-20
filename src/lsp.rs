@@ -146,7 +146,14 @@ pub fn read_frame(r: &mut impl BufRead, max_body: u64) -> Frame {
 }
 
 /// `file:` の URI をパスにする（`%XX` を戻す）。`file:` でなければ `None`。
+/// Windows ではドライブ付きの形（`file:///C:/x`・`file:///c%3A/x`）を `C:/x` にする（ドライブ文字は大文字にそろえる）。
+/// ホスト付き（UNC。`file://server/share`）は対応外で `None`。
 pub fn uri_to_path(uri: &str) -> Option<PathBuf> {
+    uri_to_path_for(uri, cfg!(windows)).map(PathBuf::from)
+}
+
+/// [`uri_to_path`] の本体。`windows` で OS ごとの扱いを選ぶ（どの OS でも試験できるよう、引数にしてある）。
+fn uri_to_path_for(uri: &str, windows: bool) -> Option<String> {
     let rest = uri.strip_prefix("file://")?;
     let rest = rest.strip_prefix("localhost").unwrap_or(rest);
     if !rest.starts_with('/') {
@@ -163,13 +170,58 @@ pub fn uri_to_path(uri: &str) -> Option<PathBuf> {
             i += 1;
         }
     }
-    Some(PathBuf::from(String::from_utf8(out).ok()?))
+    let mut path = String::from_utf8(out).ok()?;
+    if windows {
+        // `/C:/x` の先頭の `/` を落とす。ドライブ文字のない `/x` は Windows の絶対パスでないので対応外。
+        let bytes = path.as_bytes();
+        // `/C:` で終わるか `/C:/…` だけ。`/C:foo` はドライブ相対（実行時のカレント基準）なので通さない。
+        if bytes.len() >= 3
+            && bytes[1].is_ascii_alphabetic()
+            && bytes[2] == b':'
+            && (bytes.len() == 3 || bytes[3] == b'/')
+        {
+            path = path[1..].to_string();
+            path[..1].make_ascii_uppercase();
+            if path.len() == 2 {
+                path.push('/');
+            }
+        } else {
+            return None;
+        }
+        path = path.replace('/', "\\");
+    }
+    Some(path)
 }
 
 pub fn path_to_uri(p: &Path) -> String {
+    path_to_uri_for(&p.to_string_lossy(), cfg!(windows))
+}
+
+/// [`path_to_uri`] の本体。Windows では `\` を `/` にし、ドライブ付きなら `file:///C:/x` の形にする（`\\?\` 接頭辞は外す）。
+fn path_to_uri_for(path: &str, windows: bool) -> String {
     let mut s = String::from("file://");
-    for &b in p.to_string_lossy().as_bytes() {
-        if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) {
+    let mut path = path.to_string();
+    let mut drive = false;
+    if windows {
+        // `\\?\C:\…` の接頭辞だけ外す。`\\?\UNC\…` などは外さない（外すと `UNC` がホスト名になる）。
+        // UNC は対応外で、`uri_to_path` が受け付けない形のままにする。
+        if let Some(r) = path.strip_prefix("\\\\?\\") {
+            let rb = r.as_bytes();
+            if rb.len() >= 3 && rb[0].is_ascii_alphabetic() && rb[1] == b':' && rb[2] == b'\\' {
+                path = r.to_string();
+            }
+        }
+        path = path.replace('\\', "/");
+        let b = path.as_bytes();
+        // ドライブ付きの絶対パス（`C:/…`）だけをドライブとして扱う。`C:foo`・`C:` はドライブ相対なので扱わない。
+        if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'/' {
+            drive = true;
+            s.push('/');
+            path[..1].make_ascii_uppercase();
+        }
+    }
+    for (i, &b) in path.as_bytes().iter().enumerate() {
+        if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) || (drive && i == 1 && b == b':') {
             s.push(b as char);
         } else {
             s.push_str(&format!("%{b:02X}"));
@@ -963,5 +1015,82 @@ pub fn serve(mut input: impl BufRead, output: impl Write, trust_base: Vec<String
         if let Some(code) = server.on_frame(frame) {
             return code;
         }
+    }
+}
+
+#[cfg(test)]
+mod uri_tests {
+    use super::{path_to_uri_for, uri_to_path_for};
+
+    #[test]
+    fn unix_uri_roundtrip() {
+        assert_eq!(
+            uri_to_path_for("file:///a/b%20c.sigil", false).as_deref(),
+            Some("/a/b c.sigil")
+        );
+        assert_eq!(
+            path_to_uri_for("/a/b c.sigil", false),
+            "file:///a/b%20c.sigil"
+        );
+        assert_eq!(uri_to_path_for("http://x/y", false), None);
+        // Unix ではドライブ風の `/C:/x` もそのまま 1 つのパス。
+        assert_eq!(
+            uri_to_path_for("file:///C:/x", false).as_deref(),
+            Some("/C:/x")
+        );
+    }
+
+    #[test]
+    fn windows_drive_uri_to_path() {
+        assert_eq!(
+            uri_to_path_for("file:///C:/Users/a/x.sigil", true).as_deref(),
+            Some("C:\\Users\\a\\x.sigil")
+        );
+        // エディタが送る小文字ドライブと `%3A`。ドライブ文字は大文字にそろえる。
+        assert_eq!(
+            uri_to_path_for("file:///c%3A/Users/a%20b/x.sigil", true).as_deref(),
+            Some("C:\\Users\\a b\\x.sigil")
+        );
+        assert_eq!(uri_to_path_for("file:///C:", true).as_deref(), Some("C:\\"));
+        // ドライブ相対（`C:foo`）は通さない。
+        assert_eq!(uri_to_path_for("file:///C:foo/bar", true), None);
+        assert_eq!(uri_to_path_for("file:///c%3Afoo", true), None);
+        // ドライブのない `/x`・ホスト付き（UNC）は対応外。
+        assert_eq!(uri_to_path_for("file:///x/y", true), None);
+        assert_eq!(uri_to_path_for("file://server/share/x", true), None);
+    }
+
+    #[test]
+    fn windows_path_to_uri() {
+        assert_eq!(
+            path_to_uri_for("C:\\Users\\a b\\x.sigil", true),
+            "file:///C:/Users/a%20b/x.sigil"
+        );
+        assert_eq!(
+            path_to_uri_for("\\\\?\\C:\\w\\x.sigil", true),
+            "file:///C:/w/x.sigil"
+        );
+        // 小文字ドライブは大文字にそろえる（往復で変わらない）。
+        assert_eq!(path_to_uri_for("c:\\x", true), "file:///C:/x");
+        // ドライブ相対・ドライブだけは、ドライブ付きの絶対 URI にしない（往復でルートに化けない）。
+        assert_ne!(path_to_uri_for("C:foo\\bar", true), "file:///C:foo/bar");
+        assert_eq!(
+            uri_to_path_for(&path_to_uri_for("C:foo\\bar", true), true),
+            None
+        );
+        assert_eq!(uri_to_path_for(&path_to_uri_for("C:", true), true), None);
+        // UNC は対応外: ホスト名に化ける URI を作らず、戻すと `None`。
+        for p in ["\\\\?\\UNC\\server\\share\\x", "\\\\server\\share\\x"] {
+            let u = path_to_uri_for(p, true);
+            assert!(
+                !u.starts_with("file://UNC") && !u.starts_with("file://server"),
+                "{u}"
+            );
+            assert_eq!(uri_to_path_for(&u, true), None, "{u}");
+        }
+        assert_eq!(
+            uri_to_path_for(&path_to_uri_for("D:\\p\\q r.sigil", true), true).as_deref(),
+            Some("D:\\p\\q r.sigil")
+        );
     }
 }

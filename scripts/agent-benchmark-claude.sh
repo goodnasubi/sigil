@@ -3,7 +3,7 @@
 # 使い方（リポジトリの根で）: scripts/agent-benchmark-claude.sh <課題ID> <試行ディレクトリ> [モデル別名]
 #   例: scripts/agent-benchmark-claude.sh S1 /tmp/agent-bench/S1-1 sonnet
 # 前提: python3、claude（Claude Code）、ビルド済みの sigil（SIGIL か target/release/sigil）。
-# 条件（docs/agent-benchmark/protocol.md）: 与える文書は README.md と llms.txt だけ、検査の実行回数の上限 MAX_CHECKS（既定 25）、
+# 条件（docs/agent-benchmark/protocol.md）: 与える文書は README.md と llms.txt だけ（環境変数 WITH_LLMS_FULL=1 なら llms-full.txt も。条件 B）、検査の実行回数の上限 MAX_CHECKS（既定 25）、
 # 制限時間 TIME_LIMIT 秒（既定 1200）、ターン数の上限 MAX_TURNS（既定 60）。上限に達した試行は打ち切りとして数える。
 set -u
 task="${1:?課題ID}"; dir="${2:?試行ディレクトリ}"; model="${3:-sonnet}"
@@ -11,7 +11,8 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 sigil="${SIGIL:-$root/target/release/sigil}"
 sigil="$(cd "$(dirname "$sigil")" && pwd)/$(basename "$sigil")"  # 試行ディレクトリへ移る前に絶対化する
 max_checks="${MAX_CHECKS:-25}"; time_limit="${TIME_LIMIT:-1200}"; max_turns="${MAX_TURNS:-60}"
-python3 "$root/scripts/agent-benchmark.py" setup "$task" "$dir" --sigil "$sigil" >/dev/null || exit 2
+extra=(); [ "${WITH_LLMS_FULL:-}" = 1 ] && extra=(--with-llms-full)  # 条件 B（Issue #1282・#1284）
+python3 "$root/scripts/agent-benchmark.py" setup "$task" "$dir" --sigil "$sigil" "${extra[@]}" >/dev/null || exit 2
 export SIGIL_REAL="$sigil"
 prompt="$(cat <<P
 作業ディレクトリ（いまのカレントディレクトリ）の TASK.md が課題です。まず docs/README.md と docs/llms.txt（docs/llms-full.txt があればそれも）を読み、TASK.md の指示に従って解を作ってください。

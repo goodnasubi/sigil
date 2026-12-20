@@ -142,6 +142,14 @@ impl<'p> M<'p> {
         self.stop_at(loc, kind, detail).into()
     }
 
+    /// OS の syscall を使う操作（`std.os.*` の `raw.syscall`）がこの OS で未対応であることを、停止として伝える。
+    /// 最上位では `RunError::Unsupported`（「未対応: …」）へ直す（`take_unsupported_os`）。
+    fn unsupported_os(&self, loc: StopId) -> Escape {
+        let message = unsupported_os_message(std::env::consts::OS, std::env::consts::ARCH);
+        UNSUPPORTED_OS.with(|m| *m.borrow_mut() = Some(message.clone()));
+        self.stop_at(loc, None, Some(&message)).into()
+    }
+
     pub(super) fn builtin(
         &mut self,
         locals: &[Slot],
@@ -1366,6 +1374,9 @@ impl<'p> M<'p> {
                             v.len() as i64
                         }
                     }
+                } else if !NATIVE_SYSCALLS {
+                    // Linux x86_64 以外では OS の syscall を発行できない。黙って `-1` を返さず、明示エラーで止める（Issue #1353）。
+                    return Err(self.unsupported_os(loc));
                 } else if n == super::process::SYS_SIGIL_SPAWN {
                     super::process::spawn(a0 as usize)
                 } else {
@@ -2823,6 +2834,28 @@ impl<'p> M<'p> {
 }
 
 /// システムコールを発行する（`raw.syscall` の実体。引数の検証は呼び出し側が済ませる）。Linux x86-64 以外では -1。
+/// この OS・CPU で OS の syscall を発行できるか（評価器の `raw.syscall` は Linux x86_64 のみ）。
+pub(super) const NATIVE_SYSCALLS: bool = cfg!(all(target_os = "linux", target_arch = "x86_64"));
+
+thread_local! {
+    /// 未対応の OS で `raw.syscall` に達して止まったときの説明（最上位で `RunError::Unsupported` へ直す）。
+    pub(super) static UNSUPPORTED_OS: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 未対応の OS で `std.os.*` を動かそうとしたときの説明。使える範囲と、代わりの手段を示す。
+pub(crate) fn unsupported_os_message(os: &str, arch: &str) -> String {
+    let name = match os {
+        "macos" => "macOS",
+        "windows" => "Windows",
+        other => other,
+    };
+    format!(
+        "このOS（{name}・{arch}）では `std.os.*`（OS の syscall を直接使う操作）は未対応です。\
+         評価器の syscall は Linux x86_64 のみ対応しています。\
+         check・fmt・spec・lsp と、純粋計算・`console.log`・`fs.read` などの run はこのOSでも使えます"
+    )
+}
+
 pub(super) fn issue_syscall(n: i64, a: [i64; 6]) -> i64 {
     let ret: i64;
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]

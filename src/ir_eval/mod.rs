@@ -717,7 +717,10 @@ fn execute_roots(
         }),
         Err(escape) => Err(Failure {
             error: match escape {
-                Escape::Stop(s) => RunError::Stop(s),
+                Escape::Stop(s) => match call::UNSUPPORTED_OS.with(|m| m.borrow_mut().take()) {
+                    Some(message) => RunError::Unsupported(message),
+                    None => RunError::Stop(s),
+                },
                 Escape::Exit(code) => RunError::Exit(code),
             },
             output,

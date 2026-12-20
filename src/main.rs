@@ -1016,6 +1016,13 @@ fn run(args: &[String], default_func: Option<&str>) -> ExitCode {
         doubles.push((k.to_string(), v.to_string()));
         i += 2;
     }
+    // 影ファイル層は所有者だけの権限（0700）の領域を前提にするので、Unix 以外では使えない。権限を緩めて続けず、実行前に止める。
+    if !doubles.is_empty() && !cfg!(unix) {
+        eprintln!(
+            "--fs-double はこのOSでは未対応（所有者だけの権限の領域を再現できないため、権限を緩めて続けず止める。Linux・macOS では使える）"
+        );
+        return ExitCode::from(1);
+    }
     let (path, func, argv) = match (&args[i..], default_func) {
         ([path, argv @ ..], Some(func)) => (path, func, argv),
         ([path, func, argv @ ..], None) => (path, func.as_str(), argv),

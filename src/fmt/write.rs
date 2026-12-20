@@ -7,6 +7,10 @@ use std::path::Path;
 use std::time::SystemTime;
 
 /// 読み込み時のファイルの状態（長さ・更新時刻、Unix では加えて dev・inode）。
+///
+/// **非 Unix（Windows など）の制約**: ファイル ID（dev・inode 相当）の照合は行わず、長さと更新時刻だけで照合する
+/// （失敗せず成功する現行の挙動を維持）。このため、長さも更新時刻も変えずに別のファイルへ差し替えられた場合は検知できない。
+/// Windows でファイル ID（`GetFileInformationByHandle`）まで照合するかは、Issue #1353 の範囲外の判断として別に扱う。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stamp {
     len: u64,

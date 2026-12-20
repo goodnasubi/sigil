@@ -1,4 +1,4 @@
-use crate::exec::StopKind;
+use crate::exec::{RunError, StopKind};
 use crate::ir::*;
 use crate::shared_path as spath;
 use crate::shared_text::{self as stext};
@@ -140,6 +140,13 @@ impl<'p> M<'p> {
 
     fn builtin_stop(&self, loc: StopId, kind: Option<StopKind>, detail: Option<&str>) -> Escape {
         self.stop_at(loc, kind, detail).into()
+    }
+
+    /// OS の syscall を使う操作（`std.os.*` の `raw.syscall`）がこの OS で未対応であることを、停止として伝える。
+    /// 停止自身の印（`detail`）で最上位が `RunError::Unsupported`（「未対応: …」）へ直す（`stop_to_run_error`）。
+    fn unsupported_os(&self, loc: StopId) -> Escape {
+        let message = unsupported_os_message(std::env::consts::OS, std::env::consts::ARCH);
+        self.stop_at(loc, None, Some(&message)).into()
     }
 
     pub(super) fn builtin(
@@ -1366,6 +1373,9 @@ impl<'p> M<'p> {
                             v.len() as i64
                         }
                     }
+                } else if !NATIVE_SYSCALLS {
+                    // Linux x86_64 以外では OS の syscall を発行できない。黙って `-1` を返さず、明示エラーで止める（Issue #1353）。
+                    return Err(self.unsupported_os(loc));
                 } else if n == super::process::SYS_SIGIL_SPAWN {
                     super::process::spawn(a0 as usize)
                 } else {
@@ -2393,7 +2403,7 @@ impl<'p> M<'p> {
             // それ以外の fd は fail-closed（EOPNOTSUPP → IoError.Other）。
             SYS_FSYNC | SYS_FDATASYNC => {
                 if self.is_shadow_fd(a[0]) {
-                    issue_syscall(n, [a[0], 0, 0, 0, 0, 0])
+                    issue_shadow_syscall(n, [a[0], 0, 0, 0, 0, 0])
                 } else {
                     -95
                 }
@@ -2402,7 +2412,7 @@ impl<'p> M<'p> {
             // それ以外の fd は fail-closed（EOPNOTSUPP）。
             SYS_FSTAT | SYS_FCHMOD => {
                 if self.is_shadow_fd(a[0]) {
-                    issue_syscall(n, a)
+                    issue_shadow_syscall(n, a)
                 } else {
                     -95
                 }
@@ -2670,7 +2680,7 @@ impl<'p> M<'p> {
             return -22;
         };
         // newfstatat(AT_FDCWD, path, statbuf, flags)
-        issue_syscall(n, [-100, c.as_ptr() as i64, rest[0], rest[1], 0, 0])
+        issue_shadow_syscall(n, [-100, c.as_ptr() as i64, rest[0], rest[1], 0, 0])
     }
 
     /// 表の内容から、仮のパスの実ファイルを影の根に置く（既に置いてあれば何もしない）。
@@ -2815,7 +2825,7 @@ impl<'p> M<'p> {
     /// 差し替え下の `flock`。影の実ファイルの fd にだけ本物の `flock` を発行し、それ以外は fail-closed（ロックを偽装しない）。
     fn double_flock(&self, a: [i64; 6]) -> i64 {
         if self.is_shadow_fd(a[0]) {
-            issue_syscall(SYS_FLOCK, [a[0], a[1], 0, 0, 0, 0])
+            issue_shadow_syscall(SYS_FLOCK, [a[0], a[1], 0, 0, 0, 0])
         } else {
             -95
         }
@@ -2823,6 +2833,46 @@ impl<'p> M<'p> {
 }
 
 /// システムコールを発行する（`raw.syscall` の実体。引数の検証は呼び出し側が済ませる）。Linux x86-64 以外では -1。
+/// この OS・CPU で OS の syscall を発行できるか（評価器の `raw.syscall` は Linux x86_64 のみ）。
+pub(super) const NATIVE_SYSCALLS: bool = cfg!(all(target_os = "linux", target_arch = "x86_64"));
+
+/// 未対応の OS の説明の先頭（停止の `detail` がこれで始まれば、その停止自身が未対応 OS 起源の印）。
+const UNSUPPORTED_OS_PREFIX: &str = "このOS（";
+
+/// 停止を実行結果の失敗へ直す。未対応 OS 起源の停止（`detail` の印）なら `RunError::Unsupported`（終了コード 1）、
+/// それ以外は `RunError::Stop`。実行の状態を持たず停止自身の印だけで決めるので、取り残しや別の停止の誤分類が起きない。
+pub(super) fn stop_to_run_error(s: Box<crate::exec::Stop>) -> RunError {
+    if s.detail.starts_with(UNSUPPORTED_OS_PREFIX) && s.detail.contains("`std.os.*`") {
+        RunError::Unsupported(s.detail)
+    } else {
+        RunError::Stop(s)
+    }
+}
+
+/// 未対応の OS で `std.os.*` を動かそうとしたときの説明。使える範囲と、代わりの手段を示す。
+pub(crate) fn unsupported_os_message(os: &str, arch: &str) -> String {
+    let name = match os {
+        "macos" => "macOS",
+        "windows" => "Windows",
+        other => other,
+    };
+    format!(
+        "このOS（{name}・{arch}）では `std.os.*`（OS の syscall を直接使う操作）は未対応です。\
+         評価器の syscall は Linux x86_64 のみ対応しています。\
+         check・fmt・spec・lsp と、純粋計算・`console.log`・`fs.read` などの run はこのOSでも使えます"
+    )
+}
+
+/// 影ファイル層（`--fs-double`）の内部で本物の syscall を発行する。Linux x86_64 以外では黙って `-1`（EPERM）にせず、
+/// 層の他の未対応操作と同じ fail-closed の `-95`（EOPNOTSUPP → `IoError.Other`）で明示的に拒否する（Issue #1353）。
+fn issue_shadow_syscall(n: i64, a: [i64; 6]) -> i64 {
+    if NATIVE_SYSCALLS {
+        issue_syscall(n, a)
+    } else {
+        -95
+    }
+}
+
 pub(super) fn issue_syscall(n: i64, a: [i64; 6]) -> i64 {
     let ret: i64;
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]

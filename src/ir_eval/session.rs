@@ -632,7 +632,7 @@ impl State {
                         ran += 1;
                     }
                     Err(stop) => {
-                        error = Some(RunError::Stop(stop));
+                        error = Some(super::call::stop_to_run_error(stop));
                         break;
                     }
                 },
@@ -642,7 +642,7 @@ impl State {
                     if !complete {
                         self.ended = Some(format!("{stop}"));
                     }
-                    error = Some(RunError::Stop(stop));
+                    error = Some(super::call::stop_to_run_error(stop));
                     break;
                 }
                 Err(Escape::Exit(code)) => {

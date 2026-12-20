@@ -489,7 +489,7 @@ fn execute(input: &Input, func: &str, args: &[Arg], opts: &Options) -> Result<Ou
             drops: o.drops,
         }),
         Err(s) => Err(Failure {
-            error: RunError::Stop(s),
+            error: call::stop_to_run_error(s),
             output: o.output,
             drops: o.drops.into_boxed_slice(),
         }),
@@ -717,7 +717,7 @@ fn execute_roots(
         }),
         Err(escape) => Err(Failure {
             error: match escape {
-                Escape::Stop(s) => RunError::Stop(s),
+                Escape::Stop(s) => call::stop_to_run_error(s),
                 Escape::Exit(code) => RunError::Exit(code),
             },
             output,

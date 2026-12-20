@@ -152,9 +152,10 @@ fn build_program_with(
     raw_argv: bool,
 ) -> Result<(), BuildError> {
     if !cfg!(all(target_arch = "x86_64", target_os = "linux")) {
-        return Err(BuildError::Toolchain(
-            "ネイティブ出力は Linux x86_64 のみ対応".into(),
-        ));
+        return Err(BuildError::Toolchain(native_unsupported_message(
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+        )));
     }
     let obj = if raw_argv {
         codegen::compile_linux(p, opts, true)
@@ -236,4 +237,29 @@ fn verify_freestanding_elf(out: &Path) -> Result<(), BuildError> {
         )));
     }
     Ok(())
+}
+
+/// ネイティブ出力が使えない OS・CPU でのエラー文。Linux x86_64 だけで作れることと、代わりに使える出力を示す。
+pub fn native_unsupported_message(os: &str, arch: &str) -> String {
+    let name = match os {
+        "macos" => "macOS",
+        "windows" => "Windows",
+        "linux" => "Linux",
+        other => other,
+    };
+    let hint = match os {
+        "macos" | "windows" => format!(
+            "{name} では `sigil build` のネイティブ出力は使えません。\
+             `--emit js` / `--emit wasm` は使えます。ネイティブの実行ファイルは Linux x86_64 で作ってください"
+        ),
+        "linux" => format!(
+            "{name} の {arch} では `sigil build` のネイティブ出力は使えません。\
+             ネイティブの実行ファイルは Linux x86_64 で作ってください。`--emit js` / `--emit wasm` は使えます"
+        ),
+        _ => format!(
+            "このOS（{name}・{arch}）では `sigil build` のネイティブ出力は使えません。\
+             ネイティブの実行ファイルは Linux x86_64 で作ってください。`--emit js` / `--emit wasm` は使えます"
+        ),
+    };
+    format!("ネイティブ出力は Linux x86_64 のみ対応（{hint}）")
 }

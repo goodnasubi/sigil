@@ -112,6 +112,24 @@ sigil spec hello.sigil         # 人間がレビューする仕様を表示す�
 
 コマンドの一覧と使い方は、引数なしで `sigil` を実行すると表示されます。サンプルの動かし方は [examples/README.md](examples/README.md) の「実行のしかた」にあります（`examples/` の下のファイルはそのままでは実行できず、根の下へ複製して使います）。
 
+## 対応OS（Linux・macOS・Windows）
+
+主な対象は Linux x86_64 です。macOS と Windows は、次の範囲だけ対応しています（Issue #1353。fs・net・process などの互換層は含めません）。
+
+| 機能 | Linux x86_64 | macOS・Windows |
+|---|---|---|
+| `check`・`fmt`・`spec`・`lsp` | 使える | 使える |
+| `run`（純粋計算・`console.log`・`fs.read` など） | 使える | 使える |
+| `run`（`std.os.*`＝OS の syscall を直接使う操作を含むもの） | 使える | **未対応**。黙って失敗せず、「このOSでは `std.os.*` は未対応」と表示して止まる（終了コード 1） |
+| `run --fs-double`（影ファイル層） | 使える | macOS は影の領域の作成までで、ハンドル経由の同期・状態・ロック・パス解決など本物の syscall を要る操作は**未対応**（「未対応」の `IoError.Other` で明示的に拒否し、黙って失敗しない。macOS 実機では未検証）。Windows は**未対応**（所有者だけの権限を再現できないため、権限を緩めて続けず止まる） |
+| `build`（ネイティブの実行ファイル） | 使える | **未対応**（OS別の案内つきで止まる。`--emit js` / `--emit wasm` は使える） |
+
+- `fmt` の書き戻しは、読み込み後に対象が差し替えられていないかを照合してから行います。Unix では長さ・更新時刻・dev/inode で照合します。
+  Windows など Unix 以外では、ファイル ID の照合は行わず、長さと更新時刻だけで照合します（長さも更新時刻も変えずに別のファイルへ差し替えられた場合は検知できません。
+  Windows でファイル ID まで照合するかは今後の判断です）。
+- Windows では、IDE のキャッシュは `%LOCALAPPDATA%\sigil\ide`（なければ `%APPDATA%`）に置きます。LSP はドライブ付きのパス（`file:///C:/...`）に対応し、
+  UNC パス（`\\server\share`）は未対応です。
+
 ## ステータス
 
 言語の核（P0）は完了しています。構文解析・整形（`sigil fmt`）、型と効果と所有権の検査、仕様の表示（`sigil spec`）、SIR 評価器による実行（`sigil run`）、Cranelift によるネイティブ出力（`sigil build`）、言語サーバーが動きます。

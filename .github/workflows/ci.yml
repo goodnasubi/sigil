@@ -345,6 +345,39 @@ jobs:
           docker --version
           cargo test --test fullstack_container_947 -- --ignored --nocapture
 
+  # Mac・Windows 対応 A1 の移植性スモーク（Issue #1353 項目3）。ubuntu・windows・macos で、コンパイラをビルドし、
+  # 代表サンプルを実際に動かして、終了コードと標準出力（改行コード・区切り文字の差は正規化）が全 OS で同じ期待値に一致することを確かめる:
+  # check・fmt・spec・lsp（initialize／診断の応答／shutdown）と、純粋計算・console.log・fs.read の run。
+  # `std.os.*` を使う run と `sigil build`（ネイティブ）は、Linux x86_64 以外では「未対応」の明示エラーで止まることを自動で確かめる。
+  # 全テストを 3 OS で回すものではない（評価器の互換層の解決後）。試験は tests/portability_smoke_1353.rs。
+  portability:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    name: portability (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: コンパイラのビルド
+        run: cargo build --locked --bins
+
+      - name: スモーク（check・fmt・spec・lsp・run、未対応の明示エラー）
+        run: cargo test --locked --test portability_smoke_1353 -- --nocapture
+
   # IDE 用 Docker イメージ（docker/ide/Dockerfile。Issue #1024、ADR 0093 決定 4）を単体でビルド・起動し、3 画面の API・クライアントの配信と、
   # コンテナ内でも安全境界が弱まらないことを確かめる。docker が要る試験は通常 #[ignore] のため、ここで明示実行する。
   # イメージのビルドは Rust 公式イメージの中で musl の sigil を作るので、ホスト側の Rust・Node.js は要らない（試験の起動に cargo を使う）。

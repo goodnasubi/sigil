@@ -140,9 +140,19 @@ fn sigil(dir: &Path, args: &[&str]) -> Ran {
 fn check_fmt_spec_agree_on_every_os() {
     let d = workdir();
     let r = sigil(&d, &["check", "smoke/core.sigil"]);
-    assert_eq!((r.code, r.out.as_str()), (0, "smoke/core.sigil: ok\n"), "{}", r.err);
+    assert_eq!(
+        (r.code, r.out.as_str()),
+        (0, "smoke/core.sigil: ok\n"),
+        "{}",
+        r.err
+    );
     let r = sigil(&d, &["fmt", "--check", "smoke/core.sigil"]);
-    assert_eq!((r.code, r.out.as_str()), (0, "smoke/core.sigil: ok\n"), "{}", r.err);
+    assert_eq!(
+        (r.code, r.out.as_str()),
+        (0, "smoke/core.sigil: ok\n"),
+        "{}",
+        r.err
+    );
     // 型エラーは終了コード 1。診断は標準エラーへ出て、標準出力には何も出ない。
     let r = sigil(&d, &["check", "smoke/bad.sigil"]);
     assert_eq!((r.code, r.out.as_str()), (1, ""));
@@ -150,9 +160,18 @@ fn check_fmt_spec_agree_on_every_os() {
     // 仕様の表示は `--root`（既定は現在のディレクトリ）の下でモジュールを辿る（同一ファイル判定を含む）。
     let r = sigil(&d, &["spec", "smoke/core.sigil"]);
     assert_eq!(r.code, 0, "{}", r.err);
-    assert!(r.out.starts_with("モジュール smoke.core\n  出力先: サーバー\n"), "{}", r.out);
+    assert!(
+        r.out
+            .starts_with("モジュール smoke.core\n  出力先: サーバー\n"),
+        "{}",
+        r.out
+    );
     for name in ["answer", "greet", "show"] {
-        assert!(r.out.contains(&format!("関数 {name}（非公開）\n")), "{}", r.out);
+        assert!(
+            r.out.contains(&format!("関数 {name}（非公開）\n")),
+            "{}",
+            r.out
+        );
     }
 }
 
@@ -163,11 +182,26 @@ fn pure_console_and_fs_read_runs_agree_on_every_os() {
     let r = sigil(&d, &["run", "smoke/core.sigil", "answer"]);
     assert_eq!((r.code, r.out.as_str()), (0, "29\n"), "{}", r.err);
     let r = sigil(&d, &["run", "smoke/core.sigil", "greet"]);
-    assert_eq!((r.code, r.out.as_str()), (0, "こんにちは\nSigil\n()\n"), "{}", r.err);
+    assert_eq!(
+        (r.code, r.out.as_str()),
+        (0, "こんにちは\nSigil\n()\n"),
+        "{}",
+        r.err
+    );
     let r = sigil(&d, &["run", "smoke/core.sigil", "show", "data.txt"]);
-    assert_eq!((r.code, r.out.as_str()), (0, "data-line\n\n()\n"), "{}", r.err);
+    assert_eq!(
+        (r.code, r.out.as_str()),
+        (0, "data-line\n\n()\n"),
+        "{}",
+        r.err
+    );
     let r = sigil(&d, &["run", "smoke/core.sigil", "show", "missing.txt"]);
-    assert_eq!((r.code, r.out.as_str()), (0, "読めなかった\n()\n"), "{}", r.err);
+    assert_eq!(
+        (r.code, r.out.as_str()),
+        (0, "読めなかった\n()\n"),
+        "{}",
+        r.err
+    );
 }
 
 #[test]
@@ -179,7 +213,11 @@ fn std_os_run_is_explicit_on_unsupported_os() {
     } else {
         // 黙った失敗（`false` や異常停止の終了コード 70）ではなく、「未対応」の明示エラーで終了コード 1。
         assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
-        assert!(r.err.contains("未対応") && r.err.contains("std.os"), "{}", r.err);
+        assert!(
+            r.err.contains("未対応") && r.err.contains("std.os"),
+            "{}",
+            r.err
+        );
     }
 }
 
@@ -192,7 +230,11 @@ fn native_build_is_explicit_on_unsupported_os() {
     let out = if cfg!(windows) { "out.exe" } else { "out.bin" };
     let r = sigil(&d, &["build", "smoke/core.sigil", "answer", "-o", out]);
     assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
-    assert!(r.err.contains("Linux x86_64") && r.err.contains("使えません"), "{}", r.err);
+    assert!(
+        r.err.contains("Linux x86_64") && r.err.contains("使えません"),
+        "{}",
+        r.err
+    );
     assert!(r.err.contains("--emit js"), "{}", r.err);
     assert!(!d.join(out).exists(), "失敗したのに出力が残った");
 }
@@ -288,7 +330,11 @@ impl Client {
         );
         let p = m.get("params").unwrap();
         let uri = p.get("uri").and_then(Value::as_str).unwrap().to_string();
-        let n = p.get("diagnostics").and_then(Value::as_array).unwrap().len();
+        let n = p
+            .get("diagnostics")
+            .and_then(Value::as_array)
+            .unwrap()
+            .len();
         (uri, n)
     }
 
@@ -312,11 +358,19 @@ fn lsp_initialize_diagnostics_shutdown_agree_on_every_os() {
     c.request(
         1,
         "initialize",
-        obj(vec![("capabilities", caps), ("rootUri", path_to_uri(&d).into())]),
+        obj(vec![
+            ("capabilities", caps),
+            ("rootUri", path_to_uri(&d).into()),
+        ]),
     );
     let init = c.recv();
     assert_eq!(init.get("id").and_then(Value::as_i64), Some(1), "{init}");
-    assert!(init.get("result").and_then(|r| r.get("capabilities")).is_some(), "{init}");
+    assert!(
+        init.get("result")
+            .and_then(|r| r.get("capabilities"))
+            .is_some(),
+        "{init}"
+    );
     c.notify("initialized", obj(vec![]));
     // 正しい文書には診断がなく、型エラーのある文書には診断が付く（診断の応答があること）。
     c.open(&d.join("smoke/core.sigil"), CORE);

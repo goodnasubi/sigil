@@ -80,8 +80,11 @@ impl<'a> Printer<'a> {
         match p {
             Pattern::Wild => self.w("_"),
             Pattern::Bind(n) => self.w(n),
-            Pattern::Int(s) => self.w(s),
-            Pattern::NegInt(s) => self.w(&format!("-{s}")),
+            Pattern::Int(s) => self.int_lit(s),
+            Pattern::NegInt(s) => {
+                self.w("-");
+                self.int_lit(s);
+            }
             Pattern::Str(s) => self.w(&escape_str(s)),
             Pattern::Bool(b) => self.w(if *b { "true" } else { "false" }),
             Pattern::Variant { path, args } => {
@@ -290,7 +293,7 @@ impl<'a> Printer<'a> {
 
     fn expr_inner(&mut self, e: &Expr, ns: bool, indent: usize) {
         match e {
-            Expr::Int(s) => self.w(s),
+            Expr::Int(s) => self.int_lit(s),
             Expr::Float(s) => self.w(&float_str(s)),
             Expr::Str(s) => self.w(&escape_str(s)),
             Expr::Bool(b) => self.w(if *b { "true" } else { "false" }),

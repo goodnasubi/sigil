@@ -16,7 +16,7 @@ Sigil は、AI がコードを書き、人間は仕様だけをレビューす�
 3. 小さい PR を頻繁に出す。ブランチは 1 日以内に PR にする。
 4. 設計判断が要る変更は ADR の PR を先に出す。ADR と食い違う実装を黙って通さない。
 5. `main` へ直接 push しない。必ず PR を経由する。
-6. レビューは作者と別のエージェントが行う。自分の PR を自分で承認しない。
+6. レビューは作者と別系統のエージェントが行う。自分の PR を自分で承認しない。
 7. サブエージェントには各自の依頼を実行させる（サブエージェントを使う全エージェントに適用。Claude Code に限らない）。モデル選択などの詳細は「トークンの節約」に従う。
 
 ## 作業開始の手順
@@ -30,7 +30,7 @@ Sigil は、AI がコードを書き、人間は仕様だけをレビューす�
    - 起票は必ずスクリプト経由。使えない環境で手動起票する場合も、本文末尾に `<!-- backlog-id: <spawn_rules の id> -->` を必ず含める。
    - 同じ `spawn_rules` から重複したら、番号の小さい方を正とする。大きい方を作ったエージェントが、正へのリンクをコメントして自分でクローズする。
 2. **タスク確保（排他ロック）**
-   - `agent:<agent>` ラベルを排他ロックに使う（`<agent>` は `claude` / `gemini` / `muse` / `codex`。agy はブランチ名の接頭辞に `agy` を使い、ロック用ラベルは `agent:gemini` を使う）。
+   - `agent:<agent>` ラベルを排他ロックに使う（`<agent>` は `claude` / `gemini` / `muse` / `codex`。agy はブランチ名の接頭辞に `agy` を使い、ロック用ラベルは `agent:gemini` を使う。Duet はブランチ名の接頭辞に `duet` を使い、ロック用ラベルは `agent:claude` を使う）。
    - 着手前に `gh issue list --state open` と `gh pr list --state open` を確認する。
    - `agent:*` か `blocked` の付いた Issue、および同じ `lane:*` のオープン PR があるレーンの Issue は絶対に取らない（1 レーン同時に 1 PR まで）。
    - 未着手の Issue を選んだら、即座に自分のラベルを付け、ブランチ名をコメントしてロックする:
@@ -40,7 +40,7 @@ Sigil は、AI がコードを書き、人間は仕様だけをレビューす�
      ```
    - 2 体がほぼ同時に付けたら、着手コメントの投稿時刻が早い方を正とし、遅い方はラベルを外して手を引く。
    - PR 本文に `Closes #<番号>` を必ず含める。
-3. ブランチは最新の `main` から、名前 `<agent>/<lane>/<issue番号>-<slug>` で作る。
+3. ブランチは最新の `main` から、名前 `<agent>/<lane>/<issue番号>-<slug>` で作る（Duet の直接依頼など Issue の無い作業では、`<agent>/<lane>/<slug>` の形も可）。Issue の無い作業では、2 のラベル付け・着手コメントと `Closes #<番号>` は不要。4 の作業ツリー名は `<短いパス>/sigil-<agent>-<slug>` のように `<issue>` を `<slug>` で代用する。
 4. ローカルでは独立した作業ツリーを作る。
    ```
    git fetch origin
@@ -65,7 +65,7 @@ Agent-Model: <モデル名>
 Agent-Env: cloud
 ```
 
-- `Agent:` は必須。値は `claude` / `gemini` / `muse` / `codex` / `antigravity`（agy の `Agent:` は `antigravity`。それ以外はブランチ名の `<agent>` と同じ）。
+- `Agent:` は必須。値は `claude` / `gemini` / `muse` / `codex` / `antigravity`（agy の `Agent:` は `antigravity`、Duet の `Agent:` は `claude`。Duet は Claude 系統のため、Claude 作 PR の別系統レビューには使えない。それ以外はブランチ名の `<agent>` と同じ）。
 - `Agent-Model:` は必須。自分が動いているモデルの識別名を、その実行環境で名乗っている名前のまま書く（例: `claude-sonnet-5-5-medium`、`gemini-4-argon-medium`、`gpt-oss-120b-medium`）。正確な識別名が分からないときは、判明している最も具体的な名前を書く。
 - `Agent-Env:` は必須。値は `local-windows` / `cloud` / `cloud-shell` / `remote`。
 - トレーラーは本文と空行 1 行をあけ、末尾にまとめる。
@@ -75,6 +75,9 @@ Agent-Env: cloud
 - 確認: `git log --format='%h %(trailers:key=Agent,valueonly) %s'`
 
 ## PR を出す前の確認（ローカルは最小限、全量は CI）
+
+`.sigil` を書いたり直したりしたら、まず `sigil fmt <ファイル>` で整形し、次に `sigil check <ファイル>` で検査する。
+正規形の検査は `sigil fmt --check` が担い、`sigil check` は正規形でないこと自体を理由にエラーとしない（ADR 0103 決定 D）。
 
 ```
 cargo fmt --check
@@ -103,7 +106,7 @@ cargo test --test <変更範囲のテスト>
 | C2 ネイティブ | `codegen/**`, `native` |
 | D1 ツール | `lsp/**`, `project`, `modpath`, `main` |
 | D2 標準ライブラリ | `stdlib` |
-| E 文書 | `docs/**`, `examples/**`, `tests/**`（新規ファイルのみ） |
+| E 文書 | `docs/**`, `examples/**`, `tests/**`（テスト基盤用または横断テスト用の新規ファイルのみ。変更に伴う新規テストファイルは、その変更のレーンの PR に含めてよい） |
 
 上の表に載っていないファイルの担当（機能別の割り当て。2026-12-12、Issue #1142 B6 の決定）:
 
@@ -135,7 +138,7 @@ cargo test --test <変更範囲のテスト>
 - CODEOWNERS 対象（`.github/CODEOWNERS` に載る全パス）は「所有者承認必須」であり、一律に「人間のみ変更」ではない。エージェントは PR を作成できるが、マージには所有者承認の記録（下の「レビューとマージ」）が要る。例外は `.github/CODEOWNERS` 自体で、上の表のとおり原則として人間のみ変更し、所有者が個別に委任した場合に限りエージェントが変更できる（Issue #1142 B5）。
 - 過去の ADR や記録に、`src/limits.rs` を人間専用・人間のみとする記述がある。これは上限の既定値の予定のパス（実在しない）による当時の記述で、現行の対象と扱いは上の表のとおり（`src/stdlib/http_limits.sigil`、所有者承認必須）。
 - `tests/ct_rules.rs` は CODEOWNERS の対象外。通常のテストファイルとして扱い、新規作成・変更とも通常の PR 手続きによる。
-- テストは原則、新しいファイル（`tests/<機能>.rs`）を足す。既存テストファイルへの追記はそのレーンの担当だけ。
+- テストは原則、新しいファイル（`tests/<機能>.rs`）を足す。既存テストファイルへの追記はそのレーンの担当だけ。新規テストファイルのレーン扱いはレーン表Eのとおり。
 - 依存クレートは足さない方針（JSON も自前実装）。
 
 ## レビューとマージ
@@ -208,7 +211,7 @@ cargo test --test <変更範囲のテスト>
 
 ## 困ったとき
 
-- 他のレーンのファイルを触る必要がある → その Issue にコメントして依頼する。
+- 他のレーンのファイルを触る必要がある → 最小限の付随変更は理由を PR に書いて含めてよい（基本原則2）。それを超える変更は、その Issue にコメントして依頼する。
 - コンフリクト → 先にマージされた側を優先し、後の側がリベースして解消する。
 - CI が不安定 → 再実行は 1 回まで。再現するなら Issue を作る。
 - 作業を引き継ぐ → ブランチを push し、ブランチ名を Issue に書く。

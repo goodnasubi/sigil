@@ -292,12 +292,12 @@ pub fn sha256_compress(st: &List<Int>, data: &Bytes, block_count: Int) -> List<I
     }
     while t < 64 {
       let x15 = w.read_u32_be((t - 15) * 4).unwrap_or(0);
-      let s0 = x15.rotr32(7) ^ x15.rotr32(18) ^ (x15 >> 3);
+      let s0 = x15.rotr32(7) ^ x15.rotr32(18) ^ x15 >> 3;
       let x2 = w.read_u32_be((t - 2) * 4).unwrap_or(0);
-      let s1 = x2.rotr32(17) ^ x2.rotr32(19) ^ (x2 >> 10);
+      let s1 = x2.rotr32(17) ^ x2.rotr32(19) ^ x2 >> 10;
       let w16 = w.read_u32_be((t - 16) * 4).unwrap_or(0);
       let w7 = w.read_u32_be((t - 7) * 4).unwrap_or(0);
-      w.push_u32_be((w16 + s0 + w7 + s1) & 0xFFFFFFFF);
+      w.push_u32_be(w16 + s0 + w7 + s1 & 0xffffffff);
       t = t + 1;
     }
     // 64 ラウンド。作業変数は局所に置く（Σ・Ch・Maj はすべてビット演算）。
@@ -312,34 +312,34 @@ pub fn sha256_compress(st: &List<Int>, data: &Bytes, block_count: Int) -> List<I
     let mut r = 0;
     while r < 64 {
       let bs1 = e.rotr32(6) ^ e.rotr32(11) ^ e.rotr32(25);
-      let ch = (e & f) ^ ((~e) & g);
+      let ch = e & f ^ ~e & g;
       let kw = k.read_u32_be(r * 4).unwrap_or(0);
       let ww = w.read_u32_be(r * 4).unwrap_or(0);
-      let t1 = (h + bs1 + ch + kw + ww) & 0xFFFFFFFF;
+      let t1 = h + bs1 + ch + kw + ww & 0xffffffff;
       let bs0 = a.rotr32(2) ^ a.rotr32(13) ^ a.rotr32(22);
-      let maj = (a & b) ^ (a & c) ^ (b & c);
-      let t2 = (bs0 + maj) & 0xFFFFFFFF;
+      let maj = a & b ^ a & c ^ b & c;
+      let t2 = bs0 + maj & 0xffffffff;
       h = g;
       g = f;
       f = e;
-      e = (d + t1) & 0xFFFFFFFF;
+      e = d + t1 & 0xffffffff;
       d = c;
       c = b;
       b = a;
-      a = (t1 + t2) & 0xFFFFFFFF;
+      a = t1 + t2 & 0xffffffff;
       r = r + 1;
     }
     // 状態へ作業変数を加算する（32 ビット幅に切り詰める）。次の状態は
     // 新しい一覧に組み立てて差し替える。
     let mut next = List.new();
-    next.push((cur.get(0).map(|x| x + 0).unwrap_or(0) + a) & 0xFFFFFFFF);
-    next.push((cur.get(1).map(|x| x + 0).unwrap_or(0) + b) & 0xFFFFFFFF);
-    next.push((cur.get(2).map(|x| x + 0).unwrap_or(0) + c) & 0xFFFFFFFF);
-    next.push((cur.get(3).map(|x| x + 0).unwrap_or(0) + d) & 0xFFFFFFFF);
-    next.push((cur.get(4).map(|x| x + 0).unwrap_or(0) + e) & 0xFFFFFFFF);
-    next.push((cur.get(5).map(|x| x + 0).unwrap_or(0) + f) & 0xFFFFFFFF);
-    next.push((cur.get(6).map(|x| x + 0).unwrap_or(0) + g) & 0xFFFFFFFF);
-    next.push((cur.get(7).map(|x| x + 0).unwrap_or(0) + h) & 0xFFFFFFFF);
+    next.push(cur.get(0).map(|x| x + 0).unwrap_or(0) + a & 0xffffffff);
+    next.push(cur.get(1).map(|x| x + 0).unwrap_or(0) + b & 0xffffffff);
+    next.push(cur.get(2).map(|x| x + 0).unwrap_or(0) + c & 0xffffffff);
+    next.push(cur.get(3).map(|x| x + 0).unwrap_or(0) + d & 0xffffffff);
+    next.push(cur.get(4).map(|x| x + 0).unwrap_or(0) + e & 0xffffffff);
+    next.push(cur.get(5).map(|x| x + 0).unwrap_or(0) + f & 0xffffffff);
+    next.push(cur.get(6).map(|x| x + 0).unwrap_or(0) + g & 0xffffffff);
+    next.push(cur.get(7).map(|x| x + 0).unwrap_or(0) + h & 0xffffffff);
     cur = next;
     let w_wipe = Secret.from_bytes(w);
     blk = blk + 1;
@@ -379,7 +379,7 @@ pub fn hmac_sha256(key: &Secret, message: &Bytes) -> Secret
   while i < 64 {
     let b = kb.get(i).map(|x| x + 0).unwrap_or(0);
     ipad.push(b ^ 0x36);
-    opad.push(b ^ 0x5C);
+    opad.push(b ^ 0x5c);
     i = i + 1;
   }
   let mut inner = ipad;
@@ -505,7 +505,7 @@ pub fn pbkdf2_sha256(password: &Secret, salt: &Bytes, iterations: Int, dk_len: I
   while i0 < 64 {
     let b = kb.get(i0).map(|x| x + 0).unwrap_or(0);
     ipad.push(b ^ 0x36);
-    opad.push(b ^ 0x5C);
+    opad.push(b ^ 0x5c);
     i0 = i0 + 1;
   }
   let mut init = List.new();
@@ -626,7 +626,7 @@ fn hmac_any_key(key: &Bytes, message: &Bytes) -> Bytes
   while i < 64 {
     let b = kb.get(i).map(|x| x + 0).unwrap_or(0);
     ipad.push(b ^ 0x36);
-    opad.push(b ^ 0x5C);
+    opad.push(b ^ 0x5c);
     i = i + 1;
   }
   let mut inner = ipad;
@@ -724,14 +724,14 @@ impl Sha384 {
     effects none
   {
     let mut st = List.new();
-    st.push((0xcbbb9d5d << 32) | 0xc1059ed8);
-    st.push((0x629a292a << 32) | 0x367cd507);
-    st.push((0x9159015a << 32) | 0x3070dd17);
-    st.push((0x152fecd8 << 32) | 0xf70e5939);
-    st.push((0x67332667 << 32) | 0xffc00b31);
-    st.push((0x8eb44a87 << 32) | 0x68581511);
-    st.push((0xdb0c2e0d << 32) | 0x64f98fa7);
-    st.push((0x47b5481d << 32) | 0xbefa4fa4);
+    st.push(0xcbbb9d5d << 32 | 0xc1059ed8);
+    st.push(0x629a292a << 32 | 0x367cd507);
+    st.push(0x9159015a << 32 | 0x3070dd17);
+    st.push(0x152fecd8 << 32 | 0xf70e5939);
+    st.push(0x67332667 << 32 | 0xffc00b31);
+    st.push(0x8eb44a87 << 32 | 0x68581511);
+    st.push(0xdb0c2e0d << 32 | 0x64f98fa7);
+    st.push(0x47b5481d << 32 | 0xbefa4fa4);
     return Sha384 { state: st, buffer: Bytes.new(), total_len: 0 };
   }
 
@@ -799,14 +799,14 @@ pub fn sha384(data: &Bytes) -> Bytes
   padded.push_u64_be(0);
   padded.push_u64_be(data.byte_len() * 8);
   let mut st = List.new();
-  st.push((0xcbbb9d5d << 32) | 0xc1059ed8);
-  st.push((0x629a292a << 32) | 0x367cd507);
-  st.push((0x9159015a << 32) | 0x3070dd17);
-  st.push((0x152fecd8 << 32) | 0xf70e5939);
-  st.push((0x67332667 << 32) | 0xffc00b31);
-  st.push((0x8eb44a87 << 32) | 0x68581511);
-  st.push((0xdb0c2e0d << 32) | 0x64f98fa7);
-  st.push((0x47b5481d << 32) | 0xbefa4fa4);
+  st.push(0xcbbb9d5d << 32 | 0xc1059ed8);
+  st.push(0x629a292a << 32 | 0x367cd507);
+  st.push(0x9159015a << 32 | 0x3070dd17);
+  st.push(0x152fecd8 << 32 | 0xf70e5939);
+  st.push(0x67332667 << 32 | 0xffc00b31);
+  st.push(0x8eb44a87 << 32 | 0x68581511);
+  st.push(0xdb0c2e0d << 32 | 0x64f98fa7);
+  st.push(0x47b5481d << 32 | 0xbefa4fa4);
   let done = sha512_compress(&st, &padded, padded.byte_len() / 128);
   let mut done_b = Bytes.new();
   done_b.push_u64_be(done.get(0).map(|x| x + 0).unwrap_or(0));
@@ -829,10 +829,10 @@ fn sha512_add5(a: Int, b: Int, c: Int, d: Int, e: Int) -> Int
   ensures none
   effects none
 {
-  let m = 0xFFFFFFFF;
+  let m = 0xffffffff;
   let lo = (a & m) + (b & m) + (c & m) + (d & m) + (e & m);
   let hi = (a >> 32) + (b >> 32) + (c >> 32) + (d >> 32) + (e >> 32) + (lo >> 32);
-  return ((hi & m) << 32) | (lo & m);
+  return (hi & m) << 32 | lo & m;
 }
 
 // 範囲: `b` の `off` バイト目から 8 バイトをビッグエンディアンの 64 ビット語として読む。
@@ -844,7 +844,7 @@ fn sha512_word(b: &Bytes, off: Int) -> Int
 {
   let hi = b.read_u32_be(off).unwrap_or(0);
   let lo = b.read_u32_be(off + 4).unwrap_or(0);
-  return (hi << 32) | lo;
+  return hi << 32 | lo;
 }
 
 // 範囲: 圧縮関数の本体。`data` の先頭から `block_count` 個の 128 バイトブロックを処理し、
@@ -1030,9 +1030,9 @@ pub fn sha512_compress(st: &List<Int>, data: &Bytes, block_count: Int) -> List<I
     }
     while t < 80 {
       let x15 = sha512_word(&w, (t - 15) * 8);
-      let s0 = x15.rotr(1, 64) ^ x15.rotr(8, 64) ^ (x15 >> 7);
+      let s0 = x15.rotr(1, 64) ^ x15.rotr(8, 64) ^ x15 >> 7;
       let x2 = sha512_word(&w, (t - 2) * 8);
-      let s1 = x2.rotr(19, 64) ^ x2.rotr(61, 64) ^ (x2 >> 6);
+      let s1 = x2.rotr(19, 64) ^ x2.rotr(61, 64) ^ x2 >> 6;
       let w16 = sha512_word(&w, (t - 16) * 8);
       let w7 = sha512_word(&w, (t - 7) * 8);
       w.push_u64_be(sha512_add5(w16, s0, w7, s1, 0));
@@ -1050,12 +1050,12 @@ pub fn sha512_compress(st: &List<Int>, data: &Bytes, block_count: Int) -> List<I
     let mut r = 0;
     while r < 80 {
       let bs1 = e.rotr(14, 64) ^ e.rotr(18, 64) ^ e.rotr(41, 64);
-      let ch = (e & f) ^ ((~e) & g);
+      let ch = e & f ^ ~e & g;
       let kw = sha512_word(&k, r * 8);
       let ww = sha512_word(&w, r * 8);
       let t1 = sha512_add5(h, bs1, ch, kw, ww);
       let bs0 = a.rotr(28, 64) ^ a.rotr(34, 64) ^ a.rotr(39, 64);
-      let maj = (a & b) ^ (a & c) ^ (b & c);
+      let maj = a & b ^ a & c ^ b & c;
       let t2 = sha512_add5(bs0, maj, 0, 0, 0);
       h = g;
       g = f;
@@ -1119,7 +1119,7 @@ fn hmac_any_key_sha384(key: &Bytes, message: &Bytes) -> Bytes
   while i < 128 {
     let b = kb.get(i).map(|x| x + 0).unwrap_or(0);
     ipad.push(b ^ 0x36);
-    opad.push(b ^ 0x5C);
+    opad.push(b ^ 0x5c);
     i = i + 1;
   }
   let mut inner = ipad;
@@ -1257,8 +1257,8 @@ fn aes_xtime(v: Int) -> Int
   ensures none
   effects none
 {
-  let hi = (v >> 7) & 1;
-  return ((v << 1) & 0xFF) ^ ((0 - hi) & 0x1B);
+  let hi = v >> 7 & 1;
+  return v << 1 & 0xff ^ 0 - hi & 0x1b;
 }
 
 // 範囲: GF(2^8) の乗算。8 回固定で、乗数の各ビットをマスクにして足し込む。
@@ -1273,8 +1273,8 @@ fn aes_gmul(a: Int, b: Int) -> Int
   let mut y = b;
   let mut i = 0;
   while i < 8 {
-    let m = (0 - (y & 1)) & 0xFF;
-    p = p ^ (x & m);
+    let m = 0 - (y & 1) & 0xff;
+    p = p ^ x & m;
     x = aes_xtime(x);
     y = y >> 1;
     i = i + 1;
@@ -1303,10 +1303,10 @@ fn aes_sbox(x: Int) -> Int
   inv = aes_gmul(inv, x32);
   inv = aes_gmul(inv, x64);
   inv = aes_gmul(inv, x128);
-  let r1 = ((inv << 1) | (inv >> 7)) & 0xFF;
-  let r2 = ((inv << 2) | (inv >> 6)) & 0xFF;
-  let r3 = ((inv << 3) | (inv >> 5)) & 0xFF;
-  let r4 = ((inv << 4) | (inv >> 4)) & 0xFF;
+  let r1 = (inv << 1 | inv >> 7) & 0xff;
+  let r2 = (inv << 2 | inv >> 6) & 0xff;
+  let r3 = (inv << 3 | inv >> 5) & 0xff;
+  let r4 = (inv << 4 | inv >> 4) & 0xff;
   return inv ^ r1 ^ r2 ^ r3 ^ r4 ^ 0x63;
 }
 
@@ -1463,17 +1463,17 @@ fn ghash_mul(xv: &List<Int>, hv: &List<Int>) -> List<Int>
     let xl = xv.get(wi).map(|x| x + 0).unwrap_or(0);
     let mut bi = 0;
     while bi < 32 {
-      let bit = (xl >> (31 - bi)) & 1;
-      let m = (0 - bit) & 0xFFFFFFFF;
-      z0 = z0 ^ (v0 & m);
-      z1 = z1 ^ (v1 & m);
-      z2 = z2 ^ (v2 & m);
-      z3 = z3 ^ (v3 & m);
-      let red = (0 - (v3 & 1)) & 0xE1000000;
-      v3 = ((v3 >> 1) | ((v2 & 1) << 31)) & 0xFFFFFFFF;
-      v2 = ((v2 >> 1) | ((v1 & 1) << 31)) & 0xFFFFFFFF;
-      v1 = ((v1 >> 1) | ((v0 & 1) << 31)) & 0xFFFFFFFF;
-      v0 = ((v0 >> 1) ^ red) & 0xFFFFFFFF;
+      let bit = xl >> 31 - bi & 1;
+      let m = 0 - bit & 0xffffffff;
+      z0 = z0 ^ v0 & m;
+      z1 = z1 ^ v1 & m;
+      z2 = z2 ^ v2 & m;
+      z3 = z3 ^ v3 & m;
+      let red = 0 - (v3 & 1) & 0xe1000000;
+      v3 = (v3 >> 1 | (v2 & 1) << 31) & 0xffffffff;
+      v2 = (v2 >> 1 | (v1 & 1) << 31) & 0xffffffff;
+      v1 = (v1 >> 1 | (v0 & 1) << 31) & 0xffffffff;
+      v0 = (v0 >> 1 ^ red) & 0xffffffff;
       bi = bi + 1;
     }
     wi = wi + 1;
@@ -1500,7 +1500,7 @@ fn ghash_words(data: &Bytes, off: Int) -> List<Int>
     let b1 = data.get(off + k * 4 + 1).map(|x| x + 0).unwrap_or(0);
     let b2 = data.get(off + k * 4 + 2).map(|x| x + 0).unwrap_or(0);
     let b3 = data.get(off + k * 4 + 3).map(|x| x + 0).unwrap_or(0);
-    out.push((b0 << 24) | (b1 << 16) | (b2 << 8) | b3);
+    out.push(b0 << 24 | b1 << 16 | b2 << 8 | b3);
     k = k + 1;
   }
   return out;
@@ -1553,10 +1553,10 @@ fn ghash(hv: &List<Int>, aad: &Bytes, ct: &Bytes) -> Bytes
   let abits = aad.byte_len() * 8;
   let cbits = ct.byte_len() * 8;
   let mut lens = List.new();
-  lens.push((abits >> 32) & 0xFFFFFFFF);
-  lens.push(abits & 0xFFFFFFFF);
-  lens.push((cbits >> 32) & 0xFFFFFFFF);
-  lens.push(cbits & 0xFFFFFFFF);
+  lens.push(abits >> 32 & 0xffffffff);
+  lens.push(abits & 0xffffffff);
+  lens.push(cbits >> 32 & 0xffffffff);
+  lens.push(cbits & 0xffffffff);
   y = ghash_step(&y, &lens, &hv);
   let mut out = Bytes.new();
   out.push_u32_be(y.get(0).map(|x| x + 0).unwrap_or(0));
@@ -1822,7 +1822,7 @@ fn chacha_le32(b: &Bytes, off: Int) -> Int
   let b1 = b.get(off + 1).map(|x| x + 0).unwrap_or(0);
   let b2 = b.get(off + 2).map(|x| x + 0).unwrap_or(0);
   let b3 = b.get(off + 3).map(|x| x + 0).unwrap_or(0);
-  return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24);
+  return b0 | b1 << 8 | b2 << 16 | b3 << 24;
 }
 
 // 範囲: ChaCha20 のブロック関数（RFC 8439 §2.3）。20 ラウンド（偶奇の 2 ラウンドを 10 回）を
@@ -1845,7 +1845,7 @@ fn chacha20_block(key: &Secret, nonce: &Bytes, counter: Int) -> Secret
   let i9 = chacha_le32(&key.data, 20);
   let i10 = chacha_le32(&key.data, 24);
   let i11 = chacha_le32(&key.data, 28);
-  let i12 = counter & 0xFFFFFFFF;
+  let i12 = counter & 0xffffffff;
   let i13 = chacha_le32(&nonce, 0);
   let i14 = chacha_le32(&nonce, 4);
   let i15 = chacha_le32(&nonce, 8);
@@ -1868,121 +1868,121 @@ fn chacha20_block(key: &Secret, nonce: &Bytes, counter: Int) -> Secret
   let mut x15 = i15;
   let mut round = 0;
   while round < 10 {
-    x0 = (x0 + x4) & 0xFFFFFFFF;
+    x0 = x0 + x4 & 0xffffffff;
     x12 = x12 ^ x0;
-    x12 = ((x12 << 16) | (x12 >> 16)) & 0xFFFFFFFF;
-    x8 = (x8 + x12) & 0xFFFFFFFF;
+    x12 = (x12 << 16 | x12 >> 16) & 0xffffffff;
+    x8 = x8 + x12 & 0xffffffff;
     x4 = x4 ^ x8;
-    x4 = ((x4 << 12) | (x4 >> 20)) & 0xFFFFFFFF;
-    x0 = (x0 + x4) & 0xFFFFFFFF;
+    x4 = (x4 << 12 | x4 >> 20) & 0xffffffff;
+    x0 = x0 + x4 & 0xffffffff;
     x12 = x12 ^ x0;
-    x12 = ((x12 << 8) | (x12 >> 24)) & 0xFFFFFFFF;
-    x8 = (x8 + x12) & 0xFFFFFFFF;
+    x12 = (x12 << 8 | x12 >> 24) & 0xffffffff;
+    x8 = x8 + x12 & 0xffffffff;
     x4 = x4 ^ x8;
-    x4 = ((x4 << 7) | (x4 >> 25)) & 0xFFFFFFFF;
-    x1 = (x1 + x5) & 0xFFFFFFFF;
+    x4 = (x4 << 7 | x4 >> 25) & 0xffffffff;
+    x1 = x1 + x5 & 0xffffffff;
     x13 = x13 ^ x1;
-    x13 = ((x13 << 16) | (x13 >> 16)) & 0xFFFFFFFF;
-    x9 = (x9 + x13) & 0xFFFFFFFF;
+    x13 = (x13 << 16 | x13 >> 16) & 0xffffffff;
+    x9 = x9 + x13 & 0xffffffff;
     x5 = x5 ^ x9;
-    x5 = ((x5 << 12) | (x5 >> 20)) & 0xFFFFFFFF;
-    x1 = (x1 + x5) & 0xFFFFFFFF;
+    x5 = (x5 << 12 | x5 >> 20) & 0xffffffff;
+    x1 = x1 + x5 & 0xffffffff;
     x13 = x13 ^ x1;
-    x13 = ((x13 << 8) | (x13 >> 24)) & 0xFFFFFFFF;
-    x9 = (x9 + x13) & 0xFFFFFFFF;
+    x13 = (x13 << 8 | x13 >> 24) & 0xffffffff;
+    x9 = x9 + x13 & 0xffffffff;
     x5 = x5 ^ x9;
-    x5 = ((x5 << 7) | (x5 >> 25)) & 0xFFFFFFFF;
-    x2 = (x2 + x6) & 0xFFFFFFFF;
+    x5 = (x5 << 7 | x5 >> 25) & 0xffffffff;
+    x2 = x2 + x6 & 0xffffffff;
     x14 = x14 ^ x2;
-    x14 = ((x14 << 16) | (x14 >> 16)) & 0xFFFFFFFF;
-    x10 = (x10 + x14) & 0xFFFFFFFF;
+    x14 = (x14 << 16 | x14 >> 16) & 0xffffffff;
+    x10 = x10 + x14 & 0xffffffff;
     x6 = x6 ^ x10;
-    x6 = ((x6 << 12) | (x6 >> 20)) & 0xFFFFFFFF;
-    x2 = (x2 + x6) & 0xFFFFFFFF;
+    x6 = (x6 << 12 | x6 >> 20) & 0xffffffff;
+    x2 = x2 + x6 & 0xffffffff;
     x14 = x14 ^ x2;
-    x14 = ((x14 << 8) | (x14 >> 24)) & 0xFFFFFFFF;
-    x10 = (x10 + x14) & 0xFFFFFFFF;
+    x14 = (x14 << 8 | x14 >> 24) & 0xffffffff;
+    x10 = x10 + x14 & 0xffffffff;
     x6 = x6 ^ x10;
-    x6 = ((x6 << 7) | (x6 >> 25)) & 0xFFFFFFFF;
-    x3 = (x3 + x7) & 0xFFFFFFFF;
+    x6 = (x6 << 7 | x6 >> 25) & 0xffffffff;
+    x3 = x3 + x7 & 0xffffffff;
     x15 = x15 ^ x3;
-    x15 = ((x15 << 16) | (x15 >> 16)) & 0xFFFFFFFF;
-    x11 = (x11 + x15) & 0xFFFFFFFF;
+    x15 = (x15 << 16 | x15 >> 16) & 0xffffffff;
+    x11 = x11 + x15 & 0xffffffff;
     x7 = x7 ^ x11;
-    x7 = ((x7 << 12) | (x7 >> 20)) & 0xFFFFFFFF;
-    x3 = (x3 + x7) & 0xFFFFFFFF;
+    x7 = (x7 << 12 | x7 >> 20) & 0xffffffff;
+    x3 = x3 + x7 & 0xffffffff;
     x15 = x15 ^ x3;
-    x15 = ((x15 << 8) | (x15 >> 24)) & 0xFFFFFFFF;
-    x11 = (x11 + x15) & 0xFFFFFFFF;
+    x15 = (x15 << 8 | x15 >> 24) & 0xffffffff;
+    x11 = x11 + x15 & 0xffffffff;
     x7 = x7 ^ x11;
-    x7 = ((x7 << 7) | (x7 >> 25)) & 0xFFFFFFFF;
-    x0 = (x0 + x5) & 0xFFFFFFFF;
+    x7 = (x7 << 7 | x7 >> 25) & 0xffffffff;
+    x0 = x0 + x5 & 0xffffffff;
     x15 = x15 ^ x0;
-    x15 = ((x15 << 16) | (x15 >> 16)) & 0xFFFFFFFF;
-    x10 = (x10 + x15) & 0xFFFFFFFF;
+    x15 = (x15 << 16 | x15 >> 16) & 0xffffffff;
+    x10 = x10 + x15 & 0xffffffff;
     x5 = x5 ^ x10;
-    x5 = ((x5 << 12) | (x5 >> 20)) & 0xFFFFFFFF;
-    x0 = (x0 + x5) & 0xFFFFFFFF;
+    x5 = (x5 << 12 | x5 >> 20) & 0xffffffff;
+    x0 = x0 + x5 & 0xffffffff;
     x15 = x15 ^ x0;
-    x15 = ((x15 << 8) | (x15 >> 24)) & 0xFFFFFFFF;
-    x10 = (x10 + x15) & 0xFFFFFFFF;
+    x15 = (x15 << 8 | x15 >> 24) & 0xffffffff;
+    x10 = x10 + x15 & 0xffffffff;
     x5 = x5 ^ x10;
-    x5 = ((x5 << 7) | (x5 >> 25)) & 0xFFFFFFFF;
-    x1 = (x1 + x6) & 0xFFFFFFFF;
+    x5 = (x5 << 7 | x5 >> 25) & 0xffffffff;
+    x1 = x1 + x6 & 0xffffffff;
     x12 = x12 ^ x1;
-    x12 = ((x12 << 16) | (x12 >> 16)) & 0xFFFFFFFF;
-    x11 = (x11 + x12) & 0xFFFFFFFF;
+    x12 = (x12 << 16 | x12 >> 16) & 0xffffffff;
+    x11 = x11 + x12 & 0xffffffff;
     x6 = x6 ^ x11;
-    x6 = ((x6 << 12) | (x6 >> 20)) & 0xFFFFFFFF;
-    x1 = (x1 + x6) & 0xFFFFFFFF;
+    x6 = (x6 << 12 | x6 >> 20) & 0xffffffff;
+    x1 = x1 + x6 & 0xffffffff;
     x12 = x12 ^ x1;
-    x12 = ((x12 << 8) | (x12 >> 24)) & 0xFFFFFFFF;
-    x11 = (x11 + x12) & 0xFFFFFFFF;
+    x12 = (x12 << 8 | x12 >> 24) & 0xffffffff;
+    x11 = x11 + x12 & 0xffffffff;
     x6 = x6 ^ x11;
-    x6 = ((x6 << 7) | (x6 >> 25)) & 0xFFFFFFFF;
-    x2 = (x2 + x7) & 0xFFFFFFFF;
+    x6 = (x6 << 7 | x6 >> 25) & 0xffffffff;
+    x2 = x2 + x7 & 0xffffffff;
     x13 = x13 ^ x2;
-    x13 = ((x13 << 16) | (x13 >> 16)) & 0xFFFFFFFF;
-    x8 = (x8 + x13) & 0xFFFFFFFF;
+    x13 = (x13 << 16 | x13 >> 16) & 0xffffffff;
+    x8 = x8 + x13 & 0xffffffff;
     x7 = x7 ^ x8;
-    x7 = ((x7 << 12) | (x7 >> 20)) & 0xFFFFFFFF;
-    x2 = (x2 + x7) & 0xFFFFFFFF;
+    x7 = (x7 << 12 | x7 >> 20) & 0xffffffff;
+    x2 = x2 + x7 & 0xffffffff;
     x13 = x13 ^ x2;
-    x13 = ((x13 << 8) | (x13 >> 24)) & 0xFFFFFFFF;
-    x8 = (x8 + x13) & 0xFFFFFFFF;
+    x13 = (x13 << 8 | x13 >> 24) & 0xffffffff;
+    x8 = x8 + x13 & 0xffffffff;
     x7 = x7 ^ x8;
-    x7 = ((x7 << 7) | (x7 >> 25)) & 0xFFFFFFFF;
-    x3 = (x3 + x4) & 0xFFFFFFFF;
+    x7 = (x7 << 7 | x7 >> 25) & 0xffffffff;
+    x3 = x3 + x4 & 0xffffffff;
     x14 = x14 ^ x3;
-    x14 = ((x14 << 16) | (x14 >> 16)) & 0xFFFFFFFF;
-    x9 = (x9 + x14) & 0xFFFFFFFF;
+    x14 = (x14 << 16 | x14 >> 16) & 0xffffffff;
+    x9 = x9 + x14 & 0xffffffff;
     x4 = x4 ^ x9;
-    x4 = ((x4 << 12) | (x4 >> 20)) & 0xFFFFFFFF;
-    x3 = (x3 + x4) & 0xFFFFFFFF;
+    x4 = (x4 << 12 | x4 >> 20) & 0xffffffff;
+    x3 = x3 + x4 & 0xffffffff;
     x14 = x14 ^ x3;
-    x14 = ((x14 << 8) | (x14 >> 24)) & 0xFFFFFFFF;
-    x9 = (x9 + x14) & 0xFFFFFFFF;
+    x14 = (x14 << 8 | x14 >> 24) & 0xffffffff;
+    x9 = x9 + x14 & 0xffffffff;
     x4 = x4 ^ x9;
-    x4 = ((x4 << 7) | (x4 >> 25)) & 0xFFFFFFFF;
+    x4 = (x4 << 7 | x4 >> 25) & 0xffffffff;
     round = round + 1;
   }
   let mut out = Bytes.with_capacity(64);
-  out.push_u32_le((x0 + i0) & 0xFFFFFFFF);
-  out.push_u32_le((x1 + i1) & 0xFFFFFFFF);
-  out.push_u32_le((x2 + i2) & 0xFFFFFFFF);
-  out.push_u32_le((x3 + i3) & 0xFFFFFFFF);
-  out.push_u32_le((x4 + i4) & 0xFFFFFFFF);
-  out.push_u32_le((x5 + i5) & 0xFFFFFFFF);
-  out.push_u32_le((x6 + i6) & 0xFFFFFFFF);
-  out.push_u32_le((x7 + i7) & 0xFFFFFFFF);
-  out.push_u32_le((x8 + i8) & 0xFFFFFFFF);
-  out.push_u32_le((x9 + i9) & 0xFFFFFFFF);
-  out.push_u32_le((x10 + i10) & 0xFFFFFFFF);
-  out.push_u32_le((x11 + i11) & 0xFFFFFFFF);
-  out.push_u32_le((x12 + i12) & 0xFFFFFFFF);
-  out.push_u32_le((x13 + i13) & 0xFFFFFFFF);
-  out.push_u32_le((x14 + i14) & 0xFFFFFFFF);
-  out.push_u32_le((x15 + i15) & 0xFFFFFFFF);
+  out.push_u32_le(x0 + i0 & 0xffffffff);
+  out.push_u32_le(x1 + i1 & 0xffffffff);
+  out.push_u32_le(x2 + i2 & 0xffffffff);
+  out.push_u32_le(x3 + i3 & 0xffffffff);
+  out.push_u32_le(x4 + i4 & 0xffffffff);
+  out.push_u32_le(x5 + i5 & 0xffffffff);
+  out.push_u32_le(x6 + i6 & 0xffffffff);
+  out.push_u32_le(x7 + i7 & 0xffffffff);
+  out.push_u32_le(x8 + i8 & 0xffffffff);
+  out.push_u32_le(x9 + i9 & 0xffffffff);
+  out.push_u32_le(x10 + i10 & 0xffffffff);
+  out.push_u32_le(x11 + i11 & 0xffffffff);
+  out.push_u32_le(x12 + i12 & 0xffffffff);
+  out.push_u32_le(x13 + i13 & 0xffffffff);
+  out.push_u32_le(x14 + i14 & 0xffffffff);
+  out.push_u32_le(x15 + i15 & 0xffffffff);
   return Secret.from_bytes(out);
 }
 
@@ -2055,10 +2055,10 @@ fn poly1305_step(h: &Secret, r: &Secret, blk: &Bytes, off: Int, hibit: Int) -> S
   let s3 = r3 * 5;
   let s4 = r4 * 5;
   let h0 = poly_read(&h, 0) + (chacha_le32(&blk, off) & 0x3ffffff);
-  let h1 = poly_read(&h, 1) + ((chacha_le32(&blk, off + 3) >> 2) & 0x3ffffff);
-  let h2 = poly_read(&h, 2) + ((chacha_le32(&blk, off + 6) >> 4) & 0x3ffffff);
-  let h3 = poly_read(&h, 3) + ((chacha_le32(&blk, off + 9) >> 6) & 0x3ffffff);
-  let h4 = poly_read(&h, 4) + ((chacha_le32(&blk, off + 12) >> 8) | hibit);
+  let h1 = poly_read(&h, 1) + (chacha_le32(&blk, off + 3) >> 2 & 0x3ffffff);
+  let h2 = poly_read(&h, 2) + (chacha_le32(&blk, off + 6) >> 4 & 0x3ffffff);
+  let h3 = poly_read(&h, 3) + (chacha_le32(&blk, off + 9) >> 6 & 0x3ffffff);
+  let h4 = poly_read(&h, 4) + (chacha_le32(&blk, off + 12) >> 8 | hibit);
   let mut d0 = h0 * r0 + h1 * s4 + h2 * s3 + h3 * s2 + h4 * s1;
   let mut d1 = h0 * r1 + h1 * r0 + h2 * s4 + h3 * s3 + h4 * s2;
   let mut d2 = h0 * r2 + h1 * r1 + h2 * r0 + h3 * s4 + h4 * s3;
@@ -2093,13 +2093,7 @@ fn poly1305_mac(key: &Secret, msg: &Bytes) -> Bytes
   ensures result.byte_len() == 16
   effects none
 {
-  let r = poly_pack(
-    chacha_le32(&key.data, 0) & 0x3ffffff,
-    (chacha_le32(&key.data, 3) >> 2) & 0x3ffff03,
-    (chacha_le32(&key.data, 6) >> 4) & 0x3ffc0ff,
-    (chacha_le32(&key.data, 9) >> 6) & 0x3f03fff,
-    (chacha_le32(&key.data, 12) >> 8) & 0x00fffff
-  );
+  let r = poly_pack(chacha_le32(&key.data, 0) & 0x3ffffff, chacha_le32(&key.data, 3) >> 2 & 0x3ffff03, chacha_le32(&key.data, 6) >> 4 & 0x3ffc0ff, chacha_le32(&key.data, 9) >> 6 & 0x3f03fff, chacha_le32(&key.data, 12) >> 8 & 0x00fffff);
   let mut h = poly_pack(0, 0, 0, 0, 0);
   let full = msg.byte_len() / 16;
   let mut b = 0;
@@ -2158,27 +2152,27 @@ fn poly1305_mac(key: &Secret, msg: &Bytes) -> Bytes
   c = g3 >> 26;
   g3 = g3 & 0x3ffffff;
   let mut g4 = h4 + c;
-  let pick = (g4 >> 26) & 1;
+  let pick = g4 >> 26 & 1;
   let mask = 0 - pick;
   g4 = g4 & 0x3ffffff;
-  h0 = h0 ^ ((h0 ^ g0) & mask);
-  h1 = h1 ^ ((h1 ^ g1) & mask);
-  h2 = h2 ^ ((h2 ^ g2) & mask);
-  h3 = h3 ^ ((h3 ^ g3) & mask);
-  h4 = h4 ^ ((h4 ^ g4) & mask);
-  let w0 = (h0 | (h1 << 26)) & 0xFFFFFFFF;
-  let w1 = ((h1 >> 6) | (h2 << 20)) & 0xFFFFFFFF;
-  let w2 = ((h2 >> 12) | (h3 << 14)) & 0xFFFFFFFF;
-  let w3 = ((h3 >> 18) | (h4 << 8)) & 0xFFFFFFFF;
+  h0 = h0 ^ (h0 ^ g0) & mask;
+  h1 = h1 ^ (h1 ^ g1) & mask;
+  h2 = h2 ^ (h2 ^ g2) & mask;
+  h3 = h3 ^ (h3 ^ g3) & mask;
+  h4 = h4 ^ (h4 ^ g4) & mask;
+  let w0 = (h0 | h1 << 26) & 0xffffffff;
+  let w1 = (h1 >> 6 | h2 << 20) & 0xffffffff;
+  let w2 = (h2 >> 12 | h3 << 14) & 0xffffffff;
+  let w3 = (h3 >> 18 | h4 << 8) & 0xffffffff;
   let mut f = w0 + chacha_le32(&key.data, 16);
   let mut out = Bytes.with_capacity(16);
-  out.push_u32_le(f & 0xFFFFFFFF);
+  out.push_u32_le(f & 0xffffffff);
   f = w1 + chacha_le32(&key.data, 20) + (f >> 32);
-  out.push_u32_le(f & 0xFFFFFFFF);
+  out.push_u32_le(f & 0xffffffff);
   f = w2 + chacha_le32(&key.data, 24) + (f >> 32);
-  out.push_u32_le(f & 0xFFFFFFFF);
+  out.push_u32_le(f & 0xffffffff);
   f = w3 + chacha_le32(&key.data, 28) + (f >> 32);
-  out.push_u32_le(f & 0xFFFFFFFF);
+  out.push_u32_le(f & 0xffffffff);
   return out;
 }
 
@@ -2206,9 +2200,9 @@ fn chacha20_poly1305_tag(key: &Secret, nonce: &Bytes, aad: &Bytes, ct: &Bytes) -
     md.push(0);
     j = j + 1;
   }
-  md.push_u32_le(aad.byte_len() & 0xFFFFFFFF);
+  md.push_u32_le(aad.byte_len() & 0xffffffff);
   md.push_u32_le(aad.byte_len() >> 32);
-  md.push_u32_le(ct.byte_len() & 0xFFFFFFFF);
+  md.push_u32_le(ct.byte_len() & 0xffffffff);
   md.push_u32_le(ct.byte_len() >> 32);
   return poly1305_mac(&pk, &md);
 }
@@ -2518,46 +2512,16 @@ fn x25519_fe_mul(left: &Secret, right: &Secret) -> Secret
   let b7 = x25519_fe_read(&right, 7);
   let b8 = x25519_fe_read(&right, 8);
   let b9 = x25519_fe_read(&right, 9);
-  let h0 = a0 * b0 + a1 * b9 * 38 + a2 * b8 * 19
-    + a3 * b7 * 38 + a4 * b6 * 19 + a5 * b5 * 38
-    + a6 * b4 * 19 + a7 * b3 * 38 + a8 * b2 * 19
-    + a9 * b1 * 38;
-  let h1 = a0 * b1 + a1 * b0 + a2 * b9 * 19
-    + a3 * b8 * 19 + a4 * b7 * 19 + a5 * b6 * 19
-    + a6 * b5 * 19 + a7 * b4 * 19 + a8 * b3 * 19
-    + a9 * b2 * 19;
-  let h2 = a0 * b2 + a1 * b1 * 2 + a2 * b0
-    + a3 * b9 * 38 + a4 * b8 * 19 + a5 * b7 * 38
-    + a6 * b6 * 19 + a7 * b5 * 38 + a8 * b4 * 19
-    + a9 * b3 * 38;
-  let h3 = a0 * b3 + a1 * b2 + a2 * b1
-    + a3 * b0 + a4 * b9 * 19 + a5 * b8 * 19
-    + a6 * b7 * 19 + a7 * b6 * 19 + a8 * b5 * 19
-    + a9 * b4 * 19;
-  let h4 = a0 * b4 + a1 * b3 * 2 + a2 * b2
-    + a3 * b1 * 2 + a4 * b0 + a5 * b9 * 38
-    + a6 * b8 * 19 + a7 * b7 * 38 + a8 * b6 * 19
-    + a9 * b5 * 38;
-  let h5 = a0 * b5 + a1 * b4 + a2 * b3
-    + a3 * b2 + a4 * b1 + a5 * b0
-    + a6 * b9 * 19 + a7 * b8 * 19 + a8 * b7 * 19
-    + a9 * b6 * 19;
-  let h6 = a0 * b6 + a1 * b5 * 2 + a2 * b4
-    + a3 * b3 * 2 + a4 * b2 + a5 * b1 * 2
-    + a6 * b0 + a7 * b9 * 38 + a8 * b8 * 19
-    + a9 * b7 * 38;
-  let h7 = a0 * b7 + a1 * b6 + a2 * b5
-    + a3 * b4 + a4 * b3 + a5 * b2
-    + a6 * b1 + a7 * b0 + a8 * b9 * 19
-    + a9 * b8 * 19;
-  let h8 = a0 * b8 + a1 * b7 * 2 + a2 * b6
-    + a3 * b5 * 2 + a4 * b4 + a5 * b3 * 2
-    + a6 * b2 + a7 * b1 * 2 + a8 * b0
-    + a9 * b9 * 38;
-  let h9 = a0 * b9 + a1 * b8 + a2 * b7
-    + a3 * b6 + a4 * b5 + a5 * b4
-    + a6 * b3 + a7 * b2 + a8 * b1
-    + a9 * b0;
+  let h0 = a0 * b0 + a1 * b9 * 38 + a2 * b8 * 19 + a3 * b7 * 38 + a4 * b6 * 19 + a5 * b5 * 38 + a6 * b4 * 19 + a7 * b3 * 38 + a8 * b2 * 19 + a9 * b1 * 38;
+  let h1 = a0 * b1 + a1 * b0 + a2 * b9 * 19 + a3 * b8 * 19 + a4 * b7 * 19 + a5 * b6 * 19 + a6 * b5 * 19 + a7 * b4 * 19 + a8 * b3 * 19 + a9 * b2 * 19;
+  let h2 = a0 * b2 + a1 * b1 * 2 + a2 * b0 + a3 * b9 * 38 + a4 * b8 * 19 + a5 * b7 * 38 + a6 * b6 * 19 + a7 * b5 * 38 + a8 * b4 * 19 + a9 * b3 * 38;
+  let h3 = a0 * b3 + a1 * b2 + a2 * b1 + a3 * b0 + a4 * b9 * 19 + a5 * b8 * 19 + a6 * b7 * 19 + a7 * b6 * 19 + a8 * b5 * 19 + a9 * b4 * 19;
+  let h4 = a0 * b4 + a1 * b3 * 2 + a2 * b2 + a3 * b1 * 2 + a4 * b0 + a5 * b9 * 38 + a6 * b8 * 19 + a7 * b7 * 38 + a8 * b6 * 19 + a9 * b5 * 38;
+  let h5 = a0 * b5 + a1 * b4 + a2 * b3 + a3 * b2 + a4 * b1 + a5 * b0 + a6 * b9 * 19 + a7 * b8 * 19 + a8 * b7 * 19 + a9 * b6 * 19;
+  let h6 = a0 * b6 + a1 * b5 * 2 + a2 * b4 + a3 * b3 * 2 + a4 * b2 + a5 * b1 * 2 + a6 * b0 + a7 * b9 * 38 + a8 * b8 * 19 + a9 * b7 * 38;
+  let h7 = a0 * b7 + a1 * b6 + a2 * b5 + a3 * b4 + a4 * b3 + a5 * b2 + a6 * b1 + a7 * b0 + a8 * b9 * 19 + a9 * b8 * 19;
+  let h8 = a0 * b8 + a1 * b7 * 2 + a2 * b6 + a3 * b5 * 2 + a4 * b4 + a5 * b3 * 2 + a6 * b2 + a7 * b1 * 2 + a8 * b0 + a9 * b9 * 38;
+  let h9 = a0 * b9 + a1 * b8 + a2 * b7 + a3 * b6 + a4 * b5 + a5 * b4 + a6 * b3 + a7 * b2 + a8 * b1 + a9 * b0;
   return x25519_fe_reduce(h0, h1, h2, h3, h4, h5, h6, h7, h8, h9);
 }
 
@@ -2609,16 +2573,16 @@ fn x25519_fe_decode(data: &Bytes) -> Secret
   let b29 = data.get(29).map(|b| b + 0).unwrap_or(0);
   let b30 = data.get(30).map(|b| b + 0).unwrap_or(0);
   let b31 = data.get(31).map(|b| b + 0).unwrap_or(0);
-  let h0 = (b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)) & 0x3ffffff;
-  let h1 = ((b3 >> 2) | (b4 << 6) | (b5 << 14) | (b6 << 22)) & 0x1ffffff;
-  let h2 = ((b6 >> 3) | (b7 << 5) | (b8 << 13) | (b9 << 21)) & 0x3ffffff;
-  let h3 = ((b9 >> 5) | (b10 << 3) | (b11 << 11) | (b12 << 19)) & 0x1ffffff;
-  let h4 = ((b12 >> 6) | (b13 << 2) | (b14 << 10) | (b15 << 18)) & 0x3ffffff;
-  let h5 = (b16 | (b17 << 8) | (b18 << 16) | (b19 << 24)) & 0x1ffffff;
-  let h6 = ((b19 >> 1) | (b20 << 7) | (b21 << 15) | (b22 << 23)) & 0x3ffffff;
-  let h7 = ((b22 >> 3) | (b23 << 5) | (b24 << 13) | (b25 << 21)) & 0x1ffffff;
-  let h8 = ((b25 >> 4) | (b26 << 4) | (b27 << 12) | (b28 << 20)) & 0x3ffffff;
-  let h9 = ((b28 >> 6) | (b29 << 2) | (b30 << 10) | (b31 << 18)) & 0x1ffffff;
+  let h0 = (b0 | b1 << 8 | b2 << 16 | b3 << 24) & 0x3ffffff;
+  let h1 = (b3 >> 2 | b4 << 6 | b5 << 14 | b6 << 22) & 0x1ffffff;
+  let h2 = (b6 >> 3 | b7 << 5 | b8 << 13 | b9 << 21) & 0x3ffffff;
+  let h3 = (b9 >> 5 | b10 << 3 | b11 << 11 | b12 << 19) & 0x1ffffff;
+  let h4 = (b12 >> 6 | b13 << 2 | b14 << 10 | b15 << 18) & 0x3ffffff;
+  let h5 = (b16 | b17 << 8 | b18 << 16 | b19 << 24) & 0x1ffffff;
+  let h6 = (b19 >> 1 | b20 << 7 | b21 << 15 | b22 << 23) & 0x3ffffff;
+  let h7 = (b22 >> 3 | b23 << 5 | b24 << 13 | b25 << 21) & 0x1ffffff;
+  let h8 = (b25 >> 4 | b26 << 4 | b27 << 12 | b28 << 20) & 0x3ffffff;
+  let h9 = (b28 >> 6 | b29 << 2 | b30 << 10 | b31 << 18) & 0x1ffffff;
   return x25519_fe_pack(h0, h1, h2, h3, h4, h5, h6, h7, h8, h9);
 }
 
@@ -2640,16 +2604,16 @@ fn x25519_fe_encode(value: &Secret) -> Bytes
   let a7 = x25519_fe_read(&value, 7);
   let a8 = x25519_fe_read(&value, 8);
   let a9 = x25519_fe_read(&value, 9);
-  let mut carry = (a0 + 19) >> 26;
-  carry = (a1 + carry) >> 25;
-  carry = (a2 + carry) >> 26;
-  carry = (a3 + carry) >> 25;
-  carry = (a4 + carry) >> 26;
-  carry = (a5 + carry) >> 25;
-  carry = (a6 + carry) >> 26;
-  carry = (a7 + carry) >> 25;
-  carry = (a8 + carry) >> 26;
-  carry = (a9 + carry) >> 25;
+  let mut carry = a0 + 19 >> 26;
+  carry = a1 + carry >> 25;
+  carry = a2 + carry >> 26;
+  carry = a3 + carry >> 25;
+  carry = a4 + carry >> 26;
+  carry = a5 + carry >> 25;
+  carry = a6 + carry >> 26;
+  carry = a7 + carry >> 25;
+  carry = a8 + carry >> 26;
+  carry = a9 + carry >> 25;
   let r0 = a0 + 19 * carry;
   let r1 = a1 + (r0 >> 26);
   let r2 = a2 + (r1 >> 25);
@@ -2671,38 +2635,38 @@ fn x25519_fe_encode(value: &Secret) -> Bytes
   let h8 = r8 & 0x3ffffff;
   let h9 = r9 & 0x1ffffff;
   let mut out = Bytes.with_capacity(32);
-  out.push((h0) & 255);
-  out.push(((h0 >> 8)) & 255);
-  out.push(((h0 >> 16)) & 255);
-  out.push(((h0 >> 24) | (h1 << 2)) & 255);
-  out.push(((h1 >> 6)) & 255);
-  out.push(((h1 >> 14)) & 255);
-  out.push(((h1 >> 22) | (h2 << 3)) & 255);
-  out.push(((h2 >> 5)) & 255);
-  out.push(((h2 >> 13)) & 255);
-  out.push(((h2 >> 21) | (h3 << 5)) & 255);
-  out.push(((h3 >> 3)) & 255);
-  out.push(((h3 >> 11)) & 255);
-  out.push(((h3 >> 19) | (h4 << 6)) & 255);
-  out.push(((h4 >> 2)) & 255);
-  out.push(((h4 >> 10)) & 255);
-  out.push(((h4 >> 18)) & 255);
-  out.push((h5) & 255);
-  out.push(((h5 >> 8)) & 255);
-  out.push(((h5 >> 16)) & 255);
-  out.push(((h5 >> 24) | (h6 << 1)) & 255);
-  out.push(((h6 >> 7)) & 255);
-  out.push(((h6 >> 15)) & 255);
-  out.push(((h6 >> 23) | (h7 << 3)) & 255);
-  out.push(((h7 >> 5)) & 255);
-  out.push(((h7 >> 13)) & 255);
-  out.push(((h7 >> 21) | (h8 << 4)) & 255);
-  out.push(((h8 >> 4)) & 255);
-  out.push(((h8 >> 12)) & 255);
-  out.push(((h8 >> 20) | (h9 << 6)) & 255);
-  out.push(((h9 >> 2)) & 255);
-  out.push(((h9 >> 10)) & 255);
-  out.push(((h9 >> 18)) & 255);
+  out.push(h0 & 255);
+  out.push(h0 >> 8 & 255);
+  out.push(h0 >> 16 & 255);
+  out.push((h0 >> 24 | h1 << 2) & 255);
+  out.push(h1 >> 6 & 255);
+  out.push(h1 >> 14 & 255);
+  out.push((h1 >> 22 | h2 << 3) & 255);
+  out.push(h2 >> 5 & 255);
+  out.push(h2 >> 13 & 255);
+  out.push((h2 >> 21 | h3 << 5) & 255);
+  out.push(h3 >> 3 & 255);
+  out.push(h3 >> 11 & 255);
+  out.push((h3 >> 19 | h4 << 6) & 255);
+  out.push(h4 >> 2 & 255);
+  out.push(h4 >> 10 & 255);
+  out.push(h4 >> 18 & 255);
+  out.push(h5 & 255);
+  out.push(h5 >> 8 & 255);
+  out.push(h5 >> 16 & 255);
+  out.push((h5 >> 24 | h6 << 1) & 255);
+  out.push(h6 >> 7 & 255);
+  out.push(h6 >> 15 & 255);
+  out.push((h6 >> 23 | h7 << 3) & 255);
+  out.push(h7 >> 5 & 255);
+  out.push(h7 >> 13 & 255);
+  out.push((h7 >> 21 | h8 << 4) & 255);
+  out.push(h8 >> 4 & 255);
+  out.push(h8 >> 12 & 255);
+  out.push((h8 >> 20 | h9 << 6) & 255);
+  out.push(h9 >> 2 & 255);
+  out.push(h9 >> 10 & 255);
+  out.push(h9 >> 18 & 255);
   return out;
 }
 
@@ -2818,7 +2782,7 @@ fn x25519_scalar_mult(private: &X25519PrivateKey, u: &Bytes) -> Bytes
   let mut i = 254;
   while i >= 0 {
     let scalar_byte = private.key.data.get(i >> 3).map(|byte| byte + 0).unwrap_or(0);
-    let mut bit = (scalar_byte >> (i & 7)) & 1;
+    let mut bit = scalar_byte >> (i & 7) & 1;
     if i == 254 {
       bit = 1;
     }
@@ -2907,13 +2871,13 @@ pub fn x25519_shared_secret(private: &X25519PrivateKey, peer: &X25519PublicKey) 
   }
   return Ok(secret);
 }
+
 fn p256_fe_read(value: &Secret, i: Int) -> Int
   intent "作業領域の指定した体の語を読む"
   requires none
   ensures none
   effects none
 {
-
   return value.data.read_u32_be(i * 4).unwrap_or(0);
 }
 
@@ -2923,7 +2887,6 @@ fn p256_fe_pack(h0: Int, h1: Int, h2: Int, h3: Int, h4: Int, h5: Int, h6: Int, h
   ensures none
   effects none
 {
-
   let mut out = Bytes.with_capacity(40);
   out.push_u32_be(h0);
   out.push_u32_be(h1);
@@ -2944,7 +2907,6 @@ fn p256_fe_decode(data: &Bytes) -> Secret
   ensures none
   effects none
 {
-
   let b0 = data.get(31).map(|b| b + 0).unwrap_or(0);
   let b1 = data.get(30).map(|b| b + 0).unwrap_or(0);
   let b2 = data.get(29).map(|b| b + 0).unwrap_or(0);
@@ -2977,16 +2939,16 @@ fn p256_fe_decode(data: &Bytes) -> Secret
   let b29 = data.get(2).map(|b| b + 0).unwrap_or(0);
   let b30 = data.get(1).map(|b| b + 0).unwrap_or(0);
   let b31 = data.get(0).map(|b| b + 0).unwrap_or(0);
-  let h0 = (b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)) & 0x3ffffff;
-  let h1 = ((b3 >> 2) | (b4 << 6) | (b5 << 14) | (b6 << 22)) & 0x3ffffff;
-  let h2 = ((b6 >> 4) | (b7 << 4) | (b8 << 12) | (b9 << 20)) & 0x3ffffff;
-  let h3 = ((b9 >> 6) | (b10 << 2) | (b11 << 10) | (b12 << 18)) & 0x3ffffff;
-  let h4 = (b13 | (b14 << 8) | (b15 << 16) | (b16 << 24)) & 0x3ffffff;
-  let h5 = ((b16 >> 2) | (b17 << 6) | (b18 << 14) | (b19 << 22)) & 0x3ffffff;
-  let h6 = ((b19 >> 4) | (b20 << 4) | (b21 << 12) | (b22 << 20)) & 0x3ffffff;
-  let h7 = ((b22 >> 6) | (b23 << 2) | (b24 << 10) | (b25 << 18)) & 0x3ffffff;
-  let h8 = (b26 | (b27 << 8) | (b28 << 16) | (b29 << 24)) & 0x3ffffff;
-  let h9 = ((b29 >> 2) | (b30 << 6) | (b31 << 14)) & 0x3ffffff;
+  let h0 = (b0 | b1 << 8 | b2 << 16 | b3 << 24) & 0x3ffffff;
+  let h1 = (b3 >> 2 | b4 << 6 | b5 << 14 | b6 << 22) & 0x3ffffff;
+  let h2 = (b6 >> 4 | b7 << 4 | b8 << 12 | b9 << 20) & 0x3ffffff;
+  let h3 = (b9 >> 6 | b10 << 2 | b11 << 10 | b12 << 18) & 0x3ffffff;
+  let h4 = (b13 | b14 << 8 | b15 << 16 | b16 << 24) & 0x3ffffff;
+  let h5 = (b16 >> 2 | b17 << 6 | b18 << 14 | b19 << 22) & 0x3ffffff;
+  let h6 = (b19 >> 4 | b20 << 4 | b21 << 12 | b22 << 20) & 0x3ffffff;
+  let h7 = (b22 >> 6 | b23 << 2 | b24 << 10 | b25 << 18) & 0x3ffffff;
+  let h8 = (b26 | b27 << 8 | b28 << 16 | b29 << 24) & 0x3ffffff;
+  let h9 = (b29 >> 2 | b30 << 6 | b31 << 14) & 0x3ffffff;
   return p256_fe_pack(h0, h1, h2, h3, h4, h5, h6, h7, h8, h9);
 }
 
@@ -2996,7 +2958,6 @@ fn p256_fe_encode(value: &Secret) -> Bytes
   ensures result.byte_len() == 32
   effects none
 {
-
   let a0 = p256_fe_read(&value, 0);
   let a1 = p256_fe_read(&value, 1);
   let a2 = p256_fe_read(&value, 2);
@@ -3008,37 +2969,37 @@ fn p256_fe_encode(value: &Secret) -> Bytes
   let a8 = p256_fe_read(&value, 8);
   let a9 = p256_fe_read(&value, 9);
   let mut out = Bytes.with_capacity(32);
-  out.push((a9 >> 14) & 255);
-  out.push((a9 >> 6) & 255);
-  out.push(((a8 >> 24) | (a9 << 2)) & 255);
-  out.push((a8 >> 16) & 255);
-  out.push((a8 >> 8) & 255);
+  out.push(a9 >> 14 & 255);
+  out.push(a9 >> 6 & 255);
+  out.push((a8 >> 24 | a9 << 2) & 255);
+  out.push(a8 >> 16 & 255);
+  out.push(a8 >> 8 & 255);
   out.push(a8 & 255);
-  out.push((a7 >> 18) & 255);
-  out.push((a7 >> 10) & 255);
-  out.push((a7 >> 2) & 255);
-  out.push(((a6 >> 20) | (a7 << 6)) & 255);
-  out.push((a6 >> 12) & 255);
-  out.push((a6 >> 4) & 255);
-  out.push(((a5 >> 22) | (a6 << 4)) & 255);
-  out.push((a5 >> 14) & 255);
-  out.push((a5 >> 6) & 255);
-  out.push(((a4 >> 24) | (a5 << 2)) & 255);
-  out.push((a4 >> 16) & 255);
-  out.push((a4 >> 8) & 255);
+  out.push(a7 >> 18 & 255);
+  out.push(a7 >> 10 & 255);
+  out.push(a7 >> 2 & 255);
+  out.push((a6 >> 20 | a7 << 6) & 255);
+  out.push(a6 >> 12 & 255);
+  out.push(a6 >> 4 & 255);
+  out.push((a5 >> 22 | a6 << 4) & 255);
+  out.push(a5 >> 14 & 255);
+  out.push(a5 >> 6 & 255);
+  out.push((a4 >> 24 | a5 << 2) & 255);
+  out.push(a4 >> 16 & 255);
+  out.push(a4 >> 8 & 255);
   out.push(a4 & 255);
-  out.push((a3 >> 18) & 255);
-  out.push((a3 >> 10) & 255);
-  out.push((a3 >> 2) & 255);
-  out.push(((a2 >> 20) | (a3 << 6)) & 255);
-  out.push((a2 >> 12) & 255);
-  out.push((a2 >> 4) & 255);
-  out.push(((a1 >> 22) | (a2 << 4)) & 255);
-  out.push((a1 >> 14) & 255);
-  out.push((a1 >> 6) & 255);
-  out.push(((a0 >> 24) | (a1 << 2)) & 255);
-  out.push((a0 >> 16) & 255);
-  out.push((a0 >> 8) & 255);
+  out.push(a3 >> 18 & 255);
+  out.push(a3 >> 10 & 255);
+  out.push(a3 >> 2 & 255);
+  out.push((a2 >> 20 | a3 << 6) & 255);
+  out.push(a2 >> 12 & 255);
+  out.push(a2 >> 4 & 255);
+  out.push((a1 >> 22 | a2 << 4) & 255);
+  out.push(a1 >> 14 & 255);
+  out.push(a1 >> 6 & 255);
+  out.push((a0 >> 24 | a1 << 2) & 255);
+  out.push(a0 >> 16 & 255);
+  out.push(a0 >> 8 & 255);
   out.push(a0 & 255);
   return out;
 }
@@ -3049,7 +3010,6 @@ fn p256_fe_select(left: &Secret, right: &Secret, bit: Int) -> Secret
   ensures none
   effects none
 {
-
   let mask = 0 - bit;
   let a0 = p256_fe_read(&left, 0);
   let b0 = p256_fe_read(&right, 0);
@@ -3071,7 +3031,7 @@ fn p256_fe_select(left: &Secret, right: &Secret, bit: Int) -> Secret
   let b8 = p256_fe_read(&right, 8);
   let a9 = p256_fe_read(&left, 9);
   let b9 = p256_fe_read(&right, 9);
-  return p256_fe_pack(b0 ^ ((a0 ^ b0) & mask), b1 ^ ((a1 ^ b1) & mask), b2 ^ ((a2 ^ b2) & mask), b3 ^ ((a3 ^ b3) & mask), b4 ^ ((a4 ^ b4) & mask), b5 ^ ((a5 ^ b5) & mask), b6 ^ ((a6 ^ b6) & mask), b7 ^ ((a7 ^ b7) & mask), b8 ^ ((a8 ^ b8) & mask), b9 ^ ((a9 ^ b9) & mask));
+  return p256_fe_pack(b0 ^ (a0 ^ b0) & mask, b1 ^ (a1 ^ b1) & mask, b2 ^ (a2 ^ b2) & mask, b3 ^ (a3 ^ b3) & mask, b4 ^ (a4 ^ b4) & mask, b5 ^ (a5 ^ b5) & mask, b6 ^ (a6 ^ b6) & mask, b7 ^ (a7 ^ b7) & mask, b8 ^ (a8 ^ b8) & mask, b9 ^ (a9 ^ b9) & mask);
 }
 
 fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
@@ -3080,7 +3040,6 @@ fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
   ensures none
   effects none
 {
-
   let a0 = p256_fe_read(&left, 0);
   let b0 = p256_fe_read(&right, 0);
   let a1 = p256_fe_read(&left, 1);
@@ -3121,7 +3080,7 @@ fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
   let mut c17 = a8 * b9 + a9 * b8;
   let mut c18 = a9 * b9;
   let mut c19 = 0;
-  let q0 = ((c0 & 0x3ffffff) * 1) & 0x3ffffff;
+  let q0 = (c0 & 0x3ffffff) * 1 & 0x3ffffff;
   c0 = c0 + q0 * 67108863;
   c1 = c1 + q0 * 67108863;
   c2 = c2 + q0 * 67108863;
@@ -3130,7 +3089,7 @@ fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
   c8 = c8 + q0 * 67043328;
   c9 = c9 + q0 * 4194303;
   c1 = c1 + (c0 >> 26);
-  let q1 = ((c1 & 0x3ffffff) * 1) & 0x3ffffff;
+  let q1 = (c1 & 0x3ffffff) * 1 & 0x3ffffff;
   c1 = c1 + q1 * 67108863;
   c2 = c2 + q1 * 67108863;
   c3 = c3 + q1 * 67108863;
@@ -3139,7 +3098,7 @@ fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
   c9 = c9 + q1 * 67043328;
   c10 = c10 + q1 * 4194303;
   c2 = c2 + (c1 >> 26);
-  let q2 = ((c2 & 0x3ffffff) * 1) & 0x3ffffff;
+  let q2 = (c2 & 0x3ffffff) * 1 & 0x3ffffff;
   c2 = c2 + q2 * 67108863;
   c3 = c3 + q2 * 67108863;
   c4 = c4 + q2 * 67108863;
@@ -3148,7 +3107,7 @@ fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
   c10 = c10 + q2 * 67043328;
   c11 = c11 + q2 * 4194303;
   c3 = c3 + (c2 >> 26);
-  let q3 = ((c3 & 0x3ffffff) * 1) & 0x3ffffff;
+  let q3 = (c3 & 0x3ffffff) * 1 & 0x3ffffff;
   c3 = c3 + q3 * 67108863;
   c4 = c4 + q3 * 67108863;
   c5 = c5 + q3 * 67108863;
@@ -3157,7 +3116,7 @@ fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
   c11 = c11 + q3 * 67043328;
   c12 = c12 + q3 * 4194303;
   c4 = c4 + (c3 >> 26);
-  let q4 = ((c4 & 0x3ffffff) * 1) & 0x3ffffff;
+  let q4 = (c4 & 0x3ffffff) * 1 & 0x3ffffff;
   c4 = c4 + q4 * 67108863;
   c5 = c5 + q4 * 67108863;
   c6 = c6 + q4 * 67108863;
@@ -3166,7 +3125,7 @@ fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
   c12 = c12 + q4 * 67043328;
   c13 = c13 + q4 * 4194303;
   c5 = c5 + (c4 >> 26);
-  let q5 = ((c5 & 0x3ffffff) * 1) & 0x3ffffff;
+  let q5 = (c5 & 0x3ffffff) * 1 & 0x3ffffff;
   c5 = c5 + q5 * 67108863;
   c6 = c6 + q5 * 67108863;
   c7 = c7 + q5 * 67108863;
@@ -3175,7 +3134,7 @@ fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
   c13 = c13 + q5 * 67043328;
   c14 = c14 + q5 * 4194303;
   c6 = c6 + (c5 >> 26);
-  let q6 = ((c6 & 0x3ffffff) * 1) & 0x3ffffff;
+  let q6 = (c6 & 0x3ffffff) * 1 & 0x3ffffff;
   c6 = c6 + q6 * 67108863;
   c7 = c7 + q6 * 67108863;
   c8 = c8 + q6 * 67108863;
@@ -3184,7 +3143,7 @@ fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
   c14 = c14 + q6 * 67043328;
   c15 = c15 + q6 * 4194303;
   c7 = c7 + (c6 >> 26);
-  let q7 = ((c7 & 0x3ffffff) * 1) & 0x3ffffff;
+  let q7 = (c7 & 0x3ffffff) * 1 & 0x3ffffff;
   c7 = c7 + q7 * 67108863;
   c8 = c8 + q7 * 67108863;
   c9 = c9 + q7 * 67108863;
@@ -3193,7 +3152,7 @@ fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
   c15 = c15 + q7 * 67043328;
   c16 = c16 + q7 * 4194303;
   c8 = c8 + (c7 >> 26);
-  let q8 = ((c8 & 0x3ffffff) * 1) & 0x3ffffff;
+  let q8 = (c8 & 0x3ffffff) * 1 & 0x3ffffff;
   c8 = c8 + q8 * 67108863;
   c9 = c9 + q8 * 67108863;
   c10 = c10 + q8 * 67108863;
@@ -3202,7 +3161,7 @@ fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
   c16 = c16 + q8 * 67043328;
   c17 = c17 + q8 * 4194303;
   c9 = c9 + (c8 >> 26);
-  let q9 = ((c9 & 0x3ffffff) * 1) & 0x3ffffff;
+  let q9 = (c9 & 0x3ffffff) * 1 & 0x3ffffff;
   c9 = c9 + q9 * 67108863;
   c10 = c10 + q9 * 67108863;
   c11 = c11 + q9 * 67108863;
@@ -3262,16 +3221,16 @@ fn p256_fp_mul(left: &Secret, right: &Secret) -> Secret
   let borrow9 = to9 >> 63;
   let do9 = to9 & 0x3ffffff;
   let keepo = 0 - borrow9;
-  let o0 = do0 ^ ((do0 ^ r0) & keepo);
-  let o1 = do1 ^ ((do1 ^ r1) & keepo);
-  let o2 = do2 ^ ((do2 ^ r2) & keepo);
-  let o3 = do3 ^ ((do3 ^ r3) & keepo);
-  let o4 = do4 ^ ((do4 ^ r4) & keepo);
-  let o5 = do5 ^ ((do5 ^ r5) & keepo);
-  let o6 = do6 ^ ((do6 ^ r6) & keepo);
-  let o7 = do7 ^ ((do7 ^ r7) & keepo);
-  let o8 = do8 ^ ((do8 ^ r8) & keepo);
-  let o9 = do9 ^ ((do9 ^ r9) & keepo);
+  let o0 = do0 ^ (do0 ^ r0) & keepo;
+  let o1 = do1 ^ (do1 ^ r1) & keepo;
+  let o2 = do2 ^ (do2 ^ r2) & keepo;
+  let o3 = do3 ^ (do3 ^ r3) & keepo;
+  let o4 = do4 ^ (do4 ^ r4) & keepo;
+  let o5 = do5 ^ (do5 ^ r5) & keepo;
+  let o6 = do6 ^ (do6 ^ r6) & keepo;
+  let o7 = do7 ^ (do7 ^ r7) & keepo;
+  let o8 = do8 ^ (do8 ^ r8) & keepo;
+  let o9 = do9 ^ (do9 ^ r9) & keepo;
   return p256_fe_pack(o0, o1, o2, o3, o4, o5, o6, o7, o8, o9);
 }
 
@@ -3281,7 +3240,6 @@ fn p256_fp_add(left: &Secret, right: &Secret) -> Secret
   ensures none
   effects none
 {
-
   let a0 = p256_fe_read(&left, 0);
   let b0 = p256_fe_read(&right, 0);
   let a1 = p256_fe_read(&left, 1);
@@ -3353,16 +3311,16 @@ fn p256_fp_add(left: &Secret, right: &Secret) -> Secret
   let borrow9 = to9 >> 63;
   let do9 = to9 & 0x3ffffff;
   let keepo = 0 - borrow9;
-  let o0 = do0 ^ ((do0 ^ r0) & keepo);
-  let o1 = do1 ^ ((do1 ^ r1) & keepo);
-  let o2 = do2 ^ ((do2 ^ r2) & keepo);
-  let o3 = do3 ^ ((do3 ^ r3) & keepo);
-  let o4 = do4 ^ ((do4 ^ r4) & keepo);
-  let o5 = do5 ^ ((do5 ^ r5) & keepo);
-  let o6 = do6 ^ ((do6 ^ r6) & keepo);
-  let o7 = do7 ^ ((do7 ^ r7) & keepo);
-  let o8 = do8 ^ ((do8 ^ r8) & keepo);
-  let o9 = do9 ^ ((do9 ^ r9) & keepo);
+  let o0 = do0 ^ (do0 ^ r0) & keepo;
+  let o1 = do1 ^ (do1 ^ r1) & keepo;
+  let o2 = do2 ^ (do2 ^ r2) & keepo;
+  let o3 = do3 ^ (do3 ^ r3) & keepo;
+  let o4 = do4 ^ (do4 ^ r4) & keepo;
+  let o5 = do5 ^ (do5 ^ r5) & keepo;
+  let o6 = do6 ^ (do6 ^ r6) & keepo;
+  let o7 = do7 ^ (do7 ^ r7) & keepo;
+  let o8 = do8 ^ (do8 ^ r8) & keepo;
+  let o9 = do9 ^ (do9 ^ r9) & keepo;
   return p256_fe_pack(o0, o1, o2, o3, o4, o5, o6, o7, o8, o9);
 }
 
@@ -3372,7 +3330,6 @@ fn p256_fp_sub(left: &Secret, right: &Secret) -> Secret
   ensures none
   effects none
 {
-
   let a0 = p256_fe_read(&left, 0);
   let b0 = p256_fe_read(&right, 0);
   let a1 = p256_fe_read(&left, 1);
@@ -3424,16 +3381,16 @@ fn p256_fp_sub(left: &Secret, right: &Secret) -> Secret
   let borrow9 = t9 >> 63;
   let d9 = t9 & 0x3ffffff;
   let fix = 0 - borrow9;
-  let v0 = d0 + ((67108863) & fix);
-  let v1 = d1 + ((67108863) & fix) + (v0 >> 26);
-  let v2 = d2 + ((67108863) & fix) + (v1 >> 26);
-  let v3 = d3 + ((262143) & fix) + (v2 >> 26);
-  let v4 = d4 + ((0) & fix) + (v3 >> 26);
-  let v5 = d5 + ((0) & fix) + (v4 >> 26);
-  let v6 = d6 + ((0) & fix) + (v5 >> 26);
-  let v7 = d7 + ((1024) & fix) + (v6 >> 26);
-  let v8 = d8 + ((67043328) & fix) + (v7 >> 26);
-  let v9 = d9 + ((4194303) & fix) + (v8 >> 26);
+  let v0 = d0 + (67108863 & fix);
+  let v1 = d1 + (67108863 & fix) + (v0 >> 26);
+  let v2 = d2 + (67108863 & fix) + (v1 >> 26);
+  let v3 = d3 + (262143 & fix) + (v2 >> 26);
+  let v4 = d4 + (0 & fix) + (v3 >> 26);
+  let v5 = d5 + (0 & fix) + (v4 >> 26);
+  let v6 = d6 + (0 & fix) + (v5 >> 26);
+  let v7 = d7 + (1024 & fix) + (v6 >> 26);
+  let v8 = d8 + (67043328 & fix) + (v7 >> 26);
+  let v9 = d9 + (4194303 & fix) + (v8 >> 26);
   return p256_fe_pack(v0 & 0x3ffffff, v1 & 0x3ffffff, v2 & 0x3ffffff, v3 & 0x3ffffff, v4 & 0x3ffffff, v5 & 0x3ffffff, v6 & 0x3ffffff, v7 & 0x3ffffff, v8 & 0x3ffffff, v9 & 0x3ffffff);
 }
 
@@ -3443,7 +3400,6 @@ fn p256_fn_mul(left: &Secret, right: &Secret) -> Secret
   ensures none
   effects none
 {
-
   let a0 = p256_fe_read(&left, 0);
   let b0 = p256_fe_read(&right, 0);
   let a1 = p256_fe_read(&left, 1);
@@ -3484,7 +3440,7 @@ fn p256_fn_mul(left: &Secret, right: &Secret) -> Secret
   let mut c17 = a8 * b9 + a9 * b8;
   let mut c18 = a9 * b9;
   let mut c19 = 0;
-  let q0 = ((c0 & 0x3ffffff) * 33602639) & 0x3ffffff;
+  let q0 = (c0 & 0x3ffffff) * 33602639 & 0x3ffffff;
   c0 = c0 + q0 * 6497617;
   c1 = c1 + q0 * 41070783;
   c2 = c2 + q0 * 32001851;
@@ -3496,7 +3452,7 @@ fn p256_fn_mul(left: &Secret, right: &Secret) -> Secret
   c8 = c8 + q0 * 67043328;
   c9 = c9 + q0 * 4194303;
   c1 = c1 + (c0 >> 26);
-  let q1 = ((c1 & 0x3ffffff) * 33602639) & 0x3ffffff;
+  let q1 = (c1 & 0x3ffffff) * 33602639 & 0x3ffffff;
   c1 = c1 + q1 * 6497617;
   c2 = c2 + q1 * 41070783;
   c3 = c3 + q1 * 32001851;
@@ -3508,7 +3464,7 @@ fn p256_fn_mul(left: &Secret, right: &Secret) -> Secret
   c9 = c9 + q1 * 67043328;
   c10 = c10 + q1 * 4194303;
   c2 = c2 + (c1 >> 26);
-  let q2 = ((c2 & 0x3ffffff) * 33602639) & 0x3ffffff;
+  let q2 = (c2 & 0x3ffffff) * 33602639 & 0x3ffffff;
   c2 = c2 + q2 * 6497617;
   c3 = c3 + q2 * 41070783;
   c4 = c4 + q2 * 32001851;
@@ -3520,7 +3476,7 @@ fn p256_fn_mul(left: &Secret, right: &Secret) -> Secret
   c10 = c10 + q2 * 67043328;
   c11 = c11 + q2 * 4194303;
   c3 = c3 + (c2 >> 26);
-  let q3 = ((c3 & 0x3ffffff) * 33602639) & 0x3ffffff;
+  let q3 = (c3 & 0x3ffffff) * 33602639 & 0x3ffffff;
   c3 = c3 + q3 * 6497617;
   c4 = c4 + q3 * 41070783;
   c5 = c5 + q3 * 32001851;
@@ -3532,7 +3488,7 @@ fn p256_fn_mul(left: &Secret, right: &Secret) -> Secret
   c11 = c11 + q3 * 67043328;
   c12 = c12 + q3 * 4194303;
   c4 = c4 + (c3 >> 26);
-  let q4 = ((c4 & 0x3ffffff) * 33602639) & 0x3ffffff;
+  let q4 = (c4 & 0x3ffffff) * 33602639 & 0x3ffffff;
   c4 = c4 + q4 * 6497617;
   c5 = c5 + q4 * 41070783;
   c6 = c6 + q4 * 32001851;
@@ -3544,7 +3500,7 @@ fn p256_fn_mul(left: &Secret, right: &Secret) -> Secret
   c12 = c12 + q4 * 67043328;
   c13 = c13 + q4 * 4194303;
   c5 = c5 + (c4 >> 26);
-  let q5 = ((c5 & 0x3ffffff) * 33602639) & 0x3ffffff;
+  let q5 = (c5 & 0x3ffffff) * 33602639 & 0x3ffffff;
   c5 = c5 + q5 * 6497617;
   c6 = c6 + q5 * 41070783;
   c7 = c7 + q5 * 32001851;
@@ -3556,7 +3512,7 @@ fn p256_fn_mul(left: &Secret, right: &Secret) -> Secret
   c13 = c13 + q5 * 67043328;
   c14 = c14 + q5 * 4194303;
   c6 = c6 + (c5 >> 26);
-  let q6 = ((c6 & 0x3ffffff) * 33602639) & 0x3ffffff;
+  let q6 = (c6 & 0x3ffffff) * 33602639 & 0x3ffffff;
   c6 = c6 + q6 * 6497617;
   c7 = c7 + q6 * 41070783;
   c8 = c8 + q6 * 32001851;
@@ -3568,7 +3524,7 @@ fn p256_fn_mul(left: &Secret, right: &Secret) -> Secret
   c14 = c14 + q6 * 67043328;
   c15 = c15 + q6 * 4194303;
   c7 = c7 + (c6 >> 26);
-  let q7 = ((c7 & 0x3ffffff) * 33602639) & 0x3ffffff;
+  let q7 = (c7 & 0x3ffffff) * 33602639 & 0x3ffffff;
   c7 = c7 + q7 * 6497617;
   c8 = c8 + q7 * 41070783;
   c9 = c9 + q7 * 32001851;
@@ -3580,7 +3536,7 @@ fn p256_fn_mul(left: &Secret, right: &Secret) -> Secret
   c15 = c15 + q7 * 67043328;
   c16 = c16 + q7 * 4194303;
   c8 = c8 + (c7 >> 26);
-  let q8 = ((c8 & 0x3ffffff) * 33602639) & 0x3ffffff;
+  let q8 = (c8 & 0x3ffffff) * 33602639 & 0x3ffffff;
   c8 = c8 + q8 * 6497617;
   c9 = c9 + q8 * 41070783;
   c10 = c10 + q8 * 32001851;
@@ -3592,7 +3548,7 @@ fn p256_fn_mul(left: &Secret, right: &Secret) -> Secret
   c16 = c16 + q8 * 67043328;
   c17 = c17 + q8 * 4194303;
   c9 = c9 + (c8 >> 26);
-  let q9 = ((c9 & 0x3ffffff) * 33602639) & 0x3ffffff;
+  let q9 = (c9 & 0x3ffffff) * 33602639 & 0x3ffffff;
   c9 = c9 + q9 * 6497617;
   c10 = c10 + q9 * 41070783;
   c11 = c11 + q9 * 32001851;
@@ -3655,16 +3611,16 @@ fn p256_fn_mul(left: &Secret, right: &Secret) -> Secret
   let borrow9 = to9 >> 63;
   let do9 = to9 & 0x3ffffff;
   let keepo = 0 - borrow9;
-  let o0 = do0 ^ ((do0 ^ r0) & keepo);
-  let o1 = do1 ^ ((do1 ^ r1) & keepo);
-  let o2 = do2 ^ ((do2 ^ r2) & keepo);
-  let o3 = do3 ^ ((do3 ^ r3) & keepo);
-  let o4 = do4 ^ ((do4 ^ r4) & keepo);
-  let o5 = do5 ^ ((do5 ^ r5) & keepo);
-  let o6 = do6 ^ ((do6 ^ r6) & keepo);
-  let o7 = do7 ^ ((do7 ^ r7) & keepo);
-  let o8 = do8 ^ ((do8 ^ r8) & keepo);
-  let o9 = do9 ^ ((do9 ^ r9) & keepo);
+  let o0 = do0 ^ (do0 ^ r0) & keepo;
+  let o1 = do1 ^ (do1 ^ r1) & keepo;
+  let o2 = do2 ^ (do2 ^ r2) & keepo;
+  let o3 = do3 ^ (do3 ^ r3) & keepo;
+  let o4 = do4 ^ (do4 ^ r4) & keepo;
+  let o5 = do5 ^ (do5 ^ r5) & keepo;
+  let o6 = do6 ^ (do6 ^ r6) & keepo;
+  let o7 = do7 ^ (do7 ^ r7) & keepo;
+  let o8 = do8 ^ (do8 ^ r8) & keepo;
+  let o9 = do9 ^ (do9 ^ r9) & keepo;
   return p256_fe_pack(o0, o1, o2, o3, o4, o5, o6, o7, o8, o9);
 }
 
@@ -3674,7 +3630,6 @@ fn p256_fn_add(left: &Secret, right: &Secret) -> Secret
   ensures none
   effects none
 {
-
   let a0 = p256_fe_read(&left, 0);
   let b0 = p256_fe_read(&right, 0);
   let a1 = p256_fe_read(&left, 1);
@@ -3746,16 +3701,16 @@ fn p256_fn_add(left: &Secret, right: &Secret) -> Secret
   let borrow9 = to9 >> 63;
   let do9 = to9 & 0x3ffffff;
   let keepo = 0 - borrow9;
-  let o0 = do0 ^ ((do0 ^ r0) & keepo);
-  let o1 = do1 ^ ((do1 ^ r1) & keepo);
-  let o2 = do2 ^ ((do2 ^ r2) & keepo);
-  let o3 = do3 ^ ((do3 ^ r3) & keepo);
-  let o4 = do4 ^ ((do4 ^ r4) & keepo);
-  let o5 = do5 ^ ((do5 ^ r5) & keepo);
-  let o6 = do6 ^ ((do6 ^ r6) & keepo);
-  let o7 = do7 ^ ((do7 ^ r7) & keepo);
-  let o8 = do8 ^ ((do8 ^ r8) & keepo);
-  let o9 = do9 ^ ((do9 ^ r9) & keepo);
+  let o0 = do0 ^ (do0 ^ r0) & keepo;
+  let o1 = do1 ^ (do1 ^ r1) & keepo;
+  let o2 = do2 ^ (do2 ^ r2) & keepo;
+  let o3 = do3 ^ (do3 ^ r3) & keepo;
+  let o4 = do4 ^ (do4 ^ r4) & keepo;
+  let o5 = do5 ^ (do5 ^ r5) & keepo;
+  let o6 = do6 ^ (do6 ^ r6) & keepo;
+  let o7 = do7 ^ (do7 ^ r7) & keepo;
+  let o8 = do8 ^ (do8 ^ r8) & keepo;
+  let o9 = do9 ^ (do9 ^ r9) & keepo;
   return p256_fe_pack(o0, o1, o2, o3, o4, o5, o6, o7, o8, o9);
 }
 
@@ -3765,7 +3720,6 @@ fn p256_const_one_p() -> Secret
   ensures none
   effects none
 {
-
   return p256_fe_pack(16, 0, 0, 62914560, 67108863, 67108863, 67108863, 67092479, 1048575, 0);
 }
 
@@ -3775,7 +3729,6 @@ fn p256_const_zero() -> Secret
   ensures none
   effects none
 {
-
   return p256_fe_pack(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 }
 
@@ -3785,7 +3738,6 @@ fn p256_const_b() -> Secret
   ensures none
   effects none
 {
-
   return p256_fe_pack(4972029, 58558631, 9492636, 53092620, 47120476, 8698714, 35695607, 34407784, 31279220, 3194904);
 }
 
@@ -3795,7 +3747,6 @@ fn p256_const_r2_p() -> Secret
   ensures none
   effects none
 {
-
   return p256_fe_pack(768, 0, 66060288, 67108863, 67108859, 67108799, 67108863, 66584575, 16777215, 1);
 }
 
@@ -3805,7 +3756,6 @@ fn p256_const_r2_n() -> Secret
   ensures none
   effects none
 {
-
   return p256_fe_pack(40747962, 24314746, 64528516, 6596633, 22376891, 50009688, 52662966, 8325398, 22665558, 3689317);
 }
 
@@ -3815,7 +3765,6 @@ fn p256_const_one_n() -> Secret
   ensures none
   effects none
 {
-
   return p256_fe_pack(30255856, 13956110, 24841286, 9845272, 3248213, 1, 0, 67092480, 1048575, 0);
 }
 
@@ -3825,7 +3774,6 @@ fn p256_const_raw_one() -> Secret
   ensures none
   effects none
 {
-
   return p256_fe_pack(1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 }
 
@@ -3835,7 +3783,6 @@ fn p256_const_gx() -> Secret
   ensures none
   effects none
 {
-
   return p256_fe_pack(43074497, 12800098, 33651175, 51641197, 56338783, 25728065, 57879415, 24222334, 57365365, 2244989);
 }
 
@@ -3845,7 +3792,6 @@ fn p256_const_gy() -> Secret
   ensures none
   effects none
 {
-
   return p256_fe_pack(22372520, 21847866, 6086130, 17729145, 11840398, 8899734, 8816861, 56710330, 25843845, 1427452);
 }
 
@@ -3855,7 +3801,6 @@ fn p256_const_n() -> Secret
   ensures none
   effects none
 {
-
   return p256_fe_pack(6497617, 41070783, 32001851, 45522014, 62711546, 67108863, 67108863, 1023, 67043328, 4194303);
 }
 
@@ -3865,7 +3810,6 @@ fn p256_const_p() -> Secret
   ensures none
   effects none
 {
-
   return p256_fe_pack(67108863, 67108863, 67108863, 262143, 0, 0, 0, 1024, 67043328, 4194303);
 }
 
@@ -3875,7 +3819,6 @@ fn p256_const_pm2() -> Bytes
   ensures result.byte_len() == 32
   effects none
 {
-
   let mut out = Bytes.with_capacity(32);
   out.push(255);
   out.push(255);
@@ -3918,7 +3861,6 @@ fn p256_const_nm2() -> Bytes
   ensures result.byte_len() == 32
   effects none
 {
-
   let mut out = Bytes.with_capacity(32);
   out.push(255);
   out.push(255);
@@ -3961,12 +3903,11 @@ fn p256_fp_pow(base: &Secret, e: &Bytes) -> Secret
   ensures none
   effects none
 {
-
   let mut acc = p256_const_one_p();
   let mut i = 0;
   while i < 256 {
     let byte = e.get(i >> 3).map(|b| b + 0).unwrap_or(0);
-    let bit = (byte >> (7 - (i & 7))) & 1;
+    let bit = byte >> 7 - (i & 7) & 1;
     acc = p256_fp_mul(&acc, &acc);
     let times = p256_fp_mul(&acc, &base);
     acc = p256_fe_select(&times, &acc, bit);
@@ -3981,12 +3922,11 @@ fn p256_fn_pow(base: &Secret, e: &Bytes) -> Secret
   ensures none
   effects none
 {
-
   let mut acc = p256_const_one_n();
   let mut i = 0;
   while i < 256 {
     let byte = e.get(i >> 3).map(|b| b + 0).unwrap_or(0);
-    let bit = (byte >> (7 - (i & 7))) & 1;
+    let bit = byte >> 7 - (i & 7) & 1;
     acc = p256_fn_mul(&acc, &acc);
     let times = p256_fn_mul(&acc, &base);
     acc = p256_fe_select(&times, &acc, bit);
@@ -4007,7 +3947,6 @@ fn p256_pt_add(p: &P256Point, q: &P256Point) -> P256Point
   ensures none
   effects none
 {
-
   let bm = p256_const_b();
   let mut t0 = p256_fp_mul(&p.x, &q.x);
   let mut t1 = p256_fp_mul(&p.y, &q.y);
@@ -4061,7 +4000,6 @@ fn p256_pt_dbl(p: &P256Point) -> P256Point
   ensures none
   effects none
 {
-
   let bm = p256_const_b();
   let mut t0 = p256_fp_mul(&p.x, &p.x);
   let mut t1 = p256_fp_mul(&p.y, &p.y);
@@ -4106,7 +4044,6 @@ fn p256_pt_select(left: &P256Point, right: &P256Point, bit: Int) -> P256Point
   ensures none
   effects none
 {
-
   return P256Point { x: p256_fe_select(&left.x, &right.x, bit), y: p256_fe_select(&left.y, &right.y, bit), z: p256_fe_select(&left.z, &right.z, bit) };
 }
 
@@ -4116,7 +4053,6 @@ fn p256_pt_identity() -> P256Point
   ensures none
   effects none
 {
-
   return P256Point { x: p256_const_zero(), y: p256_const_one_p(), z: p256_const_zero() };
 }
 
@@ -4126,7 +4062,6 @@ fn p256_pt_base() -> P256Point
   ensures none
   effects none
 {
-
   return P256Point { x: p256_const_gx(), y: p256_const_gy(), z: p256_const_one_p() };
 }
 
@@ -4136,12 +4071,11 @@ fn p256_scalar_mult(scalar: &Secret, base: &P256Point) -> P256Point
   ensures none
   effects none
 {
-
   let mut acc = p256_pt_identity();
   let mut i = 0;
   while i < 256 {
     let byte = scalar.data.get(i >> 3).map(|b| b + 0).unwrap_or(0);
-    let bit = (byte >> (7 - (i & 7))) & 1;
+    let bit = byte >> 7 - (i & 7) & 1;
     let doubled = p256_pt_dbl(&acc);
     let summed = p256_pt_add(&doubled, &base);
     acc = p256_pt_select(&summed, &doubled, bit);
@@ -4149,7 +4083,6 @@ fn p256_scalar_mult(scalar: &Secret, base: &P256Point) -> P256Point
   }
   return acc;
 }
-
 
 // ---------------------------------------------------------------------------
 // ECDSA P-256（ADR 0064 決定 1・決定 2）。SHA-256 とＲＦＣ 6979 の決定的な nonce。
@@ -4230,7 +4163,7 @@ fn p256_nonzero(value: &Secret) -> Int
     acc = acc | p256_fe_read(&value, i);
     i = i + 1;
   }
-  return ((0 - acc) >> 63) & 1;
+  return 0 - acc >> 63 & 1;
 }
 
 fn p256_scalar_ok(value: &Secret) -> Bool
@@ -4332,7 +4265,7 @@ fn p256_pick(pick: P256Pick, cand: &P256Candidate) -> P256Pick
   ensures none
   effects none
 {
-  let take = cand.ok & (1 - pick.taken);
+  let take = cand.ok & 1 - pick.taken;
   let r = p256_fe_select(&cand.r, &pick.r, take);
   let s = p256_fe_select(&cand.s, &pick.s, take);
   return P256Pick { r: r, s: s, taken: pick.taken | cand.ok };
@@ -4770,11 +4703,7 @@ pub fn ecdsa_p256_verify(public: &EcdsaP256PublicKey, message: &Bytes, signature
   let scalar2 = Secret.from_bytes(p256_fe_encode(&u2));
   let qx = p256_fe_decode(&p256_slice32(&public.bytes, 1));
   let qy = p256_fe_decode(&p256_slice32(&public.bytes, 33));
-  let q = P256Point {
-    x: p256_fp_mul(&qx, &r2p),
-    y: p256_fp_mul(&qy, &r2p),
-    z: p256_const_one_p(),
-  };
+  let q = P256Point { x: p256_fp_mul(&qx, &r2p), y: p256_fp_mul(&qy, &r2p), z: p256_const_one_p() };
   let base = p256_pt_base();
   let first = p256_scalar_mult(&scalar1, &base);
   let second = p256_scalar_mult(&scalar2, &q);
@@ -4876,11 +4805,7 @@ pub fn ecdh_p256_shared_secret(private: &EcdhP256PrivateKey, peer: &EcdhP256Publ
   let r2p = p256_const_r2_p();
   let qx = p256_fe_decode(&p256_slice32(&peer.bytes, 1));
   let qy = p256_fe_decode(&p256_slice32(&peer.bytes, 33));
-  let q = P256Point {
-    x: p256_fp_mul(&qx, &r2p),
-    y: p256_fp_mul(&qy, &r2p),
-    z: p256_const_one_p(),
-  };
+  let q = P256Point { x: p256_fp_mul(&qx, &r2p), y: p256_fp_mul(&qy, &r2p), z: p256_const_one_p() };
   let shared = p256_scalar_mult(&private.key, &q);
   let xa = p256_affine_x(&shared);
   return Secret.from_bytes(p256_fe_encode(&xa));

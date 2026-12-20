@@ -28,12 +28,8 @@ fn serve_container() -> Int
   let mut router = server.router();
   server.handle(&mut router, greet_endpoint(), greet);
   server.static_dir(&mut router, "/", env.get(&"STATIC_DIR").unwrap_or("static"));
-  match server.serve(router, 8080) {
-    Ok(_) => {
-      return 0;
-    }
-    Err(_) => {
-      return 7;
-    }
-  }
+  return match server.serve(router, 8080) {
+    Ok(_) => 0,
+    Err(_) => 7,
+  };
 }

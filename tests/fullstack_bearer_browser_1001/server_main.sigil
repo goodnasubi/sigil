@@ -25,14 +25,10 @@ fn serve_auth_public() -> Int
   let mut router = server.router();
   server.handle_auth(&mut router, greet_endpoint(), secret);
   server.static_dir(&mut router, "/", env.get(&"STATIC_DIR").unwrap_or("static"));
-  match server.serve(router, 0) {
-    Ok(_) => {
-      return 0;
-    }
-    Err(_) => {
-      return 7;
-    }
-  }
+  return match server.serve(router, 0) {
+    Ok(_) => 0,
+    Err(_) => 7,
+  };
 }
 
 fn serve_auth_container() -> Int
@@ -44,12 +40,8 @@ fn serve_auth_container() -> Int
   let mut router = server.router();
   server.handle_auth(&mut router, greet_endpoint(), secret);
   server.static_dir(&mut router, "/", env.get(&"STATIC_DIR").unwrap_or("static"));
-  match server.serve(router, 8080) {
-    Ok(_) => {
-      return 0;
-    }
-    Err(_) => {
-      return 7;
-    }
-  }
+  return match server.serve(router, 8080) {
+    Ok(_) => 0,
+    Err(_) => 7,
+  };
 }

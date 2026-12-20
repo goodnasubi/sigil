@@ -12,14 +12,14 @@ struct Model {
   name: String,
   age: String,
   out: String,
-  n: Int
+  n: Int,
 }
 
 enum Event {
   Name(String),
   Age(String),
   Send,
-  Done(Result<GreetResp, ClientError>)
+  Done(Result<GreetResp, ClientError>),
 }
 
 fn to_done(r: Result<GreetResp, ClientError>) -> Event
@@ -91,7 +91,7 @@ fn view(m: &Model) -> UiNode<Event>
   return ui.element(UiTag.Div, List.new(), top);
 }
 
-fn update(m: &mut Model, e: Event) -> Unit
+fn update(m: &mut Model, e: Event)
   intent "入力と通信結果を反映する"
   requires none
   ensures none
@@ -130,7 +130,7 @@ fn update(m: &mut Model, e: Event) -> Unit
   }
 }
 
-fn effect(m: &Model, e: Event) -> Unit
+fn effect(m: &Model, e: Event)
   intent "送信イベントで型付き要求を発行する"
   requires none
   ensures none

@@ -364,8 +364,7 @@ fn unit()
   requires none
   ensures none
   effects none
-{
-}
+{}
 
 fn classify_io(r: Int, p: &Path) -> IoError
   intent "負の errno（-r）を IoError（NotFound/PermissionDenied/AlreadyExists/DirectoryNotEmpty等）にする"
@@ -539,20 +538,34 @@ fn file_io(fd: Int, buf: Addr, len: Int, offset: Int, reading: Bool, positioned:
   let mut done = 0;
   while done < len {
     let mut op = 1;
-    if reading { op = 0; }
-    if positioned { op = op + 17; }
+    if reading {
+      op = 0;
+    }
+    if positioned {
+      op = op + 17;
+    }
     let mut at = 0;
-    if positioned { at = offset + done; }
+    if positioned {
+      at = offset + done;
+    }
     let r = raw.syscall(op, fd, raw.addr_to_int(raw.offset(buf, done)), len - done, at, 0, 0);
     if r != -4 {
-      if r < 0 { return r; }
-      if r > len - done { return -5; }
+      if r < 0 {
+        return r;
+      }
+      if r > len - done {
+        return -5;
+      }
       if r == 0 {
-        if complete { return -5; }
+        if complete {
+          return -5;
+        }
         return done;
       }
       done = done + r;
-      if !complete { return done; }
+      if !complete {
+        return done;
+      }
     }
   }
   return done;
@@ -573,9 +586,15 @@ impl File {
     unchecked "長さと終端を確保前に検査。stagingはlenバイトの独占領域、IO完了後に同じlenで解放。Bytesは公開get/setでコピー、部分読み込みも保持する。fdはselfの生存借用中のみ使用する"
   {
     let len = buf.byte_len();
-    if offset < 0 { return Err(IoError.InvalidInput(self.file_path.clone())); }
-    if !check_io_range(len, offset) { return Err(IoError.LimitExceeded(self.file_path.clone())); }
-    if len == 0 { return Ok(0); }
+    if offset < 0 {
+      return Err(IoError.InvalidInput(self.file_path.clone()));
+    }
+    if !check_io_range(len, offset) {
+      return Err(IoError.LimitExceeded(self.file_path.clone()));
+    }
+    if len == 0 {
+      return Ok(0);
+    }
     let staging = raw.alloc(len, 1);
     let io_status = file_io(self.fd, staging, len, offset, true, true, false);
     let mut i = 0;
@@ -584,7 +603,9 @@ impl File {
       i = i + 1;
     }
     raw.free(staging, len, 1);
-    if io_status < 0 { return Err(classify_io(io_status, &self.file_path)); }
+    if io_status < 0 {
+      return Err(classify_io(io_status, &self.file_path));
+    }
     return Ok(io_status);
   }
 
@@ -596,9 +617,15 @@ impl File {
     unchecked "長さと終端を確保前に検査。stagingはlenバイトの独占領域、IO完了後に同じlenで解放。Bytesは公開get/setでコピー、部分読み込みも保持する。fdはselfの生存借用中のみ使用する"
   {
     let len = buf.byte_len();
-    if offset < 0 { return Err(IoError.InvalidInput(self.file_path.clone())); }
-    if !check_io_range(len, offset) { return Err(IoError.LimitExceeded(self.file_path.clone())); }
-    if len == 0 { return Ok(unit()); }
+    if offset < 0 {
+      return Err(IoError.InvalidInput(self.file_path.clone()));
+    }
+    if !check_io_range(len, offset) {
+      return Err(IoError.LimitExceeded(self.file_path.clone()));
+    }
+    if len == 0 {
+      return Ok(unit());
+    }
     let staging = raw.alloc(len, 1);
     let mut done = 0;
     let mut io_status = 0;
@@ -607,7 +634,9 @@ impl File {
       let r = file_io(self.fd, staging, len - done, offset + done, true, true, false);
       if r <= 0 {
         io_status = r;
-        if r == 0 { io_status = -5; }
+        if r == 0 {
+          io_status = -5;
+        }
         running = false;
       } else {
         let mut i = 0;
@@ -620,7 +649,9 @@ impl File {
       }
     }
     raw.free(staging, len, 1);
-    if io_status < 0 { return Err(classify_io(io_status, &self.file_path)); }
+    if io_status < 0 {
+      return Err(classify_io(io_status, &self.file_path));
+    }
     return Ok(unit());
   }
 
@@ -631,11 +662,19 @@ impl File {
     effects fs
     unchecked "長さと終端を確保前に検査。stagingはlenバイトの独占領域、IO完了後に同じlenで解放。Bytesの共有借用をgetでコピーし、入力を変更・保持・解放しない。fdはselfの生存借用中のみ使用する"
   {
-    if self.append_mode { return Err(IoError.InvalidInput(self.file_path.clone())); }
+    if self.append_mode {
+      return Err(IoError.InvalidInput(self.file_path.clone()));
+    }
     let len = buf.byte_len();
-    if offset < 0 { return Err(IoError.InvalidInput(self.file_path.clone())); }
-    if !check_io_range(len, offset) { return Err(IoError.LimitExceeded(self.file_path.clone())); }
-    if len == 0 { return Ok(0); }
+    if offset < 0 {
+      return Err(IoError.InvalidInput(self.file_path.clone()));
+    }
+    if !check_io_range(len, offset) {
+      return Err(IoError.LimitExceeded(self.file_path.clone()));
+    }
+    if len == 0 {
+      return Ok(0);
+    }
     let staging = raw.alloc(len, 1);
     let mut i = 0;
     while i < len {
@@ -644,7 +683,9 @@ impl File {
     }
     let io_status = file_io(self.fd, staging, len, offset, false, true, false);
     raw.free(staging, len, 1);
-    if io_status < 0 { return Err(classify_io(io_status, &self.file_path)); }
+    if io_status < 0 {
+      return Err(classify_io(io_status, &self.file_path));
+    }
     return Ok(io_status);
   }
 
@@ -655,11 +696,19 @@ impl File {
     effects fs
     unchecked "長さと終端を確保前に検査。stagingはlenバイトの独占領域、IO完了後に同じlenで解放。Bytesの共有借用をgetでコピーし、入力を変更・保持・解放しない。fdはselfの生存借用中のみ使用する"
   {
-    if self.append_mode { return Err(IoError.InvalidInput(self.file_path.clone())); }
+    if self.append_mode {
+      return Err(IoError.InvalidInput(self.file_path.clone()));
+    }
     let len = buf.byte_len();
-    if offset < 0 { return Err(IoError.InvalidInput(self.file_path.clone())); }
-    if !check_io_range(len, offset) { return Err(IoError.LimitExceeded(self.file_path.clone())); }
-    if len == 0 { return Ok(unit()); }
+    if offset < 0 {
+      return Err(IoError.InvalidInput(self.file_path.clone()));
+    }
+    if !check_io_range(len, offset) {
+      return Err(IoError.LimitExceeded(self.file_path.clone()));
+    }
+    if len == 0 {
+      return Ok(unit());
+    }
     let staging = raw.alloc(len, 1);
     let mut i = 0;
     while i < len {
@@ -668,7 +717,9 @@ impl File {
     }
     let io_status = file_io(self.fd, staging, len, offset, false, true, true);
     raw.free(staging, len, 1);
-    if io_status < 0 { return Err(classify_io(io_status, &self.file_path)); }
+    if io_status < 0 {
+      return Err(classify_io(io_status, &self.file_path));
+    }
     return Ok(unit());
   }
 
@@ -680,8 +731,12 @@ impl File {
     unchecked "長さと終端を確保前に検査。stagingはlenバイトの独占領域、IO完了後に同じlenで解放。Bytesは公開get/setでコピー、部分読み込みも保持する。fdはselfの生存借用中のみ使用する"
   {
     let len = buf.byte_len();
-    if !check_io_range(len, 0) { return Err(IoError.LimitExceeded(self.file_path.clone())); }
-    if len == 0 { return Ok(0); }
+    if !check_io_range(len, 0) {
+      return Err(IoError.LimitExceeded(self.file_path.clone()));
+    }
+    if len == 0 {
+      return Ok(0);
+    }
     let staging = raw.alloc(len, 1);
     let io_status = file_io(self.fd, staging, len, 0, true, false, false);
     let mut i = 0;
@@ -690,7 +745,9 @@ impl File {
       i = i + 1;
     }
     raw.free(staging, len, 1);
-    if io_status < 0 { return Err(classify_io(io_status, &self.file_path)); }
+    if io_status < 0 {
+      return Err(classify_io(io_status, &self.file_path));
+    }
     return Ok(io_status);
   }
 
@@ -702,8 +759,12 @@ impl File {
     unchecked "長さと終端を確保前に検査。stagingはlenバイトの独占領域、IO完了後に同じlenで解放。Bytesの共有借用をgetでコピーし、入力を変更・保持・解放しない。fdはselfの生存借用中のみ使用する"
   {
     let len = buf.byte_len();
-    if !check_io_range(len, 0) { return Err(IoError.LimitExceeded(self.file_path.clone())); }
-    if len == 0 { return Ok(0); }
+    if !check_io_range(len, 0) {
+      return Err(IoError.LimitExceeded(self.file_path.clone()));
+    }
+    if len == 0 {
+      return Ok(0);
+    }
     let staging = raw.alloc(len, 1);
     let mut i = 0;
     while i < len {
@@ -712,7 +773,9 @@ impl File {
     }
     let io_status = file_io(self.fd, staging, len, 0, false, false, false);
     raw.free(staging, len, 1);
-    if io_status < 0 { return Err(classify_io(io_status, &self.file_path)); }
+    if io_status < 0 {
+      return Err(classify_io(io_status, &self.file_path));
+    }
     return Ok(io_status);
   }
 
@@ -724,8 +787,12 @@ impl File {
     unchecked "長さと終端を確保前に検査。stagingはlenバイトの独占領域、IO完了後に同じlenで解放。Bytesの共有借用をgetでコピーし、入力を変更・保持・解放しない。fdはselfの生存借用中のみ使用する"
   {
     let len = buf.byte_len();
-    if !check_io_range(len, 0) { return Err(IoError.LimitExceeded(self.file_path.clone())); }
-    if len == 0 { return Ok(unit()); }
+    if !check_io_range(len, 0) {
+      return Err(IoError.LimitExceeded(self.file_path.clone()));
+    }
+    if len == 0 {
+      return Ok(unit());
+    }
     let staging = raw.alloc(len, 1);
     let mut i = 0;
     while i < len {
@@ -734,10 +801,11 @@ impl File {
     }
     let io_status = file_io(self.fd, staging, len, 0, false, false, true);
     raw.free(staging, len, 1);
-    if io_status < 0 { return Err(classify_io(io_status, &self.file_path)); }
+    if io_status < 0 {
+      return Err(classify_io(io_status, &self.file_path));
+    }
     return Ok(unit());
   }
-
 
   pub fn try_lock_exclusive(self: &File) -> Result<Bool, IoError>
     intent "非ブロッキング排他ロック（LOCK_EX|LOCK_NB）を取得する。成功は Ok(true)、競合中は Ok(false)"
@@ -1036,15 +1104,7 @@ impl OpenOptions {
     ensures none
     effects none
   {
-    return OpenOptions {
-      opt_read: true,
-      opt_write: false,
-      opt_create: false,
-      opt_create_new: false,
-      opt_truncate: false,
-      opt_append: false,
-      opt_follow_symlinks: false,
-    };
+    return OpenOptions { opt_read: true, opt_write: false, opt_create: false, opt_create_new: false, opt_truncate: false, opt_append: false, opt_follow_symlinks: false };
   }
 
   pub fn read(self: OpenOptions, val: Bool) -> OpenOptions
@@ -1053,15 +1113,7 @@ impl OpenOptions {
     ensures none
     effects none
   {
-    return OpenOptions {
-      opt_read: val,
-      opt_write: self.opt_write,
-      opt_create: self.opt_create,
-      opt_create_new: self.opt_create_new,
-      opt_truncate: self.opt_truncate,
-      opt_append: self.opt_append,
-      opt_follow_symlinks: self.opt_follow_symlinks,
-    };
+    return OpenOptions { opt_read: val, opt_write: self.opt_write, opt_create: self.opt_create, opt_create_new: self.opt_create_new, opt_truncate: self.opt_truncate, opt_append: self.opt_append, opt_follow_symlinks: self.opt_follow_symlinks };
   }
 
   pub fn write(self: OpenOptions, val: Bool) -> OpenOptions
@@ -1070,15 +1122,7 @@ impl OpenOptions {
     ensures none
     effects none
   {
-    return OpenOptions {
-      opt_read: self.opt_read,
-      opt_write: val,
-      opt_create: self.opt_create,
-      opt_create_new: self.opt_create_new,
-      opt_truncate: self.opt_truncate,
-      opt_append: self.opt_append,
-      opt_follow_symlinks: self.opt_follow_symlinks,
-    };
+    return OpenOptions { opt_read: self.opt_read, opt_write: val, opt_create: self.opt_create, opt_create_new: self.opt_create_new, opt_truncate: self.opt_truncate, opt_append: self.opt_append, opt_follow_symlinks: self.opt_follow_symlinks };
   }
 
   pub fn create(self: OpenOptions, val: Bool) -> OpenOptions
@@ -1087,15 +1131,7 @@ impl OpenOptions {
     ensures none
     effects none
   {
-    return OpenOptions {
-      opt_read: self.opt_read,
-      opt_write: self.opt_write,
-      opt_create: val,
-      opt_create_new: self.opt_create_new,
-      opt_truncate: self.opt_truncate,
-      opt_append: self.opt_append,
-      opt_follow_symlinks: self.opt_follow_symlinks,
-    };
+    return OpenOptions { opt_read: self.opt_read, opt_write: self.opt_write, opt_create: val, opt_create_new: self.opt_create_new, opt_truncate: self.opt_truncate, opt_append: self.opt_append, opt_follow_symlinks: self.opt_follow_symlinks };
   }
 
   pub fn create_new(self: OpenOptions, val: Bool) -> OpenOptions
@@ -1104,15 +1140,7 @@ impl OpenOptions {
     ensures none
     effects none
   {
-    return OpenOptions {
-      opt_read: self.opt_read,
-      opt_write: self.opt_write,
-      opt_create: self.opt_create,
-      opt_create_new: val,
-      opt_truncate: self.opt_truncate,
-      opt_append: self.opt_append,
-      opt_follow_symlinks: self.opt_follow_symlinks,
-    };
+    return OpenOptions { opt_read: self.opt_read, opt_write: self.opt_write, opt_create: self.opt_create, opt_create_new: val, opt_truncate: self.opt_truncate, opt_append: self.opt_append, opt_follow_symlinks: self.opt_follow_symlinks };
   }
 
   pub fn truncate(self: OpenOptions, val: Bool) -> OpenOptions
@@ -1121,15 +1149,7 @@ impl OpenOptions {
     ensures none
     effects none
   {
-    return OpenOptions {
-      opt_read: self.opt_read,
-      opt_write: self.opt_write,
-      opt_create: self.opt_create,
-      opt_create_new: self.opt_create_new,
-      opt_truncate: val,
-      opt_append: self.opt_append,
-      opt_follow_symlinks: self.opt_follow_symlinks,
-    };
+    return OpenOptions { opt_read: self.opt_read, opt_write: self.opt_write, opt_create: self.opt_create, opt_create_new: self.opt_create_new, opt_truncate: val, opt_append: self.opt_append, opt_follow_symlinks: self.opt_follow_symlinks };
   }
 
   pub fn append(self: OpenOptions, val: Bool) -> OpenOptions
@@ -1138,15 +1158,7 @@ impl OpenOptions {
     ensures none
     effects none
   {
-    return OpenOptions {
-      opt_read: self.opt_read,
-      opt_write: self.opt_write,
-      opt_create: self.opt_create,
-      opt_create_new: self.opt_create_new,
-      opt_truncate: self.opt_truncate,
-      opt_append: val,
-      opt_follow_symlinks: self.opt_follow_symlinks,
-    };
+    return OpenOptions { opt_read: self.opt_read, opt_write: self.opt_write, opt_create: self.opt_create, opt_create_new: self.opt_create_new, opt_truncate: self.opt_truncate, opt_append: val, opt_follow_symlinks: self.opt_follow_symlinks };
   }
 
   pub fn follow_symlinks(self: OpenOptions, val: Bool) -> OpenOptions
@@ -1155,15 +1167,7 @@ impl OpenOptions {
     ensures none
     effects none
   {
-    return OpenOptions {
-      opt_read: self.opt_read,
-      opt_write: self.opt_write,
-      opt_create: self.opt_create,
-      opt_create_new: self.opt_create_new,
-      opt_truncate: self.opt_truncate,
-      opt_append: self.opt_append,
-      opt_follow_symlinks: val,
-    };
+    return OpenOptions { opt_read: self.opt_read, opt_write: self.opt_write, opt_create: self.opt_create, opt_create_new: self.opt_create_new, opt_truncate: self.opt_truncate, opt_append: self.opt_append, opt_follow_symlinks: val };
   }
 
   pub fn open(self: &OpenOptions, p: &Path) -> Result<File, IoError>
@@ -1174,7 +1178,9 @@ impl OpenOptions {
     unchecked "構成要素ごとに O_NOFOLLOW で解決し、中間 symlink を拒否してファイルを開く"
   {
     match validate_path(&p) {
-      Err(e) => { return Err(e); }
+      Err(e) => {
+        return Err(e);
+      }
       Ok(b) => {
         let flags = compute_open_flags(&self);
         if self.opt_follow_symlinks {
@@ -1385,7 +1391,9 @@ impl Dir {
     unchecked "各構成要素を O_NOFOLLOW で順次解決し、中間 symlink を拒否して Dir を開く"
   {
     match validate_path(&p) {
-      Err(e) => { return Err(e); }
+      Err(e) => {
+        return Err(e);
+      }
       Ok(b) => {
         let len = b.byte_len();
         let is_abs = b.get(0).unwrap_or(0) == 47;
@@ -1519,7 +1527,9 @@ impl Dir {
     unchecked "各ディレクトリ構成要素を O_NOFOLLOW で解決し、一時バッファおよび中間 fd を解放する"
   {
     match validate_subpath(&subpath) {
-      Err(e) => { return Err(e); }
+      Err(e) => {
+        return Err(e);
+      }
       Ok(b) => {
         let len = b.byte_len();
         let mut last_slash = -1;
@@ -1633,7 +1643,9 @@ impl Dir {
     unchecked "各ディレクトリ構成要素を O_NOFOLLOW で解決し、unlinkat(263) でファイルを削除し、中間 fd を解放する"
   {
     match validate_subpath(&subpath) {
-      Err(e) => { return Err(e); }
+      Err(e) => {
+        return Err(e);
+      }
       Ok(b) => {
         let len = b.byte_len();
         let mut last_slash = -1;
@@ -1734,7 +1746,9 @@ impl Dir {
   {
     let opts = OpenOptions.new();
     match self.open_file(&subpath, &opts) {
-      Err(e) => { return Err(e); }
+      Err(e) => {
+        return Err(e);
+      }
       Ok(file) => {
         let res = file.mode();
         let _ = file.close();
@@ -1751,7 +1765,9 @@ impl Dir {
   {
     let opts = OpenOptions.new();
     match self.open_file(&subpath, &opts) {
-      Err(e) => { return Err(e); }
+      Err(e) => {
+        return Err(e);
+      }
       Ok(file) => {
         let res = file.set_mode(mode);
         let _ = file.close();
@@ -1774,7 +1790,9 @@ impl Dir {
       return Err(IoError.LimitExceeded(subpath.clone()));
     }
     match validate_subpath(&subpath) {
-      Err(e) => { return Err(e); }
+      Err(e) => {
+        return Err(e);
+      }
       Ok(b) => {
         let len = b.byte_len();
         let mut last_slash = -1;
@@ -1940,9 +1958,9 @@ impl Dir {
             }
             Ok(name_str) => {
               if name_str != "" && name_str != "." && name_str != ".." {
-                let mut is_d = (d_type == 4);
-                let mut is_f = (d_type == 8);
-                let mut is_lnk = (d_type == 10);
+                let mut is_d = d_type == 4;
+                let mut is_f = d_type == 8;
+                let mut is_lnk = d_type == 10;
                 if d_type == 0 {
                   let stat_buf = raw.alloc(144, 8);
                   let mut st = -4;
@@ -1952,18 +1970,13 @@ impl Dir {
                   }
                   if st >= 0 {
                     let mode = raw.load_i64(raw.offset(stat_buf, 24)) & 61440;
-                    is_d = (mode == 16384);
-                    is_f = (mode == 32768);
-                    is_lnk = (mode == 40960);
+                    is_d = mode == 16384;
+                    is_f = mode == 32768;
+                    is_lnk = mode == 40960;
                   }
                   raw.free(stat_buf, 144, 8);
                 }
-                out.push(DirEntry {
-                  ent_name: name_str,
-                  ent_is_dir: is_d,
-                  ent_is_file: is_f,
-                  ent_is_symlink: is_lnk,
-                });
+                out.push(DirEntry { ent_name: name_str, ent_is_dir: is_d, ent_is_file: is_f, ent_is_symlink: is_lnk });
               }
             }
           }
@@ -2046,7 +2059,9 @@ pub fn create_dir(p: &Path) -> Result<Unit, IoError>
   unchecked "mkdirat(258) でディレクトリを作成し、一時バッファを解放する"
 {
   match validate_path(&p) {
-    Err(e) => { return Err(e); }
+    Err(e) => {
+      return Err(e);
+    }
     Ok(b) => {
       let buf = c_path_buf(&b);
       let mut r = -4;
@@ -2070,7 +2085,9 @@ pub fn create_dir_all(p: &Path) -> Result<Unit, IoError>
   unchecked "mkdirat(258) および newfstatat(262) で再帰作成し、一時バッファを解放する"
 {
   match validate_path(&p) {
-    Err(e) => { return Err(e); }
+    Err(e) => {
+      return Err(e);
+    }
     Ok(b) => {
       let len = b.byte_len();
       let stat_buf = raw.alloc(144, 8);
@@ -2158,7 +2175,9 @@ pub fn remove_dir(p: &Path) -> Result<Unit, IoError>
   unchecked "unlinkat(263) に AT_REMOVEDIR でディレクトリを削除し、一時バッファを解放する"
 {
   match validate_path(&p) {
-    Err(e) => { return Err(e); }
+    Err(e) => {
+      return Err(e);
+    }
     Ok(b) => {
       let buf = c_path_buf(&b);
       let mut r = -4;
@@ -2182,10 +2201,14 @@ pub fn rename(from: &Path, to: &Path) -> Result<Unit, IoError>
   unchecked "renameat(264) を olddirfd・newdirfd とも AT_FDCWD(-100) で発行し、NUL 終端の一時バッファ 2 つを確保して必ず解放する。EINTR は再試行する。持続性は置換先の親ディレクトリの sync が成功して初めて確定する（本関数は同期しない）"
 {
   match validate_path(&from) {
-    Err(e) => { return Err(e); }
+    Err(e) => {
+      return Err(e);
+    }
     Ok(fb) => {
       match validate_path(&to) {
-        Err(e) => { return Err(e); }
+        Err(e) => {
+          return Err(e);
+        }
         Ok(tb) => {
           let fbuf = c_path_buf(&fb);
           let tbuf = c_path_buf(&tb);
@@ -2213,7 +2236,9 @@ pub fn remove_file(p: &Path) -> Result<Unit, IoError>
   unchecked "unlinkat(263) でファイルを削除し、一時バッファを解放する"
 {
   match validate_path(&p) {
-    Err(e) => { return Err(e); }
+    Err(e) => {
+      return Err(e);
+    }
     Ok(b) => {
       let buf = c_path_buf(&b);
       let mut r = -4;

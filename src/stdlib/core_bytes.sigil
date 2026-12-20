@@ -226,7 +226,7 @@ fn push_be(b: Addr, v: Int, k: Int)
   let buf = raw.load_addr(b);
   let mut j = 0;
   while j < k {
-    raw.store_u8(raw.offset(buf, n + j), (v >> ((k - 1 - j) * 8)) & 255);
+    raw.store_u8(raw.offset(buf, n + j), v >> (k - 1 - j) * 8 & 255);
     j = j + 1;
   }
   raw.store_i64(raw.offset(b, 8), n + k);
@@ -274,7 +274,7 @@ pub fn push_u32_le(b: Addr, v: Int)
   let buf = raw.load_addr(b);
   let mut j = 0;
   while j < 4 {
-    raw.store_u8(raw.offset(buf, n + j), (v >> (j * 8)) & 255);
+    raw.store_u8(raw.offset(buf, n + j), v >> j * 8 & 255);
     j = j + 1;
   }
   raw.store_i64(raw.offset(b, 8), n + 4);
@@ -292,8 +292,8 @@ pub fn read_u32_be(b: Addr, off: Int, out: Addr) -> Int
     return 0;
   }
   let p = raw.offset(raw.load_addr(b), off);
-  let hi = (raw.load_u8(p) << 24) | (raw.load_u8(raw.offset(p, 1)) << 16);
-  let lo = (raw.load_u8(raw.offset(p, 2)) << 8) | raw.load_u8(raw.offset(p, 3));
+  let hi = raw.load_u8(p) << 24 | raw.load_u8(raw.offset(p, 1)) << 16;
+  let lo = raw.load_u8(raw.offset(p, 2)) << 8 | raw.load_u8(raw.offset(p, 3));
   raw.store_i64(out, hi | lo);
   return 1;
 }
@@ -364,7 +364,7 @@ pub fn ct_equal(a: Addr, b: Addr) -> Bool
   let mut diff = 0;
   let mut i = 0;
   while i < n {
-    diff = diff | (raw.load_u8(raw.offset(pa, i)) ^ raw.load_u8(raw.offset(pb, i)));
+    diff = diff | raw.load_u8(raw.offset(pa, i)) ^ raw.load_u8(raw.offset(pb, i));
     i = i + 1;
   }
   return diff == 0;

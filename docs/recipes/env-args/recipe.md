@@ -66,6 +66,7 @@ pub fn main() -> Int
 <!-- run:begin -->
 ```sh
 cd docs/recipes/env-args
+# main.sigil を編集したら、検査の前に sigil fmt main.sigil を実行する
 sigil check main.sigil
 # 引数 2 個・環境変数あり
 GREETING='こんにちは' sigil --allow console --allow env.args --allow env.get=GREETING --raw-argv main.sigil 'a' 'b'

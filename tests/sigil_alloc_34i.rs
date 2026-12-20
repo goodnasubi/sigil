@@ -461,7 +461,7 @@ fn mutations_of_checks_are_caught() {
     // align の範囲（2 の冪）
     mutation_is_caught(
         "  alloc(16, 24);\n  return 0;",
-        "&& (align & (align - 1)) == 0",
+        "&& (align & align - 1) == 0",
         "",
     );
     // size の上限

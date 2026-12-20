@@ -59,8 +59,7 @@ fn unit()
   requires none
   ensures none
   effects none
-{
-}
+{}
 
 fn alloc_words(n: Int) -> Addr
   intent "n 語の 0 初期化した領域を取る"
@@ -781,7 +780,7 @@ fn spawn_native(h: Int) -> Int
   if nul < 0 {
     let mut k = 0;
     while k < 6 {
-      close_fd(ld32(h + 256 + (k / 2) * 8 + (k % 2) * 4));
+      close_fd(ld32(h + 256 + k / 2 * 8 + k % 2 * 4));
       k = k + 1;
     }
     st(h + 64, 2);
@@ -792,7 +791,7 @@ fn spawn_native(h: Int) -> Int
   while m < 7 {
     let mut src = nul;
     if m < 6 {
-      src = ld32(h + 256 + (m / 2) * 8 + (m % 2) * 4);
+      src = ld32(h + 256 + m / 2 * 8 + m % 2 * 4);
     }
     let r = high(src);
     if r < 0 {
@@ -804,7 +803,7 @@ fn spawn_native(h: Int) -> Int
       let mut q = m + 1;
       while q < 7 {
         if q < 6 {
-          close_fd(ld32(h + 256 + (q / 2) * 8 + (q % 2) * 4));
+          close_fd(ld32(h + 256 + q / 2 * 8 + q % 2 * 4));
         } else {
           close_fd(nul);
         }
@@ -937,7 +936,7 @@ fn append_output(out: &mut Bytes, buffer: Addr, len: Int)
   while i + 8 <= len {
     // x86-64 では 8 バイトをリトルエンディアンの 1 語として読める。
     let value = raw.load_i64(raw.offset(buffer, i));
-    out.push_u32_le(value & 0xFFFFFFFF);
+    out.push_u32_le(value & 0xffffffff);
     out.push_u32_le(value >> 32);
     i = i + 8;
   }
@@ -1037,7 +1036,7 @@ pub fn run(program: &String, args: &List<String>, opts: &RunOptions) -> Result<P
     let mut idx = 0;
     while idx < nf && kind == 0 {
       let fd = if_fd(idx, f0, f1);
-      let rev = (ld(h + 72 + idx * 8) / 281474976710656) % 65536;
+      let rev = ld(h + 72 + idx * 8) / 281474976710656 % 65536;
       if rev != 0 {
         let n = raw.syscall(0, fd, h + 512, 4096, 0, 0, 0);
         if n > 0 {

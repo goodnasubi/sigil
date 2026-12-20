@@ -30,9 +30,38 @@ fn first_diagnostic(tag: &str, body: &str) -> (String, String) {
     (s("kind"), s("message"))
 }
 
-fn check(tag: &str, body: &str, kind: &str, needles: &[&str]) {
+// Issue #1296: 既存の api_index_1260 が鮮度を検査する生成物の名前列と照合する。
+const INDEX: &str = include_str!("../docs/api-index/std-index.md");
+
+fn indexed(index: &str, name: &str) -> bool {
+    let prefix = format!("| `{name}` |");
+    index.lines().any(|line| line.starts_with(&prefix))
+}
+
+fn check_index(message: &str, names: &[&str]) {
+    if names.is_empty() {
+        assert!(!message.contains("docs/api-index/"), "{message}");
+        return;
+    }
+    let keys = names.join("`・`");
+    let suffix = format!("API 索引: docs/api-index/std-index.md（`{keys}`）");
+    assert!(message.ends_with(&suffix), "{message}");
+    for name in names {
+        assert!(indexed(INDEX, name), "API 索引に {name} が無い");
+    }
+}
+
+#[test]
+fn renamed_index_entry_breaks_the_reference() {
+    let changed = INDEX.replace("| `List.get` |", "| `List.renamed` |");
+    assert!(indexed(INDEX, "List.get"));
+    assert!(!indexed(&changed, "List.get")); // List.get_mut には一致しない。
+}
+
+fn check(tag: &str, body: &str, kind: &str, needles: &[&str], names: &[&str]) {
     let (k, m) = first_diagnostic(tag, body);
     assert_eq!(k, kind, "{tag}: {m}");
+    check_index(&m, names);
     for n in needles {
         assert!(m.contains(n), "{tag}: 診断に `{n}` が無い: {m}");
     }
@@ -45,6 +74,7 @@ fn path_from_shows_path_new() {
         "  let a = \"a\";\n  let t = Path.from(&a);",
         "NoSuchMember",
         &["`Path` に `from` は無い", "Path.new(&s)"],
+        &["Path.new"],
     );
 }
 
@@ -55,6 +85,7 @@ fn list_first_shows_get_zero() {
         "  let mut l = List.new();\n  l.push(1);\n  let t = l.first();",
         "NoSuchMember",
         &["`List` に `first` は無い", "get(0)", "Option<&T>"],
+        &["List.get"],
     );
 }
 
@@ -66,6 +97,7 @@ fn option_unwrap_and_expect_show_match_and_unwrap_or() {
             &format!("  let o = Option.Some(1);\n  let t = o.{m};"),
             "NoSuchMember",
             &["`Option` に", "match", "unwrap_or"],
+            &["Option.unwrap_or"],
         );
     }
 }
@@ -78,6 +110,7 @@ fn result_unwrap_and_expect_show_match_and_unwrap_or() {
             &format!("  let r: Result<Int, String> = Result.Ok(1);\n  let t = r.{m};"),
             "NoSuchMember",
             &["`Result` に", "match", "unwrap_or"],
+            &["Result.unwrap_or"],
         );
     }
 }
@@ -91,6 +124,7 @@ fn missing_namespace_member_names_the_member_not_the_namespace() {
         "{m}"
     );
     assert!(m.contains("`console.read_line`"), "{m}");
+    check_index(&m, &["console.read_line"]);
     assert!(!m.contains("が見つからない"), "{m}");
 }
 
@@ -101,6 +135,7 @@ fn unknown_plain_name_is_unchanged() {
         "  let t = nosuch;",
         "UnknownName",
         &["名前 `nosuch` が見つからない"],
+        &[],
     );
 }
 
@@ -113,6 +148,7 @@ fn string_new_shows_empty_string_literal() {
         "  let s = String.new();",
         "NoSuchMember",
         &["`String` に `new` は無い", "\"\""],
+        &[],
     );
 }
 
@@ -124,6 +160,7 @@ fn namespace_member_as_value_names_the_member() {
         m.contains("名前空間 `console` に関数 `read_all` は無い"),
         "{m}"
     );
+    check_index(&m, &["console.read_line"]);
     assert!(!m.contains("が見つからない"), "{m}");
 }
 
@@ -134,6 +171,7 @@ fn local_variable_named_like_a_namespace_is_not_hijacked() {
         "shadow_ns",
         "  let console = 1;\n  let t = console.read_all();",
     );
+    check_index(&m, &[]);
     assert!(!m.contains("名前空間"), "{m}");
 }
 
@@ -141,4 +179,40 @@ fn local_variable_named_like_a_namespace_is_not_hijacked() {
 fn existing_namespace_member_as_value_is_not_reported_as_missing() {
     let (_, m) = first_diagnostic("console_log_value", "  let f = console.log;");
     assert!(!m.contains("は無い"), "{m}");
+}
+
+#[test]
+fn len_guidance_links_to_the_receivers_methods() {
+    for (tag, value, keys) in [
+        (
+            "string_len",
+            r#""a""#,
+            &["String.char_count", "String.byte_len"][..],
+        ),
+        ("bytes_len", "Bytes.new()", &["Bytes.byte_len"]),
+        (
+            "secret_len",
+            "Secret.from_bytes(Bytes.new())",
+            &["Secret.byte_len"],
+        ),
+    ] {
+        check(
+            tag,
+            &format!("  let x = {value};\n  let n = x.len();"),
+            "NoSuchMember",
+            &["byte_len"],
+            keys,
+        );
+    }
+}
+
+#[test]
+fn unmapped_namespace_member_has_no_index_reference() {
+    check(
+        "console_unknown",
+        "  let t = console.nosuch();",
+        "NoSuchMember",
+        &["名前空間 `console`"],
+        &[],
+    );
 }

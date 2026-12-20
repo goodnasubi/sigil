@@ -104,6 +104,7 @@ pub fn main() -> Int
 <!-- run:begin -->
 ```sh
 cd docs/recipes/file-trim-lines
+# main.sigil を編集したら、検査の前に sigil fmt main.sigil を実行する
 sigil check main.sigil
 # 前後の空白を除く（用意するファイル: in.txt）
 sigil --allow console --allow env.args --allow fs.read=. --allow fs.write=. --raw-argv main.sigil 'in.txt' 'out.txt'
@@ -123,6 +124,7 @@ sigil --allow console --allow env.args --allow fs.read=. --allow fs.write=. --ra
 - ファイルの名前は `String` から `Path.new(&名前)` で作る。`fs.read(&path)` は `Result<String, IoError>`、書き込みは `fs.write_bytes(&path, &bytes, 上限)`（上限はバイト数。大きすぎる書き込みは失敗する）。
 - 宣言する効果は `fs`（`fs.read` と `fs.write` は正規形では `fs` にまとまる。`sigil fmt` が直す）。実行時の許可は `--allow fs.read=ディレクトリ`・`--allow fs.write=ディレクトリ` と、範囲を絞って与える。
 - 行は `text.lines()`（`List<String>`）。`lines.get(i)` は `Option<&String>`。借用した値を取り出すときは `.clone()`。
+- 先頭行を後の文で使うときは、`let first = text.lines().get(0);` と書くと、一時的な一覧が文末で破棄されて参照が残せない。`let lines = text.lines(); let first = lines.get(0);` と先に一覧を変数に入れてから借り、`match first` で分ける。
 - 読めなかったときに出力ファイルを作らない（`Result.Err` の腕で先に返す）。
 - 危険な既定値を書かない: 許可はこのレシピの `--allow` のとおり、ディレクトリを絞る。広い許可（`fs.write=/` など）を例に使わない。
 
@@ -135,4 +137,5 @@ sigil --allow console --allow env.args --allow fs.read=. --allow fs.write=. --ra
 |---|---|---|---|---|
 | `fs.read` を呼ぶのに `effects` 節へ `fs` を書かない | `E3082` | `EffectMissing` | `effects console, env, fs`（正規形では `fs.read` と `fs.write` は `fs` にまとまる） | [mistakes/missing-fs/main.sigil](mistakes/missing-fs/main.sigil) |
 | `fs.read` に `String` をそのまま渡す（引数は `&Path`） | `E3028` | `TypeMismatch` | `Path.new(&名前)` で `Path` にし、`&` を付けて渡す | [mistakes/string-as-path/main.sigil](mistakes/string-as-path/main.sigil) |
+| `text.lines()` の一時的な一覧をそのまま借りて持つ（`let cur = text.lines().get(i);`。一覧は文の終わりで破棄される） | `E3051` | `TempBorrow` | 先に `let lines = text.lines();` と一覧を変数に入れ、`lines.get(i)` で借りる | [mistakes/temp-borrow/main.sigil](mistakes/temp-borrow/main.sigil) |
 <!-- mistakes:end -->

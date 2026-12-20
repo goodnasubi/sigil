@@ -319,7 +319,7 @@ impl Ck {
                         }
                     }
                 }
-                let (tn, _) = match &rt {
+                let (tn, targs) = match &rt {
                     _ if clone_sig.is_some() => (self.sh(&rt), vec![]),
                     Ty::Named(tn, a) => (tn.clone(), a.clone()),
                     Ty::Str => ("String".to_string(), vec![]),
@@ -361,9 +361,10 @@ impl Ck {
                                 if let Some(hint) = member_guidance(&tn, name) {
                                     return self.err(ErrorKind::NoSuchMember, hint);
                                 }
+                                let hint = self.option_member_hint(&tn, &targs, name);
                                 return self.err(
                                     ErrorKind::NoSuchMember,
-                                    format!("型 `{tn}` にメソッド `{name}` がない"),
+                                    format!("型 `{tn}` にメソッド `{name}` がない{hint}"),
                                 );
                             }
                         },
@@ -736,6 +737,13 @@ impl Ck {
     }
 }
 
+// 索引の「利用側が書く名前」で引ける部品だけを、既存の案内に添える（Issue #1296）。
+macro_rules! api_index {
+    ($first:literal $(, $other:literal)*) => {
+        concat!("。API 索引: docs/api-index/std-index.md（`", $first, "`" $(, "・`", $other, "`")*, "）")
+    };
+}
+
 impl Ck {
     /// `ns.name` の `ns` が名前空間（またはビルトインの型名）として存在するのに `name` が無いとき、
     /// 存在しないのがメンバーだと示す文面。変数・型と同名なら None（従来の解決に任せる）。
@@ -765,9 +773,74 @@ impl Ck {
             .map(|m| format!("`{ns}.{m}`"))
             .collect::<Vec<_>>()
             .join("・");
+        let index = match (ns, name) {
+            ("console", "read_all") => api_index!("console.read_line"),
+            _ => "",
+        };
         Some(format!(
-            "名前空間 `{ns}` に関数 `{name}` は無い（`{ns}` 自体はある）。ある関数: {list}"
+            "名前空間 `{ns}` に関数 `{name}` は無い（`{ns}` 自体はある）。ある関数: {list}{index}"
         ))
+    }
+}
+
+/// `Option` の中身を取り出さずに使ったときの案内の結び（U4-2、Issue #1304）。
+const OPTION_MATCH_EXAMPLE: &str = "例: docs/recipes/stdin-sum/recipe.md";
+
+impl Ck {
+    /// `Option<T>` の値に、中身 `T` のメソッドを呼んだときの案内（U4-2、Issue #1304）。
+    /// 中身の型にそのメソッド（受け手のあるもの）があるときだけ、`match` で取り出す直し方を返す（無ければ空）。文面だけで、検査は緩めない。
+    fn option_member_hint(&self, tn: &str, targs: &[Ty], name: &str) -> String {
+        let [inner] = targs else {
+            return String::new();
+        };
+        if tn != "Option" {
+            return String::new();
+        }
+        let inner = match self.zonk(inner) {
+            Ty::Ref(_, t) => *t,
+            t => t,
+        };
+        let inner_tn = match &inner {
+            Ty::Named(n, _) => n.clone(),
+            Ty::Str => "String".to_string(),
+            Ty::Int => "Int".to_string(),
+            Ty::Float => "Float".to_string(),
+            Ty::Bool => "Bool".to_string(),
+            _ => return String::new(),
+        };
+        // 受け手のない型関数（`List.new` など）は、取り出しても `x.name(...)` とは呼べないので案内しない。
+        if !self
+            .methods
+            .get(&(inner_tn, name.to_string()))
+            .is_some_and(|s| s.has_self)
+        {
+            return String::new();
+        }
+        format!(
+            "。`{name}` は中身の `{}` のメソッドなので、`match` で `Option.Some(x)` の腕から中身を取り出してから `x.{name}(...)` と呼ぶ（`Option.None` の腕も書く。{OPTION_MATCH_EXAMPLE}）",
+            show(&inner)
+        )
+    }
+
+    /// 性質 `prop` の要る所に `Option<T>` を渡し、中身 `T` はその性質を持つときの案内（U4-2、Issue #1304）。
+    /// 今は `Displayable`（`console.log` など）だけ。当たらなければ空。文面だけで、検査は緩めない。
+    pub(super) fn option_prop_hint(&self, ty: &Ty, prop: Prop) -> String {
+        if prop != Prop::Displayable {
+            return String::new();
+        }
+        let Ty::Named(n, args) = self.zonk(ty) else {
+            return String::new();
+        };
+        let [inner] = args.as_slice() else {
+            return String::new();
+        };
+        if n != "Option" || self.holds(inner, prop, 0) != Some(true) {
+            return String::new();
+        }
+        format!(
+            "。中身の `{}` を使うには、`match` で `Option.Some(x)` の腕から取り出してから渡す（`Option.None` の腕も書く。{OPTION_MATCH_EXAMPLE}）",
+            show(inner)
+        )
     }
 }
 
@@ -779,27 +852,40 @@ pub(crate) fn member_guidance(tn: &str, name: &str) -> Option<&'static str> {
         ("String", "new") => Some(
             "`String` に `new` は無い。空文字列は `\"\"`（文字列リテラル）、文字列は `\"…\"` で書く",
         ),
-        ("Path", "from") => {
-            Some("`Path` に `from` は無い。文字列から作るには `Path.new(&s)`（`s` は `String`）")
-        }
-        ("List", "first") => Some(
+        ("Path", "from") => Some(concat!(
+            "`Path` に `from` は無い。文字列から作るには `Path.new(&s)`（`s` は `String`）",
+            api_index!("Path.new")
+        )),
+        ("List", "first") => Some(concat!(
             "`List` に `first` は無い。先頭の要素は `get(0)`（`Option<&T>`。空なら `None`）",
-        ),
-        ("Option", "unwrap" | "expect") => Some(
+            api_index!("List.get")
+        )),
+        ("Option", "unwrap" | "expect") => Some(concat!(
             "`Option` に `unwrap`・`expect` は無い。値の取り出しは `match`、既定値があるなら `unwrap_or`",
-        ),
-        ("Result", "unwrap" | "expect") => Some(
+            api_index!("Option.unwrap_or")
+        )),
+        ("Result", "unwrap" | "expect") => Some(concat!(
             "`Result` に `unwrap`・`expect` は無い。値の取り出しは `match`、既定値があるなら `unwrap_or`",
-        ),
+            api_index!("Result.unwrap_or")
+        )),
         _ => None,
     }
 }
 
 fn len_guidance(tn: &str) -> Option<&'static str> {
     match tn {
-        "String" => Some("`String` に `len` は無い。文字数は `char_count`、バイト数は `byte_len`"),
-        "Bytes" => Some("`Bytes` に `len` は無い。バイト数は `byte_len`"),
-        "Secret" => Some("`Secret` に `len` は無い。バイト数は `byte_len`"),
+        "String" => Some(concat!(
+            "`String` に `len` は無い。文字数は `char_count`、バイト数は `byte_len`",
+            api_index!("String.char_count", "String.byte_len")
+        )),
+        "Bytes" => Some(concat!(
+            "`Bytes` に `len` は無い。バイト数は `byte_len`",
+            api_index!("Bytes.byte_len")
+        )),
+        "Secret" => Some(concat!(
+            "`Secret` に `len` は無い。バイト数は `byte_len`",
+            api_index!("Secret.byte_len")
+        )),
         _ => None,
     }
 }

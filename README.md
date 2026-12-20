@@ -6,6 +6,13 @@
 
 # Sigil
 
+> **English summary** — Sigil is a general-purpose programming language designed for AI to write and maintain code while humans review only the specification. Every function declares its intent, preconditions, postconditions and effects, and the compiler rejects code whose inferred effects differ from the declared ones.
+>
+> Under active development (Rust toolchain); not yet a production-ready replacement for existing languages. Build from source: `git clone https://github.com/goodnasubi/sigil && cd sigil && cargo build --release`.
+>
+> Most documents in this repository are in Japanese. AI agents: start with [llms.txt](llms.txt) for a machine-readable summary (what this is, how to try it, constraints, what to read next). The Japanese text below is authoritative.
+
+
 **人間に代わって AI がコーディングするための開発言語。**
 
 Sigil（シジル）は、Java・React・Node.js に代わる言語を目指して開発する、AI 専用の汎用プログラミング言語です。コードは AI が書き、AI が保守します。人間は **仕様だけ** をレビューします。
@@ -97,6 +104,7 @@ fn greet() -> Int
 `hello.sigil` を置いたディレクトリで実行します。モジュールを探す根（`--root`）の既定は現在のディレクトリで、根の外にあるファイルは扱えません。
 
 ```bash
+sigil fmt hello.sigil          # 正規形に整形する
 sigil check hello.sigil        # 検査する（hello.sigil: ok と表示される）
 sigil run hello.sigil greet    # 実行すると 42 が表示される
 sigil spec hello.sigil         # 人間がレビューする仕様を表示する
@@ -136,7 +144,7 @@ sigil spec hello.sigil         # 人間がレビューする仕様を表示す�
 
 置き換えの対象は、Next.js や Spring のようなフレームワーク、Python、データベース、Git、コンテナ基盤、OS、IDE、Web ブラウザです。
 
-各段階の進み具合と Sigil 一族の部品群の状態は、完了・使える状態・進行中・計画のみに分けて [ロードマップ](docs/roadmap/) にまとめています。
+各段階の進み具合と Sigil 一族の部品群の状態は、完了・使える状態・進行中・計画のみに分けて [ロードマップ](docs/roadmap/) にまとめています。一族のリポジトリの説明文・topics・ライセンス・CI の棚卸し（#1179）の残項目は [一族の棚卸しの現状表](docs/sigil-family-status-1179.md) にあります。
 
 ## 設計の柱
 
@@ -153,7 +161,7 @@ sigil spec hello.sigil         # 人間がレビューする仕様を表示す�
 
 ## 位置づけと名称の調査
 
-競合・代替との比較（差別化できる点と弱い点）と、製品名の商標・名称衝突の一次調査の要約を、Issue への導線付きで置いています: [位置づけと製品名の調査（要約）](docs/research/positioning-and-naming-1180-1181.md)。商標の部分は公開情報による一次調査で、法的助言ではありません。
+競合・代替との比較（差別化できる点と弱い点）と、製品名の商標・名称衝突の一次調査の要約を、Issue への導線付きで置いています: [位置づけと製品名の調査（要約）](docs/research/positioning-and-naming-1180-1181.md)。商標の部分は公開情報による一次調査で、法的助言ではありません。結論・差別化できる点と弱い点・リスクが高い名前と出典を Issue 本文から転記したものは [位置づけと製品名の調査（結論と出典）](docs/research/positioning-and-naming-conclusions-1180-1181.md) にあります。
 
 ## リポジトリ構成
 

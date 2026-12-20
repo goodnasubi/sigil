@@ -554,8 +554,12 @@ fn insert_key(keys: &mut List<JsonKeyNode>, key: &String) -> Result<Bool, Int>
     let b = data.get(i).unwrap_or(-1);
     let mut first = -1;
     match keys.get(node) {
-      Some(n) => { first = n.first_child; }
-      None => { return Err(400); }
+      Some(n) => {
+        first = n.first_child;
+      }
+      None => {
+        return Err(400);
+      }
     }
     let mut child = first;
     let mut found = false;
@@ -568,14 +572,20 @@ fn insert_key(keys: &mut List<JsonKeyNode>, key: &String) -> Result<Bool, Int>
             child = n.next_sibling;
           }
         }
-        None => { return Err(400); }
+        None => {
+          return Err(400);
+        }
       }
     }
     if child < 0 {
       child = keys.len();
       match keys.get_mut(node) {
-        Some(n) => { n.first_child = child; }
-        None => { return Err(400); }
+        Some(n) => {
+          n.first_child = child;
+        }
+        None => {
+          return Err(400);
+        }
       }
       keys.push(JsonKeyNode { byte_value: b, first_child: -1, next_sibling: first, terminal: false });
     }
@@ -589,7 +599,9 @@ fn insert_key(keys: &mut List<JsonKeyNode>, key: &String) -> Result<Bool, Int>
       }
       n.terminal = true;
     }
-    None => { return Err(400); }
+    None => {
+      return Err(400);
+    }
   }
   return Ok(true);
 }

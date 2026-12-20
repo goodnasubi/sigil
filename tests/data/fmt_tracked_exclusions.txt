@@ -1,0 +1,23 @@
+# 正規形の検査（tests/fmt_tracked_1312.rs）から外す、追跡する .sigil の一覧（ADR 0103 D-2、Issue #1312）。
+#
+# 書き方: 1 行 1 件、`<パス> | <種別> | <理由>`。パスはリポジトリ直下からの相対で、パスの順に並べる。
+# 種別は次のどちらか。試験は、載せた種別が今の実物と合うかも確かめる。
+#   正規形でない: 読めるが sigil::fmt::check が違いを報告する
+#   読めない:     sigil::fmt::check が構文・字句のエラーを返す
+# 整形して正規形になったファイルは、この一覧から外す（外さないと試験が落ちる。ADR 0103 D-3）。
+# 新しく足すのは、正規形でないこと自体が目的のファイル（崩した入力、別表記の案、意図的な誤りの例）だけにする。
+#
+# 最初の一覧は 2026-12-16（JST）の main（ce570a3）で実測した。追跡する .sigil 117 件のうち、
+# 正規形 68、正規形でない 39、読めない 10。
+#
+# 標準ライブラリ（src/stdlib/）は処理系と同じく予約名の検査をしない読み方（sigil::fmt::format_std）で
+# 判定する（ADR 0103 D-4、Issue #1325）。D-4 第3段で http_limits.sigil 以外の 20 件を整形して外した。
+
+docs/recipes/stdin-sum/mistakes/for-in-loop/main.sigil | 読めない | 意図的な誤りの例（`for … in` が予約語 `in` で字句エラーになること自体が目的）
+examples/01-average/a-sexpr.sigil | 読めない | 比較のために置いた別表記の案（S 式の書き方。Sigil の構文ではない）
+examples/01-average/b-indent.sigil | 読めない | 比較のために置いた別表記の案（字下げの書き方。Sigil の構文ではない）
+examples/02-read-port/a-sexpr.sigil | 読めない | 比較のために置いた別表記の案（S 式の書き方。Sigil の構文ではない）
+examples/02-read-port/b-indent.sigil | 読めない | 比較のために置いた別表記の案（字下げの書き方。Sigil の構文ではない）
+src/stdlib/http_limits.sigil | 正規形でない | 標準ライブラリ。変更には所有者承認が要る（CODEOWNERS）ため、D-4 第3段（#1325）の適用から外した。正規形での整形は所有者承認を得てから行う
+tests/data/messy.sigil | 正規形でない | 正規形でないこと自体が目的（tests/fmt.rs の整形器の試験の崩した入力）
+tests/fuzz/corpus/parse/messy.sigil | 正規形でない | 正規形でないこと自体が目的（tests/data/messy.sigil と同じ内容の、構文解析の fuzz の種）

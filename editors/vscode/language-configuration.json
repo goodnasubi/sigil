@@ -1,0 +1,64 @@
+{
+    "autoClosingPairs": [
+        {
+            "close": "}",
+            "open": "{"
+        },
+        {
+            "close": "]",
+            "open": "["
+        },
+        {
+            "close": ")",
+            "open": "("
+        },
+        {
+            "close": "\"",
+            "notIn": [
+                "string",
+                "comment"
+            ],
+            "open": "\""
+        }
+    ],
+    "brackets": [
+        [
+            "{",
+            "}"
+        ],
+        [
+            "[",
+            "]"
+        ],
+        [
+            "(",
+            ")"
+        ]
+    ],
+    "comments": {
+        "lineComment": "//"
+    },
+    "indentationRules": {
+        "decreaseIndentPattern": "^\\s*\\}",
+        "increaseIndentPattern": "^.*\\{[^}]*$"
+    },
+    "surroundingPairs": [
+        [
+            "{",
+            "}"
+        ],
+        [
+            "[",
+            "]"
+        ],
+        [
+            "(",
+            ")"
+        ],
+        [
+            "\"",
+            "\""
+        ]
+    ],
+    "wordPattern": "[A-Za-z][A-Za-z0-9_]*"
+}

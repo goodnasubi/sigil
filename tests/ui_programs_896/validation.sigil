@@ -9,13 +9,13 @@ struct Model {
   agreed: Bool,
   age: Int,
   error: String,
-  saved: Int
+  saved: Int,
 }
 
 enum Event {
   Typed(String),
   Agreed(Bool),
-  Submit
+  Submit,
 }
 
 fn on_text(s: String) -> Event
@@ -42,21 +42,13 @@ fn check_age(s: &String) -> String
   ensures none
   effects none
 {
-  match s.parse_int() {
-    Ok(n) => {
-      match Age.check(n) {
-        Some(a) => {
-          return "";
-        }
-        None => {
-          return "範囲外";
-        }
-      }
-    }
-    Err(e) => {
-      return "数値でない";
-    }
-  }
+  return match s.parse_int() {
+    Ok(n) => match Age.check(n) {
+      Some(a) => "",
+      None => "範囲外",
+    },
+    Err(e) => "数値でない",
+  };
 }
 
 fn view(m: &Model) -> UiNode<Event>
@@ -99,7 +91,7 @@ fn view(m: &Model) -> UiNode<Event>
   return ui.element(UiTag.Div, List.new(), top);
 }
 
-fn update(m: &mut Model, e: Event) -> Unit
+fn update(m: &mut Model, e: Event)
   intent "入力・同意・送信を処理し、不正入力はエラー欄に保存する"
   requires none
   ensures none

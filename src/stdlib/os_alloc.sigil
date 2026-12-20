@@ -22,14 +22,22 @@ module std.os.alloc
 //   状態のページを作る最初の呼び出しだけは排他の外で起こる。**最初の呼び出しは、最初のスレッドを作るより前に行う**（前提。5-2c の
 //   スレッドの作成が、作る前に確保器を一度呼ぶ）。`halt()`（`exit_group(70)`）はプロセス全体を終えるので、ロックを放さなくてよい。
 
-global MAGIC: Int = 0x5349474C414C0000
-global FREED: Int = 0x5349474C46520000
+global MAGIC: Int = 0x5349474c414c0000
+
+global FREED: Int = 0x5349474c46520000
+
 global CLASS_LARGE: Int = 8
+
 global CLASS_LARGE_ALIGNED: Int = 9
+
 global MAX_SIZE: Int = 0x400000000000
+
 global mut STATE: Addr = raw.addr_null()
+
 global mut LIVE: Int = 0
+
 global mut MT: Int = 0
+
 global LOCK_AT: Int = 4088
 
 pub fn enable_mt()
@@ -58,7 +66,7 @@ fn round_page(n: Int) -> Int
   ensures none
   effects none
 {
-  return (n + 4095) & -4096;
+  return n + 4095 & -4096;
 }
 
 fn class_of(size: Int) -> Int
@@ -121,10 +129,10 @@ fn bucket_home(key: Int, size: Int) -> Int
   ensures none
   effects none
 {
-  let lo = (key >> 12) & 0x3FFFFFFF;
-  let hi = (key >> 42) & 0x3FFFFF;
+  let lo = key >> 12 & 0x3fffffff;
+  let hi = key >> 42 & 0x3fffff;
   let h = (lo ^ hi) * 1140071481 + ((key & 4095) >> 4);
-  return (h ^ (h >> 16)) & (size - 1);
+  return (h ^ h >> 16) & size - 1;
 }
 
 fn index_put(idx: Addr, size: Int, key: Int, val: Int)
@@ -137,7 +145,7 @@ fn index_put(idx: Addr, size: Int, key: Int, val: Int)
   let mask = size - 1;
   let mut h = bucket_home(key, size);
   while raw.load_i64(raw.offset(idx, 8 * h)) != 0 {
-    h = (h + 1) & mask;
+    h = h + 1 & mask;
   }
   raw.store_i64(raw.offset(idx, 8 * h), val);
 }
@@ -160,7 +168,7 @@ fn index_slot(idx: Addr, size: Int, key: Int, val: Int) -> Int
     if v == 0 {
       return -1;
     }
-    h = (h + 1) & mask;
+    h = h + 1 & mask;
     probes = probes + 1;
   }
   return -1;
@@ -182,10 +190,10 @@ fn tbl_find(key: Int, large: Bool) -> Int
   let idx = raw.load_addr(raw.offset(st, 88));
   let size = raw.load_i64(raw.offset(st, 96));
   let mask = size - 1;
-  let lo = (key >> 12) & 0x3FFFFFFF;
-  let hi = (key >> 42) & 0x3FFFFF;
+  let lo = key >> 12 & 0x3fffffff;
+  let hi = key >> 42 & 0x3fffff;
   let hh = (lo ^ hi) * 1140071481 + ((key & 4095) >> 4);
-  let mut h = (hh ^ (hh >> 16)) & mask;
+  let mut h = (hh ^ hh >> 16) & mask;
   let mut probes = 0;
   while probes < size {
     let v = raw.load_i64(raw.offset(idx, 8 * h));
@@ -200,7 +208,7 @@ fn tbl_find(key: Int, large: Bool) -> Int
         return i;
       }
     }
-    h = (h + 1) & mask;
+    h = h + 1 & mask;
     probes = probes + 1;
   }
   return -1;
@@ -278,19 +286,19 @@ fn tbl_remove(i: Int)
   }
   raw.store_i64(raw.offset(idx, 8 * s), 0);
   let mut hole = s;
-  let mut j = (s + 1) & mask;
+  let mut j = s + 1 & mask;
   while raw.load_i64(raw.offset(idx, 8 * j)) != 0 {
     let vj = raw.load_i64(raw.offset(idx, 8 * j));
     let kj = raw.load_i64(raw.offset(t, 16 * (vj - 1)));
     let home = bucket_home(kj, size);
-    let dist_home = (j + size - home) & mask;
-    let dist_hole = (j + size - hole) & mask;
+    let dist_home = j + size - home & mask;
+    let dist_hole = j + size - hole & mask;
     if dist_home >= dist_hole {
       raw.store_i64(raw.offset(idx, 8 * hole), vj);
       raw.store_i64(raw.offset(idx, 8 * j), 0);
       hole = j;
     }
-    j = (j + 1) & mask;
+    j = j + 1 & mask;
   }
   // 2. 最後の項目を i 番へ移し、索引の指す先を直す。
   let last = n - 1;
@@ -320,7 +328,7 @@ fn refill(k: Int)
   let bs = (16 << k) + 16;
   let page = map(4096);
   tbl_add(page, k);
-  let cs = raw.offset(st, 128 + (((page >> 12) & 127) << 4));
+  let cs = raw.offset(st, 128 + ((page >> 12 & 127) << 4));
   raw.store_i64(cs, page);
   raw.store_i64(raw.offset(cs, 8), k);
   let slot = raw.offset(st, 8 * k);
@@ -378,7 +386,7 @@ fn large_alloc(size: Int, align: Int) -> Addr
   } else {
     let len = round_page(align + 16 + size);
     let base = map(len);
-    ret = (base + 16 + align - 1) & (0 - align);
+    ret = base + 16 + align - 1 & 0 - align;
     let m = raw.int_to_addr(ret - 32);
     raw.store_i64(m, base);
     raw.store_i64(raw.offset(m, 8), len);
@@ -454,7 +462,9 @@ fn lock_st(st: Addr)
   unchecked "st + LOCK_AT の語は 8 バイト整列で、0（空き）・1（取得済み）・2（待機者あり）が入る。取ったら必ず unlock_st(st) で放す（halt() で終える経路を除く）。同じスレッドでの再入は待ち続けて戻らない（入口は alloc・free・live_blocks だけで、内側から呼ばない）"
 {
   let l = raw.offset(st, LOCK_AT);
-  if raw.atomic_cas_i64(l, 0, 1) == 0 { return; }
+  if raw.atomic_cas_i64(l, 0, 1) == 0 {
+    return;
+  }
   while raw.atomic_swap_i64(l, 2) != 0 {
     raw.syscall(202, raw.addr_to_int(l), 128, 2, 0, 0, 0);
   }
@@ -502,7 +512,7 @@ pub fn alloc(size: Int, align: Int) -> Addr
     halt();
     return raw.addr_null();
   }
-  if !(align >= 1 && align <= 4096 && (align & (align - 1)) == 0) {
+  if !(align >= 1 && align <= 4096 && (align & align - 1) == 0) {
     halt();
     return raw.addr_null();
   }
@@ -536,22 +546,22 @@ fn small_free_k(st: Addr, a: Int, size: Int, off: Int, k: Int)
   } else if (off & 15) == 0 {
     let q = off >> 4;
     if k == 1 {
-      aligned = ((q * 21846) >> 16) * 3 == q;
+      aligned = (q * 21846 >> 16) * 3 == q;
       max_off = 4032;
     } else if k == 2 {
-      aligned = ((q * 13108) >> 16) * 5 == q;
+      aligned = (q * 13108 >> 16) * 5 == q;
       max_off = 4000;
     } else if k == 3 {
-      aligned = ((q * 7282) >> 16) * 9 == q;
+      aligned = (q * 7282 >> 16) * 9 == q;
       max_off = 3888;
     } else if k == 4 {
-      aligned = ((q * 3856) >> 16) * 17 == q;
+      aligned = (q * 3856 >> 16) * 17 == q;
       max_off = 3808;
     } else if k == 5 {
-      aligned = ((q * 1986) >> 16) * 33 == q;
+      aligned = (q * 1986 >> 16) * 33 == q;
       max_off = 3168;
     } else if k == 6 {
-      aligned = ((q * 1009) >> 16) * 65 == q;
+      aligned = (q * 1009 >> 16) * 65 == q;
       max_off = 2080;
     }
   }
@@ -596,14 +606,14 @@ pub fn free(a: Addr, size: Int, align: Int)
     halt();
     return;
   }
-  if align < 1 || align > 4096 || (align & (align - 1)) != 0 {
+  if align < 1 || align > 4096 || (align & align - 1) != 0 {
     halt();
     return;
   }
   if size <= 2048 && ai >= 16 {
-    let off = (ai - 16) & 4095;
+    let off = ai - 16 & 4095;
     let page = ai - 16 - off;
-    let cs = raw.offset(st, 128 + (((page >> 12) & 127) << 4));
+    let cs = raw.offset(st, 128 + ((page >> 12 & 127) << 4));
     let mut k = -1;
     if page != 0 && raw.load_i64(cs) == page {
       k = raw.load_i64(raw.offset(cs, 8));

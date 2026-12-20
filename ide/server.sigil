@@ -3244,8 +3244,7 @@ fn handle(r: &HttpRequest, snapshots: &List<Bytes>) -> HttpResponse
   effects clock, env, fs, process, task.spawn, task.suspend
 {
   let path = r.path();
-  if path == "/api/spec".as_bytes() || path == "/api/spec_view".as_bytes() ||
-      path == "/api/spec_diff".as_bytes() || path == "/api/verification".as_bytes() {
+  if path == "/api/spec".as_bytes() || path == "/api/spec_view".as_bytes() || path == "/api/spec_diff".as_bytes() || path == "/api/verification".as_bytes() {
     match analysis_now() {
       None => {
         return error_response(500, &"INTERNAL_ERROR");

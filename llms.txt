@@ -24,7 +24,8 @@ The long-term plan (ADR 0005) has stages P0 to P7.
 - P1 (server release in Docker containers): completion recorded on 2026-11-16 in ADR 0018.
 - P2 (web full stack and IDE): completion declared on 2026-12-11, with known limits listed in `docs/p2-completion-check.md`.
 - P3 (Python replacement and Python interop): in progress. Script execution (P3-1), the REPL (P3-2) and calling Sigil from Python (P3-3, ADR 0099, approved 2026-12-12; steps P3-3a to P3-3e done: pre-generation checks, shared library with an isolated child process, values and contracts, effects, conformance tests) are on `main`. Numerical and machine-learning libraries are deferred to a separate ADR (ADR 0095).
-- P4 (database and repository management), P5 (container management), P6 (OS) and P7 (web browser): goals, not delivered by this repository. Related components are developed in separate `goodnasubi/sigil-*` repositories; check each repository for its own status.
+- P4 (database and repository management), P5 (container management) and P6 (OS): goals, not delivered by this repository. Related components are developed in separate `goodnasubi/sigil-*` repositories; check each repository for its own status.
+- P7 (web browser): completion recorded on 2026-12-18 in `docs/p7-completion-check.md`. The browser lives in the separate repository `goodnasubi/sigil-mirror-pane` and meets stages 1 to 4 of ADR 0104 for its minimal examples only; it is not a general-purpose web browser.
 
 ## Implemented on main
 
@@ -34,7 +35,7 @@ The long-term plan (ADR 0005) has stages P0 to P7.
 - `sigil run`: executes after checking, on the SIR evaluator. Contracts are checked at run time.
 - `sigil <file> [args]` (script execution) and `sigil repl` (interactive execution). In these two forms all effects are denied at run time by default; permissions are given only with `--allow`. `sigil run` is an exception for now: it has no run-time permission check apart from process launching, and extending default denial to it is planned as separate work (ADR 0096, B3).
 - `sigil build`: native executables through Cranelift (Linux x86-64 only), JavaScript (`--emit js`) and WebAssembly (`--emit wasm`) output, and a full-stack build (`--target fullstack`).
-- `sigil build --python`: a shared library and generated Python bindings for chosen entry points (Linux x86-64, same host). Arguments are copied in. `Int`, `Bool`, `Unit`, `Float`, `String` and `Bytes` come back as copies, while lists, tuples, structs and enums come back as handles (`to_python()` copies the whole value). Contracts are checked again on the native side. Effects are denied by default and the Python caller must allow them; the first version allows only `console` (ADR 0099, decisions 3 and 5).
+- `sigil build --python`: a shared library and generated Python bindings for chosen entry points (Linux x86-64, same host). Arguments and scalar/string/bytes results cross the boundary as copies, while list, tuple, struct and enum results are returned as handles owned by the session (call `to_python()` to copy the whole value out); contracts are checked again on the native side, and effects are denied unless the Python caller allows them — in this first version only the `console` effect can be allowed, and entry points declaring other effects are rejected at generation time (ADR 0099).
 - `sigil lsp` (language server) and `sigil ide` (spec view, spec diff and verification results in the browser).
 - `sigil test --ct`: constant-time checks for configured targets.
 - A static contract prover for a limited subset of contracts (ADR 0094); outside that subset, results stay "unverified".
@@ -47,6 +48,8 @@ The long-term plan (ADR 0005) has stages P0 to P7.
 - Replacing databases, Git, container platforms, operating systems and web browsers (P4 to P7) are long-term goals, not current capabilities.
 
 ## Writing Sigil code: recipes and API index
+
+After writing or editing a Sigil file, run `sigil fmt <file>` first, then `sigil check <file>`. Use `sigil fmt --check <file>` to verify formatting without rewriting the file.
 
 Start here when writing a program. Every recipe is working code that CI checks and runs; each shows the spec output (effects), the run steps with the `--allow` permissions it needs, and common mistakes with the diagnostic code they produce.
 
@@ -66,6 +69,7 @@ Start here when writing a program. Every recipe is working code that CI checks a
 - [ADR 0094: contract prover adoption](https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0094-contract-prover-adoption.md)
 - [ADR 0095: P3 scope](https://github.com/goodnasubi/sigil/blob/main/docs/decisions/0095-p3-scope.md)
 - [P2 completion record](https://github.com/goodnasubi/sigil/blob/main/docs/p2-completion-check.md): what P2 delivers and its known limits.
+- [P7 completion record](https://github.com/goodnasubi/sigil/blob/main/docs/p7-completion-check.md): how the sigil-mirror-pane browser meets ADR 0104 stages 1 to 4, and its known limits.
 - [Examples](https://github.com/goodnasubi/sigil/tree/main/examples): sample programs (effects, ownership, concurrency, HTTP server, PostgreSQL client, browser JS and more).
 
 ## Contributing

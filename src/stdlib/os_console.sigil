@@ -78,16 +78,14 @@ fn require_stdin_read_succeeded(status: Int)
   requires status >= 0
   ensures none
   effects none
-{
-}
+{}
 
 fn require_stdin_line_within_limit(len: Int, limit: Int)
   intent "標準入力の行がバイト数の上限を超えたら異常停止する"
   requires len <= limit
   ensures none
   effects none
-{
-}
+{}
 
 fn decode_stdin_line(bytes: &Bytes) -> Result<String, String>
   intent "UTF-8 の行を文字列にし、妥当でなければ異常停止する"

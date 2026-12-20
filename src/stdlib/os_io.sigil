@@ -35,33 +35,55 @@ use std.os.clock.monotonic_nanos;
 // ヒープの要素は [期限, 連番, トークン]、登録は [記述子, トークン, 世代]、完了は [次, トークン, 種類, 値, 時刻]。
 
 global S_EP: Int = 0
+
 global S_EV: Int = 1
+
 global S_STOP: Int = 2
+
 global S_MUTEX: Int = 3
+
 global S_GEN: Int = 4
+
 global S_HEAP: Int = 5
+
 global S_HLEN: Int = 6
+
 global S_HCAP: Int = 7
+
 global S_SEQ: Int = 8
+
 global S_REGS: Int = 9
+
 global S_RLEN: Int = 10
+
 global S_RCAP: Int = 11
+
 global S_CHEAD: Int = 12
+
 global S_CTAIL: Int = 13
+
 global S_CLEN: Int = 14
+
 global S_EVBUF: Int = 15
+
 global S_GENCTR: Int = 16
+
 global S_HOOK: Int = 17
+
 global S_WORDS: Int = 18
 
 global EV_MAX: Int = 16
+
 global EV_BYTES: Int = 192
 
 global KIND_FD: Int = 1
+
 global KIND_TIMER: Int = 2
 
 global EPOLLIN: Int = 1
+
 global EPOLLOUT: Int = 4
+
 global EPOLLONESHOT: Int = 1073741824
 
 // --- 語と原始操作の薄い包み ---
@@ -260,7 +282,9 @@ fn lock(s: Int)
   unchecked "s は生きた状態の塊。語は 8 バイト整列、再入しない。futex は下位 32 ビットを使う"
 {
   let a = raw.int_to_addr(s + 8 * S_MUTEX);
-  if raw.atomic_cas_i64(a, 0, 1) == 0 { return; }
+  if raw.atomic_cas_i64(a, 0, 1) == 0 {
+    return;
+  }
   while raw.atomic_swap_i64(a, 2) != 0 {
     raw.syscall(202, raw.addr_to_int(a), 128, 2, 0, 0, 0);
   }
@@ -285,7 +309,7 @@ fn announce(s: Int)
   ensures none
   effects none
 {
-  astore(s, S_GEN, (aload(s, S_GEN) + 1) & 4294967295);
+  astore(s, S_GEN, aload(s, S_GEN) + 1 & 4294967295);
   futex_wake(s, S_GEN);
 }
 
@@ -299,7 +323,9 @@ fn h_less(h: Int, i: Int, j: Int) -> Bool
 {
   let di = ld(h, 3 * i);
   let dj = ld(h, 3 * j);
-  if di != dj { return di < dj; }
+  if di != dj {
+    return di < dj;
+  }
   return ld(h, 3 * i + 1) < ld(h, 3 * j + 1);
 }
 
@@ -349,8 +375,12 @@ fn h_down(h: Int, n: Int, start: Int)
     let l = 2 * i + 1;
     let r = l + 1;
     let mut m = i;
-    if l < n && h_less(h, l, m) { m = l; }
-    if r < n && h_less(h, r, m) { m = r; }
+    if l < n && h_less(h, l, m) {
+      m = l;
+    }
+    if r < n && h_less(h, r, m) {
+      m = r;
+    }
     if m == i {
       go = false;
     } else {
@@ -370,7 +400,9 @@ fn heap_push(s: Int, deadline: Int, token: Int) -> Int
   let cap = ld(s, S_HCAP);
   if len == cap {
     let mut ncap = 8;
-    if cap > 0 { ncap = cap * 2; }
+    if cap > 0 {
+      ncap = cap * 2;
+    }
     let nh = rec(3 * ncap);
     let prev = ld(s, S_HEAP);
     let mut i = 0;
@@ -378,7 +410,9 @@ fn heap_push(s: Int, deadline: Int, token: Int) -> Int
       st(nh, i, ld(prev, i));
       i = i + 1;
     }
-    if cap > 0 { rec_free(prev, 3 * cap); }
+    if cap > 0 {
+      rec_free(prev, 3 * cap);
+    }
     st(s, S_HEAP, nh);
     st(s, S_HCAP, ncap);
   }
@@ -425,7 +459,9 @@ fn reg_find_fd(s: Int, fd: Int) -> Int
   let n = ld(s, S_RLEN);
   let mut i = 0;
   while i < n {
-    if ld(r, 3 * i) == fd { return i; }
+    if ld(r, 3 * i) == fd {
+      return i;
+    }
     i = i + 1;
   }
   return 0 - 1;
@@ -441,7 +477,9 @@ fn reg_find_token(s: Int, token: Int) -> Int
   let n = ld(s, S_RLEN);
   let mut i = 0;
   while i < n {
-    if ld(r, 3 * i + 1) == token { return i; }
+    if ld(r, 3 * i + 1) == token {
+      return i;
+    }
     i = i + 1;
   }
   return 0 - 1;
@@ -457,7 +495,9 @@ fn reg_find_exact(s: Int, token: Int, gen: Int) -> Int
   let n = ld(s, S_RLEN);
   let mut i = 0;
   while i < n {
-    if ld(r, 3 * i + 1) == token && ld(r, 3 * i + 2) == gen { return i; }
+    if ld(r, 3 * i + 1) == token && ld(r, 3 * i + 2) == gen {
+      return i;
+    }
     i = i + 1;
   }
   return 0 - 1;
@@ -473,7 +513,9 @@ fn reg_add(s: Int, fd: Int, token: Int, gen: Int)
   let cap = ld(s, S_RCAP);
   if len == cap {
     let mut ncap = 8;
-    if cap > 0 { ncap = cap * 2; }
+    if cap > 0 {
+      ncap = cap * 2;
+    }
     let nr = rec(3 * ncap);
     let prev = ld(s, S_REGS);
     let mut i = 0;
@@ -481,7 +523,9 @@ fn reg_add(s: Int, fd: Int, token: Int, gen: Int)
       st(nr, i, ld(prev, i));
       i = i + 1;
     }
-    if cap > 0 { rec_free(prev, 3 * cap); }
+    if cap > 0 {
+      rec_free(prev, 3 * cap);
+    }
     st(s, S_REGS, nr);
     st(s, S_RCAP, ncap);
   }
@@ -538,10 +582,14 @@ fn cq_pop(s: Int, out: Int) -> Int
   effects none
 {
   let c = ld(s, S_CHEAD);
-  if c == 0 { return 0; }
+  if c == 0 {
+    return 0;
+  }
   let n = ld(c, 0);
   st(s, S_CHEAD, n);
-  if n == 0 { st(s, S_CTAIL, 0); }
+  if n == 0 {
+    st(s, S_CTAIL, 0);
+  }
   st(s, S_CLEN, ld(s, S_CLEN) - 1);
   st(out, 0, ld(c, 1));
   st(out, 1, ld(c, 2));
@@ -568,7 +616,9 @@ fn cq_purge(s: Int, token: Int) -> Int
       } else {
         st(prev, 0, n);
       }
-      if n == 0 { st(s, S_CTAIL, prev); }
+      if n == 0 {
+        st(s, S_CTAIL, prev);
+      }
       st(s, S_CLEN, ld(s, S_CLEN) - 1);
       rec_free(c, 5);
       removed = removed + 1;
@@ -590,7 +640,9 @@ pub fn io_new() -> Int
   unchecked "epoll_create1(EPOLL_CLOEXEC) と eventfd2(0, EFD_NONBLOCK|EFD_CLOEXEC) だけを発行する。失敗したら、作ったものを閉じて返す"
 {
   let ep = raw.syscall(291, 524288, 0, 0, 0, 0, 0);
-  if ep < 0 { return 0; }
+  if ep < 0 {
+    return 0;
+  }
   let ev = raw.syscall(290, 0, 526336, 0, 0, 0, 0);
   if ev < 0 {
     fd_close(ep);
@@ -627,10 +679,14 @@ pub fn io_free(s: Int)
   unchecked "s は io_new が返した状態で、I/O スレッドは io_stop の後で join 済み。他のスレッドはもう使わない。登録した記述子はこのモジュールのものではないので閉じない"
 {
   let out = rec(4);
-  while cq_pop(s, out) == 1 { }
+  while cq_pop(s, out) == 1 {}
   rec_free(out, 4);
-  if ld(s, S_HCAP) > 0 { rec_free(ld(s, S_HEAP), 3 * ld(s, S_HCAP)); }
-  if ld(s, S_RCAP) > 0 { rec_free(ld(s, S_REGS), 3 * ld(s, S_RCAP)); }
+  if ld(s, S_HCAP) > 0 {
+    rec_free(ld(s, S_HEAP), 3 * ld(s, S_HCAP));
+  }
+  if ld(s, S_RCAP) > 0 {
+    rec_free(ld(s, S_REGS), 3 * ld(s, S_RCAP));
+  }
   rec_free(ld(s, S_EVBUF), EV_BYTES / 8);
   fd_close(ld(s, S_EV));
   fd_close(ld(s, S_EP));
@@ -654,7 +710,7 @@ pub fn io_wait_fd(s: Int, fd: Int, events: Int, token: Int) -> Int
 {
   lock(s);
   let ep = ld(s, S_EP);
-  let gen = (ld(s, S_GENCTR) + 1) & 4294967295;
+  let gen = ld(s, S_GENCTR) + 1 & 4294967295;
   st(s, S_GENCTR, gen);
   let i = reg_find_fd(s, fd);
   let mut r = 0;
@@ -671,7 +727,9 @@ pub fn io_wait_fd(s: Int, fd: Int, events: Int, token: Int) -> Int
     }
   } else {
     r = ep_ctl(ep, 1, fd, events + EPOLLONESHOT, token, gen);
-    if r == 0 { reg_add(s, fd, token, gen); }
+    if r == 0 {
+      reg_add(s, fd, token, gen);
+    }
   }
   unlock(s);
   return r;
@@ -706,7 +764,9 @@ pub fn io_sleep_until(s: Int, deadline: Int, token: Int)
   let h = ld(s, S_HEAP);
   let first = ld(h, 1) == seq;
   unlock(s);
-  if first { ev_kick(ld(s, S_EV)); }
+  if first {
+    ev_kick(ld(s, S_EV));
+  }
 }
 
 pub fn io_sleep(s: Int, ms: Int, token: Int) -> Int
@@ -793,8 +853,12 @@ pub fn io_take_wait(s: Int, out: Int) -> Int
 {
   while true {
     let gen = aload(s, S_GEN);
-    if io_take(s, out) == 1 { return 1; }
-    if aload(s, S_STOP) != 0 { return 0; }
+    if io_take(s, out) == 1 {
+      return 1;
+    }
+    if aload(s, S_STOP) != 0 {
+      return 0;
+    }
     futex_wait(s, S_GEN, gen);
   }
   return 0;
@@ -808,11 +872,21 @@ pub fn io_count(s: Int, which: Int) -> Int
 {
   lock(s);
   let mut n = 0 - 1;
-  if which == 0 { n = ld(s, S_HLEN); }
-  if which == 1 { n = ld(s, S_RLEN); }
-  if which == 2 { n = ld(s, S_CLEN); }
-  if which == 3 { n = ld(s, S_EP); }
-  if which == 4 { n = ld(s, S_EV); }
+  if which == 0 {
+    n = ld(s, S_HLEN);
+  }
+  if which == 1 {
+    n = ld(s, S_RLEN);
+  }
+  if which == 2 {
+    n = ld(s, S_CLEN);
+  }
+  if which == 3 {
+    n = ld(s, S_EP);
+  }
+  if which == 4 {
+    n = ld(s, S_EV);
+  }
   unlock(s);
   return n;
 }
@@ -843,7 +917,9 @@ fn next_timeout(s: Int) -> Int
       ms = 0;
     } else {
       ms = (d - now + 999999) / 1000000;
-      if ms > 3600000 { ms = 3600000; }
+      if ms > 3600000 {
+        ms = 3600000;
+      }
     }
   }
   unlock(s);
@@ -883,7 +959,9 @@ fn dispatch(s: Int, n: Int) -> Bool
     heap_remove_at(s, 0);
     pushed = true;
   }
-  if pushed { announce(s); }
+  if pushed {
+    announce(s);
+  }
   let hook = ld(s, S_HOOK);
   unlock(s);
   if pushed && hook != 0 {
@@ -891,7 +969,9 @@ fn dispatch(s: Int, n: Int) -> Bool
     aadd(hook, 0, 1);
     futex_wake(hook, 0);
   }
-  if kicked { ev_drain(ld(s, S_EV)); }
+  if kicked {
+    ev_drain(ld(s, S_EV));
+  }
   return pushed;
 }
 
@@ -908,7 +988,9 @@ pub fn io_loop(s: Int)
     if n > 0 {
       dispatch(s, n);
     } else {
-      if n == 0 { dispatch(s, 0); }
+      if n == 0 {
+        dispatch(s, 0);
+      }
     }
   }
 }
@@ -920,6 +1002,7 @@ pub fn io_loop(s: Int)
 // 最初のワーカー生成前の主スレッドだけが 0 -> 1 を書く。以後は全スレッドで読み取り
 // だけになる（再度 workers_start しても書かない）。タスク開始後の mask 設定を拒否する。
 global mut SHUTDOWN_SEALED: Int = 0
+
 global mut SHUTDOWN_PREPARED: Int = 0
 
 pub fn shutdown_prepare() -> Int
@@ -929,9 +1012,13 @@ pub fn shutdown_prepare() -> Int
   effects none
   unchecked "ネイティブ生成コードは利用のあるプログラムでだけワーカー生成前に呼ぶ。成功の印は生成前に一度書き、以後は読むだけ。非中断の入口では constructor が直接準備する"
 {
-  if SHUTDOWN_PREPARED != 0 { return 0; }
+  if SHUTDOWN_PREPARED != 0 {
+    return 0;
+  }
   let previous = shutdown_block();
-  if previous < 0 { return previous; }
+  if previous < 0 {
+    return previous;
+  }
   SHUTDOWN_PREPARED = 1;
   return 0;
 }
@@ -943,7 +1030,9 @@ pub fn shutdown_seal()
   effects none
   unchecked "最初のスレッド生成前の主スレッドだけが 0 を 1 に書く。1 になった後は一切書かない"
 {
-  if SHUTDOWN_SEALED != 0 { return; }
+  if SHUTDOWN_SEALED != 0 {
+    return;
+  }
   SHUTDOWN_SEALED = 1;
 }
 
@@ -954,7 +1043,9 @@ pub fn shutdown_block() -> Int
   effects none
   unchecked "自分で確保した sigset 8 バイトだけをカーネルへ渡す。スレッド生成前に呼び、同じスレッドで shutdown_restore する"
 {
-  if SHUTDOWN_SEALED != 0 { return -22; }
+  if SHUTDOWN_SEALED != 0 {
+    return -22;
+  }
   let mask = rec(1);
   let prior_set = rec(1);
   st(mask, 0, 16386);
@@ -962,7 +1053,9 @@ pub fn shutdown_block() -> Int
   let previous = ld(prior_set, 0) & 16386;
   rec_free(prior_set, 1);
   rec_free(mask, 1);
-  if r < 0 { return r; }
+  if r < 0 {
+    return r;
+  }
   return previous;
 }
 
@@ -1003,11 +1096,17 @@ pub fn shutdown_read(fd: Int) -> Int
 {
   let info = rec(16);
   let mut r = raw.syscall(0, fd, info, 128, 0, 0, 0);
-  while r == -4 { r = raw.syscall(0, fd, info, 128, 0, 0, 0); }
+  while r == -4 {
+    r = raw.syscall(0, fd, info, 128, 0, 0, 0);
+  }
   let signal = u32_at(info, 0);
   rec_free(info, 16);
-  if r < 0 { return r; }
-  if r != 128 || (signal != 15 && signal != 2) { return -5; }
+  if r < 0 {
+    return r;
+  }
+  if r != 128 || (signal != 15 && signal != 2) {
+    return -5;
+  }
   return signal;
 }
 

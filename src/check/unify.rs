@@ -411,7 +411,10 @@ impl Ck {
     pub(super) fn require(&mut self, ty: &Ty, prop: Prop, kind: ErrorKind, text: String) -> R<()> {
         match self.holds(ty, prop, 0) {
             Some(true) => Ok(()),
-            Some(false) => self.err(kind, text.replace("{}", &self.sh(ty))),
+            Some(false) => {
+                let hint = self.option_prop_hint(ty, prop);
+                self.err(kind, text.replace("{}", &self.sh(ty)) + &hint)
+            }
             None => {
                 self.pending.push(Pending {
                     ty: ty.clone(),

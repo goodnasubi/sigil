@@ -5,3 +5,5 @@
 *.png binary
 *.sh text eol=lf
 
+# .sigil は GitHub Linguist 未登録のため、構文の近い Rust として表示する（正式登録までの回避策）。
+*.sigil linguist-language=Rust

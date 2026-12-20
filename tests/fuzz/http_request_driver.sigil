@@ -109,14 +109,10 @@ fn at(xs: &List<Int>, i: Int) -> Int
   ensures none
   effects none
 {
-  match xs.get(i) {
-    Some(v) => {
-      return v + 0;
-    }
-    None => {
-      return 0;
-    }
-  }
+  return match xs.get(i) {
+    Some(v) => v + 0,
+    None => 0,
+  };
 }
 
 fn limits_of(lim: &List<Int>) -> HttpLimits
@@ -411,14 +407,10 @@ fn text_of(b: &Bytes) -> String
   ensures none
   effects none
 {
-  match b.to_string_utf8() {
-    Ok(s) => {
-      return s;
-    }
-    Err(e) => {
-      return "?";
-    }
-  }
+  return match b.to_string_utf8() {
+    Ok(s) => s,
+    Err(e) => "?",
+  };
 }
 
 fn check_bytes(input: &Bytes, cuts: &List<Int>, lim: &HttpLimits) -> Bytes

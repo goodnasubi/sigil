@@ -127,7 +127,8 @@ impl Ck {
                     return Err(Error::new(
                         p.kind.clone(),
                         p.span,
-                        p.text.replace("{}", &self.sh(&p.ty)),
+                        p.text.replace("{}", &self.sh(&p.ty))
+                            + &self.option_prop_hint(&p.ty, p.prop),
                     ))
                 }
                 None => unknown = Some(p.span),

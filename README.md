@@ -129,6 +129,11 @@ sigil spec hello.sigil         # 人間がレビューする仕様を表示す�
   Windows でファイル ID まで照合するかは今後の判断です）。
 - Windows では、IDE のキャッシュは `%LOCALAPPDATA%\sigil\ide`（なければ `%APPDATA%`）に置きます。LSP はドライブ付きのパス（`file:///C:/...`）に対応し、
   UNC パス（`\\server\share`）は未対応です。
+- CI の `portability`（ubuntu・windows・macos）で、コンパイラのビルドと、代表サンプルのスモーク（`tests/portability_smoke_1353.rs`）を毎回確かめます。
+  `check`・`fmt`・`spec`・`lsp`（initialize・診断の応答・shutdown）と、純粋計算・`console.log`・`fs.read` の `run` について、終了コードと標準出力
+  （改行コードと区切り文字の差は正規化）が 3 OS で同じ期待値に一致することを確認します。`std.os.*` を使う `run` と `build`（ネイティブ）は、
+  Linux x86_64 以外で「未対応」の明示エラーで止まることも自動で確認します。全テストを 3 OS で回すものではありません（評価器の互換層は対象外）。
+  macOS の runner は Apple Silicon（arm64）で、macOS Intel は CI の対象外です（コンパイルは A0 の実測で確認済み）。
 
 ## ステータス
 

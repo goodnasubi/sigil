@@ -345,6 +345,58 @@ jobs:
           docker --version
           cargo test --test fullstack_container_947 -- --ignored --nocapture
 
+  # Mac・Windows 対応 A1 の移植性スモーク（Issue #1353 項目3）。ubuntu・windows・macos で、コンパイラをビルドし、
+  # 代表サンプルを実際に動かして、終了コードと標準出力（改行コード・区切り文字の差は正規化）が全 OS で同じ期待値に一致することを確かめる:
+  # check・fmt・spec・lsp（initialize／診断の応答／shutdown）と、純粋計算・console.log・fs.read の run。
+  # `std.os.*` を使う run と `sigil build`（ネイティブ）は、Linux x86_64 以外では「未対応」の明示エラーで止まることを自動で確かめる。
+  # 全テストを 3 OS で回すものではない（評価器の互換層の解決後）。試験は tests/portability_smoke_1353.rs。
+  portability:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    name: portability (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Windows ではファイル名 `nul`（予約名）を作れず、actions/checkout では sparse-checkout を指定しても
+      # インデックスへ載せる時点で `invalid path 'tests/fuzz/corpus/bearer_token/nul'` で失敗する。
+      # そこで git を直接使い、core.protectNTFS=false でインデックスには載せ、作業ツリーには
+      # ファジングの種の置き場（tests/fuzz/corpus/）を出さずに取得する（このジョブの試験は使わない）。3 OS で同じ取得にそろえる。
+      - name: ソースの取得（tests/fuzz/corpus/ を除く）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          git init -q .
+          git config core.protectNTFS false
+          git config core.sparseCheckout true
+          # 引数で渡すと Git for Windows の bash（MSYS）がパス変換するため、パターンはファイルへ直接書く。
+          printf '%s\n' '/*' '!/tests/fuzz/corpus/' > .git/info/sparse-checkout
+          git remote add origin "$REPO_URL"
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --oneline
+          test ! -e tests/fuzz/corpus
+
+      - name: Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: コンパイラのビルド
+        run: cargo build --locked --bins
+
+      - name: スモーク（check・fmt・spec・lsp・run、未対応の明示エラー）
+        run: cargo test --locked --test portability_smoke_1353 -- --nocapture
+
   # IDE 用 Docker イメージ（docker/ide/Dockerfile。Issue #1024、ADR 0093 決定 4）を単体でビルド・起動し、3 画面の API・クライアントの配信と、
   # コンテナ内でも安全境界が弱まらないことを確かめる。docker が要る試験は通常 #[ignore] のため、ここで明示実行する。
   # イメージのビルドは Rust 公式イメージの中で musl の sigil を作るので、ホスト側の Rust・Node.js は要らない（試験の起動に cargo を使う）。

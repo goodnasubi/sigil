@@ -153,8 +153,59 @@ fn same_file(h: &std::fs::File, path: &Path) -> bool {
     }
 }
 
-/// Unix 以外では開いたファイルと実体の同一性を確かめられない（既知の制約。ADR 0021）。
-#[cfg(not(unix))]
+/// Windows: 開いたファイルと実体を、ボリューム通し番号とファイル ID（`GetFileInformationByHandle`）で照合する。
+/// 新規依存は足さず、`ir_eval/binary_io.rs` の `CloseHandle` と同じ `extern "system"` の直接呼び出し。
+#[cfg(windows)]
+fn same_file(h: &std::fs::File, path: &Path) -> bool {
+    use std::os::windows::io::AsRawHandle;
+
+    /// `BY_HANDLE_FILE_INFORMATION`（`FILETIME` は 32 ビット 2 つ）。
+    #[repr(C)]
+    #[derive(Default)]
+    struct ByHandleFileInformation {
+        file_attributes: u32,
+        creation_time: [u32; 2],
+        last_access_time: [u32; 2],
+        last_write_time: [u32; 2],
+        volume_serial_number: u32,
+        file_size_high: u32,
+        file_size_low: u32,
+        number_of_links: u32,
+        file_index_high: u32,
+        file_index_low: u32,
+    }
+    const _: () = assert!(std::mem::size_of::<ByHandleFileInformation>() == 52);
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetFileInformationByHandle(
+            handle: *mut std::ffi::c_void,
+            info: *mut ByHandleFileInformation,
+        ) -> i32;
+    }
+
+    fn id(file: &std::fs::File) -> Option<(u32, u32, u32)> {
+        let mut info = ByHandleFileInformation::default();
+        // SAFETY: `info` は有効な出力先で、ハンドルは `file` が生きている間有効。
+        let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) };
+        (ok != 0).then_some((
+            info.volume_serial_number,
+            info.file_index_high,
+            info.file_index_low,
+        ))
+    }
+
+    let Ok(other) = std::fs::File::open(path) else {
+        return false;
+    };
+    match (id(h), id(&other)) {
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Unix・Windows 以外では開いたファイルと実体の同一性を確かめられない（既知の制約。ADR 0021）。
+#[cfg(not(any(unix, windows)))]
 fn same_file(_h: &std::fs::File, _path: &Path) -> bool {
     false
 }
@@ -394,4 +445,24 @@ fn open_error_text(e: &std::io::Error) -> String {
 /// 標準名と衝突するため、モジュール名の先頭に使えない名前か。
 pub fn is_reserved_head(s: &str) -> bool {
     crate::check::std_heads().contains(&s)
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::same_file;
+
+    #[test]
+    fn same_file_compares_volume_and_file_id() {
+        let dir = std::env::temp_dir().join(format!("sigil-same-file-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, b) = (dir.join("a.sigil"), dir.join("b.sigil"));
+        std::fs::write(&a, "x").unwrap();
+        std::fs::write(&b, "x").unwrap();
+        let handle = std::fs::File::open(&a).unwrap();
+        assert!(same_file(&handle, &a));
+        assert!(!same_file(&handle, &b));
+        assert!(!same_file(&handle, &dir.join("missing.sigil")));
+        drop(handle);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

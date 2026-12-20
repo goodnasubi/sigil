@@ -99,8 +99,12 @@ fn real_clock_ok() -> Bool
 }
 "#;
 
-fn workdir() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("sigil-portability-1353-{}", std::process::id()));
+/// 試験ごとに別の作業ディレクトリを使う（試験は並行して動くので、共有して消し合わない）。
+fn workdir(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!(
+        "sigil-portability-1353-{}-{tag}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("smoke")).unwrap();
     std::fs::write(d.join("smoke/core.sigil"), CORE).unwrap();
@@ -138,7 +142,7 @@ fn sigil(dir: &Path, args: &[&str]) -> Ran {
 
 #[test]
 fn check_fmt_spec_agree_on_every_os() {
-    let d = workdir();
+    let d = workdir("check");
     let r = sigil(&d, &["check", "smoke/core.sigil"]);
     assert_eq!(
         (r.code, r.out.as_str()),
@@ -177,7 +181,7 @@ fn check_fmt_spec_agree_on_every_os() {
 
 #[test]
 fn pure_console_and_fs_read_runs_agree_on_every_os() {
-    let d = workdir();
+    let d = workdir("run");
     // `run` は戻り値を標準出力へ書く。純粋計算は 1〜9 の二乗の和 285 を 256 で割った余り 29。
     let r = sigil(&d, &["run", "smoke/core.sigil", "answer"]);
     assert_eq!((r.code, r.out.as_str()), (0, "29\n"), "{}", r.err);
@@ -206,7 +210,7 @@ fn pure_console_and_fs_read_runs_agree_on_every_os() {
 
 #[test]
 fn std_os_run_is_explicit_on_unsupported_os() {
-    let d = workdir();
+    let d = workdir("osuse");
     let r = sigil(&d, &["run", "smoke/osuse.sigil", "real_clock_ok"]);
     if LINUX_X86_64 {
         assert_eq!((r.code, r.out.as_str()), (0, "true\n"), "{}", r.err);
@@ -226,7 +230,7 @@ fn native_build_is_explicit_on_unsupported_os() {
     if LINUX_X86_64 {
         return; // ネイティブ出力は cc が要る。Linux では別の試験（native_*）が受け持つ。
     }
-    let d = workdir();
+    let d = workdir("build");
     let out = if cfg!(windows) { "out.exe" } else { "out.bin" };
     let r = sigil(&d, &["build", "smoke/core.sigil", "answer", "-o", out]);
     assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
@@ -352,7 +356,7 @@ impl Client {
 
 #[test]
 fn lsp_initialize_diagnostics_shutdown_agree_on_every_os() {
-    let d = workdir();
+    let d = workdir("lsp");
     let mut c = Client::start();
     let caps = obj(vec![("general", obj(vec![]))]);
     c.request(

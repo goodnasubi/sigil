@@ -376,7 +376,8 @@ jobs:
           git init -q .
           git config core.protectNTFS false
           git config core.sparseCheckout true
-          git sparse-checkout set --no-cone '/*' '!/tests/fuzz/corpus/'
+          # 引数で渡すと Git for Windows の bash（MSYS）がパス変換するため、パターンはファイルへ直接書く。
+          printf '%s\n' '/*' '!/tests/fuzz/corpus/' > .git/info/sparse-checkout
           git remote add origin "$REPO_URL"
           AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
           git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch --no-tags --depth=1 origin "$GITHUB_SHA"

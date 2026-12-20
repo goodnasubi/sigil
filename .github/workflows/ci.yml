@@ -364,15 +364,25 @@ jobs:
       run:
         shell: bash
     steps:
-      # Windows ではファイル名 `nul`（予約名）を作れないため、リポジトリ全体のチェックアウトが失敗する
-      # （tests/fuzz/corpus/bearer_token/nul）。ファジングの種の置き場だけを外して取得する（このジョブの試験は使わない）。
-      # 3 OS で同じ取得にそろえる。
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          sparse-checkout: |
-            /*
-            !/tests/fuzz/corpus/
-          sparse-checkout-cone-mode: false
+      # Windows ではファイル名 `nul`（予約名）を作れず、actions/checkout では sparse-checkout を指定しても
+      # インデックスへ載せる時点で `invalid path 'tests/fuzz/corpus/bearer_token/nul'` で失敗する。
+      # そこで git を直接使い、core.protectNTFS=false でインデックスには載せ、作業ツリーには
+      # ファジングの種の置き場（tests/fuzz/corpus/）を出さずに取得する（このジョブの試験は使わない）。3 OS で同じ取得にそろえる。
+      - name: ソースの取得（tests/fuzz/corpus/ を除く）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          git init -q .
+          git config core.protectNTFS false
+          git config core.sparseCheckout true
+          git sparse-checkout set --no-cone '/*' '!/tests/fuzz/corpus/'
+          git remote add origin "$REPO_URL"
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --oneline
+          test ! -e tests/fuzz/corpus
 
       - name: Rust stable
         run: |

@@ -858,7 +858,9 @@ fn parse_allow(p: &mut sigil::exec::Permissions, spec: &str) -> Result<(), Strin
         "process.exit" => flag(&mut p.process_exit),
         "process" => {
             let v = need()?;
-            if !v.starts_with('/') {
+            // 絶対パスかは OS の規則で判定する（Windows は `C:\...`、Unix は `/...`）。
+            // 正規化はしない（許可表との照合は従来どおり文字列の完全一致）。
+            if !std::path::Path::new(v).is_absolute() {
                 return Err("process は絶対パス".into());
             }
             p.process.push(v.to_string());

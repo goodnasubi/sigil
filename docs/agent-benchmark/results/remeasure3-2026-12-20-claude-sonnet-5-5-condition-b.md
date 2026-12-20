@@ -3,6 +3,7 @@
 機械可読の記録は同名の `.json`（`validate` が集計の再計算と突き合わせる）。[2026-12-15 の再測定](remeasure-2026-12-15-claude-sonnet-5-5.md)では、`llms.txt` のリンク先（レシピ・API 索引）の実体が AI に届いていなかった。#1282 で実体を 1 ファイルにまとめた `llms-full.txt` を作ったので、それを与えた**条件 B**で、**同じ条件を 3 回**繰り返して取り直した記録（Issue #1284）。過去の記録は書き換えていない。
 
 - 測定した commit: `bd4092232d3c7273084ad6ba525a1ca27e2e0705`（`main` の #1283 マージ後に、`llms.txt` の `sigil build --python` の一文を ADR 0099 決定 3・5 に合わせた 1 commit。この commit の release の sigil で測定）
+- 与えた `llms.txt` の注記: 測定時の `sigil build --python` の一文は本ブランチの修正版。同趣旨の修正が別経路で `main` に入り、文言は異なる（意味は ADR 0099 決定 3・5 で同じ）。測定に使った版は上記 commit のもので、この一文は課題 9 件のどれにも関わらない。
 - 測定日時: 27 試行のうち 22 試行は端末の時刻で 2026-12-16 02:35〜02:36 頃、5 試行（C2 の 2・3、C3 の 1〜3）は 2026-12-20 17:46 頃（下の「やり直した試行」）。`measured_at_jst` は後者（完了時点）。端末の時計が途中で飛んでおり、日時は目安。所要は各 10〜43 秒、制限時間 1200 秒内。
 - 条件: モデル `claude-sonnet-5-5`（Claude 系統。別名 `sonnet`）／与えた文書 `README.md`・`llms.txt`・`llms-full.txt`／**1 課題 3 試行（計 27 試行）**／制限時間 1200 秒／検査の上限 25 回（AI に伝えた）／ターン数の上限 60／実行は `claude -p`（`WITH_LLMS_FULL=1 scripts/agent-benchmark-claude.sh`、道具は Read・Write・Edit・Glob・Grep と `./bin/sigil` などの限定）。試行 5 並列。課題集の版 `public-v1` は変えていない。
 

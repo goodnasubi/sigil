@@ -364,7 +364,15 @@ jobs:
       run:
         shell: bash
     steps:
+      # Windows ではファイル名 `nul`（予約名）を作れないため、リポジトリ全体のチェックアウトが失敗する
+      # （tests/fuzz/corpus/bearer_token/nul）。ファジングの種の置き場だけを外して取得する（このジョブの試験は使わない）。
+      # 3 OS で同じ取得にそろえる。
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: |
+            /*
+            !/tests/fuzz/corpus/
+          sparse-checkout-cone-mode: false
 
       - name: Rust stable
         run: |

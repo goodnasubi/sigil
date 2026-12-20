@@ -56,3 +56,33 @@ fn unsupported_messages_are_os_specific_and_honest() {
     let linux_arm = sigil::native::native_unsupported_message("linux", "aarch64");
     assert!(linux_arm.contains("aarch64"), "{linux_arm}");
 }
+
+/// 取り残し・誤分類の回帰: 未対応の OS の停止は停止自身の印で `Unsupported` になり、別の停止は `Stop` のまま。
+#[test]
+fn only_unsupported_origin_stops_become_unsupported() {
+    // 同じスレッドで未対応の停止（非 Linux の場合）→ 通常の停止の順に動かしても、後の停止が化けない。
+    let _ = sigil::ir_eval::run_with(CLOCK_PROGRAM, "real_clock_ok", &[], &Options::captured());
+    let src = r#"
+module test.plain_stop
+  targets server
+  trust none
+
+fn boom() -> Int
+  intent "0 除算で異常停止する"
+  requires none
+  ensures none
+  effects none
+{
+  let d = 0;
+  return 10 / d;
+}
+"#;
+    match sigil::ir_eval::run_with(src, "boom", &[], &Options::captured()) {
+        Err(failure) => assert!(
+            matches!(failure.error, RunError::Stop(_)),
+            "通常の停止が別物に化けた: {:?}",
+            failure.error
+        ),
+        Ok(o) => panic!("停止しなかった: {}", o.value),
+    }
+}

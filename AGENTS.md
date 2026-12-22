@@ -119,8 +119,10 @@ cargo test --test <変更範囲のテスト>
 | `exec`, `repl`, `report`, `fullstack`, `ide`, `ui_check` | D1 |
 | `shared/**` | 共有。各レーンが使う共通部で、追加のみ・小さい PR（`lib.rs` と同じ扱い） |
 | リポジトリ直下の `ide/`（Sigil 製の IDE のソース）、`docker/`、`tools/` | D1 |
+| `editors/**`（エディタ拡張。TextMate 文法・VS Code 拡張） | D1 |
 | `scripts/**` | E（運用スクリプト）。`scripts/trust-base-diff.sh` は CODEOWNERS 対象で、下の CODEOWNERS 対象全般の注記に従う |
-| `assets/**`、ルート直下の文書（`README.md` 等） | E |
+| `assets/**`、ルート直下の文書（`README.md` 等）、サイト本体（`index.html`、`llms.txt`、`llms-full.txt`） | E |
+| `.config/`、`.devcontainer/`、`.github/PULL_REQUEST_TEMPLATE.md`（開発環境・CI 設定） | E |
 | `trust-base.list` | 下の CODEOWNERS 対象全般の注記に従う（CODEOWNERS 対象。人間の承認が要る） |
 
 どれにも当てはまらない新しいファイルは、機能が近いレーンへ置き、迷ったら Issue にコメントして確認する。

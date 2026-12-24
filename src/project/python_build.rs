@@ -43,9 +43,9 @@ pub fn plan(file: &File, entries: &[Entry]) -> Result<Plan, String> {
         let params = e
             .params
             .iter()
-            .map(|(_, t)| types.resolve(file, t, &none).map_err(&wrap))
+            .map(|(_, t)| types.resolve(file, t, &none).map_err(wrap))
             .collect::<Result<Vec<_>, _>>()?;
-        let ret = types.resolve(file, &e.ret, &none).map_err(&wrap)?;
+        let ret = types.resolve(file, &e.ret, &none).map_err(wrap)?;
         let info = &types.items[ret];
         let pair = if info.decl == "Result" && matches!(info.kind, Kind::Enum { .. }) {
             (info.generic_args[0], Some(info.generic_args[1]))

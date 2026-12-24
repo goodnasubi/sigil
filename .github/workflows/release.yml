@@ -1,0 +1,179 @@
+# Sigil プレビュー Release workflow
+#
+# - タグ v* の push でだけ動く。Release は draft かつ prerelease で作り、
+#   公開は人間が GitHub 上で確認してから行う（自動公開しない）。
+# - 4種を各 OS ランナーでビルドする:
+#   Linux x86_64 (musl 静的) / macOS Intel (クロス) / macOS Apple Silicon / Windows x86_64 (msvc)
+# - 各アーカイブに来歴証明（artifact attestation）を付け、全体の SHA-256 を checksums.txt にまとめる。
+# - アーカイブの中身は sigil バイナリ + LICENSE + README.md。
+#   名前は sigil-<target>.tar.gz（Windows は sigil-<target>.zip）。
+# - 版は Cargo.toml の version をタグと照合する。
+# - 署名・公証は含めない（未署名）。macOS Intel は Apple Silicon ランナーからのクロスビルドで、
+#   実行の確認は実機で行う（ここではスモークしない）。
+
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.target }})
+    permissions:
+      contents: read
+      id-token: write       # attestation 用
+      attestations: write   # attestation 用
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            archive: tar.gz
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            archive: tar.gz
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Windows ではファイル名 `nul`（予約名）を作れず、actions/checkout では
+      # `invalid path 'tests/fuzz/corpus/bearer_token/nul'` で失敗する（ci.yml の同名の手順と同じ回避）。
+      # git を直接使い、core.protectNTFS=false でインデックスには載せ、作業ツリーにはファジングの種の置き場
+      # （tests/fuzz/corpus/）を出さずに取得する。ビルドと梱包（LICENSE・README.md）には使わない。4 種で同じ取得にそろえる。
+      - name: ソースの取得（tests/fuzz/corpus/ を除く）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          git init -q .
+          git config core.protectNTFS false
+          git config core.sparseCheckout true
+          # 引数で渡すと Git for Windows の bash（MSYS）がパス変換するため、パターンはファイルへ直接書く。
+          printf '%s\n' '/*' '!/tests/fuzz/corpus/' > .git/info/sparse-checkout
+          git remote add origin "$REPO_URL"
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --oneline
+          test ! -e tests/fuzz/corpus
+
+      - name: 版の照合（タグと Cargo.toml）
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')"
+          echo "tag=$tag cargo=$version"
+          test "$tag" = "$version"
+
+      - name: Rust stable と対象ターゲット
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+          rustc --version
+
+      - name: musl ツール（Linux）
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: ビルド
+        run: cargo build --release --locked --bin sigil --target ${{ matrix.target }}
+
+      - name: スモーク（自 OS で動くものだけ）
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: |
+          bin="target/${{ matrix.target }}/release/sigil"
+          [ "${{ matrix.archive }}" = "zip" ] && bin="$bin.exe"
+          out="$("$bin" --version)"
+          echo "$out"
+          test "$out" = "sigil ${GITHUB_REF_NAME#v}"
+
+      - name: アーカイブ作成
+        run: |
+          mkdir -p dist staging
+          bin="target/${{ matrix.target }}/release/sigil"
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            cp "$bin.exe" staging/sigil.exe
+            cp LICENSE README.md staging/
+            (cd staging && 7z a "../dist/sigil-${{ matrix.target }}.zip" sigil.exe LICENSE README.md)
+          else
+            cp "$bin" staging/sigil
+            cp LICENSE README.md staging/
+            tar -czf "dist/sigil-${{ matrix.target }}.tar.gz" -C staging sigil LICENSE README.md
+          fi
+          ls -lh dist
+
+      - name: 来歴証明（attestation）
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+
+      - name: 添付物の受け渡し
+        uses: actions/upload-artifact@v4
+        with:
+          name: sigil-${{ matrix.target }}
+          path: dist/*
+
+  release:
+    name: draft release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write       # draft Release の作成
+    steps:
+      - name: 添付物の回収
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: チェックサム生成
+        run: |
+          cd dist
+          sha256sum sigil-* > checksums.txt
+          cat checksums.txt
+
+      - name: Release ノート
+        run: |
+          cat > notes.md <<'NOTES'
+          Sigil のプレビュー版です。開発中で、仕様や挙動は予告なく変わることがあります。
+
+          ## 限界
+          - 実行ファイルは未署名です（コード署名・公証なし）。macOS と Windows では、初回起動時に OS の警告が出ることがあります。
+          - 対応は Linux x86_64、macOS（Intel / Apple Silicon）、Windows x86_64 です。これ以外の環境は対象外です。
+          - 動作確認は環境ごとに行われており、すべての環境での動作は保証しません。
+
+          ## 取得物の確認
+          添付の `checksums.txt` に各アーカイブの SHA-256 があります。取得したアーカイブの値と照合してください。
+          来歴証明（artifact attestation）は GitHub CLI で確認できます。
+
+              sha256sum -c checksums.txt --ignore-missing
+              gh attestation verify <アーカイブ> --repo goodnasubi/sigil
+
+          これらは、取得物が、このリポジトリの workflow が作ったものと一致するかを確かめる手段です。内容の安全性そのものを保証するものではありません。
+          NOTES
+
+      - name: draft Release の作成（公開は人間が確認してから）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --prerelease \
+            --title "Sigil $GITHUB_REF_NAME (preview)" \
+            --notes-file notes.md \
+            dist/*

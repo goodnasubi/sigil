@@ -194,19 +194,6 @@ fn is_allocator_func(name: &str) -> bool {
     name.starts_with("std.alloc.") || name.starts_with("std.os.alloc.")
 }
 
-#[cfg(test)]
-mod alloc_tests {
-    use super::is_allocator_func;
-
-    #[test]
-    fn allocator_functions_are_recognised_by_module() {
-        assert!(is_allocator_func("std.alloc.grab"));
-        assert!(is_allocator_func("std.os.alloc.map"));
-        assert!(!is_allocator_func("lib.util.grab"));
-        assert!(!is_allocator_func("app.std.alloc.grab"));
-    }
-}
-
 /// `Val` の内容の指紋を `h` に足す。内容を完全には辿れない値（`LockGuard` など）、深すぎる値、
 /// 辿るノード数が予算 `n` を超える値では `false`（局所が大きいタスクの `yield` を遅くしないため）。
 ///
@@ -2237,5 +2224,18 @@ pub(super) fn shared_cell(v: &Val) -> Option<&Rc<RefCell<Val>>> {
         },
         Val::Cell(c) => Some(c),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod alloc_tests {
+    use super::is_allocator_func;
+
+    #[test]
+    fn allocator_functions_are_recognised_by_module() {
+        assert!(is_allocator_func("std.alloc.grab"));
+        assert!(is_allocator_func("std.os.alloc.map"));
+        assert!(!is_allocator_func("lib.util.grab"));
+        assert!(!is_allocator_func("app.std.alloc.grab"));
     }
 }

@@ -123,6 +123,7 @@ cargo test --test <変更範囲のテスト>
 | `scripts/**` | E（運用スクリプト）。`scripts/trust-base-diff.sh` は CODEOWNERS 対象で、下の CODEOWNERS 対象全般の注記に従う |
 | `assets/**`、ルート直下の文書（`README.md` 等）、サイト本体（`index.html`、`llms.txt`、`llms-full.txt`） | E |
 | `.config/`、`.devcontainer/`、`.github/PULL_REQUEST_TEMPLATE.md`（開発環境・CI 設定） | E |
+| `templates/**`、`.github/ISSUE_TEMPLATE/**`、直下の `install.sh`／`install.ps1`（プレビュー配布まわり） | E |
 | `.github/workflows/**`、直下の設定ファイル（`.gitignore`・`.gitattributes`・`.dockerignore`）、ロゴ画像（`sigil-logo-mint.jpg`・`sigil-logo-orange.jpg`） | E |
 | `src/lib.rs`、`src/error.rs` | 共有（追加のみ・小さい PR、どのレーンも触れる） |
 | `trust-base.list` | 下の CODEOWNERS 対象全般の注記に従う（CODEOWNERS 対象。人間の承認が要る） |
@@ -140,7 +141,7 @@ cargo test --test <変更範囲のテスト>
 | `Cargo.toml`, `Cargo.lock` | 依存の追加は ADR が必要。単独の PR にする |
 | `src/lib.rs`, `src/error.rs` | 追加のみ。1 エントリ 1 行、アルファベット順、他の変更を混ぜない |
 
-- CODEOWNERS 対象（`.github/CODEOWNERS` に載る全パス）は「所有者承認必須」であり、一律に「人間のみ変更」ではない。エージェントは PR を作成できるが、マージには所有者承認の記録（下の「レビューとマージ」）が要る。例外は `.github/CODEOWNERS` 自体で、上の表のとおり原則として人間のみ変更し、所有者が個別に委任した場合に限りエージェントが変更できる（Issue #1142 B5）。
+- CODEOWNERS 対象（`.github/CODEOWNERS` に載る全パス）は「所有者承認必須」であり、一律に「人間のみ変更」ではない。エージェントは PR を作成できるが、マージには所有者承認の記録（下の「レビューとマージ」）が要る。例外は `.github/CODEOWNERS` 自体で、上の表のとおり（Issue #1142 B5）。
 - 過去の ADR や記録に、`src/limits.rs` を人間専用・人間のみとする記述がある。これは上限の既定値の予定のパス（実在しない）による当時の記述で、現行の対象と扱いは上の表のとおり（`src/stdlib/http_limits.sigil`、所有者承認必須）。
 - `tests/ct_rules.rs` は CODEOWNERS の対象外。通常のテストファイルとして扱い、新規作成・変更とも通常の PR 手続きによる。
 - テストは原則、新しいファイル（`tests/<機能>.rs`）を足す。既存テストファイルへの追記はそのレーンの担当だけ。新規テストファイルのレーン扱いはレーン表Eのとおり。

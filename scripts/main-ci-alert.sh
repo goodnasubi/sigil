@@ -50,8 +50,32 @@ if [ "$branch" != "main" ]; then
 fi
 echo "run $run_id: 結論 $conclusion（$sha）"
 
-failed_jobs="$(api "repos/$repo/actions/runs/$run_id/jobs?per_page=100" \
-  --jq '[.jobs[] | select(.conclusion=="failure" or .conclusion=="timed_out") | .name] | join(", ")')"
+jobs_tsv="$(api "repos/$repo/actions/runs/$run_id/jobs?per_page=100" \
+  --jq '.jobs[] | select(.conclusion=="failure" or .conclusion=="timed_out" or .conclusion=="cancelled") | [.id, .conclusion, .name] | @tsv')"
+
+# 失敗（failure・timed_out）と、キャンセルされたジョブ（cancelled）を分ける（Issue #1375）。cancelled のジョブは、
+# 注釈（check-runs annotations）にランナー未割当（The job was not acquired by Runner）とあれば、容量不足などのインフラ要因で、
+# コードやテストの失敗ではない。注釈の文字列そのものは Issue に書かず、ジョブ名と分類の定型文だけを書く。
+failed_jobs=""
+cancelled_jobs=""
+while IFS=$'\t' read -r job_id job_conclusion job_name; do
+  [ -n "$job_id" ] || continue
+  case "$job_conclusion" in
+    cancelled)
+      note=""
+      if api "repos/$repo/check-runs/$job_id/annotations?per_page=100" --jq '.[].message' 2>/dev/null \
+          | grep -qiF "was not acquired by Runner"; then
+        note="（ランナー未割当: GitHub のランナーが確保できなかったインフラ要因で、コードやテストの失敗ではない）"
+      fi
+      cancelled_jobs="${cancelled_jobs:+$cancelled_jobs, }$job_name$note"
+      ;;
+    *) failed_jobs="${failed_jobs:+$failed_jobs, }$job_name" ;;
+  esac
+done <<< "$jobs_tsv"
+job_lines="- 失敗したジョブ: ${failed_jobs:-（なし）}"
+[ -n "$cancelled_jobs" ] && job_lines="$job_lines
+- キャンセルされたジョブ: $cancelled_jobs"
+[ -z "$failed_jobs" ] && [ -z "$cancelled_jobs" ] && job_lines="- 失敗したジョブ: （ジョブの結論を取得できなかった）"
 
 open_issue="$(api "repos/$repo/issues?state=open&labels=$label&per_page=1" --jq '.[0].number // empty')"
 
@@ -65,7 +89,7 @@ case "$conclusion" in
 
 - run: $url
 - コミット: $sha
-- 失敗したジョブ: ${failed_jobs:-（ジョブの結論を取得できなかった）}
+$job_lines
 
 全量 test は Pull Request では走らず、マージ後の main の CI でだけ走ります。原因の PR を切り分け、修正する Issue または PR を立ててください。この Issue は、main の CI が success になると自動で閉じます（scripts/main-ci-alert.sh、Issue #1033）。"
     if [ -z "$open_issue" ]; then

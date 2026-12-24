@@ -49,8 +49,26 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: ソースの取得
-        uses: actions/checkout@v4
+      # Windows ではファイル名 `nul`（予約名）を作れず、actions/checkout では
+      # `invalid path 'tests/fuzz/corpus/bearer_token/nul'` で失敗する（ci.yml の同名の手順と同じ回避）。
+      # git を直接使い、core.protectNTFS=false でインデックスには載せ、作業ツリーにはファジングの種の置き場
+      # （tests/fuzz/corpus/）を出さずに取得する。ビルドと梱包（LICENSE・README.md）には使わない。4 種で同じ取得にそろえる。
+      - name: ソースの取得（tests/fuzz/corpus/ を除く）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          git init -q .
+          git config core.protectNTFS false
+          git config core.sparseCheckout true
+          # 引数で渡すと Git for Windows の bash（MSYS）がパス変換するため、パターンはファイルへ直接書く。
+          printf '%s\n' '/*' '!/tests/fuzz/corpus/' > .git/info/sparse-checkout
+          git remote add origin "$REPO_URL"
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --oneline
+          test ! -e tests/fuzz/corpus
 
       - name: 版の照合（タグと Cargo.toml）
         run: |

@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "sigil"
-version = "0.0.0"
+version = "0.1.0-preview.1"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",

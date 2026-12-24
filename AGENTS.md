@@ -67,7 +67,7 @@ Agent-Env: cloud
 
 - `Agent:` は必須。値は `claude` / `gemini` / `muse` / `codex` / `antigravity`（agy の `Agent:` は `antigravity`、Duet の `Agent:` は `claude`。Duet は Claude 系統のため、Claude 作 PR の別系統レビューには使えない。それ以外はブランチ名の `<agent>` と同じ）。
 - `Agent-Model:` は必須。自分が動いているモデルの識別名を、その実行環境で名乗っている名前のまま書く（例: `claude-sonnet-5-5-medium`、`gemini-4-argon-medium`、`gpt-oss-120b-medium`）。正確な識別名が分からないときは、判明している最も具体的な名前を書く。
-- `Agent-Env:` は必須。値は `local-windows` / `cloud` / `cloud-shell` / `remote`。
+- `Agent-Env:` は必須。値は `local-windows` / `cloud` / `cloud-shell` / `remote` / `htch-runtime`（クマの実行環境）。
 - トレーラーは本文と空行 1 行をあけ、末尾にまとめる。
 - 人間の手作業コミットには付けない（`Agent:` が無いコミット = 人間）。
 - 他のエージェントから引き継いで追加コミットする場合は、そのコミットを書いたエージェント自身の名前を書く。
@@ -103,8 +103,8 @@ cargo test --test <変更範囲のテスト>
 | B4 式・文 | `check/{stmt,expr,pattern,closure,call}`, `exhaustive` |
 | B5 効果・契約 | `check/{effects,fn_check}`, `effects`, `verify` |
 | C1 SIR | `lower`, `ir`, `ir_eval` |
-| C2 ネイティブ | `codegen/**`, `native` |
-| D1 ツール | `lsp/**`, `project`, `modpath`, `main` |
+| C2 ネイティブ | `codegen/**`, `codegen.rs`, `native` |
+| D1 ツール | `lsp/**`, `lsp.rs`, `project`, `modpath`, `main` |
 | D2 標準ライブラリ | `stdlib` |
 | E 文書 | `docs/**`, `examples/**`, `tests/**`（テスト基盤用または横断テスト用の新規ファイルのみ。変更に伴う新規テストファイルは、その変更のレーンの PR に含めてよい） |
 
@@ -123,6 +123,8 @@ cargo test --test <変更範囲のテスト>
 | `scripts/**` | E（運用スクリプト）。`scripts/trust-base-diff.sh` は CODEOWNERS 対象で、下の CODEOWNERS 対象全般の注記に従う |
 | `assets/**`、ルート直下の文書（`README.md` 等）、サイト本体（`index.html`、`llms.txt`、`llms-full.txt`） | E |
 | `.config/`、`.devcontainer/`、`.github/PULL_REQUEST_TEMPLATE.md`（開発環境・CI 設定） | E |
+| `.github/workflows/**`、直下の設定ファイル（`.gitignore`・`.gitattributes`・`.dockerignore`）、ロゴ画像（`sigil-logo-mint.jpg`・`sigil-logo-orange.jpg`） | E |
+| `src/lib.rs`、`src/error.rs` | 共有（追加のみ・小さい PR、どのレーンも触れる） |
 | `trust-base.list` | 下の CODEOWNERS 対象全般の注記に従う（CODEOWNERS 対象。人間の承認が要る） |
 
 どれにも当てはまらない新しいファイルは、機能が近いレーンへ置き、迷ったら Issue にコメントして確認する。

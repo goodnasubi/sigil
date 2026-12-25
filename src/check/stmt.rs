@@ -408,6 +408,8 @@ impl Ck {
                 self.span = sp;
                 self.exhaustive(&pats)
             }
+            // 本実装は第2段 PR（#1396）で行う。
+            StmtKind::Break | StmtKind::Continue => Ok(()),
         }
     }
 

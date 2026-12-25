@@ -328,6 +328,7 @@ impl<'a> Walk<'a> {
                     self.scopes.pop();
                 }
             }
+            StmtKind::Break | StmtKind::Continue => {}
         }
     }
 

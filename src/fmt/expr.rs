@@ -180,6 +180,8 @@ impl<'a> Printer<'a> {
                 arms,
                 end_line,
             } => self.stmt_match(scrutinee, arms, *end_line, indent),
+            StmtKind::Break => self.w("break;"),
+            StmtKind::Continue => self.w("continue;"),
         }
     }
 

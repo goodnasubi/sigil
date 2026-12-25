@@ -157,6 +157,8 @@ impl<'a> L<'a> {
                 self.match_(scrutinee, arms, None)?;
                 self.flush_temps(mark);
             }
+            // 本実装は第2段 PR（#1396）で行う。
+            a::StmtKind::Break | a::StmtKind::Continue => {}
         }
         Ok(())
     }

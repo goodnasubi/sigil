@@ -94,6 +94,7 @@ fn scan_stmt(s: &Stmt, found: &mut bool) {
             scan_expr(scrutinee, found);
             arms.iter().for_each(|a| scan_block(&a.body, found));
         }
+        StmtKind::Break | StmtKind::Continue => {}
     }
 }
 
@@ -379,6 +380,7 @@ impl Cx<'_> {
                 self.expr(scrutinee);
                 arms.iter_mut().for_each(|a| self.block(&mut a.body));
             }
+            StmtKind::Break | StmtKind::Continue => {}
         }
     }
 

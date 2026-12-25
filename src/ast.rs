@@ -282,6 +282,10 @@ pub enum StmtKind {
         /// 閉じ波括弧の行。
         end_line: u32,
     },
+    /// `while` ループの脱出（ADR 0108）。
+    Break,
+    /// `while` ループの次反復への継続（ADR 0108）。
+    Continue,
 }
 
 #[derive(Debug, Clone, PartialEq)]

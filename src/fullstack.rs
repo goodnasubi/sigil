@@ -496,6 +496,7 @@ fn visit_block<'a>(b: &'a Block, f: &mut dyn FnMut(&'a Expr)) {
                 visit_expr(scrutinee, f);
                 arms.iter().for_each(|a| visit_block(&a.body, f));
             }
+            StmtKind::Break | StmtKind::Continue => {}
         }
     }
 }

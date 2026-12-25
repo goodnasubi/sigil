@@ -41,6 +41,9 @@ pub const OPAQUE_TYPES: &[(&str, usize, Layer)] = &[
     ("JsonField", 0, Layer::Core),
     ("Bytes", 0, Layer::Core),
     ("List", 1, Layer::Core),
+    // 文字列キーの対応表と文字列の集合（ADR 0107、Issue #1392）。中身は `std.core.map` の Sigil 実装が持つ（`Secret` と同じ作法）。
+    ("Map", 1, Layer::Core),
+    ("Set", 0, Layer::Core),
     ("Path", 0, Layer::Os),
     ("IoError", 0, Layer::Os),
     ("BinaryIoError", 0, Layer::Os),
@@ -1255,6 +1258,34 @@ pub const IMPLS: &[(Layer, &str, &[Entry])] = &[
         &[
             ("from_der(encoded: &Bytes) -> Result<EcdsaP256Signature, EcdsaP256Error>", "none"),
             ("to_der(self: &EcdsaP256Signature) -> Bytes", "none"),
+        ],
+    ),
+    (
+        Layer::Core,
+        "<V> Map<V>",
+        &[
+            ("new() -> Map<V>", "none"),
+            ("len(self: &Map<V>) -> Int", "none"),
+            ("is_empty(self: &Map<V>) -> Bool", "none"),
+            ("insert(self: &mut Map<V>, key: String, value: V) -> Bool", "none"),
+            ("contains_key(self: &Map<V>, key: &String) -> Bool", "none"),
+            ("get(self: &Map<V>, key: &String) -> Option<V>", "none"),
+            ("remove(self: &mut Map<V>, key: &String) -> Option<V>", "none"),
+            ("keys(self: &Map<V>) -> List<String>", "none"),
+            ("values(self: &Map<V>) -> List<V>", "none"),
+        ],
+    ),
+    (
+        Layer::Core,
+        "Set",
+        &[
+            ("new() -> Set", "none"),
+            ("len(self: &Set) -> Int", "none"),
+            ("is_empty(self: &Set) -> Bool", "none"),
+            ("add(self: &mut Set, item: String) -> Bool", "none"),
+            ("contains(self: &Set, item: &String) -> Bool", "none"),
+            ("remove(self: &mut Set, item: &String) -> Bool", "none"),
+            ("to_list(self: &Set) -> List<String>", "none"),
         ],
     ),
     (

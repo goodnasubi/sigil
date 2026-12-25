@@ -356,6 +356,9 @@ pub(crate) fn home_types(embedded: bool, mname: &str) -> &'static [&'static str]
         &["ProcessOutput", "ProcessError", "RunOptions", "EnvPair"]
     } else if mname == crate::stdlib::embedded::WEB_MODULE {
         crate::stdlib::WEB_TYPES
+    } else if mname == crate::stdlib::embedded::MAP_MODULE {
+        // 文字列キーの対応表と文字列の集合（ADR 0107）。表が登録した型の実体の宣言を許す。
+        &["Map", "Set"]
     } else if mname == crate::stdlib::embedded::JSON_MODULE {
         crate::stdlib::JSON_TYPES
     } else if mname == crate::stdlib::embedded::PG_MODULE {

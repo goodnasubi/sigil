@@ -92,19 +92,18 @@ fn get_mut_writes_through_the_binding() {
 }
 
 #[test]
-fn set_map_and_unwrap_are_gone() {
+fn unwrap_is_gone_and_set_map_are_string_keyed_types() {
     assert_eq!(
         kind(&func("f(xs: &List<Int>)", "  let a = xs.get(0).unwrap();")),
         ErrorKind::NoSuchMember
     );
-    assert_eq!(
-        kind(&func("f(s: Set<Int>)", "  return;")),
-        ErrorKind::UnknownType
-    );
-    assert_eq!(
-        kind(&func("f(m: Map<Int, Int>)", "  return;")),
-        ErrorKind::UnknownType
-    );
+    // `Set`（文字列の集合）と `Map<V>`（文字列キーの対応表）は標準の型になった（ADR 0107、Issue #1392）。
+    ok(&func("f(s: Set)", "  return;"));
+    ok(&func("f(m: Map<Int>)", "  return;"));
+    // 型引数の数が違う形（旧来の `Set<T>`・`Map<K, V>`）は従来どおり受け付けない。
+    for sig in ["f(s: Set<Int>)", "f(m: Map<Int, Int>)", "f(m: Map)"] {
+        let _ = kind(&func(sig, "  return;"));
+    }
 }
 
 // ---- clone（ADR 0013 の決定 2） ----

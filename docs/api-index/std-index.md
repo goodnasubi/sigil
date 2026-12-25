@@ -4,9 +4,9 @@
 
 `internal` が `Addr` の行は、埋め込み実装の内部表現（`Addr`）で書かれたシグネチャで、利用側の書き方ではない。
 
-公開の項目数: 575
+公開の項目数: 593
 
-## 利用側が書く名前（482 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
+## 利用側が書く名前（500 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
 
 利用側が書く型・効果で引く表。`実装` は対応する埋め込み実装の有無（`Addr` は実装が内部表現だけ、`-` は処理系の内蔵）。
 
@@ -227,6 +227,15 @@
 | `List.set` | `set(self: &mut List<T>, i: Int, x: T) -> Bool` | none | あり |
 | `List.sort` | `sort(self: &mut List<Int>)` | none | あり |
 | `List.sum` | `sum(self: &List<T>) -> T` | none | - |
+| `Map.contains_key` | `contains_key(self: &Map<V>, key: &String) -> Bool` | none | あり |
+| `Map.get` | `get(self: &Map<V>, key: &String) -> Option<V>` | none | あり |
+| `Map.insert` | `insert(self: &mut Map<V>, key: String, value: V) -> Bool` | none | あり |
+| `Map.is_empty` | `is_empty(self: &Map<V>) -> Bool` | none | あり |
+| `Map.keys` | `keys(self: &Map<V>) -> List<String>` | none | あり |
+| `Map.len` | `len(self: &Map<V>) -> Int` | none | あり |
+| `Map.new` | `new() -> Map<V>` | none | あり |
+| `Map.remove` | `remove(self: &mut Map<V>, key: &String) -> Option<V>` | none | あり |
+| `Map.values` | `values(self: &Map<V>) -> List<V>` | none | あり |
 | `Nonce96.from_slice` | `from_slice(b: &Bytes) -> Result<Nonce96, AeadError>` | none | あり |
 | `OpenOptions.append` | `append(self: OpenOptions, val: Bool) -> OpenOptions` | none | あり |
 | `OpenOptions.create` | `create(self: OpenOptions, val: Bool) -> OpenOptions` | none | あり |
@@ -290,6 +299,13 @@
 | `Secret.byte_len` | `byte_len(self: &Secret) -> Int` | none | あり |
 | `Secret.expose` | `expose(self: &Secret) -> Bytes` | none | あり |
 | `Secret.from_bytes` | `from_bytes(b: Bytes) -> Secret` | none | あり |
+| `Set.add` | `add(self: &mut Set, item: String) -> Bool` | none | あり |
+| `Set.contains` | `contains(self: &Set, item: &String) -> Bool` | none | あり |
+| `Set.is_empty` | `is_empty(self: &Set) -> Bool` | none | あり |
+| `Set.len` | `len(self: &Set) -> Int` | none | あり |
+| `Set.new` | `new() -> Set` | none | あり |
+| `Set.remove` | `remove(self: &mut Set, item: &String) -> Bool` | none | あり |
+| `Set.to_list` | `to_list(self: &Set) -> List<String>` | none | あり |
 | `Sha256.finalize` | `finalize(self: &mut Sha256) -> Bytes` | none | あり |
 | `Sha256.new` | `new() -> Sha256` | none | あり |
 | `Sha256.update` | `update(self: &mut Sha256, data: &Bytes)` | none | あり |
@@ -450,6 +466,7 @@
 | `Lock` | `型（型引数 1 個）` | なし | - |
 | `LockBroken` | `型（型引数 0 個）` | なし | - |
 | `LockGuard` | `型（型引数 1 個）` | なし | - |
+| `Map` | `型（型引数 1 個）` | なし | あり |
 | `NetError` | `型（型引数 0 個）` | なし | あり |
 | `Nonce96` | `型（型引数 0 個）` | なし | あり |
 | `OpenOptions` | `型（型引数 0 個）` | なし | あり |
@@ -479,6 +496,7 @@
 | `Secret` | `型（型引数 0 個）` | なし | あり |
 | `Sender` | `型（型引数 1 個）` | なし | - |
 | `ServerError` | `型（型引数 0 個）` | なし | あり |
+| `Set` | `型（型引数 0 個）` | なし | あり |
 | `Sha256` | `型（型引数 0 個）` | なし | あり |
 | `Sha384` | `型（型引数 0 個）` | なし | あり |
 | `Shared` | `型（型引数 1 個）` | なし | - |
@@ -507,6 +525,7 @@
 | [`std.core.int_text`](#stdcoreint_text) | 1 |
 | [`std.core.list`](#stdcorelist) | 8 |
 | [`std.core.list_ops`](#stdcorelist_ops) | 4 |
+| [`std.core.map`](#stdcoremap) | 18 |
 | [`std.core.path`](#stdcorepath) | 3 |
 | [`std.core.string`](#stdcorestring) | 18 |
 | [`std.core.string_text`](#stdcorestring_text) | 10 |
@@ -605,6 +624,29 @@
 | fn | `remove<T: Copyable>(xs: &mut List<T>, i: Int) -> Option<T>` | なし |  | 位置 i の要素を除き、元の値を返す。範囲外なら一覧を変えず None を返す |
 | fn | `set<T>(xs: &mut List<T>, i: Int, value: T) -> Bool` | なし |  | 位置 i の値を置き換える。範囲外なら一覧を変えず false を返す |
 | fn | `sort(xs: &mut List<Int>)` | なし |  | 整数を昇順に安定整列する。同じ値は追い越さず、より大きな値だけを右にずらす |
+
+### std.core.map
+
+| 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
+|---|---|---|---|---|
+| struct | `Map` { names: List<String>, slots: List<V> } |  |  |  |
+| struct | `Set` { items: List<String> } |  |  |  |
+| method | `Map<V>.contains_key<V>(self: &Map<V>, key: &String) -> Bool` | なし |  | キーがあるかを返す |
+| method | `Map<V>.get<V>(self: &Map<V>, key: &String) -> Option<V>` | なし |  | キーの値の複製を返す。キーが無ければ None |
+| method | `Map<V>.insert<V>(self: &mut Map<V>, key: String, value: V) -> Bool` | なし |  | キーに値を結ぶ。キーが無ければ末尾に加えて true、既にあれば値を置き換えて（位置は変えず）false を返す |
+| method | `Map<V>.is_empty<V>(self: &Map<V>) -> Bool` | なし |  | 組が 1 つも無いかを返す |
+| method | `Map<V>.keys<V>(self: &Map<V>) -> List<String>` | なし |  | キーを挿入順に並べた一覧（複製）を返す |
+| method | `Map<V>.len<V>(self: &Map<V>) -> Int` | なし |  | 組の数を返す |
+| method | `Map<V>.new<V>() -> Map<V>` | なし |  | 空の対応表を作る |
+| method | `Map<V>.remove<V>(self: &mut Map<V>, key: &String) -> Option<V>` | なし |  | キーの組を除き、元の値を返す。残りの順序は変えない。キーが無ければ対応表を変えず None を返す |
+| method | `Map<V>.values<V>(self: &Map<V>) -> List<V>` | なし |  | 値をキーと同じ順に並べた一覧（複製）を返す |
+| method | `Set.add(self: &mut Set, item: String) -> Bool` | なし |  | 要素を加える。無ければ末尾に加えて true、既にあれば集合を変えず false を返す |
+| method | `Set.contains(self: &Set, item: &String) -> Bool` | なし |  | 要素があるかを返す |
+| method | `Set.is_empty(self: &Set) -> Bool` | なし |  | 要素が 1 つも無いかを返す |
+| method | `Set.len(self: &Set) -> Int` | なし |  | 要素の数を返す |
+| method | `Set.new() -> Set` | なし |  | 空の集合を作る |
+| method | `Set.remove(self: &mut Set, item: &String) -> Bool` | なし |  | 要素を除く。残りの順序は変えない。あれば true、無ければ集合を変えず false を返す |
+| method | `Set.to_list(self: &Set) -> List<String>` | なし |  | 要素を加えた順に並べた一覧（複製）を返す |
 
 ### std.core.path
 

@@ -1040,7 +1040,9 @@ impl<'a> Gen<'a> {
                 }
                 let def = &self.p.types[*id];
                 !def.secret
-                    && !def.name.starts_with("std.")
+                    // `std.*` の構造体は対応外。ただし `Map`・`Set`（`std.core.map`、ADR 0107）は
+                    // 一覧だけを持つ通常の構造体なので、欄の型を調べて対応集合に入れる。
+                    && (!def.name.starts_with("std.") || def.name.starts_with("std.core.map."))
                     && match &def.kind {
                         TypeKind::Struct { fields } => {
                             fields.iter().all(|(_, t)| self.ty_ok(t, vis))

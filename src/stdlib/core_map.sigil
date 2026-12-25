@@ -1,0 +1,241 @@
+module std.core.map
+  targets bare, browser, server
+  trust none
+
+// 文字列キーの対応表 `Map<V>` と文字列の集合 `Set` の Sigil 実装（ADR 0107、Issue #1392）。
+// 組み込みを足さず、普通の Sigil の構造体で書く（どの出力先でも同じ意味になる）。
+// 表現: 並べた 2 本の一覧（キーの一覧 `names` と値の一覧 `slots`。同じ位置が対応する。メソッド名 `keys` と衝突しない名前にした）。挿入順を保ち、探索は先頭からの線形探索。
+
+pub struct Map<V> {
+  names: List<String>,
+  slots: List<V>,
+}
+
+fn index_of(keys: &List<String>, key: &String) -> Int
+  intent "キーの一覧の中で key と等しい最初の位置を返す。無ければ -1"
+  requires none
+  ensures none
+  effects none
+{
+  let n = keys.len();
+  let mut i = 0;
+  while i < n {
+    let hit = match keys.get(i) {
+      Option.Some(k) => k == key,
+      Option.None => false,
+    };
+    if hit {
+      return i;
+    }
+    i = i + 1;
+  }
+  return 0 - 1;
+}
+
+fn without<T>(xs: &List<T>, skip: Int) -> List<T>
+  intent "位置 skip を除いた複製の一覧を作る（残りの順序は変えない）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut out = List.new();
+  let n = xs.len();
+  let mut i = 0;
+  while i < n {
+    if i != skip {
+      match xs.get(i) {
+        Option.Some(x) => {
+          out.push(x.clone());
+        }
+        Option.None => {}
+      }
+    }
+    i = i + 1;
+  }
+  return out;
+}
+
+impl<V> Map<V> {
+  pub fn new() -> Map<V>
+    intent "空の対応表を作る"
+    requires none
+    ensures none
+    effects none
+  {
+    return Map { names: List.new(), slots: List.new() };
+  }
+
+  pub fn len(self: &Map<V>) -> Int
+    intent "組の数を返す"
+    requires none
+    ensures none
+    effects none
+  {
+    return self.names.len();
+  }
+
+  pub fn is_empty(self: &Map<V>) -> Bool
+    intent "組が 1 つも無いかを返す"
+    requires none
+    ensures none
+    effects none
+  {
+    return self.names.len() == 0;
+  }
+
+  pub fn insert(self: &mut Map<V>, key: String, value: V) -> Bool
+    intent "キーに値を結ぶ。キーが無ければ末尾に加えて true、既にあれば値を置き換えて（位置は変えず）false を返す"
+    requires none
+    ensures none
+    effects none
+  {
+    let i = index_of(&self.names, &key);
+    if i >= 0 {
+      self.slots.set(i, value);
+      return false;
+    }
+    self.names.push(key);
+    self.slots.push(value);
+    return true;
+  }
+
+  pub fn contains_key(self: &Map<V>, key: &String) -> Bool
+    intent "キーがあるかを返す"
+    requires none
+    ensures none
+    effects none
+  {
+    return index_of(&self.names, &key) >= 0;
+  }
+
+  pub fn get(self: &Map<V>, key: &String) -> Option<V>
+    intent "キーの値の複製を返す。キーが無ければ None"
+    requires none
+    ensures none
+    effects none
+  {
+    let i = index_of(&self.names, &key);
+    if i < 0 {
+      return None;
+    }
+    return match self.slots.get(i) {
+      Option.Some(x) => Some(x.clone()),
+      Option.None => None,
+    };
+  }
+
+  pub fn remove(self: &mut Map<V>, key: &String) -> Option<V>
+    intent "キーの組を除き、元の値を返す。残りの順序は変えない。キーが無ければ対応表を変えず None を返す"
+    requires none
+    ensures none
+    effects none
+  {
+    let i = index_of(&self.names, &key);
+    if i < 0 {
+      return None;
+    }
+    let removed = match self.slots.get(i) {
+      Option.Some(x) => Some(x.clone()),
+      Option.None => None,
+    };
+    self.names = without(&self.names, i);
+    self.slots = without(&self.slots, i);
+    return removed;
+  }
+
+  pub fn keys(self: &Map<V>) -> List<String>
+    intent "キーを挿入順に並べた一覧（複製）を返す"
+    requires none
+    ensures none
+    effects none
+  {
+    return self.names.clone();
+  }
+
+  pub fn values(self: &Map<V>) -> List<V>
+    intent "値をキーと同じ順に並べた一覧（複製）を返す"
+    requires none
+    ensures none
+    effects none
+  {
+    return self.slots.clone();
+  }
+}
+
+pub struct Set {
+  items: List<String>,
+}
+
+impl Set {
+  pub fn new() -> Set
+    intent "空の集合を作る"
+    requires none
+    ensures none
+    effects none
+  {
+    return Set { items: List.new() };
+  }
+
+  pub fn len(self: &Set) -> Int
+    intent "要素の数を返す"
+    requires none
+    ensures none
+    effects none
+  {
+    return self.items.len();
+  }
+
+  pub fn is_empty(self: &Set) -> Bool
+    intent "要素が 1 つも無いかを返す"
+    requires none
+    ensures none
+    effects none
+  {
+    return self.items.len() == 0;
+  }
+
+  pub fn add(self: &mut Set, item: String) -> Bool
+    intent "要素を加える。無ければ末尾に加えて true、既にあれば集合を変えず false を返す"
+    requires none
+    ensures none
+    effects none
+  {
+    if index_of(&self.items, &item) >= 0 {
+      return false;
+    }
+    self.items.push(item);
+    return true;
+  }
+
+  pub fn contains(self: &Set, item: &String) -> Bool
+    intent "要素があるかを返す"
+    requires none
+    ensures none
+    effects none
+  {
+    return index_of(&self.items, &item) >= 0;
+  }
+
+  pub fn remove(self: &mut Set, item: &String) -> Bool
+    intent "要素を除く。残りの順序は変えない。あれば true、無ければ集合を変えず false を返す"
+    requires none
+    ensures none
+    effects none
+  {
+    let i = index_of(&self.items, &item);
+    if i < 0 {
+      return false;
+    }
+    self.items = without(&self.items, i);
+    return true;
+  }
+
+  pub fn to_list(self: &Set) -> List<String>
+    intent "要素を加えた順に並べた一覧（複製）を返す"
+    requires none
+    ensures none
+    effects none
+  {
+    return self.items.clone();
+  }
+}

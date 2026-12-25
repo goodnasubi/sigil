@@ -217,6 +217,10 @@ pub const FLOAT_OPS_ABS_FN: &str = "std.core.float_ops.abs";
 pub const FLOAT_OPS_TO_STRING_FN: &str = "std.core.float_ops.to_string";
 pub const FLOAT_OPS_PARSE_FN: &str = "std.core.float_ops.parse_float";
 
+/// 文字列キーの対応表 `Map<V>` と文字列の集合 `Set` の Sigil 実装のモジュール名（ADR 0107、Issue #1392）。
+/// 中身は埋め込みモジュールの構造体で、利用者には標準の型（`OPAQUE_TYPES`）と表のメソッドとして見せる（`Secret` と同じ作法）。
+pub const MAP_MODULE: &str = "std.core.map";
+
 /// `String` の表現の Sigil 実装のモジュール名と入口の関数（結合後の名前。ADR 0025 補足 D-3、PR 3-5b-i）。
 /// lowering は入口から辿れなくても SIR に入れ、ネイティブは `sigil_rt_str_*` のシムから呼ぶ。
 pub const STRING_MODULE: &str = "std.core.string";
@@ -310,6 +314,7 @@ pub const EMBEDDED: &[(&str, &str)] = &[
     (STRING_TEXT_MODULE, include_str!("core_string_text.sigil")),
     (LIST_OPS_MODULE, include_str!("core_list_ops.sigil")),
     (FLOAT_OPS_MODULE, include_str!("core_float_ops.sigil")),
+    (MAP_MODULE, include_str!("core_map.sigil")),
     (BYTES_MODULE, include_str!("core_bytes.sigil")),
     (CRYPTO_MODULE, include_str!("crypto.sigil")),
 ];
@@ -354,6 +359,7 @@ pub fn implicit_roots(opts: &crate::effects::Options) -> Vec<&'static str> {
             STRING_TEXT_MODULE,
             LIST_OPS_MODULE,
             FLOAT_OPS_MODULE,
+            MAP_MODULE,
             BYTES_MODULE,
             CRYPTO_MODULE,
         ]

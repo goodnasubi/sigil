@@ -28,7 +28,7 @@ def paths(d):
     return {"json": os.path.join(d, "std-index.json"), "md": os.path.join(d, "std-index.md"),
             "surface": os.path.join(d, "surface-names.tsv"), "gaps": os.path.join(d, "gaps.md")}
 # 組み込みの型 → それを実装する埋め込みモジュールの名前空間（`String.trim` は `std.core.string` の `trim` に当たる）。
-TYPE_MODULE = {"String": ("string", "string_text"), "Int": ("int", "int_text"), "List": ("list", "string_text", "list_ops"), "Bytes": ("bytes",), "Path": ("path",), "Float": ("float", "float_ops")}
+TYPE_MODULE = {"String": ("string", "string_text"), "Int": ("int", "int_text"), "List": ("list", "string_text", "list_ops"), "Bytes": ("bytes",), "Path": ("path",), "Float": ("float", "float_ops"), "Map": ("map",), "Set": ("map",)}
 INDEX_FORMAT = 1
 # 埋め込み実装の内部表現。利用側の型ではない（索引に印を付ける）。
 INTERNAL_TYPES = ("Addr",)
@@ -212,7 +212,8 @@ def classify(idx, row):
         hit = [e for e in items if e["kind"] == "fn" and e["namespace"] == ns and e["name"] == fn]
     else:
         ty, fn = name.split(".", 1)
-        hit = [e for e in items if e["kind"] == "method" and e["name"] == name]
+        # 総称型の実装のメソッドは、埋め込み側の名前が `Map<V>.get` のように型引数付きになる（利用側は `Map.get`）。
+        hit = [e for e in items if e["kind"] == "method" and re.sub(r"<[^>]*>", "", e["name"]) == name]
         if ty in TYPE_MODULE:
             hit += [e for e in items if e["kind"] == "fn" and e["namespace"] in TYPE_MODULE[ty] and e["name"] == fn]
     if not hit:

@@ -359,11 +359,11 @@ fn parse_span_entry(item: &String) -> Option<SpanTarget>
     Option.Some(s) => s.clone(),
     Option.None => "0",
   };
-  let target_int = match target.parse_int() {
-    Result.Ok(n) => n,
-    Result.Err(_) => 0,
+  // 整数に変換できない値（NaN・inf・Int 範囲外など）は 0 に丸めず不正項目として除外する
+  return match target.parse_int() {
+    Result.Ok(n) => Option.Some(SpanTarget { key: key, target: n }),
+    Result.Err(_) => Option.None,
   };
-  return Option.Some(SpanTarget { key: key, target: target_int });
 }
 
 // 補助: Map / Set / String.split / List.sort を組み合わせた span 要求の集約（重複キーは最大値採用）

@@ -206,6 +206,18 @@ fn wrap_lines_and_aggregate_cases() {
     Option.None => { return 18; }
   }
   if z2.contains_key(&"bad") || z2.contains_key(&"1:0") { return 19; }
+
+  // 整数に変換できない target（NaN・inf・Int 範囲外・桁あふれ）は 0 に丸めず不正項目として除外する
+  let z3 = aggregate_span_targets(&"0:2=NaN, 0:3=inf, 0:4=-inf, 0:5=9223372036854775808, 0:6=1e30, 0:7=1e3, 0:8=2.5, 0:9=0");
+  if z3.len() != 3 { return 20; }
+  if z3.contains_key(&"0:2") || z3.contains_key(&"0:3") || z3.contains_key(&"0:4") { return 21; }
+  if z3.contains_key(&"0:5") || z3.contains_key(&"0:6") { return 22; }
+  if z3.get(&"0:7").unwrap_or(-1) != 1000 { return 23; }
+  if z3.get(&"0:8").unwrap_or(-1) != 3 { return 24; }
+  match z3.get(&"0:9") {
+    Option.Some(v) => { if v != 0 { return 25; } }
+    Option.None => { return 26; }
+  }
 "#,
     );
 }

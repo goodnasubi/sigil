@@ -79,6 +79,7 @@ mod typed_tests {
                     walk_expr(scrutinee, t, out);
                     arms.iter().for_each(|a| walk_block(&a.body, t, out));
                 }
+                StmtKind::Break | StmtKind::Continue => {}
             }
         }
     }

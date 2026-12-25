@@ -254,6 +254,7 @@ pub(super) fn field_call_names(file: &File) -> HashSet<String> {
                         bl(&a.body, out);
                     }
                 }
+                StmtKind::Break | StmtKind::Continue => {}
             }
         }
     }
@@ -373,6 +374,7 @@ fn stmt(s: &Stmt, u: &mut HashSet<String>) {
                 block(&a.body, u);
             }
         }
+        StmtKind::Break | StmtKind::Continue => {}
     }
 }
 

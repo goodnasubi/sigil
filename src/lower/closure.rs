@@ -109,6 +109,7 @@ fn free_stmt(s: &a::Stmt, bound: &mut Vec<String>, out: &mut Vec<String>) {
                 bound.truncate(n);
             }
         }
+        a::StmtKind::Break | a::StmtKind::Continue => {}
     }
 }
 

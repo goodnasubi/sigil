@@ -53,6 +53,7 @@ fn block(b: &Block, all: (u32, u32), out: &mut Vec<Scope>) {
                     block(&a.body, all, out);
                 }
             }
+            StmtKind::Break | StmtKind::Continue => {}
         }
     }
 }

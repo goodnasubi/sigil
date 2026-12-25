@@ -157,6 +157,8 @@ fn rename_block(b: &Block, map: &HashMap<String, String>, bound: &mut Vec<String
                     .collect(),
                 end_line: *end_line,
             },
+            StmtKind::Break => StmtKind::Break,
+            StmtKind::Continue => StmtKind::Continue,
         };
         Stmt { kind, span: s.span }
     }
@@ -227,6 +229,7 @@ fn collect_calls_stmt(s: &Stmt, out: &mut Vec<String>) {
                 collect_calls_block(&a.body, out);
             }
         }
+        StmtKind::Break | StmtKind::Continue => {}
     }
 }
 

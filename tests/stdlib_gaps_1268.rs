@@ -51,7 +51,7 @@ fn first_diagnostic(tag: &str, body: &str) -> Option<(String, String)> {
 #[test]
 fn names_the_inventory_calls_absent_are_rejected() {
     // (名前, 本体, 期待する kind)
-    let absent: [(&str, &str, &str); 17] = [
+    let absent: [(&str, &str, &str); 10] = [
         (
             "string_plus",
             "  let a = \"a\";\n  let b = \"b\";\n  let t = a + b;",
@@ -85,36 +85,6 @@ fn names_the_inventory_calls_absent_are_rejected() {
             "NoSuchMember",
         ),
         (
-            "string_contains",
-            "  let s = \"ab\";\n  let t = s.contains(&\"a\");",
-            "NoSuchMember",
-        ),
-        (
-            "string_split",
-            "  let s = \"ab\";\n  let t = s.split(&\"b\");",
-            "NoSuchMember",
-        ),
-        (
-            "string_starts_with",
-            "  let s = \"ab\";\n  let t = s.starts_with(&\"a\");",
-            "NoSuchMember",
-        ),
-        (
-            "string_replace",
-            "  let s = \"ab\";\n  let t = s.replace(&\"a\", &\"b\");",
-            "NoSuchMember",
-        ),
-        (
-            "string_to_upper",
-            "  let s = \"ab\";\n  let t = s.to_upper();",
-            "NoSuchMember",
-        ),
-        (
-            "string_substring",
-            "  let s = \"ab\";\n  let t = s.substring(0, 1);",
-            "NoSuchMember",
-        ),
-        (
             "path_from",
             "  let a = \"a\";\n  let t = Path.from(&a);",
             "NoSuchMember",
@@ -127,11 +97,6 @@ fn names_the_inventory_calls_absent_are_rejected() {
         (
             "result_expect",
             "  let r = Result.Ok(1);\n  let t = r.expect(&\"x\");",
-            "NoSuchMember",
-        ),
-        (
-            "float_to_string",
-            "  let f = 1.5;\n  let t = f.to_string();",
             "NoSuchMember",
         ),
     ];

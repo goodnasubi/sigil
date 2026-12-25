@@ -1,7 +1,7 @@
 {
  "format": 1,
  "source": "sigil spec --std --json",
- "count": 563,
+ "count": 571,
  "items": [
   {
    "module": "std.core.bytes",
@@ -255,6 +255,94 @@
    "effects": [],
    "intent": "[s, e) を写した新しい Bytes を返す。0 <= s <= e <= len でなければ空番地",
    "internal_types": true
+  },
+  {
+   "module": "std.core.float_ops",
+   "namespace": "float_ops",
+   "kind": "fn",
+   "name": "abs",
+   "line": 32,
+   "signature": "abs(x: Float) -> Float",
+   "effects": [],
+   "intent": "x の絶対値を返す（符号ビットを落とす。-0 は +0、NaN は NaN のまま）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.float_ops",
+   "namespace": "float_ops",
+   "kind": "fn",
+   "name": "ceil",
+   "line": 72,
+   "signature": "ceil(x: Float) -> Float",
+   "effects": [],
+   "intent": "x 以上で最小の整数値（Float）を返す。NaN・無限大・負のゼロ・2^52 以上はそのまま。(-1, 0) は -0、(0, 1] は 1",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.float_ops",
+   "namespace": "float_ops",
+   "kind": "fn",
+   "name": "floor",
+   "line": 41,
+   "signature": "floor(x: Float) -> Float",
+   "effects": [],
+   "intent": "x 以下で最大の整数値（Float）を返す。NaN・無限大・負のゼロ・2^52 以上はそのまま。(-1, 0) は -1、[0, 1) は +0",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.float_ops",
+   "namespace": "float_ops",
+   "kind": "fn",
+   "name": "max",
+   "line": 162,
+   "signature": "max(x: Float, y: Float) -> Float",
+   "effects": [],
+   "intent": "大きい方を返す。どちらかが NaN なら NaN。-0 は +0 より小さいものとして扱う",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.float_ops",
+   "namespace": "float_ops",
+   "kind": "fn",
+   "name": "min",
+   "line": 140,
+   "signature": "min(x: Float, y: Float) -> Float",
+   "effects": [],
+   "intent": "小さい方を返す。どちらかが NaN なら NaN。-0 は +0 より小さいものとして扱う",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.float_ops",
+   "namespace": "float_ops",
+   "kind": "fn",
+   "name": "parse_float",
+   "line": 373,
+   "signature": "parse_float(s: &String) -> Result<Float, ParseError>",
+   "effects": [],
+   "intent": "10 進の数（符号・小数点・指数部は省略可）または nan / inf / infinity を Float にする。空白なし。空・不正・範囲外は Err",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.float_ops",
+   "namespace": "float_ops",
+   "kind": "fn",
+   "name": "round",
+   "line": 103,
+   "signature": "round(x: Float) -> Float",
+   "effects": [],
+   "intent": "x に最も近い整数値（Float）を返す。ちょうど半分は 0 から遠い方へ。NaN・無限大・2^52 以上はそのまま。結果が 0 のときは x の符号を保つ",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.float_ops",
+   "namespace": "float_ops",
+   "kind": "fn",
+   "name": "to_string",
+   "line": 587,
+   "signature": "to_string(x: Float) -> String",
+   "effects": [],
+   "intent": "x を往復する最短の 10 進表記（指数表記なし）にする。整数値は .0 付き。NaN は NaN、無限大は inf / -inf、負のゼロは -0.0",
+   "internal_types": false
   },
   {
    "module": "std.core.int",
@@ -6639,7 +6727,7 @@
   }
  ],
  "surface_source": "src/stdlib.rs (docs/api-index/surface-names.tsv)",
- "surface_count": 470,
+ "surface_count": 478,
  "surface": [
   {
    "name": "aes128_gcm_open",
@@ -8243,6 +8331,51 @@
    ]
   },
   {
+   "name": "Float.abs",
+   "kind": "method",
+   "signature": "abs(self: Float) -> Float",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.float_ops",
+     "kind": "fn",
+     "name": "abs",
+     "line": 32,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Float.ceil",
+   "kind": "method",
+   "signature": "ceil(self: Float) -> Float",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.float_ops",
+     "kind": "fn",
+     "name": "ceil",
+     "line": 72,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Float.floor",
+   "kind": "method",
+   "signature": "floor(self: Float) -> Float",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.float_ops",
+     "kind": "fn",
+     "name": "floor",
+     "line": 41,
+     "internal_types": false
+    }
+   ]
+  },
+  {
    "name": "Float.from_bits",
    "kind": "method",
    "signature": "from_bits(n: Int) -> Float",
@@ -8250,11 +8383,71 @@
    "embedded": []
   },
   {
+   "name": "Float.max",
+   "kind": "method",
+   "signature": "max(self: Float, other: Float) -> Float",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.float_ops",
+     "kind": "fn",
+     "name": "max",
+     "line": 162,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Float.min",
+   "kind": "method",
+   "signature": "min(self: Float, other: Float) -> Float",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.float_ops",
+     "kind": "fn",
+     "name": "min",
+     "line": 140,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Float.round",
+   "kind": "method",
+   "signature": "round(self: Float) -> Float",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.float_ops",
+     "kind": "fn",
+     "name": "round",
+     "line": 103,
+     "internal_types": false
+    }
+   ]
+  },
+  {
    "name": "Float.to_bits",
    "kind": "method",
    "signature": "to_bits(x: Float) -> Int",
    "effects": "none",
    "embedded": []
+  },
+  {
+   "name": "Float.to_string",
+   "kind": "method",
+   "signature": "to_string(self: Float) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.float_ops",
+     "kind": "fn",
+     "name": "to_string",
+     "line": 587,
+     "internal_types": false
+    }
+   ]
   },
   {
    "name": "HttpError.status",
@@ -10594,6 +10787,13 @@
      "internal_types": true
     }
    ]
+  },
+  {
+   "name": "String.parse_float",
+   "kind": "method",
+   "signature": "parse_float(self: &String) -> Result<Float, ParseError>",
+   "effects": "none",
+   "embedded": []
   },
   {
    "name": "String.parse_int",

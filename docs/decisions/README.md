@@ -56,7 +56,7 @@ AGENTS.md のとおり、ADR の PR は ADR だけにする（実装を混ぜな
 | [0010](0010-fmt-and-m0-addendum.md) | 正規形と M0 の細目 | 承認 |
 | [0011](0011-type-system-scope.md) | 型システムの範囲（M1 の前） | 承認。ADR 0094 が補足 |
 | [0012](0012-ownership-check-and-stdlib.md) | 所有権の検査の範囲と標準ライブラリの細目（M2 の前） | 承認 |
-| [0013](0013-termination-stdlib-and-function-values.md) | 停止の扱い・標準ライブラリの正式な一覧・関数の値の渡し方（M3 の前） | 承認。ADR 0102・0105 が補足 |
+| [0013](0013-termination-stdlib-and-function-values.md) | 停止の扱い・標準ライブラリの正式な一覧・関数の値の渡し方（M3 の前） | 承認。ADR 0102・0105・0106 が補足 |
 | [0014](0014-core-and-os-split.md) | 標準ライブラリの核と OS 依存部分の分割（M4） | 承認 |
 | [0015](0015-m5-native-output.md) | M5 の範囲と、ネイティブ出力のコンパイラ構成 | 承認 |
 | [0016](0016-trust-base-declaration.md) | 信頼基盤（`trust base`）の宣言方法と、検査を外した箇所の契約の書き方 | 承認 |
@@ -149,3 +149,4 @@ AGENTS.md のとおり、ADR の PR は ADR だけにする（実装を混ぜな
 | [0103](0103-canonical-form-enforcement.md) | 正規形を `sigil check` で強制するか（選択肢・AI が書く前提での効果と副作用・移行の手順・実装 PR の分け方。ADR 0002 規則 1 の扱い、U4-4） | 承認（予約: Issue #1308、PR #1309。typesafe-ai 正式判定で決定 D（`check` では強制せず、`fmt --check` を試験と CI で広げる）を採択。入出力を records/ に記録。移行は段 D-1〜D-5。問い 3（標準ライブラリの整形）は決まらず D-4 で別判断） |
 | [0104](0104-p7-kagami.md) | Kagami（P7 ブラウザ）の範囲と段割り | 承認（Issue #1331。初版は段 1 のローカル文書のみ。WebMCP の P7 算入は段 5 開始前または P7 完了判定前に補足判断） |
 | [0105](0105-string-ops-stage0a.md) | String テキスト操作 8 種（`split`・`contains`・`starts_with`・`ends_with`・`substring`・`replace`・`to_lower`・`to_upper`。ADR 0013 決定 2・ADR 0102 補足、Kagami 段 0a） | 提案（Issue #1381 / PR #1382。typesafe-ai 正式判定（確率 0.92、confidence 0.88）により同 PR に同梱） |
+| [0106](0106-float-ops-stage0b.md) | Float 操作 8 種（`floor`・`ceil`・`round`・`min`・`max`・`abs`・`to_string`・`String.parse_float`。ADR 0013 決定 2 補足、Kagami 段 0b） | 提案（Issue #1383。実装と同じ PR に同梱） |

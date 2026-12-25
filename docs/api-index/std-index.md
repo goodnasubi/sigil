@@ -4,9 +4,9 @@
 
 `internal` が `Addr` の行は、埋め込み実装の内部表現（`Addr`）で書かれたシグネチャで、利用側の書き方ではない。
 
-公開の項目数: 563
+公開の項目数: 571
 
-## 利用側が書く名前（470 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
+## 利用側が書く名前（478 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
 
 利用側が書く型・効果で引く表。`実装` は対応する埋め込み実装の有無（`Addr` は実装が内部表現だけ、`-` は処理系の内蔵）。
 
@@ -123,8 +123,15 @@
 | `File.write_all` | `write_all(self: &mut File, buf: &Bytes) -> Result<Unit, IoError>` | fs | あり |
 | `File.write_all_at` | `write_all_at(self: &File, buf: &Bytes, offset: Int) -> Result<Unit, IoError>` | fs | あり |
 | `File.write_at` | `write_at(self: &File, buf: &Bytes, offset: Int) -> Result<Int, IoError>` | fs | あり |
+| `Float.abs` | `abs(self: Float) -> Float` | none | あり |
+| `Float.ceil` | `ceil(self: Float) -> Float` | none | あり |
+| `Float.floor` | `floor(self: Float) -> Float` | none | あり |
 | `Float.from_bits` | `from_bits(n: Int) -> Float` | none | - |
+| `Float.max` | `max(self: Float, other: Float) -> Float` | none | あり |
+| `Float.min` | `min(self: Float, other: Float) -> Float` | none | あり |
+| `Float.round` | `round(self: Float) -> Float` | none | あり |
 | `Float.to_bits` | `to_bits(x: Float) -> Int` | none | - |
+| `Float.to_string` | `to_string(self: Float) -> String` | none | あり |
 | `HttpError.status` | `status(self: &HttpError) -> Int` | none | あり |
 | `HttpHeader.name` | `name(self: &HttpHeader) -> String` | none | あり |
 | `HttpHeader.value` | `value(self: &HttpHeader) -> Bytes` | none | あり |
@@ -297,6 +304,7 @@
 | `String.ends_with` | `ends_with(self: &String, suffix: &String) -> Bool` | none | あり |
 | `String.is_empty` | `is_empty(self: &String) -> Bool` | none | Addr |
 | `String.lines` | `lines(self: &String) -> List<String>` | none | Addr |
+| `String.parse_float` | `parse_float(self: &String) -> Result<Float, ParseError>` | none | - |
 | `String.parse_int` | `parse_int(self: &String) -> Result<Int, ParseError>` | none | Addr |
 | `String.replace` | `replace(self: &String, from: &String, to: &String) -> String` | none | あり |
 | `String.split` | `split(self: &String, sep: &String) -> List<String>` | none | あり |
@@ -490,6 +498,7 @@
 | モジュール | 公開の項目数 |
 |---|---|
 | [`std.core.bytes`](#stdcorebytes) | 23 |
+| [`std.core.float_ops`](#stdcorefloat_ops) | 8 |
 | [`std.core.int`](#stdcoreint) | 3 |
 | [`std.core.int_text`](#stdcoreint_text) | 1 |
 | [`std.core.list`](#stdcorelist) | 8 |
@@ -542,6 +551,19 @@
 | fn | `read_u32_be(b: Addr, off: Int, out: Addr) -> Int` | なし | Addr | off から 4 バイトをビッグエンディアンで読んで out に書き 1 を返す。範囲外（off < 0 または off + 4 > len）は out を変えずに 0 |
 | fn | `set(b: Addr, i: Int, v: Int) -> Int` | なし | Addr | 位置 i を v に書き換える。0 = 成功、1 = 添字が範囲外、2 = 値が 0..=255 の範囲外（添字を先に調べる） |
 | fn | `slice(b: Addr, s: Int, e: Int) -> Addr` | なし | Addr | [s, e) を写した新しい Bytes を返す。0 <= s <= e <= len でなければ空番地 |
+
+### std.core.float_ops
+
+| 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
+|---|---|---|---|---|
+| fn | `abs(x: Float) -> Float` | なし |  | x の絶対値を返す（符号ビットを落とす。-0 は +0、NaN は NaN のまま） |
+| fn | `ceil(x: Float) -> Float` | なし |  | x 以上で最小の整数値（Float）を返す。NaN・無限大・負のゼロ・2^52 以上はそのまま。(-1, 0) は -0、(0, 1] は 1 |
+| fn | `floor(x: Float) -> Float` | なし |  | x 以下で最大の整数値（Float）を返す。NaN・無限大・負のゼロ・2^52 以上はそのまま。(-1, 0) は -1、[0, 1) は +0 |
+| fn | `max(x: Float, y: Float) -> Float` | なし |  | 大きい方を返す。どちらかが NaN なら NaN。-0 は +0 より小さいものとして扱う |
+| fn | `min(x: Float, y: Float) -> Float` | なし |  | 小さい方を返す。どちらかが NaN なら NaN。-0 は +0 より小さいものとして扱う |
+| fn | `parse_float(s: &String) -> Result<Float, ParseError>` | なし |  | 10 進の数（符号・小数点・指数部は省略可）または nan / inf / infinity を Float にする。空白なし。空・不正・範囲外は Err |
+| fn | `round(x: Float) -> Float` | なし |  | x に最も近い整数値（Float）を返す。ちょうど半分は 0 から遠い方へ。NaN・無限大・2^52 以上はそのまま。結果が 0 のときは x の符号を保つ |
+| fn | `to_string(x: Float) -> String` | なし |  | x を往復する最短の 10 進表記（指数表記なし）にする。整数値は .0 付き。NaN は NaN、無限大は inf / -inf、負のゼロは -0.0 |
 
 ### std.core.int
 

@@ -4,25 +4,26 @@
 
 ## 解消した欠け（U2-3）
 
-利用側が書く名前 470 件は、すべて [std-index.json](std-index.json) の `surface`（と [std-index.md](std-index.md) の先頭の表）から**利用側の型・効果で引ける**。シグネチャと効果の正本は処理系の組み込み表（`src/stdlib.rs`）で、[surface-names.tsv](surface-names.tsv) はそこから試験が出す生成物。埋め込み標準モジュール（`sigil spec --std --json`）は実装の仕様で、対応する実装があれば `surface[].embedded` に結ぶ。
+利用側が書く名前 478 件は、すべて [std-index.json](std-index.json) の `surface`（と [std-index.md](std-index.md) の先頭の表）から**利用側の型・効果で引ける**。シグネチャと効果の正本は処理系の組み込み表（`src/stdlib.rs`）で、[surface-names.tsv](surface-names.tsv) はそこから試験が出す生成物。埋め込み標準モジュール（`sigil spec --std --json`）は実装の仕様で、対応する実装があれば `surface[].embedded` に結ぶ。
 
 | 区分 | 件数 | 意味 |
 |---|---|---|
-| 利用側の型で実装に結べるもの | 374 | 同名の公開項目があり、そのシグネチャが内部表現（`Addr`）を含まない |
+| 利用側の型で実装に結べるもの | 381 | 同名の公開項目があり、そのシグネチャが内部表現（`Addr`）を含まない |
 | 実装は内部表現（`Addr`）だけのもの | 31 | 例 `String.trim`・`console.log`・`fs.read`。`items[]` のシグネチャは `Addr` で、利用側が書く型は `surface[]` にある |
-| 組み込みで実装に結べないもの | 65 | 処理系が内蔵する名前（`spec --std` に実装が無い）。`surface[]` のシグネチャと効果が唯一の記述 |
+| 組み込みで実装に結べないもの | 66 | 処理系が内蔵する名前（`spec --std` に実装が無い）。`surface[]` のシグネチャと効果が唯一の記述 |
 
 「載る」の判定: 利用側が書く名前（組み込み表の 1 行）ごとに `surface[]` に 1 項目あり、シグネチャ・効果は表のとおり。実装との対応（`embedded`）は**名前の一致**（`ns.fn` は同じ名前空間の関数、`型.メソッド` は同名のメソッド、`String`・`Int`・`List`・`Bytes`・`Path`・`Float` は対応する `std.core.*` の同名の関数、型は同名の構造体・列挙型）で、実装のシグネチャが表と一致するかまでは見ない（実装は `Addr` で書かれていて一致しない）。
 
 ## 残る欠け
 
-### 実装はあるが利用側が書く名前ではないもの（157 件）
+### 実装はあるが利用側が書く名前ではないもの（158 件）
 
 `spec --std` の公開項目のうち、組み込み表のどの名前にも対応しないもの。標準モジュールの内部の部品（記憶域・スケジューラ・入出力ループ・暗号の内部関数など）で、`Addr` 等の内部表現で書かれており、利用側のプログラムからは書けない・書く名前ではない。意図的に利用側の索引に載せない（`items[]` には実装の仕様として残る）。
 
 | モジュール | 件数 | 名前 |
 |---|---|---|
 | `std.core.bytes` | 10 | `clone`, `cmp`, `create`, `ct_equal`, `data`, `empty`, `eq`, `free`, `from_raw`, `len` |
+| `std.core.float_ops` | 1 | `parse_float` |
 | `std.core.list` | 5 | `create`, `create_with_cap`, `free`, `sum_float`, `sum_int` |
 | `std.core.string` | 11 | `bytes`, `clone`, `cmp`, `data`, `eq`, `free`, `from_utf8`, `len`, `new`, `new_lossy`, `valid_utf8` |
 | `std.crypto` | 2 | `sha256_compress`, `sha512_compress` |
@@ -46,7 +47,7 @@
 
 利用側のシグネチャと効果は、組み込み表が正本（`surface[]` と同じ内容）。
 
-### 組み込みで実装に結べないもの（65 件）
+### 組み込みで実装に結べないもの（66 件）
 
 | 名前 | 利用側のシグネチャ | 効果 |
 |---|---|---|
@@ -91,6 +92,7 @@
 | `Shared.new` | `new(value: T) -> Shared<T>` | none |
 | `Shared.set` | `set(self: &Shared<Cell<T>>, value: T)` | state |
 | `String.as_bytes` | `as_bytes(self: &String) -> Bytes` | none |
+| `String.parse_float` | `parse_float(self: &String) -> Result<Float, ParseError>` | none |
 | `env.args` | `args() -> List<String>` | env |
 | `process.exit` | `exit(code: Int) -> Unit` | process |
 | `Addr` | `型（型引数 0 個）` | なし |

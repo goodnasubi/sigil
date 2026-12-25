@@ -109,8 +109,15 @@ method	File.write	write(self: &mut File, buf: &Bytes) -> Result<Int, IoError>	fs
 method	File.write_all	write_all(self: &mut File, buf: &Bytes) -> Result<Unit, IoError>	fs
 method	File.write_all_at	write_all_at(self: &File, buf: &Bytes, offset: Int) -> Result<Unit, IoError>	fs
 method	File.write_at	write_at(self: &File, buf: &Bytes, offset: Int) -> Result<Int, IoError>	fs
+method	Float.abs	abs(self: Float) -> Float	none
+method	Float.ceil	ceil(self: Float) -> Float	none
+method	Float.floor	floor(self: Float) -> Float	none
 method	Float.from_bits	from_bits(n: Int) -> Float	none
+method	Float.max	max(self: Float, other: Float) -> Float	none
+method	Float.min	min(self: Float, other: Float) -> Float	none
+method	Float.round	round(self: Float) -> Float	none
 method	Float.to_bits	to_bits(x: Float) -> Int	none
+method	Float.to_string	to_string(self: Float) -> String	none
 method	HttpError.status	status(self: &HttpError) -> Int	none
 method	HttpHeader.name	name(self: &HttpHeader) -> String	none
 method	HttpHeader.value	value(self: &HttpHeader) -> Bytes	none
@@ -283,6 +290,7 @@ method	String.contains	contains(self: &String, pat: &String) -> Bool	none
 method	String.ends_with	ends_with(self: &String, suffix: &String) -> Bool	none
 method	String.is_empty	is_empty(self: &String) -> Bool	none
 method	String.lines	lines(self: &String) -> List<String>	none
+method	String.parse_float	parse_float(self: &String) -> Result<Float, ParseError>	none
 method	String.parse_int	parse_int(self: &String) -> Result<Int, ParseError>	none
 method	String.replace	replace(self: &String, from: &String, to: &String) -> String	none
 method	String.split	split(self: &String, sep: &String) -> List<String>	none

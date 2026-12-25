@@ -197,6 +197,19 @@ pub const STR_TEXT_REPLACE_FN: &str = "std.core.string_text.replace";
 pub const STR_TEXT_TO_LOWER_FN: &str = "std.core.string_text.to_lower";
 pub const STR_TEXT_TO_UPPER_FN: &str = "std.core.string_text.to_upper";
 
+/// `Float` の操作（`floor`・`ceil`・`round`・`min`・`max`・`abs`・`to_string`・`String.parse_float`。ADR 0106、Issue #1383）の
+/// Sigil 実装のモジュール名と関数名。普通の Sigil の関数で、lowering が呼び出しに直す（全ての出力先で同じ意味になる）。
+/// 余り（fmod）の `std.core.float` は暗黙に結ばない約束なので、別のモジュールにした。
+pub const FLOAT_OPS_MODULE: &str = "std.core.float_ops";
+pub const FLOAT_OPS_FLOOR_FN: &str = "std.core.float_ops.floor";
+pub const FLOAT_OPS_CEIL_FN: &str = "std.core.float_ops.ceil";
+pub const FLOAT_OPS_ROUND_FN: &str = "std.core.float_ops.round";
+pub const FLOAT_OPS_MIN_FN: &str = "std.core.float_ops.min";
+pub const FLOAT_OPS_MAX_FN: &str = "std.core.float_ops.max";
+pub const FLOAT_OPS_ABS_FN: &str = "std.core.float_ops.abs";
+pub const FLOAT_OPS_TO_STRING_FN: &str = "std.core.float_ops.to_string";
+pub const FLOAT_OPS_PARSE_FN: &str = "std.core.float_ops.parse_float";
+
 /// `String` の表現の Sigil 実装のモジュール名と入口の関数（結合後の名前。ADR 0025 補足 D-3、PR 3-5b-i）。
 /// lowering は入口から辿れなくても SIR に入れ、ネイティブは `sigil_rt_str_*` のシムから呼ぶ。
 pub const STRING_MODULE: &str = "std.core.string";
@@ -288,6 +301,7 @@ pub const EMBEDDED: &[(&str, &str)] = &[
     (INT_MODULE, include_str!("core_int.sigil")),
     (INT_TEXT_MODULE, include_str!("core_int_text.sigil")),
     (STRING_TEXT_MODULE, include_str!("core_string_text.sigil")),
+    (FLOAT_OPS_MODULE, include_str!("core_float_ops.sigil")),
     (BYTES_MODULE, include_str!("core_bytes.sigil")),
     (CRYPTO_MODULE, include_str!("crypto.sigil")),
 ];
@@ -330,6 +344,7 @@ pub fn implicit_roots(opts: &crate::effects::Options) -> Vec<&'static str> {
             INT_MODULE,
             INT_TEXT_MODULE,
             STRING_TEXT_MODULE,
+            FLOAT_OPS_MODULE,
             BYTES_MODULE,
             CRYPTO_MODULE,
         ]

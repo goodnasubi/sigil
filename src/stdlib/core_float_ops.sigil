@@ -1,0 +1,753 @@
+module std.core.float_ops
+  targets bare, browser, server
+  trust none
+
+// `Float` の操作 8 種（`floor`・`ceil`・`round`・`min`・`max`・`abs`・`to_string`、`String.parse_float`。ADR 0106、Issue #1383）。
+// どれも普通の Sigil の関数で、`Float.to_bits` / `Float.from_bits` と整数演算だけで厳密に計算する。組み込みを足さないので、
+// 評価器・ネイティブ・Wasm・JS のどの出力先でも同じ結果になる。
+//
+// 決めた仕様:
+// - `floor` / `ceil` / `round` は `Float` を返す（整数への丸め。`Int` が要るときは `to_int` と組み合わせる）。NaN・無限大・負のゼロ・
+//   |x| >= 2^52（すでに整数）はそのまま返す。結果が 0 になるとき、`floor` は正の値で +0、`ceil` は負の値で -0、`round` は符号を保つ。
+//   `round` は 0.5 を 0 から遠い方へ丸める（Rust の `f64::round` と同じ。-2.5 は -3、2.5 は 3、0.49999999999999994 は 0）。
+// - `min` / `max` は、どちらかが NaN なら NaN を返す。-0 は +0 より小さいものとして扱う（`min(-0, +0)` は -0、`max(-0, +0)` は +0）。
+// - `abs` は符号ビットを落とす（-0 は +0、NaN は NaN のまま）。
+// - `to_string` は、往復する最短の 10 進表記（指数表記を使わない）で、整数値には `.0` を付ける。NaN は `NaN`、無限大は `inf` / `-inf`、
+//   負のゼロは `-0.0`。評価器の `console.log` による `Float` の表示と同じ文字列になる。
+// - `String.parse_float` は、空白なしの `[+-]?` の後ろに「数字の並び [. 数字の並び] または . 数字の並び」と省略可の指数部
+//   （`e` / `E`、`[+-]?`、1 桁以上の数字）、または `nan` / `inf` / `infinity`（大文字小文字は区別しない）を受け付ける。
+//   10 進を正確に読み、最近接偶数丸めで binary64 にする。範囲外（有限の最大値より大きい）、空文字列、不正な書式は `Err(ParseError)`。
+//   0 に近すぎる値は 0（または非正規数）になり、`Err` にしない。
+
+fn parse_error() -> Result<Float, ParseError>
+  intent "ParseError の失敗を返す（`\"\".parse_int()` は常に Err なので、`?` が ParseError をそのまま返す。後ろの Ok は通らない）"
+  requires none
+  ensures none
+  effects none
+{
+  let n = "".parse_int()?;
+  return Ok(Float.from_bits(n));
+}
+
+pub fn abs(x: Float) -> Float
+  intent "x の絶対値を返す（符号ビットを落とす。-0 は +0、NaN は NaN のまま）"
+  requires none
+  ensures none
+  effects none
+{
+  return Float.from_bits(Float.to_bits(x) & 0x7fffffffffffffff);
+}
+
+pub fn floor(x: Float) -> Float
+  intent "x 以下で最大の整数値（Float）を返す。NaN・無限大・負のゼロ・2^52 以上はそのまま。(-1, 0) は -1、[0, 1) は +0"
+  requires none
+  ensures none
+  effects none
+{
+  let b = Float.to_bits(x);
+  let sign = b & Int.min_value();
+  let ax = b & 0x7fffffffffffffff;
+  let e = ax >> 52;
+  if e >= 1075 || ax == 0 {
+    return x;
+  }
+  if e < 1023 {
+    if sign == 0 {
+      return Float.from_bits(0);
+    }
+    return Float.from_bits(sign | 0x3ff0000000000000);
+  }
+  let fb = 1075 - e;
+  let low = ax & (1 << fb) - 1;
+  if low == 0 {
+    return x;
+  }
+  let trunc = ax - low;
+  if sign != 0 {
+    return Float.from_bits(sign | trunc + (1 << fb));
+  }
+  return Float.from_bits(trunc);
+}
+
+pub fn ceil(x: Float) -> Float
+  intent "x 以上で最小の整数値（Float）を返す。NaN・無限大・負のゼロ・2^52 以上はそのまま。(-1, 0) は -0、(0, 1] は 1"
+  requires none
+  ensures none
+  effects none
+{
+  let b = Float.to_bits(x);
+  let sign = b & Int.min_value();
+  let ax = b & 0x7fffffffffffffff;
+  let e = ax >> 52;
+  if e >= 1075 || ax == 0 {
+    return x;
+  }
+  if e < 1023 {
+    if sign == 0 {
+      return Float.from_bits(0x3ff0000000000000);
+    }
+    return Float.from_bits(sign);
+  }
+  let fb = 1075 - e;
+  let low = ax & (1 << fb) - 1;
+  if low == 0 {
+    return x;
+  }
+  let trunc = ax - low;
+  if sign == 0 {
+    return Float.from_bits(trunc + (1 << fb));
+  }
+  return Float.from_bits(sign | trunc);
+}
+
+pub fn round(x: Float) -> Float
+  intent "x に最も近い整数値（Float）を返す。ちょうど半分は 0 から遠い方へ。NaN・無限大・2^52 以上はそのまま。結果が 0 のときは x の符号を保つ"
+  requires none
+  ensures none
+  effects none
+{
+  let b = Float.to_bits(x);
+  let sign = b & Int.min_value();
+  let ax = b & 0x7fffffffffffffff;
+  let e = ax >> 52;
+  if e >= 1075 || ax == 0 {
+    return x;
+  }
+  if e < 1022 {
+    return Float.from_bits(sign);
+  }
+  if e == 1022 {
+    return Float.from_bits(sign | 0x3ff0000000000000);
+  }
+  let fb = 1075 - e;
+  let low = ax & (1 << fb) - 1;
+  let trunc = ax - low;
+  if low >= (1 << fb - 1) {
+    return Float.from_bits(sign | trunc + (1 << fb));
+  }
+  return Float.from_bits(sign | trunc);
+}
+
+fn is_nan(x: Float) -> Bool
+  intent "x が NaN か"
+  requires none
+  ensures none
+  effects none
+{
+  return (Float.to_bits(x) & 0x7fffffffffffffff) > 0x7ff0000000000000;
+}
+
+pub fn min(x: Float, y: Float) -> Float
+  intent "小さい方を返す。どちらかが NaN なら NaN。-0 は +0 より小さいものとして扱う"
+  requires none
+  ensures none
+  effects none
+{
+  if is_nan(x) {
+    return x;
+  }
+  if is_nan(y) {
+    return y;
+  }
+  if x < y {
+    return x;
+  }
+  if y < x {
+    return y;
+  }
+  // 等しい（-0 と +0 を含む）。符号ビットの論理和で -0 が勝つ。同じ値どうしならビット列が同じなのでそのまま。
+  return Float.from_bits(Float.to_bits(x) | Float.to_bits(y));
+}
+
+pub fn max(x: Float, y: Float) -> Float
+  intent "大きい方を返す。どちらかが NaN なら NaN。-0 は +0 より小さいものとして扱う"
+  requires none
+  ensures none
+  effects none
+{
+  if is_nan(x) {
+    return x;
+  }
+  if is_nan(y) {
+    return y;
+  }
+  if x > y {
+    return x;
+  }
+  if y > x {
+    return y;
+  }
+  return Float.from_bits(Float.to_bits(x) & Float.to_bits(y));
+}
+
+// ---- 10 進の読み取り（JSON の数と同じ、正確な最近接偶数丸め）と 10 進の書き出し（往復する最短の桁） ----
+
+fn nonzero(digits: &Bytes) -> Bool
+  intent "10 進の桁（0〜9 の値）のどれかが非ゼロか"
+  requires none
+  ensures none
+  effects none
+{
+  let mut i = 0;
+  while i < digits.byte_len() {
+    if digits.get(i).unwrap_or(0) != 0 {
+      return true;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+fn twice(digits: &mut Bytes) -> Int
+  intent "小数の 10 進桁を 2 倍して整数部への繰り上がり 1 ビットを返す"
+  requires none
+  ensures none
+  effects none
+{
+  let mut carry = 0;
+  let mut i = digits.byte_len();
+  while i > 0 {
+    i = i - 1;
+    let n = digits.get(i).unwrap_or(0) * 2 + carry;
+    digits.set(i, n % 10);
+    carry = n / 10;
+  }
+  return carry;
+}
+
+fn decimal_float(digits: &Bytes, point: Int, negative: Bool) -> Result<Float, Int>
+  intent "10 進の桁（先頭から。小数点の位置が point 桁目の手前）から、正確に二進の仮数・丸めビットを取って最近接偶数丸めした Float を返す。範囲外は Err"
+  requires none
+  ensures none
+  effects none
+{
+  let mut sign = 0;
+  if negative {
+    sign = Int.min_value();
+  }
+  if digits.is_empty() {
+    return Ok(Float.from_bits(sign));
+  }
+  if point > 309 {
+    return Err(400);
+  }
+  if point < -324 {
+    return Ok(Float.from_bits(sign));
+  }
+  let mut whole = Bytes.new();
+  let mut fraction = Bytes.new();
+  let mut i = 0;
+  while i < point {
+    whole.push(digits.get(i).unwrap_or(0));
+    i = i + 1;
+  }
+  i = point;
+  while i < 0 {
+    fraction.push(0);
+    i = i + 1;
+  }
+  while i < digits.byte_len() {
+    fraction.push(digits.get(i).unwrap_or(0));
+    i = i + 1;
+  }
+  let mut binary = Bytes.new();
+  while nonzero(&whole) {
+    let mut rem = 0;
+    i = 0;
+    while i < whole.byte_len() {
+      let n = rem * 10 + whole.get(i).unwrap_or(0);
+      whole.set(i, n / 2);
+      rem = n % 2;
+      i = i + 1;
+    }
+    binary.push(rem);
+  }
+  let mut exponent = binary.byte_len() - 1;
+  let mut first = 0;
+  if binary.is_empty() {
+    exponent = -1;
+    first = twice(&mut fraction);
+    while first == 0 && exponent > -1075 {
+      exponent = exponent - 1;
+      first = twice(&mut fraction);
+    }
+    if first == 0 {
+      return Ok(Float.from_bits(sign));
+    }
+  }
+  let mut precision = 53;
+  if exponent < -1022 {
+    precision = exponent + 1075;
+  }
+  let mut mantissa = 0;
+  let mut guard = 0;
+  let mut taken = 0;
+  i = binary.byte_len();
+  while taken <= precision {
+    let mut bit = 0;
+    if i > 0 {
+      i = i - 1;
+      bit = binary.get(i).unwrap_or(0);
+    } else if taken == 0 && binary.is_empty() {
+      bit = first;
+    } else {
+      bit = twice(&mut fraction);
+    }
+    if taken < precision {
+      mantissa = mantissa * 2 + bit;
+    } else {
+      guard = bit;
+    }
+    taken = taken + 1;
+  }
+  let mut rest = nonzero(&fraction);
+  while i > 0 {
+    i = i - 1;
+    if binary.get(i).unwrap_or(0) != 0 {
+      rest = true;
+    }
+  }
+  if guard == 1 && (rest || mantissa % 2 == 1) {
+    mantissa = mantissa + 1;
+  }
+  if precision == 53 {
+    if mantissa == 9007199254740992 {
+      mantissa = mantissa / 2;
+      exponent = exponent + 1;
+    }
+    if exponent > 1023 {
+      return Err(400);
+    }
+    return Ok(Float.from_bits(sign | exponent + 1023 << 52 | mantissa - 4503599627370496));
+  }
+  return Ok(Float.from_bits(sign | mantissa));
+}
+
+fn byte_at(b: &Bytes, i: Int) -> Int
+  intent "b の i 番目のバイト（範囲外は 0）"
+  requires none
+  ensures none
+  effects none
+{
+  return b.get(i).unwrap_or(0);
+}
+
+fn digit_at(b: &Bytes, i: Int) -> Int
+  intent "b の i 番目のバイトが ASCII の数字ならその値（0〜9）、そうでなければ -1（範囲外も -1）"
+  requires none
+  ensures none
+  effects none
+{
+  let c = b.get(i).unwrap_or(-1);
+  if c >= 48 && c <= 57 {
+    return c - 48;
+  }
+  return -1;
+}
+
+fn keyword(b: &Bytes, start: Int, word: &String) -> Bool
+  intent "b の start 以降がちょうど word（小文字の ASCII）と大文字小文字を区別せず一致するか"
+  requires none
+  ensures none
+  effects none
+{
+  let w = word.as_bytes();
+  if b.byte_len() - start != w.byte_len() {
+    return false;
+  }
+  let mut i = 0;
+  while i < w.byte_len() {
+    let c = b.get(start + i).unwrap_or(0);
+    let mut lower = c;
+    if c >= 65 && c <= 90 {
+      lower = c + 32;
+    }
+    if lower != w.get(i).unwrap_or(-1) {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+pub fn parse_float(s: &String) -> Result<Float, ParseError>
+  intent "10 進の数（符号・小数点・指数部は省略可）または nan / inf / infinity を Float にする。空白なし。空・不正・範囲外は Err"
+  requires none
+  ensures none
+  effects none
+{
+  let b = s.as_bytes();
+  let n = b.byte_len();
+  let mut i = 0;
+  let mut negative = false;
+  if i < n {
+    let c = b.get(i).unwrap_or(0);
+    if c == 45 {
+      negative = true;
+      i = i + 1;
+    } else if c == 43 {
+      i = i + 1;
+    }
+  }
+  if i >= n {
+    return parse_error();
+  }
+  let mut sign = 0;
+  if negative {
+    sign = Int.min_value();
+  }
+  if digit_at(&b, i) < 0 && b.get(i).unwrap_or(0) != 46 {
+    if keyword(&b, i, &"nan") {
+      return Ok(Float.from_bits(sign | 0x7ff8000000000000));
+    }
+    if keyword(&b, i, &"inf") || keyword(&b, i, &"infinity") {
+      return Ok(Float.from_bits(sign | 0x7ff0000000000000));
+    }
+    return parse_error();
+  }
+  let mut digits = Bytes.new();
+  let mut int_digits = 0;
+  while digit_at(&b, i) >= 0 {
+    digits.push(digit_at(&b, i));
+    int_digits = int_digits + 1;
+    i = i + 1;
+  }
+  let mut frac_digits = 0;
+  if b.get(i).unwrap_or(0) == 46 {
+    i = i + 1;
+    while digit_at(&b, i) >= 0 {
+      digits.push(digit_at(&b, i));
+      frac_digits = frac_digits + 1;
+      i = i + 1;
+    }
+  }
+  if int_digits + frac_digits == 0 {
+    return parse_error();
+  }
+  let mut exp = 0;
+  let marker = b.get(i).unwrap_or(0);
+  if marker == 101 || marker == 69 {
+    i = i + 1;
+    let mut exp_negative = false;
+    let c = b.get(i).unwrap_or(0);
+    if c == 45 {
+      exp_negative = true;
+      i = i + 1;
+    } else if c == 43 {
+      i = i + 1;
+    }
+    if digit_at(&b, i) < 0 {
+      return parse_error();
+    }
+    while digit_at(&b, i) >= 0 {
+      // 桁数に上限を置いてあふれを防ぐ（これ以上大きい指数は、値が 0 でなければ範囲外・0 への丸めに決まる）。
+      if exp < 100000 {
+        exp = exp * 10 + digit_at(&b, i);
+      }
+      i = i + 1;
+    }
+    if exp_negative {
+      exp = 0 - exp;
+    }
+  }
+  if i != n {
+    return parse_error();
+  }
+  // 先頭と末尾の 0 を落として、小数点の位置を数え直す。
+  let mut start = 0;
+  while start < digits.byte_len() && byte_at(&digits, start) == 0 {
+    start = start + 1;
+  }
+  let mut end = digits.byte_len();
+  while end > start && byte_at(&digits, end - 1) == 0 {
+    end = end - 1;
+  }
+  let mut kept = Bytes.new();
+  let mut j = start;
+  while j < end {
+    kept.push(digits.get(j).unwrap_or(0));
+    j = j + 1;
+  }
+  let point = int_digits - start + exp;
+  let parsed = decimal_float(&kept, point, negative);
+  return match parsed {
+    Result.Ok(f) => Ok(f),
+    Result.Err(_) => parse_error(),
+  };
+  return parse_error();
+}
+
+fn multiply_pow(digits: &mut Bytes, base: Int, times: Int)
+  intent "下位からの 10 進桁に base（2 または 5）を times 回掛ける（2^30 以下の段にまとめて掛け、桁の走査の回数を減らす）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut limit = 1073741824;
+  if base == 5 {
+    limit = 1220703125;
+  }
+  let mut left = times;
+  while left > 0 {
+    let mut chunk = 1;
+    while left > 0 && chunk * base <= limit {
+      chunk = chunk * base;
+      left = left - 1;
+    }
+    let mut carry = 0;
+    let mut i = 0;
+    while i < digits.byte_len() {
+      let n = digits.get(i).unwrap_or(0) * chunk + carry;
+      digits.set(i, n % 10);
+      carry = n / 10;
+      i = i + 1;
+    }
+    while carry > 0 {
+      digits.push(carry % 10);
+      carry = carry / 10;
+    }
+  }
+}
+
+fn expand(m: Int, e: Int) -> Bytes
+  intent "m * 2^e（m > 0）の正確な 10 進展開を上位の桁から並べて返す（先頭は非ゼロ。末尾の 0 は落とさない）。小数点の位置は 桁数 + min(e, 0)（値 = 0.d1d2... × 10^point）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut low_first = Bytes.new();
+  let mut rest = m;
+  while rest > 0 {
+    low_first.push(rest % 10);
+    rest = rest / 10;
+  }
+  let mut fraction = 0;
+  if e < 0 {
+    fraction = 0 - e;
+    multiply_pow(&mut low_first, 5, fraction);
+  } else {
+    multiply_pow(&mut low_first, 2, e);
+  }
+  let mut d = Bytes.new();
+  let mut i = low_first.byte_len();
+  while i > 0 {
+    i = i - 1;
+    d.push(low_first.get(i).unwrap_or(0));
+  }
+  return d;
+}
+
+fn compare(a: &Bytes, pa: Int, b: &Bytes, pb: Int) -> Int
+  intent "0.a × 10^pa と 0.b × 10^pb（どちらも先頭が非ゼロ）の大小を -1・0・1 で返す"
+  requires none
+  ensures none
+  effects none
+{
+  if pa != pb {
+    if pa < pb {
+      return -1;
+    }
+    return 1;
+  }
+  let n = a.byte_len();
+  let mut len = n;
+  if b.byte_len() > len {
+    len = b.byte_len();
+  }
+  let mut i = 0;
+  while i < len {
+    let x = a.get(i).unwrap_or(0);
+    let y = b.get(i).unwrap_or(0);
+    if x != y {
+      if x < y {
+        return -1;
+      }
+      return 1;
+    }
+    i = i + 1;
+  }
+  return 0;
+}
+
+fn prefix_of(digits: &Bytes, k: Int) -> Bytes
+  intent "先頭の k 桁を新しい Bytes にして返す"
+  requires none
+  ensures none
+  effects none
+{
+  let mut out = Bytes.new();
+  let mut i = 0;
+  while i < k {
+    out.push(digits.get(i).unwrap_or(0));
+    i = i + 1;
+  }
+  return out;
+}
+
+pub fn to_string(x: Float) -> String
+  intent "x を往復する最短の 10 進表記（指数表記なし）にする。整数値は .0 付き。NaN は NaN、無限大は inf / -inf、負のゼロは -0.0"
+  requires none
+  ensures none
+  effects none
+{
+  let bits = Float.to_bits(x);
+  let ax = bits & 0x7fffffffffffffff;
+  let mut out = Bytes.new();
+  if ax > 0x7ff0000000000000 {
+    out.extend(&"NaN".as_bytes());
+    return match out.to_string_utf8() {
+      Result.Ok(s) => s,
+      Result.Err(_) => "",
+    };
+  }
+  if bits < 0 {
+    out.push(45);
+  }
+  if ax == 0x7ff0000000000000 {
+    out.extend(&"inf".as_bytes());
+    return match out.to_string_utf8() {
+      Result.Ok(s) => s,
+      Result.Err(_) => "",
+    };
+  }
+  if ax == 0 {
+    out.extend(&"0.0".as_bytes());
+    return match out.to_string_utf8() {
+      Result.Ok(s) => s,
+      Result.Err(_) => "",
+    };
+  }
+  // x = mantissa * 2^exponent。区間 [lo, hi]（x を丸めたときに x になる 10 進の範囲。mantissa が奇数なら両端を含まない）を、
+  // 4 倍して整数にしたうえで正確な 10 進に展開する。
+  let mut mantissa = ax & 4503599627370495;
+  let mut exponent = (ax >> 52) - 1075;
+  if (ax >> 52) == 0 {
+    exponent = -1074;
+  } else {
+    mantissa = mantissa + 4503599627370496;
+  }
+  let mut lo_m = 4 * mantissa - 2;
+  if mantissa == 4503599627370496 && (ax >> 52) > 1 {
+    lo_m = 4 * mantissa - 1;
+  }
+  let inclusive = mantissa % 2 == 0;
+  let scale = exponent - 2;
+  let mut shift = 0;
+  if scale < 0 {
+    shift = scale;
+  }
+  let d_full = expand(4 * mantissa, scale);
+  let lo = expand(lo_m, scale);
+  let hi = expand(4 * mantissa + 2, scale);
+  let point = d_full.byte_len() + shift;
+  let lo_point = lo.byte_len() + shift;
+  let hi_point = hi.byte_len() + shift;
+  let mut len = d_full.byte_len();
+  while len > 1 && byte_at(&d_full, len - 1) == 0 {
+    len = len - 1;
+  }
+  let d = prefix_of(&d_full, len);
+  // 桁数 k を 1 から増やし、正確な値を k 桁に切り捨てた値 lower と、その 1 つ上 upper のうち、区間に入るものを探す。
+  // 両方入るときは正確な値に近い方（ちょうど真ん中なら末尾の桁が偶数の方）。k = 17 までに必ず見つかる。
+  let mut chosen = prefix_of(&d, len);
+  let mut chosen_point = point;
+  let mut k = 1;
+  let mut found = false;
+  while !found && k <= len {
+    let lower = prefix_of(&d, k);
+    let mut upper = prefix_of(&d, k);
+    let mut upper_point = point;
+    let mut carry = true;
+    let mut p = k;
+    while carry && p > 0 {
+      p = p - 1;
+      let v = upper.get(p).unwrap_or(0);
+      if v == 9 {
+        upper.set(p, 0);
+      } else {
+        upper.set(p, v + 1);
+        carry = false;
+      }
+    }
+    if carry {
+      // 99…9 の繰り上がり。1 の後ろに 0 が続く桁（先頭の 1 だけが非ゼロ）で、小数点の位置が 1 つ上がる。
+      upper.set(0, 1);
+      upper_point = point + 1;
+    }
+    let c_lo = compare(&lower, point, &lo, lo_point);
+    let c_hi = compare(&upper, upper_point, &hi, hi_point);
+    let lower_ok = c_lo > 0 || (c_lo == 0 && inclusive);
+    let upper_ok = c_hi < 0 || (c_hi == 0 && inclusive);
+    if lower_ok || upper_ok {
+      found = true;
+      let mut use_upper = upper_ok;
+      if lower_ok && upper_ok {
+        // 切り捨てた残り（k 桁目より後ろ）が 0.5 を超えるなら upper、下回るなら lower、ちょうどなら末尾の桁が偶数の方。
+        let rest_first = d.get(k).unwrap_or(0);
+        use_upper = false;
+        if k < len {
+          if rest_first > 5 {
+            use_upper = true;
+          } else if rest_first == 5 {
+            if k + 1 < len {
+              use_upper = true;
+            } else {
+              use_upper = lower.get(k - 1).unwrap_or(0) % 2 == 1;
+            }
+          }
+        }
+      }
+      if use_upper {
+        chosen = prefix_of(&upper, upper.byte_len());
+        chosen_point = upper_point;
+      } else {
+        chosen = prefix_of(&lower, lower.byte_len());
+        chosen_point = point;
+      }
+    }
+    k = k + 1;
+  }
+  // 末尾の 0 を落として書き出す。
+  let mut n = chosen.byte_len();
+  while n > 1 && byte_at(&chosen, n - 1) == 0 {
+    n = n - 1;
+  }
+  if chosen_point <= 0 {
+    out.extend(&"0.".as_bytes());
+    let mut zeros = 0 - chosen_point;
+    while zeros > 0 {
+      out.push(48);
+      zeros = zeros - 1;
+    }
+    let mut j = 0;
+    while j < n {
+      out.push(48 + chosen.get(j).unwrap_or(0));
+      j = j + 1;
+    }
+  } else if chosen_point >= n {
+    let mut j = 0;
+    while j < n {
+      out.push(48 + chosen.get(j).unwrap_or(0));
+      j = j + 1;
+    }
+    let mut zeros = chosen_point - n;
+    while zeros > 0 {
+      out.push(48);
+      zeros = zeros - 1;
+    }
+    out.extend(&".0".as_bytes());
+  } else {
+    let mut j = 0;
+    while j < n {
+      if j == chosen_point {
+        out.push(46);
+      }
+      out.push(48 + chosen.get(j).unwrap_or(0));
+      j = j + 1;
+    }
+  }
+  return match out.to_string_utf8() {
+    Result.Ok(s) => s,
+    Result.Err(_) => "",
+  };
+}

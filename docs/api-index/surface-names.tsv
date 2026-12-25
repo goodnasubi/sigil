@@ -198,6 +198,7 @@ method	JsonValue.root	root(self: &JsonValue) -> Int	none
 method	List.find	find(self: &List<T>, pred: fn(&T) -> Bool) -> Option<&T>	of(pred)
 method	List.get	get(self: &List<T>, i: Int) -> Option<&T>	none
 method	List.get_mut	get_mut(self: &mut List<T>, i: Int) -> Option<&mut T>	none
+method	List.insert	insert(self: &mut List<T>, i: Int, x: T) -> Bool	none
 method	List.is_empty	is_empty(self: &List<T>) -> Bool	none
 method	List.join	join(self: &List<String>, sep: &String) -> String	none
 method	List.len	len(self: &List<T>) -> Int	none
@@ -208,6 +209,9 @@ method	List.min	min(self: &List<T>) -> &T	none
 method	List.min_by	min_by<K: Comparable>(self: &List<T>, key: fn(&T) -> K) -> Option<&T>	of(key)
 method	List.new	new() -> List<T>	none
 method	List.push	push(self: &mut List<T>, x: T)	none
+method	List.remove	remove(self: &mut List<T>, i: Int) -> Option<T>	none
+method	List.set	set(self: &mut List<T>, i: Int, x: T) -> Bool	none
+method	List.sort	sort(self: &mut List<Int>)	none
 method	List.sum	sum(self: &List<T>) -> T	none
 method	Nonce96.from_slice	from_slice(b: &Bytes) -> Result<Nonce96, AeadError>	none
 method	OpenOptions.append	append(self: OpenOptions, val: Bool) -> OpenOptions	none

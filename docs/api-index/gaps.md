@@ -4,11 +4,11 @@
 
 ## 解消した欠け（U2-3）
 
-利用側が書く名前 478 件は、すべて [std-index.json](std-index.json) の `surface`（と [std-index.md](std-index.md) の先頭の表）から**利用側の型・効果で引ける**。シグネチャと効果の正本は処理系の組み込み表（`src/stdlib.rs`）で、[surface-names.tsv](surface-names.tsv) はそこから試験が出す生成物。埋め込み標準モジュール（`sigil spec --std --json`）は実装の仕様で、対応する実装があれば `surface[].embedded` に結ぶ。
+利用側が書く名前 482 件は、すべて [std-index.json](std-index.json) の `surface`（と [std-index.md](std-index.md) の先頭の表）から**利用側の型・効果で引ける**。シグネチャと効果の正本は処理系の組み込み表（`src/stdlib.rs`）で、[surface-names.tsv](surface-names.tsv) はそこから試験が出す生成物。埋め込み標準モジュール（`sigil spec --std --json`）は実装の仕様で、対応する実装があれば `surface[].embedded` に結ぶ。
 
 | 区分 | 件数 | 意味 |
 |---|---|---|
-| 利用側の型で実装に結べるもの | 381 | 同名の公開項目があり、そのシグネチャが内部表現（`Addr`）を含まない |
+| 利用側の型で実装に結べるもの | 385 | 同名の公開項目があり、そのシグネチャが内部表現（`Addr`）を含まない |
 | 実装は内部表現（`Addr`）だけのもの | 31 | 例 `String.trim`・`console.log`・`fs.read`。`items[]` のシグネチャは `Addr` で、利用側が書く型は `surface[]` にある |
 | 組み込みで実装に結べないもの | 66 | 処理系が内蔵する名前（`spec --std` に実装が無い）。`surface[]` のシグネチャと効果が唯一の記述 |
 

@@ -377,8 +377,11 @@ impl Ck {
                     }
                 }
                 self.used.extend(head_used);
-                // 0 周で抜ける経路・本体の終わりから抜ける経路・`break;` で抜ける経路の合流
+                // 0 周で抜ける経路・本体の終わり／`continue;` から条件偽で抜ける経路・`break;` で抜ける経路の合流
                 let mut out = merge(after_cond, end);
+                for cf in loop_ctx.continue_flows {
+                    out = merge(out, cf);
+                }
                 for bf in loop_ctx.break_flows {
                     out = merge(out, bf);
                 }

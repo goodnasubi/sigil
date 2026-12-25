@@ -325,6 +325,38 @@ fn good_break(s: String) -> Int
     check(&move_break_ok).unwrap();
     let r = common::run(&move_break_ok, "good_break", &[Arg::Str("hello".into())]).unwrap();
     assert_eq!(r.value, "5");
+
+    // 4. ループ内で借用元へ再代入して continue -> ループ後に参照を使うと BorrowConflict
+    let borrow_invalidate_continue = module_src(
+        r#"fn pick(s: &String) -> &String
+  intent "参照をそのまま返す"
+  requires none
+  ensures none
+  effects none
+{
+  return s;
+}
+
+fn bad_borrow_continue(n: Int) -> Int
+  intent "借用元を書き換えて continue し、ループ後に無効化された参照を使う"
+  requires none
+  ensures none
+  effects none
+{
+  let mut s = "old";
+  let r = pick(&s);
+  let mut i = 0;
+  while i < n {
+    i = i + 1;
+    s = "new";
+    continue;
+  }
+  return r.byte_len();
+}
+"#,
+    );
+    let err = check(&borrow_invalidate_continue).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::BorrowConflict);
 }
 
 #[test]

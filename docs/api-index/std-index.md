@@ -4,9 +4,9 @@
 
 `internal` が `Addr` の行は、埋め込み実装の内部表現（`Addr`）で書かれたシグネチャで、利用側の書き方ではない。
 
-公開の項目数: 555
+公開の項目数: 563
 
-## 利用側が書く名前（462 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
+## 利用側が書く名前（470 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
 
 利用側が書く型・効果で引く表。`実装` は対応する埋め込み実装の有無（`Addr` は実装が内部表現だけ、`-` は処理系の内蔵）。
 
@@ -293,9 +293,17 @@
 | `String.byte_len` | `byte_len(self: &String) -> Int` | none | Addr |
 | `String.char_count` | `char_count(self: &String) -> Int` | none | Addr |
 | `String.concat` | `concat(self: &String, other: &String) -> String` | none | あり |
+| `String.contains` | `contains(self: &String, pat: &String) -> Bool` | none | あり |
+| `String.ends_with` | `ends_with(self: &String, suffix: &String) -> Bool` | none | あり |
 | `String.is_empty` | `is_empty(self: &String) -> Bool` | none | Addr |
 | `String.lines` | `lines(self: &String) -> List<String>` | none | Addr |
 | `String.parse_int` | `parse_int(self: &String) -> Result<Int, ParseError>` | none | Addr |
+| `String.replace` | `replace(self: &String, from: &String, to: &String) -> String` | none | あり |
+| `String.split` | `split(self: &String, sep: &String) -> List<String>` | none | あり |
+| `String.starts_with` | `starts_with(self: &String, prefix: &String) -> Bool` | none | あり |
+| `String.substring` | `substring(self: &String, start: Int, end: Int) -> Result<String, String>` | none | あり |
+| `String.to_lower` | `to_lower(self: &String) -> String` | none | あり |
+| `String.to_upper` | `to_upper(self: &String) -> String` | none | あり |
 | `String.trim` | `trim(self: &String) -> String` | none | Addr |
 | `TcpClient.read` | `read(self: &mut TcpClient, max: Int) -> Result<Bytes, NetError>` | net.client, task.suspend | あり |
 | `TcpClient.write_all` | `write_all(self: &mut TcpClient, data: &Bytes) -> Result<Unit, NetError>` | net.client, task.suspend | あり |
@@ -487,7 +495,7 @@
 | [`std.core.list`](#stdcorelist) | 8 |
 | [`std.core.path`](#stdcorepath) | 3 |
 | [`std.core.string`](#stdcorestring) | 18 |
-| [`std.core.string_text`](#stdcorestring_text) | 2 |
+| [`std.core.string_text`](#stdcorestring_text) | 10 |
 | [`std.crypto`](#stdcrypto) | 70 |
 | [`std.http`](#stdhttp) | 47 |
 | [`std.http.limits`](#stdhttplimits) | 33 |
@@ -598,7 +606,15 @@
 | 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
 |---|---|---|---|---|
 | fn | `concat(a: &String, b: &String) -> String` | なし |  | a の直後に b を続けた新しい文字列を返す（引数は変えない。失敗しない） |
+| fn | `contains(s: &String, pat: &String) -> Bool` | なし |  | s に部分文字列 pat が含まれるかを返す（pat が空なら常に true） |
+| fn | `ends_with(s: &String, suffix: &String) -> Bool` | なし |  | s が suffix で終わるかを返す（suffix が空なら常に true） |
 | fn | `join(items: &List<String>, sep: &String) -> String` | なし |  | items の要素を sep でつないだ新しい文字列を返す（空の一覧は空文字列、要素 1 つは sep なし。引数は変えない。失敗しない） |
+| fn | `replace(s: &String, from: &String, to: &String) -> String` | なし |  | s 内の from を左から非重複にすべて to へ置換した新しい文字列を返す（from が空なら無変更） |
+| fn | `split(s: &String, sep: &String) -> List<String>` | なし |  | s を sep で分割した一覧を返す（sep が空なら Unicode スカラー値ごと、空文字列は空一覧） |
+| fn | `starts_with(s: &String, prefix: &String) -> Bool` | なし |  | s が prefix で始まるかを返す（prefix が空なら常に true） |
+| fn | `substring(s: &String, start: Int, end: Int) -> Result<String, String>` | なし |  | s の Unicode スカラー値単位の半開区間 [start, end) を切り出す（範囲不正・範囲外は Err） |
+| fn | `to_lower(s: &String) -> String` | なし |  | s 内の ASCII 英大文字 A-Z のみを小文字 a-z へ変換した新しい文字列を返す |
+| fn | `to_upper(s: &String) -> String` | なし |  | s 内の ASCII 英小文字 a-z のみを大文字 A-Z へ変換した新しい文字列を返す |
 
 ### std.crypto
 

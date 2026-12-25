@@ -2,7 +2,7 @@ module std.core.string_text
   targets bare, browser, server
   trust none
 
-// `String` の連結（`String.concat`）を持つ。
+// `String` のテキスト操作（`concat`・`join`・`split`・`contains`・`starts_with`・`ends_with`・`substring`・`replace`・`to_lower`・`to_upper`）を持つ。
 
 // `String.concat`（ADR 0102 決定 2、Issue #1272）。`self` の直後に `other` を続けた新しい文字列を返す。引数は変えない。
 // どちらも妥当な UTF-8 なので連結も妥当で、`to_string_utf8` の `Err` の腕は通らない（空の文字列で閉じてある）。
@@ -50,6 +50,315 @@ pub fn join(items: &List<String>, sep: &String) -> String
   }
   return match out.to_string_utf8() {
     Result.Ok(s) => s,
+    Result.Err(e) => "",
+  };
+}
+
+fn bytes_eq_at(hay: &Bytes, pos: Int, needle: &Bytes) -> Bool
+  intent "hay のバイト位置 pos から needle と同じバイト列が並ぶかを返す"
+  requires none
+  ensures none
+  effects none
+{
+  let n = needle.byte_len();
+  if pos < 0 || pos + n > hay.byte_len() {
+    return false;
+  }
+  let mut k = 0;
+  while k < n {
+    if hay.get(pos + k).unwrap_or(-1) != needle.get(k).unwrap_or(-2) {
+      return false;
+    }
+    k = k + 1;
+  }
+  return true;
+}
+
+fn utf8_char_len(first_byte: Int) -> Int
+  intent "妥当な UTF-8 文字の先頭バイトから、その Unicode スカラー値のバイト長（1〜4）を返す"
+  requires none
+  ensures none
+  effects none
+{
+  if first_byte < 128 {
+    return 1;
+  }
+  if first_byte < 224 {
+    return 2;
+  }
+  if first_byte < 240 {
+    return 3;
+  }
+  return 4;
+}
+
+fn slice_utf8(b: &Bytes, start: Int, end: Int) -> String
+  intent "妥当な UTF-8 境界 [start, end) のバイト列を String に変換して返す"
+  requires none
+  ensures none
+  effects none
+{
+  if start >= end {
+    return "";
+  }
+  return match b.slice(start, end) {
+    Result.Ok(sub) => match sub.to_string_utf8() {
+      Result.Ok(s) => s,
+      Result.Err(e) => "",
+    },
+    Result.Err(e) => "",
+  };
+}
+
+// `String.contains`（Issue #1381）。`pat` が空のときは常に `true`。
+
+pub fn contains(s: &String, pat: &String) -> Bool
+  intent "s に部分文字列 pat が含まれるかを返す（pat が空なら常に true）"
+  requires none
+  ensures none
+  effects none
+{
+  let hay = s.as_bytes();
+  let needle = pat.as_bytes();
+  let hn = hay.byte_len();
+  let nn = needle.byte_len();
+  if nn == 0 {
+    return true;
+  }
+  if nn > hn {
+    return false;
+  }
+  let limit = hn - nn;
+  let mut i = 0;
+  while i <= limit {
+    if bytes_eq_at(&hay, i, &needle) {
+      return true;
+    }
+    i = i + 1;
+  }
+  return false;
+}
+
+// `String.starts_with`（Issue #1381）。`prefix` が空のときは常に `true`。
+
+pub fn starts_with(s: &String, prefix: &String) -> Bool
+  intent "s が prefix で始まるかを返す（prefix が空なら常に true）"
+  requires none
+  ensures none
+  effects none
+{
+  let hay = s.as_bytes();
+  let pre = prefix.as_bytes();
+  return bytes_eq_at(&hay, 0, &pre);
+}
+
+// `String.ends_with`（Issue #1381）。`suffix` が空のときは常に `true`。
+
+pub fn ends_with(s: &String, suffix: &String) -> Bool
+  intent "s が suffix で終わるかを返す（suffix が空なら常に true）"
+  requires none
+  ensures none
+  effects none
+{
+  let hay = s.as_bytes();
+  let suf = suffix.as_bytes();
+  let hn = hay.byte_len();
+  let sn = suf.byte_len();
+  if sn > hn {
+    return false;
+  }
+  return bytes_eq_at(&hay, hn - sn, &suf);
+}
+
+// `String.split`（Issue #1381）。`sep` で左から非重複に分割する。
+// `sep` が空のときは Unicode スカラー値 1 文字ずつの一覧を返す（空文字列なら空の一覧）。
+
+pub fn split(s: &String, sep: &String) -> List<String>
+  intent "s を sep で分割した一覧を返す（sep が空なら Unicode スカラー値ごと、空文字列は空一覧）"
+  requires none
+  ensures none
+  effects none
+{
+  let hay = s.as_bytes();
+  let needle = sep.as_bytes();
+  let hn = hay.byte_len();
+  let nn = needle.byte_len();
+  let mut out = List.new();
+  if nn == 0 {
+    let mut i = 0;
+    while i < hn {
+      let step = utf8_char_len(hay.get(i).unwrap_or(0));
+      let mut end = i + step;
+      if end > hn {
+        end = hn;
+      }
+      out.push(slice_utf8(&hay, i, end));
+      i = end;
+    }
+    return out;
+  }
+  let mut start = 0;
+  let mut i = 0;
+  while i + nn <= hn {
+    if bytes_eq_at(&hay, i, &needle) {
+      out.push(slice_utf8(&hay, start, i));
+      i = i + nn;
+      start = i;
+    } else {
+      i = i + 1;
+    }
+  }
+  out.push(slice_utf8(&hay, start, hn));
+  return out;
+}
+
+// `String.substring`（Issue #1381）。Unicode スカラー値単位の半開区間 `[start, end)` を切り出す。
+// `Bytes.slice` と同じく、`start < 0 || start > end` は `Err("範囲不正")`、`end > char_count` は `Err("範囲外")`。
+
+pub fn substring(s: &String, start: Int, end: Int) -> Result<String, String>
+  intent "s の Unicode スカラー値単位の半開区間 [start, end) を切り出す（範囲不正・範囲外は Err）"
+  requires none
+  ensures none
+  effects none
+{
+  if start < 0 || start > end {
+    return Result.Err("範囲不正");
+  }
+  let b = s.as_bytes();
+  let n = b.byte_len();
+  let mut char_idx = 0;
+  let mut byte_pos = 0;
+  let mut start_byte = -1;
+  let mut end_byte = -1;
+  while byte_pos < n && end_byte < 0 {
+    if char_idx == start {
+      start_byte = byte_pos;
+    }
+    if char_idx == end {
+      end_byte = byte_pos;
+    }
+    if end_byte < 0 {
+      let step = utf8_char_len(b.get(byte_pos).unwrap_or(0));
+      byte_pos = byte_pos + step;
+      if byte_pos > n {
+        byte_pos = n;
+      }
+      char_idx = char_idx + 1;
+    }
+  }
+  if start_byte < 0 && char_idx == start {
+    start_byte = byte_pos;
+  }
+  if end_byte < 0 && char_idx == end {
+    end_byte = byte_pos;
+  }
+  if start_byte < 0 || end_byte < 0 {
+    return Result.Err("範囲外");
+  }
+  return Result.Ok(slice_utf8(&b, start_byte, end_byte));
+}
+
+// `String.replace`（Issue #1381）。`from` の出現を左から非重複にすべて `to` へ置換する。
+// `from` が空のときは置換せず `s` と同じ文字列を返す。
+
+pub fn replace(s: &String, from: &String, to: &String) -> String
+  intent "s 内の from を左から非重複にすべて to へ置換した新しい文字列を返す（from が空なら無変更）"
+  requires none
+  ensures none
+  effects none
+{
+  let hay = s.as_bytes();
+  let needle = from.as_bytes();
+  let repl = to.as_bytes();
+  let hn = hay.byte_len();
+  let nn = needle.byte_len();
+  if nn == 0 {
+    return slice_utf8(&hay, 0, hn);
+  }
+  let mut out = Bytes.new();
+  let mut start = 0;
+  let mut i = 0;
+  while i + nn <= hn {
+    if bytes_eq_at(&hay, i, &needle) {
+      if i > start {
+        match hay.slice(start, i) {
+          Result.Ok(chunk) => {
+            out.extend(&chunk);
+          }
+          Result.Err(e) => {}
+        }
+      }
+      out.extend(&repl);
+      i = i + nn;
+      start = i;
+    } else {
+      i = i + 1;
+    }
+  }
+  if start < hn {
+    match hay.slice(start, hn) {
+      Result.Ok(chunk) => {
+        out.extend(&chunk);
+      }
+      Result.Err(e) => {}
+    }
+  }
+  return match out.to_string_utf8() {
+    Result.Ok(res) => res,
+    Result.Err(e) => "",
+  };
+}
+
+// `String.to_lower`（Issue #1381）。ASCII 英大文字（A〜Z）のみ小文字（a〜z）へ変換し、他はそのまま保つ。
+
+pub fn to_lower(s: &String) -> String
+  intent "s 内の ASCII 英大文字 A-Z のみを小文字 a-z へ変換した新しい文字列を返す"
+  requires none
+  ensures none
+  effects none
+{
+  let b = s.as_bytes();
+  let n = b.byte_len();
+  let mut out = Bytes.with_capacity(n);
+  let mut i = 0;
+  while i < n {
+    let c = b.get(i).unwrap_or(0);
+    if c >= 65 && c <= 90 {
+      out.push(c + 32);
+    } else {
+      out.push(c);
+    }
+    i = i + 1;
+  }
+  return match out.to_string_utf8() {
+    Result.Ok(res) => res,
+    Result.Err(e) => "",
+  };
+}
+
+// `String.to_upper`（Issue #1381）。ASCII 英小文字（a〜z）のみ大文字（A〜Z）へ変換し、他はそのまま保つ。
+
+pub fn to_upper(s: &String) -> String
+  intent "s 内の ASCII 英小文字 a-z のみを大文字 A-Z へ変換した新しい文字列を返す"
+  requires none
+  ensures none
+  effects none
+{
+  let b = s.as_bytes();
+  let n = b.byte_len();
+  let mut out = Bytes.with_capacity(n);
+  let mut i = 0;
+  while i < n {
+    let c = b.get(i).unwrap_or(0);
+    if c >= 97 && c <= 122 {
+      out.push(c - 32);
+    } else {
+      out.push(c);
+    }
+    i = i + 1;
+  }
+  return match out.to_string_utf8() {
+    Result.Ok(res) => res,
     Result.Err(e) => "",
   };
 }

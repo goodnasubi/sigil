@@ -187,6 +187,15 @@ pub const STRING_TEXT_MODULE: &str = "std.core.string_text";
 pub const STR_TEXT_CONCAT_FN: &str = "std.core.string_text.concat";
 /// `List<String>.join`（ADR 0102 決定 3、Issue #1274）も同じモジュールに置く。
 pub const STR_TEXT_JOIN_FN: &str = "std.core.string_text.join";
+/// `String` のテキスト操作 8 種（Issue #1381）も同じモジュールに置く。
+pub const STR_TEXT_SPLIT_FN: &str = "std.core.string_text.split";
+pub const STR_TEXT_CONTAINS_FN: &str = "std.core.string_text.contains";
+pub const STR_TEXT_STARTS_WITH_FN: &str = "std.core.string_text.starts_with";
+pub const STR_TEXT_ENDS_WITH_FN: &str = "std.core.string_text.ends_with";
+pub const STR_TEXT_SUBSTRING_FN: &str = "std.core.string_text.substring";
+pub const STR_TEXT_REPLACE_FN: &str = "std.core.string_text.replace";
+pub const STR_TEXT_TO_LOWER_FN: &str = "std.core.string_text.to_lower";
+pub const STR_TEXT_TO_UPPER_FN: &str = "std.core.string_text.to_upper";
 
 /// `String` の表現の Sigil 実装のモジュール名と入口の関数（結合後の名前。ADR 0025 補足 D-3、PR 3-5b-i）。
 /// lowering は入口から辿れなくても SIR に入れ、ネイティブは `sigil_rt_str_*` のシムから呼ぶ。

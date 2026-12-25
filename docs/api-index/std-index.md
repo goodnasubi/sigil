@@ -4,9 +4,9 @@
 
 `internal` が `Addr` の行は、埋め込み実装の内部表現（`Addr`）で書かれたシグネチャで、利用側の書き方ではない。
 
-公開の項目数: 571
+公開の項目数: 575
 
-## 利用側が書く名前（478 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
+## 利用側が書く名前（482 件。シグネチャ・効果の正本は組み込み表 `src/stdlib.rs`）
 
 利用側が書く型・効果で引く表。`実装` は対応する埋め込み実装の有無（`Addr` は実装が内部表現だけ、`-` は処理系の内蔵）。
 
@@ -212,6 +212,7 @@
 | `List.find` | `find(self: &List<T>, pred: fn(&T) -> Bool) -> Option<&T>` | of(pred) | - |
 | `List.get` | `get(self: &List<T>, i: Int) -> Option<&T>` | none | Addr |
 | `List.get_mut` | `get_mut(self: &mut List<T>, i: Int) -> Option<&mut T>` | none | - |
+| `List.insert` | `insert(self: &mut List<T>, i: Int, x: T) -> Bool` | none | あり |
 | `List.is_empty` | `is_empty(self: &List<T>) -> Bool` | none | - |
 | `List.join` | `join(self: &List<String>, sep: &String) -> String` | none | あり |
 | `List.len` | `len(self: &List<T>) -> Int` | none | Addr |
@@ -222,6 +223,9 @@
 | `List.min_by` | `min_by<K: Comparable>(self: &List<T>, key: fn(&T) -> K) -> Option<&T>` | of(key) | - |
 | `List.new` | `new() -> List<T>` | none | - |
 | `List.push` | `push(self: &mut List<T>, x: T)` | none | Addr |
+| `List.remove` | `remove(self: &mut List<T>, i: Int) -> Option<T>` | none | あり |
+| `List.set` | `set(self: &mut List<T>, i: Int, x: T) -> Bool` | none | あり |
+| `List.sort` | `sort(self: &mut List<Int>)` | none | あり |
 | `List.sum` | `sum(self: &List<T>) -> T` | none | - |
 | `Nonce96.from_slice` | `from_slice(b: &Bytes) -> Result<Nonce96, AeadError>` | none | あり |
 | `OpenOptions.append` | `append(self: OpenOptions, val: Bool) -> OpenOptions` | none | あり |
@@ -502,6 +506,7 @@
 | [`std.core.int`](#stdcoreint) | 3 |
 | [`std.core.int_text`](#stdcoreint_text) | 1 |
 | [`std.core.list`](#stdcorelist) | 8 |
+| [`std.core.list_ops`](#stdcorelist_ops) | 4 |
 | [`std.core.path`](#stdcorepath) | 3 |
 | [`std.core.string`](#stdcorestring) | 18 |
 | [`std.core.string_text`](#stdcorestring_text) | 10 |
@@ -591,6 +596,15 @@
 | fn | `push(l: Addr, e: Addr)` | なし | Addr | e の指す語（8 バイト）を末尾へ写す。満ちていれば領域を（0 → 4 → 2 倍に）取り直し、古い領域を返す |
 | fn | `sum_float(l: Addr) -> Float` | なし | Addr | Float の一覧の合計を先頭から順に求める。空は 0.0。最初の要素を初期値にするので [-0.0] の和は -0.0 |
 | fn | `sum_int(l: Addr, out: Addr) -> Int` | なし | Addr | Int の一覧の合計を求める。あふれるなら足す前に検出して 1 を返し（out は変えない）、成功なら 0 を返して out に合計を書く（空は 0） |
+
+### std.core.list_ops
+
+| 種別 | 名前・シグネチャ | 効果 | internal | 意図 |
+|---|---|---|---|---|
+| fn | `insert<T: Copyable>(xs: &mut List<T>, i: Int, value: T) -> Bool` | なし |  | 位置 i の直前に値を挿入する。末尾への追加も許し、範囲外なら一覧を変えず false を返す |
+| fn | `remove<T: Copyable>(xs: &mut List<T>, i: Int) -> Option<T>` | なし |  | 位置 i の要素を除き、元の値を返す。範囲外なら一覧を変えず None を返す |
+| fn | `set<T>(xs: &mut List<T>, i: Int, value: T) -> Bool` | なし |  | 位置 i の値を置き換える。範囲外なら一覧を変えず false を返す |
+| fn | `sort(xs: &mut List<Int>)` | なし |  | 整数を昇順に安定整列する。同じ値は追い越さず、より大きな値だけを右にずらす |
 
 ### std.core.path
 

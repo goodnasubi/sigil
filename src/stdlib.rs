@@ -1275,6 +1275,11 @@ pub const IMPLS: &[(Layer, &str, &[Entry])] = &[
             ("finalize(self: &mut Sha384) -> Bytes", "none"),
         ],
     ),
+    (
+        Layer::Core,
+        "List<Int>",
+        &[("sort(self: &mut List<Int>)", "none")],
+    ),
     // `List<String>` だけに付く関数（ADR 0102 決定 3、Issue #1274）。
     (
         Layer::Core,
@@ -1287,6 +1292,7 @@ pub const IMPLS: &[(Layer, &str, &[Entry])] = &[
         &[
             ("new() -> List<T>", "none"),
             ("push(self: &mut List<T>, x: T)", "none"),
+            ("set(self: &mut List<T>, i: Int, x: T) -> Bool", "none"),
             ("get(self: &List<T>, i: Int) -> Option<&T>", "none"),
             (
                 "get_mut(self: &mut List<T>, i: Int) -> Option<&mut T>",
@@ -1307,6 +1313,14 @@ pub const IMPLS: &[(Layer, &str, &[Entry])] = &[
                 "min_by<K: Comparable>(self: &List<T>, key: fn(&T) -> K) -> Option<&T>",
                 "of(key)",
             ),
+        ],
+    ),
+    (
+        Layer::Core,
+        "<T: Copyable> List<T>",
+        &[
+            ("insert(self: &mut List<T>, i: Int, x: T) -> Bool", "none"),
+            ("remove(self: &mut List<T>, i: Int) -> Option<T>", "none"),
         ],
     ),
     (

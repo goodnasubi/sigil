@@ -1,7 +1,7 @@
 {
  "format": 1,
  "source": "sigil spec --std --json",
- "count": 571,
+ "count": 575,
  "items": [
   {
    "module": "std.core.bytes",
@@ -475,6 +475,50 @@
    "effects": [],
    "intent": "Int の一覧の合計を求める。あふれるなら足す前に検出して 1 を返し（out は変えない）、成功なら 0 を返して out に合計を書く（空は 0）",
    "internal_types": true
+  },
+  {
+   "module": "std.core.list_ops",
+   "namespace": "list_ops",
+   "kind": "fn",
+   "name": "insert",
+   "line": 33,
+   "signature": "insert<T: Copyable>(xs: &mut List<T>, i: Int, value: T) -> Bool",
+   "effects": [],
+   "intent": "位置 i の直前に値を挿入する。末尾への追加も許し、範囲外なら一覧を変えず false を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.list_ops",
+   "namespace": "list_ops",
+   "kind": "fn",
+   "name": "remove",
+   "line": 59,
+   "signature": "remove<T: Copyable>(xs: &mut List<T>, i: Int) -> Option<T>",
+   "effects": [],
+   "intent": "位置 i の要素を除き、元の値を返す。範囲外なら一覧を変えず None を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.list_ops",
+   "namespace": "list_ops",
+   "kind": "fn",
+   "name": "set",
+   "line": 7,
+   "signature": "set<T>(xs: &mut List<T>, i: Int, value: T) -> Bool",
+   "effects": [],
+   "intent": "位置 i の値を置き換える。範囲外なら一覧を変えず false を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.list_ops",
+   "namespace": "list_ops",
+   "kind": "fn",
+   "name": "sort",
+   "line": 102,
+   "signature": "sort(xs: &mut List<Int>)",
+   "effects": [],
+   "intent": "整数を昇順に安定整列する。同じ値は追い越さず、より大きな値だけを右にずらす",
+   "internal_types": false
   },
   {
    "module": "std.core.path",
@@ -6727,7 +6771,7 @@
   }
  ],
  "surface_source": "src/stdlib.rs (docs/api-index/surface-names.tsv)",
- "surface_count": 478,
+ "surface_count": 482,
  "surface": [
   {
    "name": "aes128_gcm_open",
@@ -9618,6 +9662,21 @@
    "embedded": []
   },
   {
+   "name": "List.insert",
+   "kind": "method",
+   "signature": "insert(self: &mut List<T>, i: Int, x: T) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.list_ops",
+     "kind": "fn",
+     "name": "insert",
+     "line": 33,
+     "internal_types": false
+    }
+   ]
+  },
+  {
    "name": "List.is_empty",
    "kind": "method",
    "signature": "is_empty(self: &List<T>) -> Bool",
@@ -9708,6 +9767,51 @@
      "name": "push",
      "line": 107,
      "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "List.remove",
+   "kind": "method",
+   "signature": "remove(self: &mut List<T>, i: Int) -> Option<T>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.list_ops",
+     "kind": "fn",
+     "name": "remove",
+     "line": 59,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "List.set",
+   "kind": "method",
+   "signature": "set(self: &mut List<T>, i: Int, x: T) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.list_ops",
+     "kind": "fn",
+     "name": "set",
+     "line": 7,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "List.sort",
+   "kind": "method",
+   "signature": "sort(self: &mut List<Int>)",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.list_ops",
+     "kind": "fn",
+     "name": "sort",
+     "line": 102,
+     "internal_types": false
     }
    ]
   },

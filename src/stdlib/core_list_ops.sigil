@@ -1,0 +1,121 @@
+module std.core.list_ops
+  targets bare, browser, server
+  trust none
+
+// List の公開メソッドから呼ぶ。評価器とネイティブで同じ処理を使う。
+
+pub fn set<T>(xs: &mut List<T>, i: Int, value: T) -> Bool
+  intent "位置 i の値を置き換える。範囲外なら一覧を変えず false を返す"
+  requires none
+  ensures none
+  effects none
+{
+  match xs.get_mut(i) {
+    Option.Some(slot) => {
+      slot = value;
+      return true;
+    }
+    Option.None => {
+      return false;
+    }
+  }
+}
+
+fn copied<T: Copyable>(x: &T) -> T
+  intent "要素の参照から値を取り出す"
+  requires none
+  ensures none
+  effects none
+{
+  return x;
+}
+
+pub fn insert<T: Copyable>(xs: &mut List<T>, i: Int, value: T) -> Bool
+  intent "位置 i の直前に値を挿入する。末尾への追加も許し、範囲外なら一覧を変えず false を返す"
+  requires none
+  ensures none
+  effects none
+{
+  let n = xs.len();
+  if i < 0 || i > n {
+    return false;
+  }
+  xs.push(value);
+  if i == n {
+    return true;
+  }
+  let mut j = n;
+  while j > i {
+    let prev = match xs.get(j - 1) {
+      Option.Some(x) => copied(&x),
+      Option.None => value,
+    };
+    set(&mut xs, j, prev);
+    j = j - 1;
+  }
+  return set(&mut xs, i, value);
+}
+
+pub fn remove<T: Copyable>(xs: &mut List<T>, i: Int) -> Option<T>
+  intent "位置 i の要素を除き、元の値を返す。範囲外なら一覧を変えず None を返す"
+  requires none
+  ensures none
+  effects none
+{
+  let n = xs.len();
+  if i < 0 || i >= n {
+    return None;
+  }
+  let mut rest = List.new();
+  let mut removed = None;
+  let mut j = 0;
+  while j < n {
+    match xs.get(j) {
+      Option.Some(x) => {
+        let item = copied(&x);
+        if i == j {
+          removed = Some(item);
+        } else {
+          rest.push(item);
+        }
+      }
+      Option.None => {}
+    }
+    j = j + 1;
+  }
+  xs = rest;
+  return removed;
+}
+
+fn at(xs: &List<Int>, i: Int) -> Int
+  intent "整列中に範囲内の位置から値を読む"
+  requires none
+  ensures none
+  effects none
+{
+  return match xs.get(i) {
+    Option.Some(x) => copied(&x),
+    Option.None => 0,
+  };
+}
+
+pub fn sort(xs: &mut List<Int>)
+  intent "整数を昇順に安定整列する。同じ値は追い越さず、より大きな値だけを右にずらす"
+  requires none
+  ensures none
+  effects none
+{
+  let n = xs.len();
+  let mut i = 1;
+  while i < n {
+    let key = at(&xs, i);
+    let mut j = i;
+    while j > 0 && at(&xs, j - 1) > key {
+      let prev = at(&xs, j - 1);
+      set(&mut xs, j, prev);
+      j = j - 1;
+    }
+    set(&mut xs, j, key);
+    i = i + 1;
+  }
+}

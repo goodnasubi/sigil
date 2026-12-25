@@ -926,7 +926,7 @@ X25519PrivateKey :: X25519PrivateKey（型引数 0 個） :: effects:
 X25519PublicKey :: X25519PublicKey（型引数 0 個） :: effects: 
 
 
-## Methods (call as `value.name(...)`; `self` is the receiver) (296)
+## Methods (call as `value.name(...)`; `self` is the receiver) (300)
 
 Aes128GcmKey.from_secret :: from_secret(key: Secret) -> Result<Aes128GcmKey, AeadError> :: effects: none
 Aes256GcmKey.from_secret :: from_secret(key: Secret) -> Result<Aes256GcmKey, AeadError> :: effects: none
@@ -1103,6 +1103,7 @@ JsonValue.root :: root(self: &JsonValue) -> Int :: effects: none
 List.find :: find(self: &List<T>, pred: fn(&T) -> Bool) -> Option<&T> :: effects: of(pred)
 List.get :: get(self: &List<T>, i: Int) -> Option<&T> :: effects: none
 List.get_mut :: get_mut(self: &mut List<T>, i: Int) -> Option<&mut T> :: effects: none
+List.insert :: insert(self: &mut List<T>, i: Int, x: T) -> Bool :: effects: none
 List.is_empty :: is_empty(self: &List<T>) -> Bool :: effects: none
 List.join :: join(self: &List<String>, sep: &String) -> String :: effects: none
 List.len :: len(self: &List<T>) -> Int :: effects: none
@@ -1113,6 +1114,9 @@ List.min :: min(self: &List<T>) -> &T :: effects: none
 List.min_by :: min_by<K: Comparable>(self: &List<T>, key: fn(&T) -> K) -> Option<&T> :: effects: of(key)
 List.new :: new() -> List<T> :: effects: none
 List.push :: push(self: &mut List<T>, x: T) :: effects: none
+List.remove :: remove(self: &mut List<T>, i: Int) -> Option<T> :: effects: none
+List.set :: set(self: &mut List<T>, i: Int, x: T) -> Bool :: effects: none
+List.sort :: sort(self: &mut List<Int>) :: effects: none
 List.sum :: sum(self: &List<T>) -> T :: effects: none
 Nonce96.from_slice :: from_slice(b: &Bytes) -> Result<Nonce96, AeadError> :: effects: none
 OpenOptions.append :: append(self: OpenOptions, val: Bool) -> OpenOptions :: effects: none

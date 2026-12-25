@@ -197,6 +197,13 @@ pub const STR_TEXT_REPLACE_FN: &str = "std.core.string_text.replace";
 pub const STR_TEXT_TO_LOWER_FN: &str = "std.core.string_text.to_lower";
 pub const STR_TEXT_TO_UPPER_FN: &str = "std.core.string_text.to_upper";
 
+/// 一覧の更新を実装する Sigil 関数（Issue #1388）。
+pub const LIST_OPS_MODULE: &str = "std.core.list_ops";
+pub const LIST_SORT_FN: &str = "std.core.list_ops.sort";
+pub const LIST_SET_FN: &str = "std.core.list_ops.set";
+pub const LIST_INSERT_FN: &str = "std.core.list_ops.insert";
+pub const LIST_REMOVE_FN: &str = "std.core.list_ops.remove";
+
 /// `Float` の操作（`floor`・`ceil`・`round`・`min`・`max`・`abs`・`to_string`・`String.parse_float`。ADR 0106、Issue #1383）の
 /// Sigil 実装のモジュール名と関数名。普通の Sigil の関数で、lowering が呼び出しに直す（全ての出力先で同じ意味になる）。
 /// 余り（fmod）の `std.core.float` は暗黙に結ばない約束なので、別のモジュールにした。
@@ -301,6 +308,7 @@ pub const EMBEDDED: &[(&str, &str)] = &[
     (INT_MODULE, include_str!("core_int.sigil")),
     (INT_TEXT_MODULE, include_str!("core_int_text.sigil")),
     (STRING_TEXT_MODULE, include_str!("core_string_text.sigil")),
+    (LIST_OPS_MODULE, include_str!("core_list_ops.sigil")),
     (FLOAT_OPS_MODULE, include_str!("core_float_ops.sigil")),
     (BYTES_MODULE, include_str!("core_bytes.sigil")),
     (CRYPTO_MODULE, include_str!("crypto.sigil")),
@@ -344,6 +352,7 @@ pub fn implicit_roots(opts: &crate::effects::Options) -> Vec<&'static str> {
             INT_MODULE,
             INT_TEXT_MODULE,
             STRING_TEXT_MODULE,
+            LIST_OPS_MODULE,
             FLOAT_OPS_MODULE,
             BYTES_MODULE,
             CRYPTO_MODULE,

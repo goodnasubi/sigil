@@ -1310,6 +1310,29 @@ impl<'a> L<'a> {
                 return self.user_call(d, &[], ops, ret);
             }
         }
+        // 一覧の更新は通常の Sigil 関数に渡す。添字と値は参照のまま渡さず実体化する。
+        if owner == "List" {
+            use crate::stdlib::embedded::{
+                LIST_INSERT_FN, LIST_REMOVE_FN, LIST_SET_FN, LIST_SORT_FN,
+            };
+            let target = match name {
+                "sort" => Some(LIST_SORT_FN),
+                "set" => Some(LIST_SET_FN),
+                "insert" => Some(LIST_INSERT_FN),
+                "remove" => Some(LIST_REMOVE_FN),
+                _ => None,
+            };
+            if let Some(target) = target {
+                let Some(&decl) = self.fns.get(target) else {
+                    return bail(format!("{target} が結ばれていない"));
+                };
+                let (p, ty) = self.expr_place(recv)?;
+                let inner = Box::new(peel(&ty).clone());
+                let mut ops = vec![self.fresh(Rvalue::RefMut(p), ir::Ty::MutRef(inner))];
+                ops.extend(self.args_for(args, decl, &r.targs, 1)?);
+                return self.user_call(decl, &r.targs, ops, ret);
+            }
+        }
         // `List<String>.join` は `std.core.string_text.join`（ADR 0102 決定 3）の呼び出しに直す。`String.concat` と同じ形。
         if owner == "List" && name == "join" {
             let Some(&d) = self.fns.get(crate::stdlib::embedded::STR_TEXT_JOIN_FN) else {

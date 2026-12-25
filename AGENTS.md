@@ -149,7 +149,7 @@ cargo test --test <変更範囲のテスト>
 
 ## レビューとマージ
 
-レビューの観点・チェック項目・信頼性チェックリストなどの詳細は [REVIEW.md](REVIEW.md)（origin/main 側）に従う。レビュー時は対象 PR のブランチではなく、必ず main 側の REVIEW.md を参照すること。
+レビューの観点・チェック項目・信頼性チェックリストなどの詳細は [REVIEW.md](REVIEW.md)（origin/main 側）に従う。レビューの読み方は [docs/defect-discovery.md](docs/defect-discovery.md)（不具合発見スキル）が正本であり、レビュー依頼ではこのリポジトリ内パスで参照する。レビュー時は対象 PR のブランチではなく、必ず main 側の REVIEW.md を参照すること。
 
 | 変更の種類 | 人間のレビュー | マージの条件 |
 |---|---|---|

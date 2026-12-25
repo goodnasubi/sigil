@@ -1011,6 +1011,22 @@ spec:
 構造体 SpanTarget（非公開）
   フィールド: key（String）、target（Int）
 
+関数 is_plain_uint（非公開）
+  意図: 文字列が 1 文字以上の ASCII 数字 [0-9]+ かどうかを返す
+  引数: s を読む（String）
+  戻り値: Bool
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 is_valid_span_key（非公開）
+  意図: キー文字列が col:span 形式（col >= 0, span > 0 の非負整数対）かどうかを返す
+  引数: key を読む（String）
+  戻り値: Bool
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
 関数 parse_span_entry（非公開）
   意図: 1 件の col:span=target 文字列を解析して SpanTarget を返す（不正なら None）
   引数: item を読む（String）

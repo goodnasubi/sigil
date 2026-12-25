@@ -184,6 +184,28 @@ fn wrap_lines_and_aggregate_cases() {
   if m.len() != 2 { return 6; }
   if m.get(&"0:2").unwrap_or(0) != 22 { return 7; }
   if m.get(&"1:3").unwrap_or(0) != 40 { return 8; }
+
+  // 初出の target=0 も保持する（未登録の既定値 0 と区別する）
+  let z = aggregate_span_targets(&"0:2=0");
+  if z.len() != 1 { return 9; }
+  match z.get(&"0:2") {
+    Option.Some(v) => { if v != 0 { return 10; } }
+    Option.None => { return 11; }
+  }
+  // 0 が重複しても 1 件、後続のより大きい値には更新される、大きい値の後の 0 では下がらない
+  let z2 = aggregate_span_targets(&"0:2=0, 0:2=0, 3:1=0, 3:1=7, 4:1=9, 4:1=0, 5:1=0, bad=0, 1:0=0");
+  if z2.len() != 4 { return 12; }
+  if z2.get(&"3:1").unwrap_or(-1) != 7 { return 13; }
+  if z2.get(&"4:1").unwrap_or(-1) != 9 { return 14; }
+  match z2.get(&"0:2") {
+    Option.Some(v) => { if v != 0 { return 15; } }
+    Option.None => { return 16; }
+  }
+  match z2.get(&"5:1") {
+    Option.Some(v) => { if v != 0 { return 17; } }
+    Option.None => { return 18; }
+  }
+  if z2.contains_key(&"bad") || z2.contains_key(&"1:0") { return 19; }
 "#,
     );
 }

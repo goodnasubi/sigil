@@ -384,8 +384,12 @@ pub fn aggregate_span_targets(specs: &String) -> Map<Int>
     i = i + 1;
     match parsed_opt {
       Option.Some(st) => {
-        let prev = wanted.get(&st.key).unwrap_or(0);
-        if st.target > prev {
+        // 初出のキーは target が 0 でも必ず挿入する（未登録と登録済みの 0 を区別する）。登録済みなら最大値だけ更新する。
+        let replace = match wanted.get(&st.key) {
+          Option.Some(prev) => st.target > prev,
+          Option.None => true,
+        };
+        if replace {
           wanted.insert(st.key.clone(), st.target);
         }
       }

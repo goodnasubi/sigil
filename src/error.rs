@@ -224,6 +224,10 @@ pub enum ErrorKind {
     SpawnCaptureNotSendable,
     /// `spawn` に渡したクロージャの戻り値の型が `Sendable` でない（ADR 0026 決定 3）。
     SpawnReturnNotSendable,
+    /// `break;` を `while` ループの外（またはループ内のクロージャ内）で書いた（ADR 0108 決定 2）。
+    BreakOutsideLoop,
+    /// `continue;` を `while` ループの外（またはループ内のクロージャ内）で書いた（ADR 0108 決定 2）。
+    ContinueOutsideLoop,
     // --- 整形 ---
     /// 整形結果の検証に失敗した（整形器の不具合か、深さの上限を超える出力）。
     FmtVerify,
@@ -349,7 +353,9 @@ impl ErrorKind {
             | FnCaptureNotShareable
             | SpawnCaptureBorrow
             | SpawnCaptureNotSendable
-            | SpawnReturnNotSendable => Phase::Check,
+            | SpawnReturnNotSendable
+            | BreakOutsideLoop
+            | ContinueOutsideLoop => Phase::Check,
             _ => Phase::Syntax,
         }
     }

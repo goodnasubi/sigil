@@ -479,6 +479,8 @@ pub fn code(kind: &ErrorKind) -> &'static str {
         SpawnCaptureBorrow => "E3097",
         SpawnCaptureNotSendable => "E3098",
         SpawnReturnNotSendable => "E3099",
+        BreakOutsideLoop => "E3100",
+        ContinueOutsideLoop => "E3101",
         FmtVerify => "E4001",
     }
 }

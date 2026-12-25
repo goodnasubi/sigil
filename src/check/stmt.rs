@@ -309,68 +309,80 @@ impl Ck {
             }
             StmtKind::If(i) => self.if_stmt(i),
             StmtKind::While { cond, body } => {
-                // ループは、本体の終わりの状態が次の周の頭の状態に合流する。外側の場所を本体で
-                // 移動して再代入しないまま周の終わりに届くなら、次の周でその移動が二重になる。
+                // ループは、本体の終わりと `continue;` の状態が次の周の頭の状態に合流する。外側の場所を本体で
+                // 移動して再代入しないまま次周へ戻るなら、次の周でその移動が二重になる。
                 let head = self.flow.moved.clone();
                 let head_loans = self.flow.loans.clone();
                 let head_used = std::mem::take(&mut self.used);
                 self.expect(&Ty::Bool, cond, "`while` の条件")?;
                 let after_cond = self.flow.clone();
-                self.block(body)?;
-                if !self.flow.dead && self.track {
-                    let hit = self
-                        .flow
-                        .moved
-                        .iter()
-                        .find(|(k, _)| {
-                            !head.contains_key(*k)
-                                && self.lookup(k.split('.').next().unwrap_or(k)).is_some()
-                        })
-                        .map(|(k, at)| (k.clone(), *at));
-                    if let Some((k, at)) = hit {
-                        return Err(Error::new(
-                            ErrorKind::MovedInLoop,
-                            at,
-                            format!(
-                                "`{k}` は {} 行目でループの本体の中で移動していて、周の終わりまでに再代入されない。次の周でまた使われるので移動済みになる（本体の中で再代入するか、ループの外で移動する）",
-                                at.line
-                            ),
-                        ));
+                let scope_depth = self.scopes.len();
+                self.loop_stack.push(super::LoopCtx {
+                    scope_depth,
+                    continue_flows: vec![],
+                    break_flows: vec![],
+                });
+                let body_res = self.block(body);
+                let loop_ctx = self.loop_stack.pop().expect("loop ctx");
+                body_res?;
+                let end = std::mem::take(&mut self.flow);
+                for back in std::iter::once(&end).chain(loop_ctx.continue_flows.iter()) {
+                    if !back.dead && self.track {
+                        let hit = back
+                            .moved
+                            .iter()
+                            .find(|(k, _)| {
+                                !head.contains_key(*k)
+                                    && self.lookup(k.split('.').next().unwrap_or(k)).is_some()
+                            })
+                            .map(|(k, at)| (k.clone(), *at));
+                        if let Some((k, at)) = hit {
+                            return Err(Error::new(
+                                ErrorKind::MovedInLoop,
+                                at,
+                                format!(
+                                    "`{k}` は {} 行目でループの本体の中で移動していて、周の終わりまでに再代入されない。次の周でまた使われるので移動済みになる（本体の中で再代入するか、ループの外で移動する）",
+                                    at.line
+                                ),
+                            ));
+                        }
                     }
-                }
-                // 周の中で使えなくなった貸しの変数が、周の中で使われていれば、次の周で使えない
-                if !self.flow.dead && self.track {
-                    let hit = self
-                        .flow
-                        .loans
-                        .iter()
-                        .find(|l| {
-                            l.dead.is_some()
-                                && self.used.contains(&l.holder)
-                                && head_loans.iter().any(|h| {
-                                    h.holder == l.holder
-                                        && h.path == l.path
-                                        && h.mutable == l.mutable
-                                        && h.dead.is_none()
-                                })
-                        })
-                        .cloned();
-                    if let Some(l) = hit {
-                        let at = l.dead.map_or(self.span, |d| d.0);
-                        return Err(Error::new(
-                            ErrorKind::BorrowConflict,
-                            at,
-                            format!(
-                                "`{}` は `{}` を借りているが、ループの本体のこの行で `{}` が変更・移動されている。`{}` は次の周でも使われるので、使えなくなっている（借りた値の使用をループの中で完結させるか、変更の前に使い終える）",
-                                l.holder, l.path, l.path, l.holder
-                            ),
-                        ));
+                    // 周の中で使えなくなった貸しの変数が、周の中で使われていれば、次の周で使えない
+                    if !back.dead && self.track {
+                        let hit = back
+                            .loans
+                            .iter()
+                            .find(|l| {
+                                l.dead.is_some()
+                                    && self.used.contains(&l.holder)
+                                    && head_loans.iter().any(|h| {
+                                        h.holder == l.holder
+                                            && h.path == l.path
+                                            && h.mutable == l.mutable
+                                            && h.dead.is_none()
+                                    })
+                            })
+                            .cloned();
+                        if let Some(l) = hit {
+                            let at = l.dead.map_or(self.span, |d| d.0);
+                            return Err(Error::new(
+                                ErrorKind::BorrowConflict,
+                                at,
+                                format!(
+                                    "`{}` は `{}` を借りているが、ループの本体のこの行で `{}` が変更・移動されている。`{}` は次の周でも使われるので、使えなくなっている（借りた値の使用をループの中で完結させるか、変更の前に使い終える）",
+                                    l.holder, l.path, l.path, l.holder
+                                ),
+                            ));
+                        }
                     }
                 }
                 self.used.extend(head_used);
-                // 0 周で抜ける経路と、本体の終わりから抜ける経路の合流
-                let end = std::mem::take(&mut self.flow);
-                self.flow = merge(after_cond, end);
+                // 0 周で抜ける経路・本体の終わりから抜ける経路・`break;` で抜ける経路の合流
+                let mut out = merge(after_cond, end);
+                for bf in loop_ctx.break_flows {
+                    out = merge(out, bf);
+                }
+                self.flow = out;
                 Ok(())
             }
             StmtKind::Match {
@@ -408,8 +420,46 @@ impl Ck {
                 self.span = sp;
                 self.exhaustive(&pats)
             }
-            // 本実装は第2段 PR（#1396）で行う。
-            StmtKind::Break | StmtKind::Continue => Ok(()),
+            StmtKind::Break => {
+                let Some(scope_depth) = self.loop_stack.last().map(|l| l.scope_depth) else {
+                    self.flow.dead = true;
+                    return self.err(
+                        ErrorKind::BreakOutsideLoop,
+                        "`break;` は `while` ループの本体の中でしか書けない（ループ内のクロージャの中からも外側のループは抜けられない）",
+                    );
+                };
+                if !self.flow.dead {
+                    self.implicit_mount_drop(scope_depth);
+                    let f = self.flow.clone();
+                    self.loop_stack
+                        .last_mut()
+                        .expect("loop ctx")
+                        .break_flows
+                        .push(f);
+                }
+                self.flow.dead = true;
+                Ok(())
+            }
+            StmtKind::Continue => {
+                let Some(scope_depth) = self.loop_stack.last().map(|l| l.scope_depth) else {
+                    self.flow.dead = true;
+                    return self.err(
+                        ErrorKind::ContinueOutsideLoop,
+                        "`continue;` は `while` ループの本体の中でしか書けない（ループ内のクロージャの中からも外側のループには戻れない）",
+                    );
+                };
+                if !self.flow.dead {
+                    self.implicit_mount_drop(scope_depth);
+                    let f = self.flow.clone();
+                    self.loop_stack
+                        .last_mut()
+                        .expect("loop ctx")
+                        .continue_flows
+                        .push(f);
+                }
+                self.flow.dead = true;
+                Ok(())
+            }
         }
     }
 

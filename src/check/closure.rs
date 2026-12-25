@@ -177,6 +177,7 @@ impl Ck {
         self.ret = r.clone();
         let sp = self.span;
         self.closure_depth += 1;
+        let outer_loops = std::mem::take(&mut self.loop_stack);
         let res: R<()> = match body {
             ClosureBody::Expr(e) => {
                 // 本体がクロージャそのものなら、その効果を取り分けておき、戻り値の型が
@@ -240,6 +241,7 @@ impl Ck {
                 Ok(())
             }),
         };
+        self.loop_stack = outer_loops;
         self.closure_depth -= 1;
         self.ret = saved;
         // 引数（と式本体の局所）の暗黙の破棄。クロージャの境界より外は数えない。

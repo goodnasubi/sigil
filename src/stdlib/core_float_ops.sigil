@@ -440,8 +440,8 @@ pub fn parse_float(s: &String) -> Result<Float, ParseError>
       return parse_error();
     }
     while digit_at(&b, i) >= 0 {
-      // 桁数に上限を置いてあふれを防ぐ（これ以上大きい指数は、値が 0 でなければ範囲外・0 への丸めに決まる）。
-      if exp < 100000 {
+      // あふれを防ぐために 10^12 で頭打ちにする（桁数は実行できるメモリの範囲に収まるので、この大きさの指数は桁数・先頭の 0 の数より常に大きく、値が 0 でなければ範囲外・0 への丸めに決まる）。
+      if exp < 1000000000000 {
         exp = exp * 10 + digit_at(&b, i);
       }
       i = i + 1;

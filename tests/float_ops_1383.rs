@@ -209,7 +209,7 @@ fn int_literal(bits: u64) -> String {
 }
 
 /// 解析の入力（空文字列・不正書式・範囲外・境界・往復しない書き方）。
-const PARSE_INPUTS: &[&str] = &[
+const PARSE_FIXED: &[&str] = &[
     "",
     " ",
     "0",
@@ -299,6 +299,24 @@ const PARSE_INPUTS: &[&str] = &[
     "１",
 ];
 
+/// 固定の入力に、仮数の桁数が指数の頭打ちより長い入力を足す（桁数を考えずに指数を切り詰めると結果が変わる）。
+/// 期待値は手で決める（Rust の `str::parse` はこの長さと指数の組で誤る）。
+fn parse_inputs() -> Vec<(String, String)> {
+    // (Sigil の式, 期待する表示)。長い入力は、16 進文字の長い並びを秘密と誤認する生成後の走査を避けるため、
+    // 文字列リテラルでなく実行時に組み立てる（`long`）。
+    let mut v: Vec<(String, String)> = PARSE_FIXED
+        .iter()
+        .map(|s| (format!("\"{s}\""), expected_parse(s)))
+        .collect();
+    v.push((
+        "long(&\"1\", &\"e-100200\")".into(), // 実値は 1e-100
+        format!("Ok:{}", fmt_float(1e-100)),
+    ));
+    v.push(("long(&\"1\", &\"e-1000000\")".into(), "Ok:0.0".into())); // 実値は 1e-899900
+    v.push(("long(&\"0.\", &\"1e1000000\")".into(), "Err".into())); // 実値は 1e899899（範囲外）
+    v
+}
+
 fn program(header: &str) -> String {
     let mut push_bits = String::new();
     for b in special_bits() {
@@ -309,8 +327,8 @@ fn program(header: &str) -> String {
         push_pairs.push_str(&format!("  ps.push({});\n", int_literal(b)));
     }
     let mut push_strs = String::new();
-    for s in PARSE_INPUTS {
-        push_strs.push_str(&format!("  ss.push(\"{s}\");\n"));
+    for (expr, _) in parse_inputs() {
+        push_strs.push_str(&format!("  ss.push({expr});\n"));
     }
     format!(
         r#"{header}
@@ -324,6 +342,25 @@ fn show_parse(s: &String) -> String
   return match s.parse_float() {{
     Result.Ok(f) => "Ok:".concat(&f.to_string()),
     Result.Err(_) => "Err",
+  }};
+}}
+
+fn long(head: &String, tail: &String) -> String
+  intent "head の後ろに 0 を 100100 個並べ、さらに tail を続けた文字列"
+  requires none
+  ensures none
+  effects none
+{{
+  let mut b = head.as_bytes();
+  let mut n = 0;
+  while n < 100100 {{
+    b.push(48);
+    n = n + 1;
+  }}
+  b.extend(&tail.as_bytes());
+  return match b.to_string_utf8() {{
+    Result.Ok(s) => s,
+    Result.Err(_) => "",
   }};
 }}
 
@@ -441,8 +478,8 @@ fn expected() -> Vec<String> {
             out.push(fmt_float(ieee_max(x, y)));
         }
     }
-    for s in PARSE_INPUTS {
-        out.push(expected_parse(s));
+    for (_, want) in parse_inputs() {
+        out.push(want);
     }
     out
 }

@@ -169,4 +169,6 @@
 | E3097 | `SpawnCaptureBorrow` |
 | E3098 | `SpawnCaptureNotSendable` |
 | E3099 | `SpawnReturnNotSendable` |
+| E3100 | `BreakOutsideLoop` |
+| E3101 | `ContinueOutsideLoop` |
 | E4001 | `FmtVerify` |

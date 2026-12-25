@@ -1,7 +1,7 @@
 {
  "format": 1,
  "source": "sigil spec --std --json",
- "count": 575,
+ "count": 593,
  "items": [
   {
    "module": "std.core.bytes",
@@ -518,6 +518,205 @@
    "signature": "sort(xs: &mut List<Int>)",
    "effects": [],
    "intent": "整数を昇順に安定整列する。同じ値は追い越さず、より大きな値だけを右にずらす",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "struct",
+   "name": "Map",
+   "line": 9,
+   "opaque": false,
+   "fields": [
+    "names: List<String>",
+    "slots: List<V>"
+   ]
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "struct",
+   "name": "Set",
+   "line": 165,
+   "opaque": false,
+   "fields": [
+    "items: List<String>"
+   ]
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Map<V>.contains_key",
+   "line": 102,
+   "signature": "Map<V>.contains_key<V>(self: &Map<V>, key: &String) -> Bool",
+   "effects": [],
+   "intent": "キーがあるかを返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Map<V>.get",
+   "line": 111,
+   "signature": "Map<V>.get<V>(self: &Map<V>, key: &String) -> Option<V>",
+   "effects": [],
+   "intent": "キーの値の複製を返す。キーが無ければ None",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Map<V>.insert",
+   "line": 86,
+   "signature": "Map<V>.insert<V>(self: &mut Map<V>, key: String, value: V) -> Bool",
+   "effects": [],
+   "intent": "キーに値を結ぶ。キーが無ければ末尾に加えて true、既にあれば値を置き換えて（位置は変えず）false を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Map<V>.is_empty",
+   "line": 77,
+   "signature": "Map<V>.is_empty<V>(self: &Map<V>) -> Bool",
+   "effects": [],
+   "intent": "組が 1 つも無いかを返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Map<V>.keys",
+   "line": 146,
+   "signature": "Map<V>.keys<V>(self: &Map<V>) -> List<String>",
+   "effects": [],
+   "intent": "キーを挿入順に並べた一覧（複製）を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Map<V>.len",
+   "line": 68,
+   "signature": "Map<V>.len<V>(self: &Map<V>) -> Int",
+   "effects": [],
+   "intent": "組の数を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Map<V>.new",
+   "line": 59,
+   "signature": "Map<V>.new<V>() -> Map<V>",
+   "effects": [],
+   "intent": "空の対応表を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Map<V>.remove",
+   "line": 127,
+   "signature": "Map<V>.remove<V>(self: &mut Map<V>, key: &String) -> Option<V>",
+   "effects": [],
+   "intent": "キーの組を除き、元の値を返す。残りの順序は変えない。キーが無ければ対応表を変えず None を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Map<V>.values",
+   "line": 155,
+   "signature": "Map<V>.values<V>(self: &Map<V>) -> List<V>",
+   "effects": [],
+   "intent": "値をキーと同じ順に並べた一覧（複製）を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Set.add",
+   "line": 197,
+   "signature": "Set.add(self: &mut Set, item: String) -> Bool",
+   "effects": [],
+   "intent": "要素を加える。無ければ末尾に加えて true、既にあれば集合を変えず false を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Set.contains",
+   "line": 210,
+   "signature": "Set.contains(self: &Set, item: &String) -> Bool",
+   "effects": [],
+   "intent": "要素があるかを返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Set.is_empty",
+   "line": 188,
+   "signature": "Set.is_empty(self: &Set) -> Bool",
+   "effects": [],
+   "intent": "要素が 1 つも無いかを返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Set.len",
+   "line": 179,
+   "signature": "Set.len(self: &Set) -> Int",
+   "effects": [],
+   "intent": "要素の数を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Set.new",
+   "line": 170,
+   "signature": "Set.new() -> Set",
+   "effects": [],
+   "intent": "空の集合を作る",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Set.remove",
+   "line": 219,
+   "signature": "Set.remove(self: &mut Set, item: &String) -> Bool",
+   "effects": [],
+   "intent": "要素を除く。残りの順序は変えない。あれば true、無ければ集合を変えず false を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.map",
+   "namespace": "map",
+   "kind": "method",
+   "name": "Set.to_list",
+   "line": 233,
+   "signature": "Set.to_list(self: &Set) -> List<String>",
+   "effects": [],
+   "intent": "要素を加えた順に並べた一覧（複製）を返す",
    "internal_types": false
   },
   {
@@ -6771,7 +6970,7 @@
   }
  ],
  "surface_source": "src/stdlib.rs (docs/api-index/surface-names.tsv)",
- "surface_count": 482,
+ "surface_count": 500,
  "surface": [
   {
    "name": "aes128_gcm_open",
@@ -9823,6 +10022,141 @@
    "embedded": []
   },
   {
+   "name": "Map.contains_key",
+   "kind": "method",
+   "signature": "contains_key(self: &Map<V>, key: &String) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Map<V>.contains_key",
+     "line": 102,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Map.get",
+   "kind": "method",
+   "signature": "get(self: &Map<V>, key: &String) -> Option<V>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Map<V>.get",
+     "line": 111,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Map.insert",
+   "kind": "method",
+   "signature": "insert(self: &mut Map<V>, key: String, value: V) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Map<V>.insert",
+     "line": 86,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Map.is_empty",
+   "kind": "method",
+   "signature": "is_empty(self: &Map<V>) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Map<V>.is_empty",
+     "line": 77,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Map.keys",
+   "kind": "method",
+   "signature": "keys(self: &Map<V>) -> List<String>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Map<V>.keys",
+     "line": 146,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Map.len",
+   "kind": "method",
+   "signature": "len(self: &Map<V>) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Map<V>.len",
+     "line": 68,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Map.new",
+   "kind": "method",
+   "signature": "new() -> Map<V>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Map<V>.new",
+     "line": 59,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Map.remove",
+   "kind": "method",
+   "signature": "remove(self: &mut Map<V>, key: &String) -> Option<V>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Map<V>.remove",
+     "line": 127,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Map.values",
+   "kind": "method",
+   "signature": "values(self: &Map<V>) -> List<V>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Map<V>.values",
+     "line": 155,
+     "internal_types": false
+    }
+   ]
+  },
+  {
    "name": "Nonce96.from_slice",
    "kind": "method",
    "signature": "from_slice(b: &Bytes) -> Result<Nonce96, AeadError>",
@@ -10643,6 +10977,111 @@
      "kind": "method",
      "name": "Secret.from_bytes",
      "line": 32,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Set.add",
+   "kind": "method",
+   "signature": "add(self: &mut Set, item: String) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Set.add",
+     "line": 197,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Set.contains",
+   "kind": "method",
+   "signature": "contains(self: &Set, item: &String) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Set.contains",
+     "line": 210,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Set.is_empty",
+   "kind": "method",
+   "signature": "is_empty(self: &Set) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Set.is_empty",
+     "line": 188,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Set.len",
+   "kind": "method",
+   "signature": "len(self: &Set) -> Int",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Set.len",
+     "line": 179,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Set.new",
+   "kind": "method",
+   "signature": "new() -> Set",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Set.new",
+     "line": 170,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Set.remove",
+   "kind": "method",
+   "signature": "remove(self: &mut Set, item: &String) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Set.remove",
+     "line": 219,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Set.to_list",
+   "kind": "method",
+   "signature": "to_list(self: &Set) -> List<String>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "method",
+     "name": "Set.to_list",
+     "line": 233,
      "internal_types": false
     }
    ]
@@ -12849,6 +13288,20 @@
    "embedded": []
   },
   {
+   "name": "Map",
+   "kind": "type",
+   "type_params": 1,
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "struct",
+     "name": "Map",
+     "line": 9,
+     "internal_types": false
+    }
+   ]
+  },
+  {
    "name": "NetError",
    "kind": "type",
    "type_params": 0,
@@ -13194,6 +13647,20 @@
      "kind": "enum",
      "name": "ServerError",
      "line": 659,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "Set",
+   "kind": "type",
+   "type_params": 0,
+   "embedded": [
+    {
+     "module": "std.core.map",
+     "kind": "struct",
+     "name": "Set",
+     "line": 165,
      "internal_types": false
     }
    ]

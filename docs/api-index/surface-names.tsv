@@ -213,6 +213,15 @@ method	List.remove	remove(self: &mut List<T>, i: Int) -> Option<T>	none
 method	List.set	set(self: &mut List<T>, i: Int, x: T) -> Bool	none
 method	List.sort	sort(self: &mut List<Int>)	none
 method	List.sum	sum(self: &List<T>) -> T	none
+method	Map.contains_key	contains_key(self: &Map<V>, key: &String) -> Bool	none
+method	Map.get	get(self: &Map<V>, key: &String) -> Option<V>	none
+method	Map.insert	insert(self: &mut Map<V>, key: String, value: V) -> Bool	none
+method	Map.is_empty	is_empty(self: &Map<V>) -> Bool	none
+method	Map.keys	keys(self: &Map<V>) -> List<String>	none
+method	Map.len	len(self: &Map<V>) -> Int	none
+method	Map.new	new() -> Map<V>	none
+method	Map.remove	remove(self: &mut Map<V>, key: &String) -> Option<V>	none
+method	Map.values	values(self: &Map<V>) -> List<V>	none
 method	Nonce96.from_slice	from_slice(b: &Bytes) -> Result<Nonce96, AeadError>	none
 method	OpenOptions.append	append(self: OpenOptions, val: Bool) -> OpenOptions	none
 method	OpenOptions.create	create(self: OpenOptions, val: Bool) -> OpenOptions	none
@@ -276,6 +285,13 @@ method	Router.with_limits	with_limits(self: Router, limits: &AppLimits) -> Route
 method	Secret.byte_len	byte_len(self: &Secret) -> Int	none
 method	Secret.expose	expose(self: &Secret) -> Bytes	none
 method	Secret.from_bytes	from_bytes(b: Bytes) -> Secret	none
+method	Set.add	add(self: &mut Set, item: String) -> Bool	none
+method	Set.contains	contains(self: &Set, item: &String) -> Bool	none
+method	Set.is_empty	is_empty(self: &Set) -> Bool	none
+method	Set.len	len(self: &Set) -> Int	none
+method	Set.new	new() -> Set	none
+method	Set.remove	remove(self: &mut Set, item: &String) -> Bool	none
+method	Set.to_list	to_list(self: &Set) -> List<String>	none
 method	Sha256.finalize	finalize(self: &mut Sha256) -> Bytes	none
 method	Sha256.new	new() -> Sha256	none
 method	Sha256.update	update(self: &mut Sha256, data: &Bytes)	none
@@ -436,6 +452,7 @@ type	List	List（型引数 1 個）
 type	Lock	Lock（型引数 1 個）	
 type	LockBroken	LockBroken（型引数 0 個）	
 type	LockGuard	LockGuard（型引数 1 個）	
+type	Map	Map（型引数 1 個）	
 type	NetError	NetError（型引数 0 個）	
 type	Nonce96	Nonce96（型引数 0 個）	
 type	OpenOptions	OpenOptions（型引数 0 個）	
@@ -465,6 +482,7 @@ type	Scope	Scope（型引数 0 個）
 type	Secret	Secret（型引数 0 個）	
 type	Sender	Sender（型引数 1 個）	
 type	ServerError	ServerError（型引数 0 個）	
+type	Set	Set（型引数 0 個）	
 type	Sha256	Sha256（型引数 0 個）	
 type	Sha384	Sha384（型引数 0 個）	
 type	Shared	Shared（型引数 1 個）	

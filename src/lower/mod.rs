@@ -1168,7 +1168,6 @@ impl<'a> L<'a> {
             "Bytes" => ir::Ty::Bytes,
             "Addr" => ir::Ty::Addr,
             "Unit" => ir::Ty::Unit,
-            "Map" | "Set" => return bail(format!("{n} は SIR の対象外")),
             _ => {
                 if let Some(&td) = self.refined.get(n) {
                     return self.conv_ast(&td.base, &HashMap::new());

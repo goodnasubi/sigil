@@ -38,16 +38,16 @@
 
 ## 候補（記録なし。確定扱いしない）
 
-今日の `sigil check` で無いことは確かめ（`tests/stdlib_gaps_1268.rs` が固定。順位 4〜6 の `Result.unwrap`・`expect`・`Path.from` と下の候補も同じ試験の対象）が、U0 の失敗記録に名前が出ておらず、困った頻度は分からない。順位は付けない。
+今日の `sigil check` で無いことは確かめ（未実装のものは `tests/stdlib_gaps_1268.rs` が無いことを固定。順位 4〜6 の `Result.unwrap`・`expect`・`Path.from` と下の未実装候補も同じ試験の対象）が、U0 の失敗記録に名前が出ておらず、困った頻度は分からない。順位は付けない。
 
 | 候補 | 確かめたこと |
 |---|---|
-| `String.contains`・`split`・`starts_with`・`replace`・`to_upper`・`substring` | いずれも `NoSuchMember`（2026-12-15）。**追加済み**（[ADR 0105](decisions/0105-string-ops-stage0a.md)、Issue #1381） |
-| `Float.to_string` | `NoSuchMember`。表示の形式（桁・指数）が未決（[ADR 0012](decisions/0012-ownership-check-and-stdlib.md) の繰り延べ）。**追加済み**（往復する最短の 10 進、指数表記なし。ADR 0106（PR #1387）、Issue #1383） |
+| `String.contains`・`split`・`starts_with`・`replace`・`to_upper`・`substring` | 2026-12-15 時点ではいずれも `NoSuchMember`。**Kagami 段 0a（実装済み、Issue #1381・[ADR 0105](decisions/0105-string-ops-stage0a.md)）**: `ends_with`・`to_lower` を合わせた `String` 操作 8 種を標準ライブラリに追加（`tests/stdlib_gaps_1268.rs` も無いことの固定から在ることの固定へ更新） |
+| `Float.to_string` | `NoSuchMember`。表示の形式（桁・指数）が未決（[ADR 0012](decisions/0012-ownership-check-and-stdlib.md) の繰り延べ）。**追加済み**（Kagami 段 0b、Issue #1383・[ADR 0106](decisions/0106-float-ops-stage0b.md)。往復する最短の 10 進、指数表記なし） |
 | `String.new()`（空の `String` を作る） | `UnknownName`（名前 `String` が見つからない）。U3-5 の再測定で 1 / 9 試行（S3）。空の文字列は `""` で書ける。**候補のまま**（頻度 1 試行） |
 | `console.read_all()`・`stdin.read_all()`（標準入力を全部読む） | `UnknownName`（名前 `console` が見つからない）。U3-5 の再測定で 1 / 9 試行（S2、報告より）。行ごとに `console.read_line()` を繰り返す書き方が [recipe.stdin-sum](recipes/stdin-sum/recipe.md) にある。**候補のまま**（頻度 1 試行。標準入出力の部品で、`String` の部品ではない） |
 
-扱い: U3-5（再測定）の記録で名前が出たものだけを、同じ基準で順位に加える。**U3-5 の結果**: `String.contains`・`split`・`starts_with`・`replace`・`to_upper`・`substring`・`Float.to_string` は再測定の 9 試行に**1 件も出なかった**ので、確定扱いせず候補のまま残す。新しく名前が出た `String.new()`・`console.read_all()` は上の表に加えたが、1 試行ずつで、順位は付けない。U0 の公開課題集は文字列の加工を深く問わないため、「記録が無い」ことは「困らない」ことを意味しない。
+扱い: U3-5（再測定）の記録で名前が出たものだけを、同じ基準で順位に加える。**U3-5 の結果**: `String.contains`・`split`・`starts_with`・`replace`・`to_upper`・`substring`・`Float.to_string` は再測定の 9 試行に**1 件も出なかった**ので、確定扱いせず候補のまま残す。新しく名前が出た `String.new()`・`console.read_all()` は上の表に加えたが、1 試行ずつで、順位は付けない。U0 の公開課題集は文字列の加工を深く問わないため、「記録が無い」ことは「困らない」ことを意味しない。その後、Kagami（P7）の段 0a（Issue #1381・[ADR 0105](decisions/0105-string-ops-stage0a.md)、2026-12-25）で `String.contains`・`starts_with`・`ends_with`・`split`・`substring`・`replace`・`to_lower`・`to_upper` の 8 種を実装した（未実装の候補として残るのは `Float.to_string`・`String.new()`・`console.read_all()`／`stdin.read_all()`）。
 
 ## 範囲外として区別したもの
 
@@ -123,3 +123,4 @@ E3082 は `missingEffects` の名前かドットの前のカテゴリで絞る�
 - 2026-12-16: 診断側の残件を実施（Issue #1280）。
 - 2026-12-16: 再測定で AI に届かなかったレシピ・API 索引の実体を `llms-full.txt` で届く形にした（Issue #1282）。
 - 2026-12-16: 診断とレシピの対応を棚卸しし、API 索引への導線を追加（Issue #1296）。
+- 2026-12-25: Kagami 段 0a（Issue #1381・PR #1382・ADR 0105）で実装された `String` 操作 8 種（候補にあった `contains`・`split`・`starts_with`・`replace`・`to_upper`・`substring` と `ends_with`・`to_lower`）を反映（Issue #1384）。

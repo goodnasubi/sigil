@@ -130,6 +130,43 @@ fn existing_ways_the_inventory_relies_on_still_work() {
         "  let a = \"a\";\n  let t = a.concat(&\"b\");"
     )
     .is_none());
+    // Kagami 段 0a（Issue #1381、ADR 0105）で入った `String` 操作 8 種。無いことの固定から、在ることの固定に変えた（意味は `string_ops_1381` が確かめる）。
+    for (tag, body) in [
+        (
+            "string_contains",
+            "  let s = \"ab\";\n  let t = s.contains(&\"a\");",
+        ),
+        (
+            "string_split",
+            "  let s = \"ab\";\n  let t = s.split(&\"b\");",
+        ),
+        (
+            "string_starts_with",
+            "  let s = \"ab\";\n  let t = s.starts_with(&\"a\");",
+        ),
+        (
+            "string_ends_with",
+            "  let s = \"ab\";\n  let t = s.ends_with(&\"b\");",
+        ),
+        (
+            "string_replace",
+            "  let s = \"ab\";\n  let t = s.replace(&\"a\", &\"b\");",
+        ),
+        (
+            "string_to_lower",
+            "  let s = \"AB\";\n  let t = s.to_lower();",
+        ),
+        (
+            "string_to_upper",
+            "  let s = \"ab\";\n  let t = s.to_upper();",
+        ),
+        (
+            "string_substring",
+            "  let s = \"ab\";\n  let t = s.substring(0, 1);",
+        ),
+    ] {
+        assert!(first_diagnostic(tag, body).is_none(), "{tag}");
+    }
     assert!(first_diagnostic(
         "unwrap_or",
         "  let o = Option.Some(1);\n  let t = o.unwrap_or(0);"
@@ -166,6 +203,7 @@ fn inventory_ranks_every_confirmed_gap_and_links_the_adr() {
         "U3-5",
         "候補（記録なし。確定扱いしない）",
         "decisions/0102-stdlib-gaps-first-parts.md",
+        "decisions/0105-string-ops-stage0a.md",
     ] {
         assert!(inv.contains(needle), "棚卸しに {needle} が無い");
     }

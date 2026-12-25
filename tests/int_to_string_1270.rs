@@ -252,9 +252,9 @@ fn has_no_effect_and_no_failure_arm() {
 
 #[test]
 fn type_mismatches_stay_rejected() {
-    // 他の型・借用には使えない（検査は緩めない）。`Float` の文字列化は範囲外で、無いまま。
+    // `Int` 以外で文字列化メソッドを持たない型・誤った引数には使えない（検査は緩めない）。
+    // `Float.to_string` は #1383（ADR 0106）で追加済みのため、ここでは試さない（`float_ops_1383` が担う）。
     for (tag, body) in [
-        ("float", "  let f = 1.5;\n  let t = f.to_string();"),
         ("bool", "  let b = true;\n  let t = b.to_string();"),
         ("arg", "  let n = 1;\n  let t = n.to_string(2);"),
     ] {

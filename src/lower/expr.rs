@@ -1272,9 +1272,10 @@ impl<'a> L<'a> {
                 let Some(&d) = self.fns.get(fn_name) else {
                     return bail(format!("{fn_name} が結ばれていない"));
                 };
-                let mut ops = vec![self.expr(recv)?];
+                // 受け手・引数は `&Float` でも検査を通るので、値へ実体化して渡す（参照のまま渡すと Wasm で `i32` が `f64` 仮引数に入る）。
+                let mut ops = vec![self.expr_as(recv, &ir::Ty::Float)?];
                 for x in args {
-                    ops.push(self.expr(x)?);
+                    ops.push(self.expr_as(x, &ir::Ty::Float)?);
                 }
                 return self.user_call(d, &[], ops, ret);
             }

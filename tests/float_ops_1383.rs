@@ -345,6 +345,24 @@ fn show_parse(s: &String) -> String
   }};
 }}
 
+fn refs_ops(x: &Float, y: &Float) -> Float
+  intent "参照の Float を受け手・引数にして 7 操作を組み合わせる"
+  requires none
+  ensures none
+  effects none
+{{
+  return x.floor().max(y.ceil()).min(x.abs()).max(y.round());
+}}
+
+fn refs_str(x: &Float) -> String
+  intent "参照の Float の to_string"
+  requires none
+  ensures none
+  effects none
+{{
+  return x.to_string();
+}}
+
 fn long(head: &String, tail: &String) -> String
   intent "head の後ろに 0 を 100100 個並べ、さらに tail を続けた文字列"
   requires none
@@ -417,9 +435,16 @@ pub fn main() -> Int
       let y = Float.from_bits(at(&ps, b));
       console.log(&x.min(y));
       console.log(&x.max(y));
+      console.log(&refs_ops(&x, &y));
       b = b + 1;
     }}
     a = a + 1;
+  }}
+  let mut r = 0;
+  while r < ps.len() {{
+    let x = Float.from_bits(at(&ps, r));
+    console.log(&refs_str(&x));
+    r = r + 1;
   }}
   let mut ss = List.new();
 {push_strs}  let mut k = 0;
@@ -476,7 +501,13 @@ fn expected() -> Vec<String> {
             let (x, y) = (f64::from_bits(a), f64::from_bits(b));
             out.push(fmt_float(ieee_min(x, y)));
             out.push(fmt_float(ieee_max(x, y)));
+            // 参照経由（`refs_ops`）: x.floor().max(y.ceil()).min(x.abs()).max(y.round())
+            let v = ieee_max(ieee_min(ieee_max(x.floor(), y.ceil()), x.abs()), y.round());
+            out.push(fmt_float(v));
         }
+    }
+    for a in pair_bits() {
+        out.push(fmt_float(f64::from_bits(a)));
     }
     for (_, want) in parse_inputs() {
         out.push(want);

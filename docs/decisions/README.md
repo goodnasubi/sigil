@@ -52,7 +52,7 @@ AGENTS.md のとおり、ADR の PR は ADR だけにする（実装を混ぜな
 | [0006](0006-p0-scope-and-bootstrap.md) | P0 の範囲と実装の始め方 | 承認。ADR 0084・0094・0103 が補足 |
 | [0007](0007-concurrency-model.md) | 並行処理のモデル | 承認。ADR 0084・0088 が補足 |
 | [0008](0008-m0-notation.md) | M0 の前に決める表記 | 承認。ADR 0103 が補足 |
-| [0009](0009-lexical-and-grammar.md) | 字句と文法の全体仕様 | 承認。ADR 0103 が補足 |
+| [0009](0009-lexical-and-grammar.md) | 字句と文法の全体仕様 | 承認。ADR 0103・0108 が補足 |
 | [0010](0010-fmt-and-m0-addendum.md) | 正規形と M0 の細目 | 承認 |
 | [0011](0011-type-system-scope.md) | 型システムの範囲（M1 の前） | 承認。ADR 0094 が補足 |
 | [0012](0012-ownership-check-and-stdlib.md) | 所有権の検査の範囲と標準ライブラリの細目（M2 の前） | 承認 |
@@ -151,3 +151,4 @@ AGENTS.md のとおり、ADR の PR は ADR だけにする（実装を混ぜな
 | [0105](0105-string-ops-stage0a.md) | String テキスト操作 8 種（`split`・`contains`・`starts_with`・`ends_with`・`substring`・`replace`・`to_lower`・`to_upper`。ADR 0013 決定 2・ADR 0102 補足、Kagami 段 0a） | 提案（Issue #1381 / PR #1382。typesafe-ai 正式判定（確率 0.92、confidence 0.88）により同 PR に同梱） |
 | [0106](0106-float-ops-stage0b.md) | Float 操作 8 種（`floor`・`ceil`・`round`・`min`・`max`・`abs`・`to_string`・`String.parse_float`。ADR 0013 決定 2 補足、Kagami 段 0b） | 提案（Issue #1383。実装は別 PR #1385） |
 | [0107](0107-map-set-stage0d.md) | 文字列キーの対応表 `Map<V>` と文字列の集合 `Set`（ADR 0013 決定 2 補足、Kagami 段 0d） | 提案（Issue #1392。実装は別 PR） |
+| [0108](0108-break-continue.md) | while ループの `break` / `continue` 文（ADR 0009 決定 4・7 補足、Kagami 段 0e） | 提案（Issue #1396。実装は別 PR） |

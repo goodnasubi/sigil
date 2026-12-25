@@ -958,6 +958,99 @@ spec:
   事後条件: なし
   効果: コンソールに出力する
 
+=== examples/17-kagami-proof/proof.sigil
+check: ok
+spec:
+モジュール proof
+  出力先: サーバー
+  信頼基盤: いいえ
+
+構造体 WidthSpec（公開）
+  フィールド: value（Float）、percent（Bool）
+
+関数 spread（公開）
+  意図: col から span 列の合計幅が target に満たない分を、List.set で均等配分する（余りは左の列から +1）
+  引数: widths を受け取る（List<Int>）、col を受け取る（Int）、span を受け取る（Int）、target を受け取る（Int）、gap を受け取る（Int）
+  戻り値: List<Int>
+  事前条件: col >= 0 && span > 0 && gap >= 0
+  事後条件: なし
+  効果: なし
+
+関数 spread_with_max（公開）
+  意図: 列ごとの上限 maxs（0 以下は上限なし）を守りつつ不足幅を均等配分する
+  引数: widths を受け取る（List<Int>）、maxs を受け取る（List<Int>）、col を受け取る（Int）、span を受け取る（Int）、target を受け取る（Int）、gap を受け取る（Int）
+  戻り値: List<Int>
+  事前条件: col >= 0 && span > 0 && gap >= 0
+  事後条件: なし
+  効果: なし
+
+関数 is_plain_decimal（非公開）
+  意図: 文字列が符号・指数なしの非負小数リテラル [0-9]+(\.[0-9]+)? かどうかを返す
+  引数: s を読む（String）
+  戻り値: Bool
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 legacy_width（公開）
+  意図: HTML width 属性文字列を解析し、上限 16384.0 に丸めた WidthSpec を返す（不正値は None）
+  引数: text を読む（String）
+  戻り値: Option<WidthSpec>
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 wrap_lines（公開）
+  意図: 文字幅の列を行幅 room で折り返した行数を返す（max_lines > 0 のときは上限で打ち切る）
+  引数: widths を読む（List<Float>）、room を受け取る（Float）、max_lines を受け取る（Int）
+  戻り値: Int
+  事前条件: なし
+  事後条件: result >= 0
+  効果: なし
+
+構造体 SpanTarget（非公開）
+  フィールド: key（String）、target（Int）
+
+関数 is_plain_uint（非公開）
+  意図: 文字列が 1 文字以上の ASCII 数字 [0-9]+ かどうかを返す
+  引数: s を読む（String）
+  戻り値: Bool
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 is_valid_span_key（非公開）
+  意図: キー文字列が col:span 形式（col >= 0, span > 0 の非負整数対）かどうかを返す
+  引数: key を読む（String）
+  戻り値: Bool
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 parse_span_entry（非公開）
+  意図: 1 件の col:span=target 文字列を解析して SpanTarget を返す（不正なら None）
+  引数: item を読む（String）
+  戻り値: Option<SpanTarget>
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 aggregate_span_targets（公開）
+  意図: col:span=target 形式のカンマ区切り列から、各 col:span キーの最大 target を Map<Int> に集約する
+  引数: specs を読む（String）
+  戻り値: Map<Int>
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
+関数 verify_all（公開）
+  意図: 題材 1〜3 および補助関数の代表ケースを検証し、すべて一致すれば 0 を返す
+  引数: なし
+  戻り値: Int
+  事前条件: なし
+  事後条件: なし
+  効果: なし
+
 === tests/data/bearer_fuzz_512.sigil
 check: ok
 spec:

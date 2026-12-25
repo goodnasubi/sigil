@@ -1255,6 +1255,31 @@ impl<'a> L<'a> {
             let ops = vec![self.expr(recv)?];
             return self.user_call(d, &[], ops, ret);
         }
+        // `Float` の操作（`floor`・`ceil`・`round`・`min`・`max`・`abs`・`to_string`。ADR 0106、Issue #1383）は
+        // `std.core.float_ops.*`（普通の Sigil の関数）の呼び出しに直す。`Float` は値で渡す（`Int.to_string` と同じ形）。
+        if owner == "Float" {
+            let target_fn = match name {
+                "floor" => Some(crate::stdlib::embedded::FLOAT_OPS_FLOOR_FN),
+                "ceil" => Some(crate::stdlib::embedded::FLOAT_OPS_CEIL_FN),
+                "round" => Some(crate::stdlib::embedded::FLOAT_OPS_ROUND_FN),
+                "min" => Some(crate::stdlib::embedded::FLOAT_OPS_MIN_FN),
+                "max" => Some(crate::stdlib::embedded::FLOAT_OPS_MAX_FN),
+                "abs" => Some(crate::stdlib::embedded::FLOAT_OPS_ABS_FN),
+                "to_string" => Some(crate::stdlib::embedded::FLOAT_OPS_TO_STRING_FN),
+                _ => None,
+            };
+            if let Some(fn_name) = target_fn {
+                let Some(&d) = self.fns.get(fn_name) else {
+                    return bail(format!("{fn_name} が結ばれていない"));
+                };
+                // 受け手・引数は `&Float` でも検査を通るので、値へ実体化して渡す（参照のまま渡すと Wasm で `i32` が `f64` 仮引数に入る）。
+                let mut ops = vec![self.expr_as(recv, &ir::Ty::Float)?];
+                for x in args {
+                    ops.push(self.expr_as(x, &ir::Ty::Float)?);
+                }
+                return self.user_call(d, &[], ops, ret);
+            }
+        }
         // `String` のテキスト操作（`concat`・`split`・`contains`・`starts_with`・`ends_with`・`substring`・`replace`・`to_lower`・`to_upper`。
         // ADR 0102 決定 2、Issue #1381）は `std.core.string_text.*`（普通の Sigil の関数）の呼び出しに直す。
         // 受け手は `&String` で渡す（`methods` 経由の呼び出しと同じ形）。
@@ -1269,6 +1294,7 @@ impl<'a> L<'a> {
                 "replace" => Some(crate::stdlib::embedded::STR_TEXT_REPLACE_FN),
                 "to_lower" => Some(crate::stdlib::embedded::STR_TEXT_TO_LOWER_FN),
                 "to_upper" => Some(crate::stdlib::embedded::STR_TEXT_TO_UPPER_FN),
+                "parse_float" => Some(crate::stdlib::embedded::FLOAT_OPS_PARSE_FN),
                 _ => None,
             };
             if let Some(fn_name) = target_fn {

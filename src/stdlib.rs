@@ -1341,6 +1341,14 @@ pub const IMPLS: &[(Layer, &str, &[Entry])] = &[
             // IEEE 754 binary64 のビット列を `Int` の 64 ビットとして読み替える（ADR 0025 補足 C-3）。
             ("to_bits(x: Float) -> Int", "none"),
             ("from_bits(n: Int) -> Float", "none"),
+            // 整数値への丸め・大小・絶対値・文字列化（ADR 0106、Issue #1383）。`Float` を返す（`Int` が要るときは `to_int`）。
+            ("floor(self: Float) -> Float", "none"),
+            ("ceil(self: Float) -> Float", "none"),
+            ("round(self: Float) -> Float", "none"),
+            ("min(self: Float, other: Float) -> Float", "none"),
+            ("max(self: Float, other: Float) -> Float", "none"),
+            ("abs(self: Float) -> Float", "none"),
+            ("to_string(self: Float) -> String", "none"),
         ],
     ),
     (
@@ -1390,6 +1398,10 @@ pub const IMPLS: &[(Layer, &str, &[Entry])] = &[
             ("lines(self: &String) -> List<String>", "none"),
             (
                 "parse_int(self: &String) -> Result<Int, ParseError>",
+                "none",
+            ),
+            (
+                "parse_float(self: &String) -> Result<Float, ParseError>",
                 "none",
             ),
             ("as_bytes(self: &String) -> Bytes", "none"),

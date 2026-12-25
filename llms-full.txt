@@ -926,7 +926,7 @@ X25519PrivateKey :: X25519PrivateKey（型引数 0 個） :: effects:
 X25519PublicKey :: X25519PublicKey（型引数 0 個） :: effects: 
 
 
-## Methods (call as `value.name(...)`; `self` is the receiver) (288)
+## Methods (call as `value.name(...)`; `self` is the receiver) (296)
 
 Aes128GcmKey.from_secret :: from_secret(key: Secret) -> Result<Aes128GcmKey, AeadError> :: effects: none
 Aes256GcmKey.from_secret :: from_secret(key: Secret) -> Result<Aes256GcmKey, AeadError> :: effects: none
@@ -1014,8 +1014,15 @@ File.write :: write(self: &mut File, buf: &Bytes) -> Result<Int, IoError> :: eff
 File.write_all :: write_all(self: &mut File, buf: &Bytes) -> Result<Unit, IoError> :: effects: fs
 File.write_all_at :: write_all_at(self: &File, buf: &Bytes, offset: Int) -> Result<Unit, IoError> :: effects: fs
 File.write_at :: write_at(self: &File, buf: &Bytes, offset: Int) -> Result<Int, IoError> :: effects: fs
+Float.abs :: abs(self: Float) -> Float :: effects: none
+Float.ceil :: ceil(self: Float) -> Float :: effects: none
+Float.floor :: floor(self: Float) -> Float :: effects: none
 Float.from_bits :: from_bits(n: Int) -> Float :: effects: none
+Float.max :: max(self: Float, other: Float) -> Float :: effects: none
+Float.min :: min(self: Float, other: Float) -> Float :: effects: none
+Float.round :: round(self: Float) -> Float :: effects: none
 Float.to_bits :: to_bits(x: Float) -> Int :: effects: none
+Float.to_string :: to_string(self: Float) -> String :: effects: none
 HttpError.status :: status(self: &HttpError) -> Int :: effects: none
 HttpHeader.name :: name(self: &HttpHeader) -> String :: effects: none
 HttpHeader.value :: value(self: &HttpHeader) -> Bytes :: effects: none
@@ -1188,6 +1195,7 @@ String.contains :: contains(self: &String, pat: &String) -> Bool :: effects: non
 String.ends_with :: ends_with(self: &String, suffix: &String) -> Bool :: effects: none
 String.is_empty :: is_empty(self: &String) -> Bool :: effects: none
 String.lines :: lines(self: &String) -> List<String> :: effects: none
+String.parse_float :: parse_float(self: &String) -> Result<Float, ParseError> :: effects: none
 String.parse_int :: parse_int(self: &String) -> Result<Int, ParseError> :: effects: none
 String.replace :: replace(self: &String, from: &String, to: &String) -> String :: effects: none
 String.split :: split(self: &String, sep: &String) -> List<String> :: effects: none

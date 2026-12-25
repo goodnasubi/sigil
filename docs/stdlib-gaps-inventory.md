@@ -43,7 +43,7 @@
 | 候補 | 確かめたこと |
 |---|---|
 | `String.contains`・`split`・`starts_with`・`replace`・`to_upper`・`substring` | 2026-12-15 時点ではいずれも `NoSuchMember`。**Kagami 段 0a（実装済み、Issue #1381・[ADR 0105](decisions/0105-string-ops-stage0a.md)）**: `ends_with`・`to_lower` を合わせた `String` 操作 8 種を標準ライブラリに追加（`tests/stdlib_gaps_1268.rs` も無いことの固定から在ることの固定へ更新） |
-| `Float.to_string` | `NoSuchMember`。表示の形式（桁・指数）が未決（[ADR 0012](decisions/0012-ownership-check-and-stdlib.md) の繰り延べ） |
+| `Float.to_string` | `NoSuchMember`。表示の形式（桁・指数）が未決（[ADR 0012](decisions/0012-ownership-check-and-stdlib.md) の繰り延べ）。**追加済み**（Kagami 段 0b、Issue #1383・[ADR 0106](decisions/0106-float-ops-stage0b.md)。往復する最短の 10 進、指数表記なし） |
 | `String.new()`（空の `String` を作る） | `UnknownName`（名前 `String` が見つからない）。U3-5 の再測定で 1 / 9 試行（S3）。空の文字列は `""` で書ける。**候補のまま**（頻度 1 試行） |
 | `console.read_all()`・`stdin.read_all()`（標準入力を全部読む） | `UnknownName`（名前 `console` が見つからない）。U3-5 の再測定で 1 / 9 試行（S2、報告より）。行ごとに `console.read_line()` を繰り返す書き方が [recipe.stdin-sum](recipes/stdin-sum/recipe.md) にある。**候補のまま**（頻度 1 試行。標準入出力の部品で、`String` の部品ではない） |
 

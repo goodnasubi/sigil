@@ -51,7 +51,7 @@ fn first_diagnostic(tag: &str, body: &str) -> Option<(String, String)> {
 #[test]
 fn names_the_inventory_calls_absent_are_rejected() {
     // (名前, 本体, 期待する kind)
-    let absent: [(&str, &str, &str); 11] = [
+    let absent: [(&str, &str, &str); 10] = [
         (
             "string_plus",
             "  let a = \"a\";\n  let b = \"b\";\n  let t = a + b;",
@@ -97,11 +97,6 @@ fn names_the_inventory_calls_absent_are_rejected() {
         (
             "result_expect",
             "  let r = Result.Ok(1);\n  let t = r.expect(&\"x\");",
-            "NoSuchMember",
-        ),
-        (
-            "float_to_string",
-            "  let f = 1.5;\n  let t = f.to_string();",
             "NoSuchMember",
         ),
     ];

@@ -541,6 +541,8 @@ struct Ck {
     by_ref: bool,
     /// 移動の状態（ADR 0012 の決定 1 の 1・2）。
     flow: Flow,
+    /// いま検査している `while` ループの枠（外側から内側の順。ADR 0108）。
+    loop_stack: Vec<LoopCtx>,
     /// 移動を追う。契約の式と篩型の条件の中では追わない（ADR 0012 の決定 3）。
     track: bool,
     /// 現在のクロージャの本体のスコープの位置（これより前のスコープの変数が外側）。0 ならクロージャの外。
@@ -665,6 +667,16 @@ struct Flow {
     /// 参照を含む値を持つ変数が、いま借りている場所（貸し）。
     loans: Loans,
     dead: bool,
+}
+
+/// `while` ループの検査中の状態（ADR 0108）。
+struct LoopCtx {
+    /// ループ本体ブロックのスコープ開始位置。
+    scope_depth: usize,
+    /// 本体内の `continue;` 時点のフロー。
+    continue_flows: Vec<Flow>,
+    /// 本体内の `break;` 時点のフロー。
+    break_flows: Vec<Flow>,
 }
 
 /// 借りている場所（経路と、`&mut` か）。経路が `TEMP` なら一時的な値。
@@ -887,6 +899,7 @@ fn analyze(
         ref_ok: false,
         by_ref: false,
         flow: Flow::default(),
+        loop_stack: vec![],
         track: true,
         closure_base: 0,
         skip_use: false,

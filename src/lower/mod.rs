@@ -110,6 +110,14 @@ struct Bb {
     term: Option<Term>,
 }
 
+/// `while` ループの lowering 中の飛び先と破棄の基準位置（ADR 0108）。
+#[derive(Clone, Copy)]
+struct LoopTarget {
+    head: usize,
+    exit: usize,
+    scope_mark: usize,
+}
+
 /// 関数 1 つを作っている途中の状態。
 struct Fb {
     name: String,
@@ -134,6 +142,8 @@ struct Fb {
     session_entry: bool,
     /// この関数の本体が書かれたモジュールの名前（`ir::Func::module`。ADR 0101 決定 5）。
     module: String,
+    /// いま下げている `while` ループの飛び先と破棄の基準位置（外側から内側の順。ADR 0108）。
+    loops: Vec<LoopTarget>,
 }
 
 impl Fb {
@@ -158,6 +168,7 @@ impl Fb {
             olds: HashMap::new(),
             session_entry: false,
             module: String::new(),
+            loops: vec![],
         }
     }
 }

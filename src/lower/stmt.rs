@@ -145,7 +145,15 @@ impl<'a> L<'a> {
                 self.flush_temps(mark);
                 self.term(Term::Branch(op, bb, exit));
                 self.fb.cur = bb;
-                self.block(body)?;
+                let scope_mark = self.fb.reg.len();
+                self.fb.loops.push(super::LoopTarget {
+                    head,
+                    exit,
+                    scope_mark,
+                });
+                let r = self.block(body);
+                self.fb.loops.pop();
+                r?;
                 self.goto(head);
                 self.fb.cur = exit;
             }
@@ -157,8 +165,22 @@ impl<'a> L<'a> {
                 self.match_(scrutinee, arms, None)?;
                 self.flush_temps(mark);
             }
-            // 本実装は第2段 PR（#1396）で行う。
-            a::StmtKind::Break | a::StmtKind::Continue => {}
+            a::StmtKind::Break => {
+                let Some(target) = self.fb.loops.last().copied() else {
+                    return bail("`while` ループの外に `break` がある");
+                };
+                self.drop_from(target.scope_mark);
+                self.goto(target.exit);
+                self.dead();
+            }
+            a::StmtKind::Continue => {
+                let Some(target) = self.fb.loops.last().copied() else {
+                    return bail("`while` ループの外に `continue` がある");
+                };
+                self.drop_from(target.scope_mark);
+                self.goto(target.head);
+                self.dead();
+            }
         }
         Ok(())
     }

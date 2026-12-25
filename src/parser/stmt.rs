@@ -83,6 +83,16 @@ impl Parser {
                 let body = self.block()?;
                 StmtKind::While { cond, body }
             }
+            Tok::Kw("break") => {
+                self.bump();
+                self.expect_punct(";")?;
+                StmtKind::Break
+            }
+            Tok::Kw("continue") => {
+                self.bump();
+                self.expect_punct(";")?;
+                StmtKind::Continue
+            }
             Tok::Kw("match") => self.stmt_match()?,
             Tok::Punct("{") => {
                 return Err(self.err(

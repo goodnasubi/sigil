@@ -75,6 +75,7 @@ impl Ck {
         self.local_eff.clear();
         self.defer = false;
         self.flow = Flow::default();
+        self.loop_stack.clear();
         self.track = true;
         self.closure_base = 0;
         self.skip_use = false;

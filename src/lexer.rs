@@ -70,6 +70,8 @@ pub const KEYWORDS: &[&str] = &[
     "if",
     "else",
     "while",
+    "break",
+    "continue",
     "match",
     "move",
     "true",
@@ -88,9 +90,7 @@ pub const KEYWORDS: &[&str] = &[
 ];
 
 /// 将来のために予約する語。P0 では使えば字句エラー。
-pub const FUTURE_RESERVED: &[&str] = &[
-    "in", "loop", "break", "continue", "const", "as", "async", "await",
-];
+pub const FUTURE_RESERVED: &[&str] = &["in", "loop", "const", "as", "async", "await"];
 
 fn keyword(s: &str) -> Option<&'static str> {
     KEYWORDS.iter().find(|k| **k == s).copied()

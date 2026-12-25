@@ -180,7 +180,7 @@ fn wrap_lines_and_aggregate_cases() {
   if wrap_lines(&g2, 40.0, 0) != 2 { return 5; }
 
   // Map 集約の境界（不正項目は無視、重複キーは最大値）
-  let m = aggregate_span_targets(&"0:2=15, bad, 0:2=22, 0:2=18, 1:3=40");
+  let m = aggregate_span_targets(&"0:2=15, bad, bad=25, =30, :2=30, 1:=30, 1:2:3=30, -1:2=30, 1:0=30, 0:2=22, 0:2=18, 1:3=40");
   if m.len() != 2 { return 6; }
   if m.get(&"0:2").unwrap_or(0) != 22 { return 7; }
   if m.get(&"1:3").unwrap_or(0) != 40 { return 8; }

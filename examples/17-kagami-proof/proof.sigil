@@ -261,6 +261,66 @@ struct SpanTarget {
   target: Int,
 }
 
+fn is_plain_uint(s: &String) -> Bool
+  intent "文字列が 1 文字以上の ASCII 数字 [0-9]+ かどうかを返す"
+  requires none
+  ensures none
+  effects none
+{
+  let bs = s.as_bytes();
+  let n = bs.byte_len();
+  if n == 0 {
+    return false;
+  }
+  let mut i = 0;
+  while i < n {
+    let b = match bs.get(i) {
+      Option.Some(v) => v + 0,
+      Option.None => -1,
+    };
+    if b < 48 || b > 57 {
+      return false;
+    }
+    i = i + 1;
+  }
+  return true;
+}
+
+fn is_valid_span_key(key: &String) -> Bool
+  intent "キー文字列が col:span 形式（col >= 0, span > 0 の非負整数対）かどうかを返す"
+  requires none
+  ensures none
+  effects none
+{
+  if !key.contains(&":") {
+    return false;
+  }
+  let parts = key.split(&":");
+  if parts.len() != 2 {
+    return false;
+  }
+  let col_str = match parts.get(0) {
+    Option.Some(s) => s.clone(),
+    Option.None => "",
+  };
+  let span_str = match parts.get(1) {
+    Option.Some(s) => s.clone(),
+    Option.None => "",
+  };
+  if !is_plain_uint(&col_str) || !is_plain_uint(&span_str) {
+    return false;
+  }
+  let col_ok = match col_str.parse_int() {
+    Result.Ok(c) => c >= 0,
+    Result.Err(_) => false,
+  };
+  let span_ok = match span_str.parse_int() {
+    Result.Ok(sp) => sp > 0,
+    Result.Err(_) => false,
+  };
+  return col_ok && span_ok;
+}
+
 fn parse_span_entry(item: &String) -> Option<SpanTarget>
   intent "1 件の col:span=target 文字列を解析して SpanTarget を返す（不正なら None）"
   requires none
@@ -279,6 +339,9 @@ fn parse_span_entry(item: &String) -> Option<SpanTarget>
     Option.Some(s) => s.trim(),
     Option.None => "",
   };
+  if !is_valid_span_key(&key) {
+    return Option.None;
+  }
   let val_str = match kv.get(1) {
     Option.Some(s) => s.trim(),
     Option.None => "",

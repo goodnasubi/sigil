@@ -1394,6 +1394,20 @@ pub const IMPLS: &[(Layer, &str, &[Entry])] = &[
             ),
             ("as_bytes(self: &String) -> Bytes", "none"),
             ("concat(self: &String, other: &String) -> String", "none"),
+            ("split(self: &String, sep: &String) -> List<String>", "none"),
+            ("contains(self: &String, pat: &String) -> Bool", "none"),
+            ("starts_with(self: &String, prefix: &String) -> Bool", "none"),
+            ("ends_with(self: &String, suffix: &String) -> Bool", "none"),
+            (
+                "substring(self: &String, start: Int, end: Int) -> Result<String, String>",
+                "none",
+            ),
+            (
+                "replace(self: &String, from: &String, to: &String) -> String",
+                "none",
+            ),
+            ("to_lower(self: &String) -> String", "none"),
+            ("to_upper(self: &String) -> String", "none"),
         ],
     ),
     (

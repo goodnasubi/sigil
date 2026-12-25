@@ -1,7 +1,7 @@
 {
  "format": 1,
  "source": "sigil spec --std --json",
- "count": 555,
+ "count": 563,
  "items": [
   {
    "module": "std.core.bytes",
@@ -634,11 +634,99 @@
    "module": "std.core.string_text",
    "namespace": "string_text",
    "kind": "fn",
+   "name": "contains",
+   "line": 115,
+   "signature": "contains(s: &String, pat: &String) -> Bool",
+   "effects": [],
+   "intent": "s に部分文字列 pat が含まれるかを返す（pat が空なら常に true）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.string_text",
+   "namespace": "string_text",
+   "kind": "fn",
+   "name": "ends_with",
+   "line": 157,
+   "signature": "ends_with(s: &String, suffix: &String) -> Bool",
+   "effects": [],
+   "intent": "s が suffix で終わるかを返す（suffix が空なら常に true）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.string_text",
+   "namespace": "string_text",
+   "kind": "fn",
    "name": "join",
    "line": 28,
    "signature": "join(items: &List<String>, sep: &String) -> String",
    "effects": [],
    "intent": "items の要素を sep でつないだ新しい文字列を返す（空の一覧は空文字列、要素 1 つは sep なし。引数は変えない。失敗しない）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.string_text",
+   "namespace": "string_text",
+   "kind": "fn",
+   "name": "replace",
+   "line": 264,
+   "signature": "replace(s: &String, from: &String, to: &String) -> String",
+   "effects": [],
+   "intent": "s 内の from を左から非重複にすべて to へ置換した新しい文字列を返す（from が空なら無変更）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.string_text",
+   "namespace": "string_text",
+   "kind": "fn",
+   "name": "split",
+   "line": 176,
+   "signature": "split(s: &String, sep: &String) -> List<String>",
+   "effects": [],
+   "intent": "s を sep で分割した一覧を返す（sep が空なら Unicode スカラー値ごと、空文字列は空一覧）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.string_text",
+   "namespace": "string_text",
+   "kind": "fn",
+   "name": "starts_with",
+   "line": 144,
+   "signature": "starts_with(s: &String, prefix: &String) -> Bool",
+   "effects": [],
+   "intent": "s が prefix で始まるかを返す（prefix が空なら常に true）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.string_text",
+   "namespace": "string_text",
+   "kind": "fn",
+   "name": "substring",
+   "line": 218,
+   "signature": "substring(s: &String, start: Int, end: Int) -> Result<String, String>",
+   "effects": [],
+   "intent": "s の Unicode スカラー値単位の半開区間 [start, end) を切り出す（範囲不正・範囲外は Err）",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.string_text",
+   "namespace": "string_text",
+   "kind": "fn",
+   "name": "to_lower",
+   "line": 314,
+   "signature": "to_lower(s: &String) -> String",
+   "effects": [],
+   "intent": "s 内の ASCII 英大文字 A-Z のみを小文字 a-z へ変換した新しい文字列を返す",
+   "internal_types": false
+  },
+  {
+   "module": "std.core.string_text",
+   "namespace": "string_text",
+   "kind": "fn",
+   "name": "to_upper",
+   "line": 341,
+   "signature": "to_upper(s: &String) -> String",
+   "effects": [],
+   "intent": "s 内の ASCII 英小文字 a-z のみを大文字 A-Z へ変換した新しい文字列を返す",
    "internal_types": false
   },
   {
@@ -6551,7 +6639,7 @@
   }
  ],
  "surface_source": "src/stdlib.rs (docs/api-index/surface-names.tsv)",
- "surface_count": 462,
+ "surface_count": 470,
  "surface": [
   {
    "name": "aes128_gcm_open",
@@ -10448,6 +10536,36 @@
    ]
   },
   {
+   "name": "String.contains",
+   "kind": "method",
+   "signature": "contains(self: &String, pat: &String) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string_text",
+     "kind": "fn",
+     "name": "contains",
+     "line": 115,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "String.ends_with",
+   "kind": "method",
+   "signature": "ends_with(self: &String, suffix: &String) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string_text",
+     "kind": "fn",
+     "name": "ends_with",
+     "line": 157,
+     "internal_types": false
+    }
+   ]
+  },
+  {
    "name": "String.is_empty",
    "kind": "method",
    "signature": "is_empty(self: &String) -> Bool",
@@ -10489,6 +10607,96 @@
      "name": "parse_int",
      "line": 415,
      "internal_types": true
+    }
+   ]
+  },
+  {
+   "name": "String.replace",
+   "kind": "method",
+   "signature": "replace(self: &String, from: &String, to: &String) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string_text",
+     "kind": "fn",
+     "name": "replace",
+     "line": 264,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "String.split",
+   "kind": "method",
+   "signature": "split(self: &String, sep: &String) -> List<String>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string_text",
+     "kind": "fn",
+     "name": "split",
+     "line": 176,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "String.starts_with",
+   "kind": "method",
+   "signature": "starts_with(self: &String, prefix: &String) -> Bool",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string_text",
+     "kind": "fn",
+     "name": "starts_with",
+     "line": 144,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "String.substring",
+   "kind": "method",
+   "signature": "substring(self: &String, start: Int, end: Int) -> Result<String, String>",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string_text",
+     "kind": "fn",
+     "name": "substring",
+     "line": 218,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "String.to_lower",
+   "kind": "method",
+   "signature": "to_lower(self: &String) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string_text",
+     "kind": "fn",
+     "name": "to_lower",
+     "line": 314,
+     "internal_types": false
+    }
+   ]
+  },
+  {
+   "name": "String.to_upper",
+   "kind": "method",
+   "signature": "to_upper(self: &String) -> String",
+   "effects": "none",
+   "embedded": [
+    {
+     "module": "std.core.string_text",
+     "kind": "fn",
+     "name": "to_upper",
+     "line": 341,
+     "internal_types": false
     }
    ]
   },

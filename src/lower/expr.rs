@@ -1255,19 +1255,34 @@ impl<'a> L<'a> {
             let ops = vec![self.expr(recv)?];
             return self.user_call(d, &[], ops, ret);
         }
-        // `String.concat` は `std.core.string_text.concat`（普通の Sigil の関数。ADR 0102 決定 2）の呼び出しに直す。
+        // `String` のテキスト操作（`concat`・`split`・`contains`・`starts_with`・`ends_with`・`substring`・`replace`・`to_lower`・`to_upper`。
+        // ADR 0102 決定 2、Issue #1381）は `std.core.string_text.*`（普通の Sigil の関数）の呼び出しに直す。
         // 受け手は `&String` で渡す（`methods` 経由の呼び出しと同じ形）。
-        if owner == "String" && name == "concat" {
-            let Some(&d) = self.fns.get(crate::stdlib::embedded::STR_TEXT_CONCAT_FN) else {
-                return bail("std.core.string_text.concat が結ばれていない");
+        if owner == "String" {
+            let target_fn = match name {
+                "concat" => Some(crate::stdlib::embedded::STR_TEXT_CONCAT_FN),
+                "split" => Some(crate::stdlib::embedded::STR_TEXT_SPLIT_FN),
+                "contains" => Some(crate::stdlib::embedded::STR_TEXT_CONTAINS_FN),
+                "starts_with" => Some(crate::stdlib::embedded::STR_TEXT_STARTS_WITH_FN),
+                "ends_with" => Some(crate::stdlib::embedded::STR_TEXT_ENDS_WITH_FN),
+                "substring" => Some(crate::stdlib::embedded::STR_TEXT_SUBSTRING_FN),
+                "replace" => Some(crate::stdlib::embedded::STR_TEXT_REPLACE_FN),
+                "to_lower" => Some(crate::stdlib::embedded::STR_TEXT_TO_LOWER_FN),
+                "to_upper" => Some(crate::stdlib::embedded::STR_TEXT_TO_UPPER_FN),
+                _ => None,
             };
-            let (p, ty) = self.expr_place(recv)?;
-            let inner = Box::new(peel(&ty).clone());
-            let mut ops = vec![self.fresh(Rvalue::Ref(p), ir::Ty::Ref(inner))];
-            for x in args {
-                ops.push(self.expr(x)?);
+            if let Some(fn_name) = target_fn {
+                let Some(&d) = self.fns.get(fn_name) else {
+                    return bail(format!("{fn_name} が結ばれていない"));
+                };
+                let (p, ty) = self.expr_place(recv)?;
+                let inner = Box::new(peel(&ty).clone());
+                let mut ops = vec![self.fresh(Rvalue::Ref(p), ir::Ty::Ref(inner))];
+                for x in args {
+                    ops.push(self.expr(x)?);
+                }
+                return self.user_call(d, &[], ops, ret);
             }
-            return self.user_call(d, &[], ops, ret);
         }
         // `List<String>.join` は `std.core.string_text.join`（ADR 0102 決定 3）の呼び出しに直す。`String.concat` と同じ形。
         if owner == "List" && name == "join" {

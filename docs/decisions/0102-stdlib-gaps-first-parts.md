@@ -4,6 +4,7 @@
 - **日付**: 2026-12-15（JST）
 - **対象**: [Issue #1268](https://github.com/goodnasubi/sigil/issues/1268)、レーン D2
 - **置き換え・補足の対象**: [ADR 0013](0013-termination-stdlib-and-function-values.md) 決定 2（標準ライブラリの一覧）に部品を足す補足。0013 の「停止する取り出しを置かない」と [ADR 0055](0055-string-bytes-length-names.md) の長さの名前は**変えない**。0013・0055 の本文は直さない。
+- **置き換え・補足された記録**: [ADR 0105](0105-string-ops-stage0a.md)（候補として留保していた `String` 操作 8 種の公開仕様を補足）
 - **関連**: [docs/stdlib-gaps-inventory.md](../stdlib-gaps-inventory.md)（棚卸しと順位、根拠）、[ADR 0012](0012-ownership-check-and-stdlib.md)（`Displayable`・借用の規則）、[ADR 0023](0023-bytes-and-bitwise.md)（`Bytes.concat`）、[ADR 0002](0002-syntax-family.md)（同じ意味の書き方を 1 つにする）
 
 ## 背景

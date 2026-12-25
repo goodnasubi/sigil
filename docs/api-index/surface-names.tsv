@@ -279,9 +279,17 @@ method	String.as_bytes	as_bytes(self: &String) -> Bytes	none
 method	String.byte_len	byte_len(self: &String) -> Int	none
 method	String.char_count	char_count(self: &String) -> Int	none
 method	String.concat	concat(self: &String, other: &String) -> String	none
+method	String.contains	contains(self: &String, pat: &String) -> Bool	none
+method	String.ends_with	ends_with(self: &String, suffix: &String) -> Bool	none
 method	String.is_empty	is_empty(self: &String) -> Bool	none
 method	String.lines	lines(self: &String) -> List<String>	none
 method	String.parse_int	parse_int(self: &String) -> Result<Int, ParseError>	none
+method	String.replace	replace(self: &String, from: &String, to: &String) -> String	none
+method	String.split	split(self: &String, sep: &String) -> List<String>	none
+method	String.starts_with	starts_with(self: &String, prefix: &String) -> Bool	none
+method	String.substring	substring(self: &String, start: Int, end: Int) -> Result<String, String>	none
+method	String.to_lower	to_lower(self: &String) -> String	none
+method	String.to_upper	to_upper(self: &String) -> String	none
 method	String.trim	trim(self: &String) -> String	none
 method	TcpClient.read	read(self: &mut TcpClient, max: Int) -> Result<Bytes, NetError>	net.client, task.suspend
 method	TcpClient.write_all	write_all(self: &mut TcpClient, data: &Bytes) -> Result<Unit, NetError>	net.client, task.suspend

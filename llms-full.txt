@@ -926,7 +926,7 @@ X25519PrivateKey :: X25519PrivateKey（型引数 0 個） :: effects:
 X25519PublicKey :: X25519PublicKey（型引数 0 個） :: effects: 
 
 
-## Methods (call as `value.name(...)`; `self` is the receiver) (280)
+## Methods (call as `value.name(...)`; `self` is the receiver) (288)
 
 Aes128GcmKey.from_secret :: from_secret(key: Secret) -> Result<Aes128GcmKey, AeadError> :: effects: none
 Aes256GcmKey.from_secret :: from_secret(key: Secret) -> Result<Aes256GcmKey, AeadError> :: effects: none
@@ -1184,9 +1184,17 @@ String.as_bytes :: as_bytes(self: &String) -> Bytes :: effects: none
 String.byte_len :: byte_len(self: &String) -> Int :: effects: none
 String.char_count :: char_count(self: &String) -> Int :: effects: none
 String.concat :: concat(self: &String, other: &String) -> String :: effects: none
+String.contains :: contains(self: &String, pat: &String) -> Bool :: effects: none
+String.ends_with :: ends_with(self: &String, suffix: &String) -> Bool :: effects: none
 String.is_empty :: is_empty(self: &String) -> Bool :: effects: none
 String.lines :: lines(self: &String) -> List<String> :: effects: none
 String.parse_int :: parse_int(self: &String) -> Result<Int, ParseError> :: effects: none
+String.replace :: replace(self: &String, from: &String, to: &String) -> String :: effects: none
+String.split :: split(self: &String, sep: &String) -> List<String> :: effects: none
+String.starts_with :: starts_with(self: &String, prefix: &String) -> Bool :: effects: none
+String.substring :: substring(self: &String, start: Int, end: Int) -> Result<String, String> :: effects: none
+String.to_lower :: to_lower(self: &String) -> String :: effects: none
+String.to_upper :: to_upper(self: &String) -> String :: effects: none
 String.trim :: trim(self: &String) -> String :: effects: none
 TcpClient.read :: read(self: &mut TcpClient, max: Int) -> Result<Bytes, NetError> :: effects: net.client, task.suspend
 TcpClient.write_all :: write_all(self: &mut TcpClient, data: &Bytes) -> Result<Unit, NetError> :: effects: net.client, task.suspend

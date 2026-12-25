@@ -1,0 +1,441 @@
+// 例 17: Kagami Sigil 化 段 0f 実証コード（proof.sigil の新部品による書き直し）
+// 段 0a〜0e で追加された String・Float・List・Map・Set・break/continue を用い、
+// Kagami の配置計算の代表 3 題材（spread・legacy_width・wrap_lines）と補助集約を記述する。
+
+module proof
+  targets server
+  trust none
+
+pub struct WidthSpec {
+  value: Float,
+  percent: Bool,
+}
+
+// 題材 1a: またがる列の不足幅を均等配分する（List.set によるインプレース更新）
+pub fn spread(widths: List<Int>, col: Int, span: Int, target: Int, gap: Int) -> List<Int>
+  intent "col から span 列の合計幅が target に満たない分を、List.set で均等配分する（余りは左の列から +1）"
+  requires col >= 0 && span > 0 && gap >= 0
+  ensures none
+  effects none
+{
+  let mut out = widths;
+  if col + span > out.len() {
+    return out;
+  }
+  let mut sum = 0;
+  let mut i = 0;
+  while i < span {
+    let cur = match out.get(col + i) {
+      Option.Some(v) => v + 0,
+      Option.None => 0,
+    };
+    sum = sum + cur;
+    i = i + 1;
+  }
+  let total = sum + (span - 1) * gap;
+  let deficit = target - total;
+  if deficit <= 0 {
+    return out;
+  }
+  let share = deficit / span;
+  let extra = deficit % span;
+  let mut j = 0;
+  while j < span {
+    let idx = col + j;
+    let cur = match out.get(idx) {
+      Option.Some(v) => v + 0,
+      Option.None => 0,
+    };
+    let bonus = match j < extra {
+      true => 1,
+      false => 0,
+    };
+    out.set(idx, cur + share + bonus);
+    j = j + 1;
+  }
+  return out;
+}
+
+// 題材 1b: 列上限付きで不足幅を均等配分する（List.set + break / continue によりフラグ変数を排除）
+pub fn spread_with_max(widths: List<Int>, maxs: List<Int>, col: Int, span: Int, target: Int, gap: Int) -> List<Int>
+  intent "列ごとの上限 maxs（0 以下は上限なし）を守りつつ不足幅を均等配分する"
+  requires col >= 0 && span > 0 && gap >= 0
+  ensures none
+  effects none
+{
+  let mut out = widths;
+  if col + span > out.len() {
+    return out;
+  }
+  let mut sum = 0;
+  let mut i = 0;
+  while i < span {
+    let cur = match out.get(col + i) {
+      Option.Some(v) => v + 0,
+      Option.None => 0,
+    };
+    sum = sum + cur;
+    i = i + 1;
+  }
+  let mut deficit = target - (sum + (span - 1) * gap);
+  while deficit > 0 {
+    let mut open = List.new();
+    let mut k = 0;
+    while k < span {
+      let idx = col + k;
+      let cur = match out.get(idx) {
+        Option.Some(v) => v + 0,
+        Option.None => 0,
+      };
+      let lim = match maxs.get(idx) {
+        Option.Some(v) => v + 0,
+        Option.None => 0,
+      };
+      if lim > 0 && cur >= lim {
+        k = k + 1;
+        continue;
+      }
+      open.push(idx);
+      k = k + 1;
+    }
+    if open.is_empty() {
+      break;
+    }
+    let share = deficit / open.len();
+    let extra = deficit % open.len();
+    let mut moved = 0;
+    let mut pos = 0;
+    while pos < open.len() {
+      let idx = match open.get(pos) {
+        Option.Some(v) => v + 0,
+        Option.None => 0,
+      };
+      let cur = match out.get(idx) {
+        Option.Some(v) => v + 0,
+        Option.None => 0,
+      };
+      let lim = match maxs.get(idx) {
+        Option.Some(v) => v + 0,
+        Option.None => 0,
+      };
+      let bonus = match pos < extra {
+        true => 1,
+        false => 0,
+      };
+      let mut give = share + bonus;
+      if lim > 0 && cur + give > lim {
+        give = lim - cur;
+      }
+      if give > 0 {
+        out.set(idx, cur + give);
+        moved = moved + give;
+      }
+      pos = pos + 1;
+    }
+    if moved == 0 {
+      break;
+    }
+    deficit = deficit - moved;
+  }
+  return out;
+}
+
+// 題材 2 の補助: HTML legacy_width の数値部が [0-9]+(\.[0-9]+)? であることを確認する
+fn is_plain_decimal(s: &String) -> Bool
+  intent "文字列が符号・指数なしの非負小数リテラル [0-9]+(\\.[0-9]+)? かどうかを返す"
+  requires none
+  ensures none
+  effects none
+{
+  let bs = s.as_bytes();
+  let n = bs.byte_len();
+  if n == 0 {
+    return false;
+  }
+  let mut dots = 0;
+  let mut digits_before = 0;
+  let mut digits_after = 0;
+  let mut i = 0;
+  while i < n {
+    let b = match bs.get(i) {
+      Option.Some(v) => v + 0,
+      Option.None => -1,
+    };
+    if b == 46 {
+      dots = dots + 1;
+      if dots > 1 {
+        return false;
+      }
+      i = i + 1;
+      continue;
+    }
+    if b < 48 || b > 57 {
+      return false;
+    }
+    if dots == 0 {
+      digits_before = digits_before + 1;
+    } else {
+      digits_after = digits_after + 1;
+    }
+    i = i + 1;
+  }
+  if digits_before == 0 {
+    return false;
+  }
+  if dots == 1 && digits_after == 0 {
+    return false;
+  }
+  return true;
+}
+
+// 題材 2: HTML 属性の width（"100" や "30.5%"）を解析し、16384.0 で上限丸めする
+pub fn legacy_width(text: &String) -> Option<WidthSpec>
+  intent "HTML width 属性文字列を解析し、上限 16384.0 に丸めた WidthSpec を返す（不正値は None）"
+  requires none
+  ensures none
+  effects none
+{
+  let trimmed = text.trim();
+  let len = trimmed.char_count();
+  if len == 0 {
+    return Option.None;
+  }
+  let is_pct = trimmed.ends_with(&"%");
+  let num_str = match is_pct {
+    true => match trimmed.substring(0, len - 1) {
+      Result.Ok(s) => s,
+      Result.Err(_) => "",
+    },
+    false => trimmed,
+  };
+  if !is_plain_decimal(&num_str) {
+    return Option.None;
+  }
+  return match num_str.parse_float() {
+    Result.Ok(v) => Option.Some(WidthSpec { value: v.min(16384.0), percent: is_pct }),
+    Result.Err(_) => Option.None,
+  };
+}
+
+// 題材 3: 文字幅の列を room で折り返した行数を数える（continue / break・Float.min を活用）
+pub fn wrap_lines(widths: &List<Float>, room: Float, max_lines: Int) -> Int
+  intent "文字幅の列を行幅 room で折り返した行数を返す（max_lines > 0 のときは上限で打ち切る）"
+  requires none
+  ensures result >= 0
+  effects none
+{
+  if room <= 0.0 || widths.is_empty() {
+    return 0;
+  }
+  let mut lines = 0;
+  let mut line_w = 0.0;
+  let mut i = 0;
+  while i < widths.len() {
+    let w = match widths.get(i) {
+      Option.Some(v) => v + 0.0,
+      Option.None => 0.0,
+    };
+    i = i + 1;
+    if w <= 0.0 {
+      continue;
+    }
+    let clamped = w.min(room);
+    if lines == 0 {
+      lines = 1;
+      line_w = clamped;
+    } else if line_w + clamped > room {
+      if max_lines > 0 && lines >= max_lines {
+        break;
+      }
+      lines = lines + 1;
+      line_w = clamped;
+    } else {
+      line_w = line_w + clamped;
+    }
+  }
+  return lines;
+}
+
+struct SpanTarget {
+  key: String,
+  target: Int,
+}
+
+fn parse_span_entry(item: &String) -> Option<SpanTarget>
+  intent "1 件の col:span=target 文字列を解析して SpanTarget を返す（不正なら None）"
+  requires none
+  ensures none
+  effects none
+{
+  let entry = item.trim();
+  if entry.char_count() == 0 || !entry.contains(&"=") {
+    return Option.None;
+  }
+  let kv = entry.split(&"=");
+  if kv.len() != 2 {
+    return Option.None;
+  }
+  let key = match kv.get(0) {
+    Option.Some(s) => s.trim(),
+    Option.None => "",
+  };
+  let val_str = match kv.get(1) {
+    Option.Some(s) => s.trim(),
+    Option.None => "",
+  };
+  let parsed = match val_str.parse_float() {
+    Result.Ok(f) => f.round(),
+    Result.Err(_) => -1.0,
+  };
+  if parsed < 0.0 {
+    return Option.None;
+  }
+  let parsed_str = parsed.to_string();
+  let num_parts = parsed_str.split(&".");
+  let target = match num_parts.get(0) {
+    Option.Some(s) => s.clone(),
+    Option.None => "0",
+  };
+  let target_int = match target.parse_int() {
+    Result.Ok(n) => n,
+    Result.Err(_) => 0,
+  };
+  return Option.Some(SpanTarget { key: key, target: target_int });
+}
+
+// 補助: Map / Set / String.split / List.sort を組み合わせた span 要求の集約（重複キーは最大値採用）
+pub fn aggregate_span_targets(specs: &String) -> Map<Int>
+  intent "col:span=target 形式のカンマ区切り列から、各 col:span キーの最大 target を Map<Int> に集約する"
+  requires none
+  ensures none
+  effects none
+{
+  let mut wanted = Map.new();
+  let items = specs.split(&",");
+  let mut i = 0;
+  while i < items.len() {
+    let parsed_opt = match items.get(i) {
+      Option.Some(s) => parse_span_entry(&s),
+      Option.None => Option.None,
+    };
+    i = i + 1;
+    match parsed_opt {
+      Option.Some(st) => {
+        let prev = wanted.get(&st.key).unwrap_or(0);
+        if st.target > prev {
+          wanted.insert(st.key.clone(), st.target);
+        }
+      }
+      Option.None => {}
+    }
+  }
+  return wanted;
+}
+
+// 試験・CLI 確認用エントリーポイント（題材 1〜3 の期待値をまとめて検証して 0 を返す）
+pub fn verify_all() -> Int
+  intent "題材 1〜3 および補助関数の代表ケースを検証し、すべて一致すれば 0 を返す"
+  requires none
+  ensures none
+  effects none
+{
+  // 題材 1a: [10, 10, 10], col=0, span=3, target=40, gap=1 -> [13, 13, 12]
+  let mut cols = List.new();
+  cols.push(10);
+  cols.push(10);
+  cols.push(10);
+  let res1 = spread(cols, 0, 3, 40, 1);
+  if res1.len() != 3 {
+    return 1;
+  }
+  if res1.get(0).map(|v| v + 0).unwrap_or(-1) != 13 {
+    return 2;
+  }
+  if res1.get(1).map(|v| v + 0).unwrap_or(-1) != 13 {
+    return 3;
+  }
+  if res1.get(2).map(|v| v + 0).unwrap_or(-1) != 12 {
+    return 4;
+  }
+
+  // 題材 1b: 列 0 に上限 11 があると、残り不足分が列 1・2 へ回る -> [11, 14, 13]
+  let mut cols2 = List.new();
+  cols2.push(10);
+  cols2.push(10);
+  cols2.push(10);
+  let mut maxs = List.new();
+  maxs.push(11);
+  maxs.push(0);
+  maxs.push(0);
+  let res1b = spread_with_max(cols2, maxs, 0, 3, 40, 1);
+  if res1b.get(0).map(|v| v + 0).unwrap_or(-1) != 11 {
+    return 5;
+  }
+  if res1b.get(1).map(|v| v + 0).unwrap_or(-1) != 14 {
+    return 6;
+  }
+  if res1b.get(2).map(|v| v + 0).unwrap_or(-1) != 13 {
+    return 7;
+  }
+
+  // 題材 2: "30.5%" -> Some(30.5, true), "abc" -> None, "20000" -> Some(16384.0, false)
+  let ok_pct = match legacy_width(&"30.5%") {
+    Option.Some(w) => w.value == 30.5 && w.percent,
+    Option.None => false,
+  };
+  if !ok_pct {
+    return 8;
+  }
+  if legacy_width(&"abc").is_some() {
+    return 9;
+  }
+  let ok_cap = match legacy_width(&" 20000 ") {
+    Option.Some(w) => w.value == 16384.0 && !w.percent,
+    Option.None => false,
+  };
+  if !ok_cap {
+    return 10;
+  }
+
+  // 題材 3: 幅 16.0 の文字 5 つを room=40.0 で折り返すと 3 行
+  let mut glyphs = List.new();
+  let mut g = 0;
+  while g < 5 {
+    glyphs.push(16.0);
+    g = g + 1;
+  }
+  if wrap_lines(&glyphs, 40.0, 0) != 3 {
+    return 11;
+  }
+  if wrap_lines(&glyphs, 40.0, 2) != 2 {
+    return 12;
+  }
+
+  // 補助: Map 集約 + List<Int>.sort + Set 重複排除
+  let m = aggregate_span_targets(&"0:3=30, 0:3=40, 1:2=25");
+  if m.get(&"0:3").unwrap_or(0) != 40 || m.get(&"1:2").unwrap_or(0) != 25 {
+    return 13;
+  }
+  let mut vs = m.values();
+  vs.sort();
+  if vs.get(0).map(|v| v + 0).unwrap_or(0) != 25 || vs.get(1).map(|v| v + 0).unwrap_or(0) != 40 {
+    return 14;
+  }
+  let mut seen = Set.new();
+  let ks = m.keys();
+  let mut ki = 0;
+  while ki < ks.len() {
+    match ks.get(ki) {
+      Option.Some(k) => {
+        seen.add(k.clone());
+      }
+      Option.None => {}
+    }
+    ki = ki + 1;
+  }
+  if seen.len() != 2 || !seen.contains(&"0:3") || !seen.contains(&"1:2") {
+    return 15;
+  }
+
+  return 0;
+}

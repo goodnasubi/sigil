@@ -252,6 +252,14 @@ fn load_prices(path: Path) -&gt; Result&lt;List&lt;Int&gt;, IoError&gt;
 
       <section id="getting-started">
         <h2>Trying it</h2>
+        <p>Preview binaries (<code>v0.1.0-preview.1</code>) are unsigned and not meant for production use. The install scripts download from the GitHub Release of that version, so they work once that Release is published. Each script checks the archive against <code>checksums.txt</code> (SHA-256) before installing.</p>
+        <p>Linux x86_64 and macOS:</p>
+        <pre><code>curl -fsSL https://raw.githubusercontent.com/goodnasubi/sigil/v0.1.0-preview.1/install.sh | sh</code></pre>
+        <p>Windows x86_64 (PowerShell):</p>
+        <pre><code>irm https://raw.githubusercontent.com/goodnasubi/sigil/v0.1.0-preview.1/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1</code></pre>
+        <p>macOS and Windows support a narrower set of commands than Linux (<code>check</code>, <code>fmt</code>, <code>spec</code>, <code>lsp</code> and part of <code>run</code>); see the platform table in the README. The macOS Intel build is cross-compiled and has not been run on real hardware.</p>
+        <p>To build from source instead:</p>
         <pre><code>git clone https://github.com/goodnasubi/sigil
 cd sigil
 cargo build --release

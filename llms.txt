@@ -2,9 +2,24 @@
 
 > Sigil is a general-purpose programming language designed for AI to write and maintain code, while humans review only the specification. Every function declares its intent, preconditions (`requires`), postconditions (`ensures`) and effects (`effects`), and the compiler rejects code whose inferred effects differ from the declared ones. The toolchain is written in Rust and is under active development; it is not a production-ready replacement for any existing language yet.
 
-Most project documents (README, ADRs, design notes) are written in Japanese. This file summarizes them in English and links to the sources; when this file and a linked document disagree, the linked document on the `main` branch is authoritative. Facts below reflect the `main` branch as of 2026-12-16.
+Most project documents (README, ADRs, design notes) are written in Japanese. This file summarizes them in English and links to the sources; when this file and a linked document disagree, the linked document on the `main` branch is authoritative. Facts below reflect the `main` branch as of 2026-12-16; the "Install" and "Platforms" sections were updated on 2026-12-26.
 
 日本語の要約: Sigil は、AI がコードを書き、人間は仕様（意図・事前条件・事後条件・効果）だけをレビューするための言語です。処理系は Rust 製で開発中です。詳細は README と `docs/decisions/` の ADR を参照してください。
+
+## Install
+
+- Preview binaries, version `v0.1.0-preview.1`: unsigned, not for production use. The install scripts download from the GitHub Release of that version, so they work only once that Release is published; until then, build from source.
+- Linux x86_64 and macOS: `curl -fsSL https://raw.githubusercontent.com/goodnasubi/sigil/v0.1.0-preview.1/install.sh | sh`. Installs to `~/.local/bin` by default (`SIGIL_INSTALL_DIR` changes it); `SIGIL_DRY_RUN=1` only prints what it would fetch.
+- Windows x86_64 (PowerShell): download `https://raw.githubusercontent.com/goodnasubi/sigil/v0.1.0-preview.1/install.ps1`, then run `powershell -ExecutionPolicy Bypass -File .\install.ps1`. Installs to `%LOCALAPPDATA%\sigil\bin` by default.
+- Both scripts fetch the archive and `checksums.txt`, and install only when the SHA-256 matches. Each archive also carries a GitHub artifact attestation.
+- Archives: `sigil-x86_64-unknown-linux-musl.tar.gz`, `sigil-aarch64-apple-darwin.tar.gz`, `sigil-x86_64-apple-darwin.tar.gz` (cross-built, not run on real hardware), `sigil-x86_64-pc-windows-msvc.zip`.
+- From source: `git clone https://github.com/goodnasubi/sigil && cd sigil && cargo build --release` (Rust stable and a C compiler).
+- Check the install with `sigil --version`.
+
+## Platforms
+
+- Linux x86_64 is the main target and supports every command.
+- macOS and Windows support `check`, `fmt`, `spec`, `lsp`, and `run` for pure computation, `console.log` and `fs.read`. `run` of code that uses `std.os.*` and native `build` stop with an explicit "not supported on this OS" error; `build --emit js` and `--emit wasm` work. See the "対応OS" section of the README.
 
 ## Purpose and principles
 

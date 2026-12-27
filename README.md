@@ -8,7 +8,7 @@
 
 > **English summary** — Sigil is a general-purpose programming language designed for AI to write and maintain code while humans review only the specification. Every function declares its intent, preconditions, postconditions and effects, and the compiler rejects code whose inferred effects differ from the declared ones.
 >
-> Under active development (Rust toolchain); not yet a production-ready replacement for existing languages. Build from source: `git clone https://github.com/goodnasubi/sigil && cd sigil && cargo build --release`.
+> Under active development (Rust toolchain); not yet a production-ready replacement for existing languages. Preview binaries (`v0.1.0-preview.1`, unsigned) for Linux x86_64, macOS and Windows x86_64 install with `curl -fsSL https://raw.githubusercontent.com/goodnasubi/sigil/v0.1.0-preview.1/install.sh | sh` (Linux and macOS) or `install.ps1` (Windows), once that Release is published; see "はじめかた" below. Or build from source: `git clone https://github.com/goodnasubi/sigil && cd sigil && cargo build --release`.
 >
 > Most documents in this repository are in Japanese. AI agents: start with [llms.txt](llms.txt) for a machine-readable summary (what this is, how to try it, constraints, what to read next). The Japanese text below is authoritative.
 
@@ -66,7 +66,43 @@ fn load_prices(path: Path) -> Result<List<Int>, IoError>
 
 ## はじめかた
 
-処理系は Rust で書かれています。ソースからビルドします。
+入れ方は 2 通りです。試すだけなら配布版（プレビュー）が早く、Rust は要りません。
+
+### 配布版で入れる（プレビュー `v0.1.0-preview.1`）
+
+> **プレビュー版です。** 開発中で、本番での利用は想定していません。配布物は未署名です。導入スクリプトは GitHub の Release（`v0.1.0-preview.1`）から取得するので、その Release の公開後に使えます。
+
+| 環境 | 配布物 |
+|---|---|
+| Linux x86_64 | `sigil-x86_64-unknown-linux-musl.tar.gz`（静的リンク） |
+| macOS Apple Silicon | `sigil-aarch64-apple-darwin.tar.gz` |
+| macOS Intel | `sigil-x86_64-apple-darwin.tar.gz`（クロスビルド。実機での動作は未確認） |
+| Windows x86_64 | `sigil-x86_64-pc-windows-msvc.zip` |
+
+macOS と Windows で使える機能は Linux より狭いです（下の「対応OS」）。
+
+Linux・macOS:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/goodnasubi/sigil/v0.1.0-preview.1/install.sh | sh
+```
+
+Windows（PowerShell）:
+
+```powershell
+irm https://raw.githubusercontent.com/goodnasubi/sigil/v0.1.0-preview.1/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+- スクリプトは、対象の配布物と `checksums.txt` を取得し、SHA-256 が一致したときだけ `sigil` を置きます。置き場所の既定は Linux・macOS が `~/.local/bin`、Windows が `%LOCALAPPDATA%\sigil\bin` で、`SIGIL_INSTALL_DIR` で変えられます。PATH に無ければ、追加するよう表示します。
+- 実行前に中身を読めます: `curl -fsSL https://raw.githubusercontent.com/goodnasubi/sigil/v0.1.0-preview.1/install.sh | less`。`SIGIL_DRY_RUN=1` を付けると、取得も配置もせず対象だけを表示します。
+- スクリプトを使わない場合は、[Releases](https://github.com/goodnasubi/sigil/releases) から配布物と `checksums.txt` を直接取得し、照合してから展開してください。各配布物には GitHub の来歴証明（artifact attestation）が付いています。
+- 未署名なので、ブラウザで取得した配布物を開くと、macOS や Windows が警告を出すことがあります。
+- 入ったことは `sigil --version` で確かめられます。
+
+### ソースからビルドする
+
+処理系は Rust で書かれています。配布物の無い環境や、`main` の最新を使うときはソースからビルドします。
 
 必要なもの:
 
@@ -83,6 +119,8 @@ export PATH="$PWD/target/release:$PATH"
 ```
 
 初回のビルドは依存クレートの取得を含めて数分かかります。
+
+### 最初のプログラム
 
 小さなプログラムで試せます。好きな作業用ディレクトリに `hello.sigil` を作ります。ファイル名とモジュール名は対応させます（`hello.sigil` には `module hello`）。
 
@@ -109,6 +147,8 @@ sigil check hello.sigil        # 検査する（hello.sigil: ok と表示され�
 sigil run hello.sigil greet    # 実行すると 42 が表示される
 sigil spec hello.sigil         # 人間がレビューする仕様を表示する
 ```
+
+効果の宣言と実物の一致は `sigil check`（と `run` の前の検査）がコンパイル時に確かめます。実行時の許可は形で異なります。スクリプト実行（`sigil <ファイル> [引数]`）と `sigil repl` は、すべての効果を既定で拒否し、`--allow` で与えたものだけを許します。`sigil run` には、プロセスの起動を除いて実行時の許可の検査がまだありません（既定拒否への拡張は別の作業として予定。[ADR 0096](docs/decisions/0096-p3-1-script-run.md) の B3）。上の `greet` は効果の無い計算なので、どちらでも結果は同じです。
 
 コマンドの一覧と使い方は、引数なしで `sigil` を実行すると表示されます。サンプルの動かし方は [examples/README.md](examples/README.md) の「実行のしかた」にあります（`examples/` の下のファイルはそのままでは実行できず、根の下へ複製して使います）。
 

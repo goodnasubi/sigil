@@ -1,6 +1,6 @@
 ﻿# Sigil プレビュー版（Windows）。導入は対象の Release 公開後に有効です。
 # .\install.ps1
-# $env:SIGIL_VERSION = 'v0.1.0-preview.1'; .\install.ps1
+# $env:SIGIL_VERSION = 'v0.1.0-preview.2'; .\install.ps1
 # $env:SIGIL_DRY_RUN = '1'; .\install.ps1  # 取得・配置せず対象を確認
 $ErrorActionPreference = 'Stop'
 
@@ -11,7 +11,7 @@ if ($Arch -ne 9) {
     throw "未対応の環境です: Windows x86_64 が必要です ($Arch)"
 }
 
-$Version = if ($env:SIGIL_VERSION) { $env:SIGIL_VERSION } else { 'v0.1.0-preview.1' }
+$Version = if ($env:SIGIL_VERSION) { $env:SIGIL_VERSION } else { 'v0.1.0-preview.2' }
 $Dir = if ($env:SIGIL_INSTALL_DIR) { $env:SIGIL_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'sigil\bin' }
 $Exe = Join-Path $Dir 'sigil.exe'
 $Target = 'x86_64-pc-windows-msvc'

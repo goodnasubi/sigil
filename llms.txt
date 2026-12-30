@@ -8,9 +8,9 @@ Most project documents (README, ADRs, design notes) are written in Japanese. Thi
 
 ## Install
 
-- Preview binaries, version `v0.1.0-preview.1`: unsigned, not for production use. The install scripts download from the GitHub Release of that version, so they work only once that Release is published; until then, build from source.
-- Linux x86_64 and macOS: `curl -fsSL https://raw.githubusercontent.com/goodnasubi/sigil/v0.1.0-preview.1/install.sh | sh`. Installs to `~/.local/bin` by default (`SIGIL_INSTALL_DIR` changes it); `SIGIL_DRY_RUN=1` only prints what it would fetch.
-- Windows x86_64 (PowerShell): download `https://raw.githubusercontent.com/goodnasubi/sigil/v0.1.0-preview.1/install.ps1`, then run `powershell -ExecutionPolicy Bypass -File .\install.ps1`. Installs to `%LOCALAPPDATA%\sigil\bin` by default.
+- Preview binaries, version `v0.1.0-preview.2`: unsigned, not for production use. The install scripts download from the GitHub Release of that version, so they work only once that Release is published; until then, build from source.
+- Linux x86_64 and macOS: `curl -fsSL https://raw.githubusercontent.com/goodnasubi/sigil/v0.1.0-preview.2/install.sh | sh`. Installs to `~/.local/bin` by default (`SIGIL_INSTALL_DIR` changes it); `SIGIL_DRY_RUN=1` only prints what it would fetch.
+- Windows x86_64 (PowerShell): download `https://raw.githubusercontent.com/goodnasubi/sigil/v0.1.0-preview.2/install.ps1`, then run `powershell -ExecutionPolicy Bypass -File .\install.ps1`. Installs to `%LOCALAPPDATA%\sigil\bin` by default.
 - Both scripts fetch the archive and `checksums.txt`, and install only when the SHA-256 matches. Each archive also carries a GitHub artifact attestation.
 - Archives: `sigil-x86_64-unknown-linux-musl.tar.gz`, `sigil-aarch64-apple-darwin.tar.gz`, `sigil-x86_64-apple-darwin.tar.gz` (cross-built, not run on real hardware), `sigil-x86_64-pc-windows-msvc.zip`.
 - From source: `git clone https://github.com/goodnasubi/sigil && cd sigil && cargo build --release` (Rust stable and a C compiler).

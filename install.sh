@@ -1,11 +1,11 @@
 #!/bin/sh
 # Sigil プレビュー版（Linux / macOS）。導入は対象の Release 公開後に有効です。
 # sh install.sh
-# SIGIL_VERSION=v0.1.0-preview.1 SIGIL_INSTALL_DIR="$HOME/.local/bin" sh install.sh
+# SIGIL_VERSION=v0.1.0-preview.2 SIGIL_INSTALL_DIR="$HOME/.local/bin" sh install.sh
 # SIGIL_DRY_RUN=1 sh install.sh  # 取得・配置せず対象を確認
 set -eu
 
-version=${SIGIL_VERSION:-v0.1.0-preview.1}
+version=${SIGIL_VERSION:-v0.1.0-preview.2}
 dest=${SIGIL_INSTALL_DIR:-"$HOME/.local/bin"}
 platform="$(uname -s)/$(uname -m)"
 case "$platform" in

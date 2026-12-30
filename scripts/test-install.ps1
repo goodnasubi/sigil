@@ -23,7 +23,7 @@ try {
     $env:SIGIL_DRY_RUN = '1'
     $env:SIGIL_VERSION = $null
     $Asset = 'sigil-x86_64-pc-windows-msvc.zip'
-    foreach ($Tag in 'v0.1.0-preview.1', 'v9.8.7') {
+    foreach ($Tag in 'v0.1.0-preview.2', 'v9.8.7') {
         if ($Tag -eq 'v9.8.7') { $env:SIGIL_VERSION = $Tag }
         $Output = & .\install.ps1 6>&1 | Out-String
         Write-Host $Output

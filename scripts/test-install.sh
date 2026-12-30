@@ -29,9 +29,9 @@ check_url() {
     output=$(sh install.sh)
     printf '%s\n' "$output" | grep -Fx "取得元: $base/$4/$asset"
 }
-check_url Darwin arm64 aarch64-apple-darwin v0.1.0-preview.1
-check_url Darwin x86_64 x86_64-apple-darwin v0.1.0-preview.1
-check_url Linux x86_64 x86_64-unknown-linux-musl v0.1.0-preview.1
+check_url Darwin arm64 aarch64-apple-darwin v0.1.0-preview.2
+check_url Darwin x86_64 x86_64-apple-darwin v0.1.0-preview.2
+check_url Linux x86_64 x86_64-unknown-linux-musl v0.1.0-preview.2
 if CPU=arm64 sh install.sh; then exit 1; fi
 export SIGIL_VERSION=v9.8.7
 check_url Linux x86_64 x86_64-unknown-linux-musl v9.8.7

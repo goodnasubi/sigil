@@ -194,38 +194,35 @@ impl Ck {
                 } else {
                     Vec::new()
                 };
-                match got {
-                    Ok(t) => {
-                        self.span = sp;
-                        if contains_ref(&self.zonk(&t)) {
-                            self.return_roots(e)?;
-                        }
-                        self.consume(e, &t)?;
-                        if self.coerce(&r, &t, e) {
-                            match self.zonk(&r) {
-                                Ty::Fn(_, _, Some(d)) if inner => {
-                                    self.check_fn_insert(&d, e, &t, Some(&ce))
-                                }
-                                _ => {
-                                    for a in ce {
-                                        self.add_eff(a);
-                                    }
-                                    Ok(())
-                                }
-                            }
-                        } else {
-                            self.err(
-                                ErrorKind::TypeMismatch,
-                                format!(
-                                    "クロージャの戻り値は `{}` でなければならないが、`{}` である",
-                                    self.sh(&r),
-                                    self.sh(&t)
-                                ),
-                            )
-                        }
+                got.and_then(|t| {
+                    self.span = sp;
+                    if contains_ref(&self.zonk(&t)) {
+                        self.return_roots(e)?;
                     }
-                    Err(e) => Err(e),
-                }
+                    self.consume(e, &t)?;
+                    if self.coerce(&r, &t, e) {
+                        match self.zonk(&r) {
+                            Ty::Fn(_, _, Some(d)) if inner => {
+                                self.check_fn_insert(&d, e, &t, Some(&ce))
+                            }
+                            _ => {
+                                for a in ce {
+                                    self.add_eff(a);
+                                }
+                                Ok(())
+                            }
+                        }
+                    } else {
+                        self.err(
+                            ErrorKind::TypeMismatch,
+                            format!(
+                                "クロージャの戻り値は `{}` でなければならないが、`{}` である",
+                                self.sh(&r),
+                                self.sh(&t)
+                            ),
+                        )
+                    }
+                })
             }
             ClosureBody::Block(b) => self.block(b).and_then(|()| {
                 self.span = sp;

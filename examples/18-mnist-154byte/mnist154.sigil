@@ -1,0 +1,683 @@
+// 例 18: 154バイト MNIST 分類プログラムの Sigil 版。
+// Miles Cranmer さんの154バイト Python 版（重み込み）を Sigil で書き直したもの。
+// 出典:
+// - 参考にしたショート動画: https://youtube.com/shorts/Mq55J317a00
+// - 元投稿（Miles Cranmer さん）: https://x.com/MilesCranmer/status/2137236204248764563
+// こちらは intent/effects 宣言と、標準ライブラリに無い三角関数・
+// 逆フーリエ変換・64ビットあふれ乗算を自前で書く分だけ長くなる。
+// 実測（2027-01-02）: MNIST テスト1万枚で9,511枚正解（95.11%）、
+// Python 版と判定は10,000/10,000一致。詳しくは同フォルダの README。
+// 入力: 画像10000枚（28x28バイト）+ ラベル10000バイトのバイナリファイル
+// （data/test.bin。作り方は README）。
+// 出力: 判定を1行ずつ、最後に正解数。
+
+module mnist154
+  targets server
+  trust none
+
+fn getf(xs: &List<Float>, i: Int) -> Float
+  intent "一覧の i 番目を返す（範囲外は 0.0）"
+  requires none
+  ensures none
+  effects none
+{
+  return match xs.get(i) {
+    Option.Some(v) => v + 0.0,
+    Option.None => 0.0,
+  };
+}
+
+fn geti(xs: &List<Int>, i: Int) -> Int
+  intent "一覧の i 番目を返す（範囲外は 0）"
+  requires none
+  ensures none
+  effects none
+{
+  return match xs.get(i) {
+    Option.Some(v) => v + 0,
+    Option.None => 0,
+  };
+}
+
+fn zeros_f(n: Int) -> List<Float>
+  intent "0.0 が n 個の一覧を作る"
+  requires n >= 0
+  ensures none
+  effects none
+{
+  let mut out = List.new();
+  let mut i = 0;
+  while i < n {
+    out.push(0.0);
+    i = i + 1;
+  }
+  return out;
+}
+
+// 64ビットあふれ乗算。Sigil の Int は桁あふれで異常停止するため、
+// 上位32ビットと下位32ビットに分け、16ビットずつの積で組み立てる。
+fn mul_wrap(ah: Int, al: Int, bh: Int, bl: Int) -> List<Int>
+  intent "64ビット符号なし整数の積の下位64ビットを [上位32, 下位32] で返す"
+  requires ah >= 0 && al >= 0 && bh >= 0 && bl >= 0
+  ensures none
+  effects none
+{
+  let a0 = al % 65536;
+  let a1 = al / 65536;
+  let a2 = ah % 65536;
+  let a3 = ah / 65536;
+  let b0 = bl % 65536;
+  let b1 = bl / 65536;
+  let b2 = bh % 65536;
+  let b3 = bh / 65536;
+  let mut r0 = a0 * b0;
+  let mut r1 = a0 * b1 + a1 * b0;
+  let mut r2 = a0 * b2 + a1 * b1 + a2 * b0;
+  let mut r3 = a0 * b3 + a1 * b2 + a2 * b1 + a3 * b0;
+  r1 = r1 + r0 / 65536;
+  r0 = r0 % 65536;
+  r2 = r2 + r1 / 65536;
+  r1 = r1 % 65536;
+  r3 = r3 + r2 / 65536;
+  r2 = r2 % 65536;
+  r3 = r3 % 65536;
+  let mut out = List.new();
+  out.push(r2 + r3 * 65536);
+  out.push(r0 + r1 * 65536);
+  return out;
+}
+
+fn weight_of(code: Int, exp: Int) -> Float
+  intent "文字コードを exp 乗し、64ビットあふれ後の符号付き整数を Float で返す（Python版の重み生成）"
+  requires code > 0 && exp >= 0
+  ensures none
+  effects none
+{
+  let mut hi = 0;
+  let mut lo = 1;
+  let mut i = 0;
+  while i < exp {
+    let p = mul_wrap(hi, lo, 0, code);
+    hi = geti(&p, 0);
+    lo = geti(&p, 1);
+    i = i + 1;
+  }
+  if hi >= 2147483648 {
+    return (to_float(hi) - 4294967296.0) * 4294967296.0 + to_float(lo);
+  }
+  return to_float(hi) * 4294967296.0 + to_float(lo);
+}
+
+fn codes() -> List<Int>
+  intent "Python版の57文字の文字コードを返す（学習済みの重みの種）"
+  requires none
+  ensures none
+  effects none
+{
+  let mut out = List.new();
+  out.push(43);
+  out.push(48);
+  out.push(71);
+  out.push(90);
+  out.push(101);
+  out.push(49);
+  out.push(104);
+  out.push(73);
+  out.push(45);
+  out.push(89);
+  out.push(85);
+  out.push(109);
+  out.push(114);
+  out.push(97);
+  out.push(46);
+  out.push(47);
+  out.push(95);
+  out.push(74);
+  out.push(38);
+  out.push(85);
+  out.push(121);
+  out.push(87);
+  out.push(120);
+  out.push(120);
+  out.push(61);
+  out.push(120);
+  out.push(113);
+  out.push(51);
+  out.push(102);
+  out.push(43);
+  out.push(50);
+  out.push(95);
+  out.push(101);
+  out.push(124);
+  out.push(35);
+  out.push(112);
+  out.push(38);
+  out.push(102);
+  out.push(119);
+  out.push(38);
+  out.push(48);
+  out.push(32);
+  out.push(38);
+  out.push(83);
+  out.push(115);
+  out.push(71);
+  out.push(45);
+  out.push(82);
+  out.push(46);
+  out.push(98);
+  out.push(37);
+  out.push(93);
+  out.push(72);
+  out.push(111);
+  out.push(64);
+  out.push(57);
+  out.push(80);
+  return out;
+}
+
+fn cos28_table() -> List<Float>
+  intent "三角関数の定数表を返す。標準ライブラリに三角関数が無いため埋め込む"
+  requires none
+  ensures none
+  effects none
+{
+  let mut t = List.new();
+  t.push(1.0);
+  t.push(0.97492791218182362);
+  t.push(0.90096886790241915);
+  t.push(0.7818314824680298);
+  t.push(0.62348980185873359);
+  t.push(0.43388373911755818);
+  t.push(0.22252093395631445);
+  t.push(0.00000000000000006);
+  t.push(-0.22252093395631434);
+  t.push(-0.43388373911755806);
+  t.push(-0.62348980185873348);
+  t.push(-0.78183148246802947);
+  t.push(-0.90096886790241903);
+  t.push(-0.97492791218182373);
+  t.push(-1.0);
+  t.push(-0.97492791218182373);
+  t.push(-0.90096886790241915);
+  t.push(-0.78183148246802958);
+  t.push(-0.62348980185873371);
+  t.push(-0.43388373911755829);
+  t.push(-0.22252093395631459);
+  t.push(-0.00000000000000018);
+  t.push(0.22252093395631334);
+  t.push(0.43388373911755795);
+  t.push(0.62348980185873337);
+  t.push(0.78183148246802969);
+  t.push(0.90096886790241937);
+  t.push(0.97492791218182351);
+  return t;
+}
+
+fn sin28_table() -> List<Float>
+  intent "三角関数の定数表を返す。標準ライブラリに三角関数が無いため埋め込む"
+  requires none
+  ensures none
+  effects none
+{
+  let mut t = List.new();
+  t.push(0.0);
+  t.push(0.22252093395631439);
+  t.push(0.43388373911755812);
+  t.push(0.62348980185873348);
+  t.push(0.7818314824680298);
+  t.push(0.90096886790241915);
+  t.push(0.97492791218182362);
+  t.push(1.0);
+  t.push(0.97492791218182362);
+  t.push(0.90096886790241915);
+  t.push(0.78183148246802991);
+  t.push(0.62348980185873393);
+  t.push(0.43388373911755823);
+  t.push(0.22252093395631409);
+  t.push(0.00000000000000012);
+  t.push(-0.22252093395631384);
+  t.push(-0.43388373911755801);
+  t.push(-0.62348980185873382);
+  t.push(-0.78183148246802969);
+  t.push(-0.90096886790241903);
+  t.push(-0.97492791218182362);
+  t.push(-1.0);
+  t.push(-0.97492791218182384);
+  t.push(-0.90096886790241926);
+  t.push(-0.78183148246802991);
+  t.push(-0.62348980185873371);
+  t.push(-0.43388373911755751);
+  t.push(-0.22252093395631464);
+  return t;
+}
+
+fn cos54_table() -> List<Float>
+  intent "三角関数の定数表を返す。標準ライブラリに三角関数が無いため埋め込む"
+  requires none
+  ensures none
+  effects none
+{
+  let mut t = List.new();
+  t.push(1.0);
+  t.push(0.99323835774194302);
+  t.push(0.97304487057982381);
+  t.push(0.93969262078590843);
+  t.push(0.89363264032341228);
+  t.push(0.83548781141293649);
+  t.push(0.76604444311897801);
+  t.push(0.6862416378687336);
+  t.push(0.59715859170278618);
+  t.push(0.50000000000000011);
+  t.push(0.3960797660391569);
+  t.push(0.28680323271109032);
+  t.push(0.17364817766693041);
+  t.push(0.05814482891047568);
+  t.push(-0.05814482891047577);
+  t.push(-0.17364817766693008);
+  t.push(-0.28680323271109021);
+  t.push(-0.39607976603915679);
+  t.push(-0.49999999999999978);
+  t.push(-0.59715859170278596);
+  t.push(-0.68624163786873349);
+  t.push(-0.76604444311897824);
+  t.push(-0.83548781141293627);
+  t.push(-0.89363264032341216);
+  t.push(-0.93969262078590832);
+  t.push(-0.97304487057982381);
+  t.push(-0.99323835774194302);
+  t.push(-1.0);
+  t.push(-0.99323835774194302);
+  t.push(-0.97304487057982381);
+  t.push(-0.93969262078590854);
+  t.push(-0.89363264032341228);
+  t.push(-0.83548781141293649);
+  t.push(-0.76604444311897801);
+  t.push(-0.6862416378687336);
+  t.push(-0.59715859170278618);
+  t.push(-0.50000000000000044);
+  t.push(-0.39607976603915684);
+  t.push(-0.28680323271109065);
+  t.push(-0.17364817766693033);
+  t.push(-0.05814482891047624);
+  t.push(0.05814482891047498);
+  t.push(0.17364817766693083);
+  t.push(0.28680323271109032);
+  t.push(0.39607976603915651);
+  t.push(0.50000000000000011);
+  t.push(0.59715859170278585);
+  t.push(0.68624163786873371);
+  t.push(0.76604444311897779);
+  t.push(0.83548781141293604);
+  t.push(0.89363264032341216);
+  t.push(0.93969262078590809);
+  t.push(0.97304487057982403);
+  t.push(0.99323835774194302);
+  return t;
+}
+
+fn sin54_table() -> List<Float>
+  intent "三角関数の定数表を返す。標準ライブラリに三角関数が無いため埋め込む"
+  requires none
+  ensures none
+  effects none
+{
+  let mut t = List.new();
+  t.push(0.0);
+  t.push(0.11609291412523023);
+  t.push(0.23061587074244017);
+  t.push(0.34202014332566871);
+  t.push(0.44879918020046217);
+  t.push(0.54950897807080601);
+  t.push(0.64278760968653925);
+  t.push(0.72737364157304862);
+  t.push(0.80212319275504373);
+  t.push(0.8660254037844386);
+  t.push(0.918216106880274);
+  t.push(0.9579895123154889);
+  t.push(0.98480775301220802);
+  t.push(0.99830815827126818);
+  t.push(0.99830815827126818);
+  t.push(0.98480775301220813);
+  t.push(0.9579895123154889);
+  t.push(0.918216106880274);
+  t.push(0.86602540378443871);
+  t.push(0.80212319275504396);
+  t.push(0.72737364157304885);
+  t.push(0.64278760968653914);
+  t.push(0.54950897807080623);
+  t.push(0.44879918020046233);
+  t.push(0.34202014332566888);
+  t.push(0.23061587074244033);
+  t.push(0.11609291412522993);
+  t.push(0.00000000000000012);
+  t.push(-0.11609291412523012);
+  t.push(-0.23061587074244008);
+  t.push(-0.34202014332566821);
+  t.push(-0.44879918020046211);
+  t.push(-0.54950897807080601);
+  t.push(-0.64278760968653925);
+  t.push(-0.72737364157304862);
+  t.push(-0.80212319275504373);
+  t.push(-0.86602540378443837);
+  t.push(-0.918216106880274);
+  t.push(-0.95798951231548879);
+  t.push(-0.98480775301220802);
+  t.push(-0.99830815827126818);
+  t.push(-0.99830815827126829);
+  t.push(-0.98480775301220802);
+  t.push(-0.9579895123154889);
+  t.push(-0.91821610688027411);
+  t.push(-0.8660254037844386);
+  t.push(-0.80212319275504396);
+  t.push(-0.72737364157304862);
+  t.push(-0.64278760968653958);
+  t.push(-0.54950897807080668);
+  t.push(-0.44879918020046244);
+  t.push(-0.34202014332566943);
+  t.push(-0.23061587074243958);
+  t.push(-0.11609291412523004);
+  return t;
+}
+
+// 勾配（中心差分、端は片側差分）。axis 0 は行方向、1 は列方向。
+fn gradient_axis(px: &List<Float>, axis: Int) -> List<Float>
+  intent "28x28画像の指定方向の勾配を返す（NumPy gradient と同じ定義）"
+  requires axis == 0 || axis == 1
+  ensures none
+  effects none
+{
+  let mut out = zeros_f(784);
+  let mut r = 0;
+  while r < 28 {
+    let mut c = 0;
+    while c < 28 {
+      let mut v = 0.0;
+      if axis == 0 {
+        if r == 0 {
+          v = getf(&px, 28 + c) - getf(&px, c);
+        } else if r == 27 {
+          v = getf(&px, 27 * 28 + c) - getf(&px, 26 * 28 + c);
+        } else {
+          v = (getf(&px, (r + 1) * 28 + c) - getf(&px, (r - 1) * 28 + c)) / 2.0;
+        }
+      } else {
+        if c == 0 {
+          v = getf(&px, r * 28 + 1) - getf(&px, r * 28);
+        } else if c == 27 {
+          v = getf(&px, r * 28 + 27) - getf(&px, r * 28 + 26);
+        } else {
+          v = (getf(&px, r * 28 + c + 1) - getf(&px, r * 28 + c - 1)) / 2.0;
+        }
+      }
+      out.set(r * 28 + c, v);
+      c = c + 1;
+    }
+    r = r + 1;
+  }
+  return out;
+}
+
+fn mul_list(a: &List<Float>, b: &List<Float>) -> List<Float>
+  intent "同じ長さの一覧同士を要素ごとに掛ける"
+  requires none
+  ensures none
+  effects none
+{
+  let mut out = zeros_f(784);
+  let mut i = 0;
+  while i < 784 {
+    out.set(i, getf(&a, i) * getf(&b, i));
+    i = i + 1;
+  }
+  return out;
+}
+
+fn sub_list(a: &List<Float>, b: &List<Float>) -> List<Float>
+  intent "同じ長さの一覧同士を要素ごとに引く"
+  requires none
+  ensures none
+  effects none
+{
+  let mut out = zeros_f(784);
+  let mut i = 0;
+  while i < 784 {
+    out.set(i, getf(&a, i) - getf(&b, i));
+    i = i + 1;
+  }
+  return out;
+}
+
+// 特徴量57個。NumPy の irfftn(X * gradient(gradient(X))).T[:,:3].flat[:57] と同じ値を、
+// 必要な出力（行0..2、列0..3）だけ分離形で計算する。
+fn features(px: &List<Float>, c28: &List<Float>, s28: &List<Float>, c54: &List<Float>, s54: &List<Float>) -> List<Float>
+  intent "28x28画像（0..1）から57個の特徴量を計算する"
+  requires none
+  ensures none
+  effects none
+{
+  let gr = gradient_axis(&px, 0);
+  let gc = gradient_axis(&px, 1);
+  // maps[a][b]。a=0 は b によらず X*(gc-gr)、a=1 は行方向、a=2 は列方向の2階勾配。
+  let m0 = mul_list(&px, &sub_list(&gc, &gr));
+  let m10 = mul_list(&px, &gradient_axis(&gr, 0));
+  let m11 = mul_list(&px, &gradient_axis(&gc, 0));
+  let m20 = mul_list(&px, &gradient_axis(&gr, 1));
+  let m21 = mul_list(&px, &gradient_axis(&gc, 1));
+  // 段階1: 行方向（c=0..27 -> n2=0..2）の逆フーリエ変換。T[a][b][n2][k] の実部と虚部。
+  // 添字は ((a*2+b)*3+n2)*28+k。
+  let mut tre = zeros_f(3 * 2 * 3 * 28);
+  let mut tim = zeros_f(3 * 2 * 3 * 28);
+  let mut a = 0;
+  while a < 3 {
+    let mut b = 0;
+    while b < 2 {
+      let mut n2 = 0;
+      while n2 < 3 {
+        let mut k = 0;
+        while k < 28 {
+          let mut re = 0.0;
+          let mut im = 0.0;
+          let mut c = 0;
+          while c < 28 {
+            let mut mv = 0.0;
+            if a == 0 {
+              mv = getf(&m0, c * 28 + k);
+            } else if a == 1 && b == 0 {
+              mv = getf(&m10, c * 28 + k);
+            } else if a == 1 {
+              mv = getf(&m11, c * 28 + k);
+            } else if b == 0 {
+              mv = getf(&m20, c * 28 + k);
+            } else {
+              mv = getf(&m21, c * 28 + k);
+            }
+            re = re + mv * getf(&c28, c * n2 % 28);
+            im = im + mv * getf(&s28, c * n2 % 28);
+            c = c + 1;
+          }
+          let idx = ((a * 2 + b) * 3 + n2) * 28 + k;
+          tre.set(idx, re);
+          tim.set(idx, im);
+          k = k + 1;
+        }
+        n2 = n2 + 1;
+      }
+      b = b + 1;
+    }
+    a = a + 1;
+  }
+  // 段階2: a（大きさ3）と b（大きさ2）の逆フーリエ変換。S[n0][n1][n2][k]、168で割る。
+  let mut sre = zeros_f(3 * 2 * 3 * 28);
+  let mut sim = zeros_f(3 * 2 * 3 * 28);
+  let mut n0 = 0;
+  while n0 < 3 {
+    let mut n1 = 0;
+    while n1 < 2 {
+      let mut n2 = 0;
+      while n2 < 3 {
+        let mut k = 0;
+        while k < 28 {
+          let mut re = 0.0;
+          let mut im = 0.0;
+          let mut aa = 0;
+          while aa < 3 {
+            // exp(2πi * aa*n0/3) の実部と虚部
+            let mut pc = 1.0;
+            let mut ps = 0.0;
+            if aa * n0 % 3 == 1 {
+              pc = -0.5;
+              ps = 0.8660254037844386;
+            } else if aa * n0 % 3 == 2 {
+              pc = -0.5;
+              ps = -0.8660254037844386;
+            }
+            let mut bb = 0;
+            while bb < 2 {
+              let sign = match bb * n1 % 2 == 1 {
+                true => -1.0,
+                false => 1.0,
+              };
+              let idx = ((aa * 2 + bb) * 3 + n2) * 28 + k;
+              let tr = getf(&tre, idx) * sign;
+              let ti = getf(&tim, idx) * sign;
+              re = re + tr * pc - ti * ps;
+              im = im + tr * ps + ti * pc;
+              bb = bb + 1;
+            }
+            aa = aa + 1;
+          }
+          let sidx = ((n0 * 2 + n1) * 3 + n2) * 28 + k;
+          sre.set(sidx, re / 168.0);
+          sim.set(sidx, im / 168.0);
+          k = k + 1;
+        }
+        n2 = n2 + 1;
+      }
+      n1 = n1 + 1;
+    }
+    n0 = n0 + 1;
+  }
+  // 段階3: 列方向の irfft（28 -> 54、必要なのは n3=0..3）。Y[n0][n1][n2][n3]。
+  // 特徴量の並びは転置後の平坦化: n3、n2、n1、n0 の順で57個。
+  let mut out = List.new();
+  let mut n3 = 0;
+  while n3 < 4 {
+    let mut n2 = 0;
+    while n2 < 3 {
+      let mut n1 = 0;
+      while n1 < 2 {
+        let mut nn0 = 0;
+        while nn0 < 3 {
+          if out.len() < 57 {
+            let base = ((nn0 * 2 + n1) * 3 + n2) * 28;
+            let mut acc = getf(&sre, base);
+            if n3 % 2 == 0 {
+              acc = acc + getf(&sre, base + 27);
+            } else {
+              acc = acc - getf(&sre, base + 27);
+            }
+            let mut k = 1;
+            while k < 27 {
+              let sr = getf(&sre, base + k);
+              let si = getf(&sim, base + k);
+              acc = acc + 2.0 * (sr * getf(&c54, k * n3 % 54) - si * getf(&s54, k * n3 % 54));
+              k = k + 1;
+            }
+            out.push(acc / 54.0);
+          }
+          nn0 = nn0 + 1;
+        }
+        n1 = n1 + 1;
+      }
+      n2 = n2 + 1;
+    }
+    n3 = n3 + 1;
+  }
+  return out;
+}
+
+fn classify(px: &List<Float>, weights: &List<Float>, c28: &List<Float>, s28: &List<Float>, c54: &List<Float>, s54: &List<Float>) -> Int
+  intent "特徴量に重み（10x57）を掛けて足し、最小スコアの数字を返す"
+  requires none
+  ensures result >= 0 && result <= 9
+  effects none
+{
+  let feats = features(&px, &c28, &s28, &c54, &s54);
+  let mut best = 0;
+  let mut best_score = 0.0;
+  let mut digit = 0;
+  while digit < 10 {
+    let mut score = 0.0;
+    let mut j = 0;
+    while j < 57 {
+      score = score + getf(&weights, digit * 57 + j) * getf(&feats, j);
+      j = j + 1;
+    }
+    if digit == 0 || score < best_score {
+      best = digit;
+      best_score = score;
+    }
+    digit = digit + 1;
+  }
+  return best;
+}
+
+pub fn main() -> Int
+  intent "バイナリファイルの画像10000枚を判定し、判定と正解数を出力する"
+  requires none
+  ensures none
+  effects console, fs.read
+{
+  let path = "data/test.bin";
+  let data = match fs.read_bytes(&Path.new(&path), 20000000) {
+    Result.Ok(v) => v,
+    Result.Err(e) => Bytes.new(),
+  };
+  if data.byte_len() < 10000 * 785 {
+    console.err(&"入力ファイルが読めないか短い");
+    return 1;
+  }
+  // 重み570個を57文字から生成する（exp は 11..20）。
+  let cs = codes();
+  let mut weights = List.new();
+  let mut digit = 0;
+  while digit < 10 {
+    let mut j = 0;
+    while j < 57 {
+      weights.push(weight_of(geti(&cs, j), 11 + digit));
+      j = j + 1;
+    }
+    digit = digit + 1;
+  }
+  let c28 = cos28_table();
+  let s28 = sin28_table();
+  let c54 = cos54_table();
+  let s54 = sin54_table();
+  let total = 10000;
+  let mut correct = 0;
+  let mut img = 0;
+  while img < total {
+    let mut px = zeros_f(784);
+    let mut i = 0;
+    while i < 784 {
+      let byte = match data.get(img * 784 + i) {
+        Option.Some(v) => v + 0,
+        Option.None => 0,
+      };
+      px.set(i, to_float(byte) / 255.0);
+      i = i + 1;
+    }
+    let pred = classify(&px, &weights, &c28, &s28, &c54, &s54);
+    let label = match data.get(total * 784 + img) {
+      Option.Some(v) => v + 0,
+      Option.None => -1,
+    };
+    if pred == label {
+      correct = correct + 1;
+    }
+    console.log(&pred);
+    img = img + 1;
+  }
+  console.log(&correct);
+  return 0;
+}

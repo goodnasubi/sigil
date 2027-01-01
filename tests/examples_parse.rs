@@ -37,3 +37,8 @@ fn example_04_effects() {
 fn example_05_control() {
     check("examples/05-control/control.sigil");
 }
+
+#[test]
+fn example_18_mnist_154byte() {
+    check("examples/18-mnist-154byte/mnist154.sigil");
+}

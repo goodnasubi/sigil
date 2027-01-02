@@ -152,3 +152,4 @@ AGENTS.md のとおり、ADR の PR は ADR だけにする（実装を混ぜな
 | [0106](0106-float-ops-stage0b.md) | Float 操作 8 種（`floor`・`ceil`・`round`・`min`・`max`・`abs`・`to_string`・`String.parse_float`。ADR 0013 決定 2 補足、Kagami 段 0b） | 提案（Issue #1383。実装は別 PR #1385） |
 | [0107](0107-map-set-stage0d.md) | 文字列キーの対応表 `Map<V>` と文字列の集合 `Set`（ADR 0013 決定 2 補足、Kagami 段 0d） | 提案（Issue #1392。実装は別 PR） |
 | [0108](0108-break-continue.md) | while ループの `break` / `continue` 文（ADR 0009 決定 4・7 補足、Kagami 段 0e） | 提案（Issue #1396。実装は別 PR） |
+| [0109](0109-core-math.md) | 基礎数学関数を標準ライブラリへ入れる（`std.core.math`。ADR 0013 決定 2 補足、ADR 0095 決定 1 の一部） | 提案（予約: Issue #1418。typesafe-ai 正式判定は実施済み。入出力を records/ に記録） |

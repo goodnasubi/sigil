@@ -1,0 +1,38 @@
+{
+  "note": "応答の原本ではなく、PR #1420 のコメント（https://github.com/goodnasubi/sigil/pull/1420#issuecomment-8311645620）からの転記。原本は見張り側に保存。confidence は転記元にない。",
+  "model": "jev-1.13.0",
+  "answers": {
+    "Placement": {
+      "choice": "core_math",
+      "probability": 0.62
+    },
+    "Naming": {
+      "choice": "method",
+      "probability": 0.64
+    },
+    "DomainError": {
+      "choice": "ieee",
+      "probability": 1.0
+    },
+    "PowNaN": {
+      "choice": "ieee_pow",
+      "probability": 0.64
+    },
+    "BoundDeclaration": {
+      "choice": "intent_and_exact_ensures",
+      "probability": 0.99
+    },
+    "Algorithm": {
+      "choice": "own",
+      "probability": 0.95
+    },
+    "References": {
+      "choice": "committed_mp",
+      "probability": 0.97
+    },
+    "Stages": {
+      "choice": "single",
+      "probability": 0.59
+    }
+  }
+}

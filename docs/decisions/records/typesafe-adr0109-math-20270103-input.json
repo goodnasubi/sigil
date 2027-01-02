@@ -1,0 +1,64 @@
+{
+  "model": "jev-1.13.0",
+  "state": "評価軸（固定）: SigilはAIが書き、人間は仕様だけをレビューする（ADR 0001）。仕様の宣言と実際の動きを一致させ、保証できないことを保証と書かない。同じ意図の書き方は1つ（ADR 0002 規則1）。本体に隠れた停止を作らない（ADR 0013）。Floatは IEEE 754 binary64 で NaN・無限大を許し、演算は停止しない（ADR 0011）。出力先（評価器・ネイティブ・JS・Wasm・実行環境なし）で同じ意味にする。所有者の明示方針（2027-01-03）: 基礎数学関数は別リポジトリでなく本体stdlibに入れる。ネイティブのlibmへ丸投げせずSigil自身で実装する。範囲は sin/cos/tan/asin/acos/atan/atan2/sqrt/pow/exp/log と定数 pi/e/tau まで。依存クレートは足さない。各問いは、この評価軸に沿ってどの案が明示的で検証可能かを選ぶ。",
+  "questions": {
+    "Placement": {
+      "type": "choice",
+      "criteria": {
+        "core_math": "新しい埋め込みモジュール std.core.math（core_math.sigil）に置く",
+        "extend_float_ops": "既存の std.core.float_ops（丸め・比較・文字列化・読み取り）に足す"
+      }
+    },
+    "Naming": {
+      "type": "choice",
+      "criteria": {
+        "method": "ADR 0106 と同じくメソッド形（x.sin()、y.atan2(x)、x.pow(y)）と型の関数（Float.pi()）。use は不要",
+        "module_fn": "モジュール関数を use して呼ぶ（math.sin(x)、math.pi()）"
+      }
+    },
+    "DomainError": {
+      "type": "choice",
+      "criteria": {
+        "ieee": "IEEE 754 のとおり NaN・±無限大を返して伝える。停止も Result もない",
+        "result": "定義域外は Result の Err で返す（parse_float と同じ形）"
+      }
+    },
+    "PowNaN": {
+      "type": "choice",
+      "criteria": {
+        "ieee_pow": "IEEE 754・C の pow と同じ（pow(NaN,0)=1、pow(1,NaN)=1。JS の Math.pow とは一部違う）",
+        "strict_nan": "どれかの引数が NaN なら必ず NaN（ADR 0106 の min/max の「欠損が黙って消えない」に合わせる）"
+      }
+    },
+    "BoundDeclaration": {
+      "type": "choice",
+      "criteria": {
+        "intent_and_exact_ensures": "誤差上限（正しく丸めた値からの ULP 差）は intent と ADR に書き試験で確かめる。ensures には厳密に成り立つ性質（値域・非負）だけを書く",
+        "ensures_bound": "誤差上限も ensures に式で書き、実行時に検査する",
+        "docs_only": "ensures は none のまま、文書だけに書く"
+      }
+    },
+    "Algorithm": {
+      "type": "choice",
+      "criteria": {
+        "msun": "fdlibm/FreeBSD msun 系の表を使わない多項式・有理式近似を移植（Cody-Waite と Payne-Hanek の引数縮小、FMA を使わない）",
+        "table_based": "Arm/musl 系の表引き方式を移植する（速いが表が大きい）",
+        "own": "多項式と引数縮小を独自に設計する"
+      }
+    },
+    "References": {
+      "type": "choice",
+      "criteria": {
+        "committed_mp": "任意精度で作った正しく丸めた参照値をビット列でリポジトリに固定し、生成スクリプトも置く",
+        "host_libm": "試験の実行時にホストの libm（Rust の f64）と比べる"
+      }
+    },
+    "Stages": {
+      "type": "choice",
+      "criteria": {
+        "by_family": "土台と sqrt、exp/log、pow、三角関数、逆三角関数、文書の 6 段",
+        "single": "実装を 1 本の PR にまとめる"
+      }
+    }
+  }
+}

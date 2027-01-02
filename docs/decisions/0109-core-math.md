@@ -1,6 +1,6 @@
 # 0109: 基礎数学関数を標準ライブラリへ入れる（`std.core.math`）
 
-- **状態**: 提案（[Issue #1418](https://github.com/goodnasubi/sigil/issues/1418)。レビューは Codex Cloud。typesafe-ai 正式判定は未実施（下の「判定の記録」）。実装は後続の段）
+- **状態**: 提案（[Issue #1418](https://github.com/goodnasubi/sigil/issues/1418)。レビューは Codex Cloud。typesafe-ai 正式判定は実施済み（下の「判定の記録」）。実装は後続の段）
 - **日付**: 2027-01-03（JST）
 - **対象**: [Issue #1418](https://github.com/goodnasubi/sigil/issues/1418)、レーン E（本 ADR）。実装はレーン D2
 - **置き換え・補足の対象**: [ADR 0013](0013-termination-stdlib-and-function-values.md) 決定 2（標準ライブラリの一覧）を補足する。[ADR 0095](0095-p3-scope.md) 決定 1 が別の ADR に送った数値計算部品のうち、基礎数学関数の部分を本 ADR が決める（テンソル・自動微分・SIMD／GPU は未決のまま）
@@ -63,8 +63,13 @@ ADR 0106 と同じメソッド形だけにする（同じ意図の書き方を 1
 | `sqrt` | ±0 → 同じ符号の 0。負 → NaN。+∞ → +∞ |
 | `exp` | 大きすぎる → +∞。小さすぎる → 非正規数か +0。-∞ → +0 |
 | `log` | ±0 → -∞。負（-∞ を含む）→ NaN。+∞ → +∞。1 → +0 |
-| `pow` | IEEE 754・C の `pow` と同じ: `pow(x, ±0) = 1` と `pow(+1, y) = 1` は NaN でも 1。`pow(-1, ±∞) = 1`。負の有限の底と整数でない指数は NaN。負のゼロ・無限大の場合は msun の `e_pow.c` の一覧のとおり |
+| `pow` | IEEE 754・C の `pow` と同じ: `pow(x, ±0) = 1` と `pow(+1, y) = 1` は NaN でも 1。`pow(-1, ±∞) = 1`。負の有限の底と整数でない指数は NaN。負のゼロ・無限大の底と指数は下の箇条書き |
 
+- `pow` の残りの特別な値（C の付属書 F と同じ。「奇整数」は値が整数で奇数の指数）:
+  - `pow(±0, y)`: y が負の奇整数 → 0 と同じ符号の ∞。他の負（-∞ を含む）→ +∞。正の奇整数 → 0 と同じ符号の 0。他の正 → +0。
+  - `|x| < 1`: `pow(x, -∞) = +∞`、`pow(x, +∞) = +0`。`|x| > 1`: `pow(x, -∞) = +0`、`pow(x, +∞) = +∞`。
+  - `pow(-∞, y)`: y が負の奇整数 → -0。他の負 → +0。正の奇整数 → -∞。他の正 → +∞。
+  - `pow(+∞, y)`: y が負 → +0、正 → +∞。
 - `pow` の NaN の扱いは ADR 0106 の `min`・`max`（欠損を消さない）と違う。AI が書き慣れた規約（IEEE 754・C・Rust の `powf`）に合わせる。JS の `Math.pow(1, NaN)`（NaN）とは違うが、Sigil は全出力先で上の値を返す。
 
 ### 決定 5: 誤差上限の宣言の形
@@ -79,26 +84,27 @@ ADR 0106 と同じメソッド形だけにする（同じ意図の書き方を 1
 
 - **書く場所**: 各関数の `intent`（`sigil spec --std` で人間が読める）と本 ADR。
 - **`ensures`**: 厳密に成り立ち、実行時に検査できる性質だけを書く。`sin`・`cos` は `result != result || (result >= -1.0 && result <= 1.0)`、`sqrt`・`exp` は `result != result || result >= 0.0`。他は `none`。誤差上限は参照値がないと式にできないので `ensures` に書かない。
-- **保証の強さ**: 固定した試験の入力で確かめた上限であり、全入力の証明ではない。`intent` と文書にもそう書く。元にする実装の記述は `exp`・`log` が「1 ULP 未満」、`sin`・`cos`・`tan`・`pow` が「ほぼ正しい丸め」（nearly rounded。数値なし）で、残りに ULP の数値の記述は確認していない。
+- **保証の強さ**: 固定した試験の入力で確かめた上限であり、全入力の証明ではない。`intent` と文書にもそう書く。独自実装（決定 6）なので、上限は実装段の試験で初めて裏付けられる。
 - 実装中に上限を超える入力が見つかったら、実装を止めて本 ADR の修正 PR を出す（AGENTS.md「ADR」）。
 
 ### 決定 6: 実装方針
 
-fdlibm／FreeBSD msun 系の方式（Rust の `libm` 0.2.16 に移植されているもの）を Sigil に書き直す。
+多項式と引数縮小を Sigil 向けに独自に設計する。既存の libm（fdlibm・msun・musl・Arm など）のコードと係数表は写さない。公開されている数学的な手法は使う。
 
 | 対象 | 方式 |
 | --- | --- |
 | `sqrt` | 整数演算で 1 ビットずつ開平し、剰余で丸める |
-| `exp` `log` | 引数を `2^k` と小区間に分け、多項式・有理式で近似 |
-| `pow` | `log2` を上位・下位の 2 語で求め、`y` を掛けてから `2^z`（`e_pow.c`） |
-| `sin` `cos` `tan` | `[-pi/4, pi/4]` の核の多項式。引数縮小は、中くらいの大きさは分割した `pi/2` を引く方式（Cody–Waite）、大きい値は `2/pi` のビット表を使う方式（Payne–Hanek。`e_rem_pio2.c`・`k_rem_pio2.c`） |
-| `asin` `acos` `atan` `atan2` | 区間ごとの有理式・多項式。`asin`・`acos` は `sqrt` を使う |
+| `exp` | `x = k·ln2 + r`（`ln2` は上位・下位の 2 語、`\|r\| <= ln2/2`）。`exp(r)` を多項式で近似し、`2^k` を `from_bits` で作って掛ける（非正規数の範囲は 2 回に分ける） |
+| `log` | `x = 2^k·m`（`m` は `[√2/2, √2)`）。`s = (m-1)/(m+1)` の奇多項式（`2·atanh s`）に `k·ln2` を足す |
+| `pow` | `log` を 2 語で求め、`y` を掛けて 2 語のまま指数関数に渡す。2 語の積は FMA を使わない分割（Veltkamp・Dekker）で作る。決定 4 の特別な値は先に分ける |
+| `sin` `cos` `tan` | `x·2/π` に最も近い整数 `k` を取り、`r = x - k·π/2` を 2 語で求め、`[-π/4, π/4]` の多項式で近似する。`tan` は `sin`・`cos` の核の値を 2 語のまま割る |
+| `atan` `atan2` | `\|x\| > 1` は `π/2 - atan(1/x)`。残りは区切り点 `c` で `atan(c) + atan((x-c)/(1+c·x))` に移して奇多項式。`atan2` は `atan(y/x)` に象限の補正 |
+| `asin` `acos` | `\|x\| <= 1/2` は多項式。外は `asin(x) = π/2 - 2·asin(√((1-x)/2))` を、平方根の誤差の項を足して使う |
 
-- 引数縮小は有限の全範囲で行う（大きな引数でも上限を変えない）。
-- 係数と定数は `Float.from_bits` で書き、ビット列を固定する。
-- 表引き中心の方式（Arm／musl の新しい版）は表が大きいので採らない。独自の近似は誤差の根拠を一から作ることになるので採らない。
+- **引数縮小**は有限の全範囲で行う（大きな引数でも上限を変えない）。中くらいの大きさは、下位ビットを 0 にして `k` との積が正確になる複数の語に `π/2` を分けて順に引く。大きい値と、打ち消しで有効桁が足りない入力は、仮数と `2/π` のビット列を短い整数の桁に分けて掛ける（Payne–Hanek の考え方。`Int` は桁あふれで停止するので、積が 63 ビットに収まる桁の長さにする）。
+- **係数**は `scripts/` の生成スクリプト（任意精度の計算で区間ごとの近似多項式を求める）で作り、`Float.from_bits` のビット列で書く。区間と次数はスクリプトに固定し、再生成で同じビット列になることを確かめられるようにする。`π/2`・`ln2`・`2/π` の分割も同じスクリプトで出す。
 - **出力先の一致**: 使う演算は `Float` の `+ - * /`（1 演算ごとに最近接偶数丸め）と整数・ビット演算だけ。積和の融合（FMA）、拡張精度、非正規数のゼロ化を前提にしない。NaN を除き、全出力先で結果のビット列が一致することを試験で固定する。
-- **ライセンス**: 移植元の Sun Microsystems の表示（この表示を残す条件で自由に利用できる）を `core_math.sigil` のコメントに残す。依存クレートは足さない。
+- **依存**: 依存クレートは足さない。第三者のコードを写さないので、追加の著作権表示は要らない。
 
 ### 決定 7: テストの基準値
 
@@ -108,38 +114,41 @@ fdlibm／FreeBSD msun 系の方式（Rust の `libm` 0.2.16 に移植されて�
 
 ### 決定 8: 実装 PR の分割
 
+実装は 1 本の PR にまとめる（typesafe-ai の判定 `single`）。文書の更新はレーンが違うので別の段にする。
+
 | 段 | backlog-id | 内容 | レーン | 依存 |
 | --- | --- | --- | --- | --- |
-| M1 | `sigil-math-m1-base` | `std.core.math` の新設と結合、`pi`・`e`・`tau`、`sqrt`、組み込み表と索引、4 出力先の ULP 試験の土台と参照値の生成スクリプト、検査時間の増え方の実測 | D2 | 本 ADR |
-| M2 | `sigil-math-m2-exp-log` | `exp`・`log` | D2 | M1 |
-| M3 | `sigil-math-m3-pow` | `pow` | D2 | M2 |
-| M4 | `sigil-math-m4-trig` | `sin`・`cos`・`tan` と引数縮小 | D2 | M1 |
-| M5 | `sigil-math-m5-inverse-trig` | `asin`・`acos`・`atan`・`atan2` | D2 | M1 |
-| M6 | `sigil-math-m6-docs` | レシピ、`llms.txt`・`llms-full.txt`、[不足部品の棚卸し](../stdlib-gaps-inventory.md) の更新 | E | M2〜M5 |
+| M1 | `sigil-math-m1-impl` | `std.core.math` の新設と結合、11 関数と 3 定数、組み込み表と索引、係数と参照値の生成スクリプト、4 出力先の ULP 試験、検査時間の増え方の実測 | D2 | 本 ADR |
+| M2 | `sigil-math-m2-docs` | レシピ、`llms.txt`・`llms-full.txt`、[不足部品の棚卸し](../stdlib-gaps-inventory.md) の更新 | E | M1 |
 
-- 同じレーンは 1 本ずつなので、D2 は M1 → M2 → M3 → M4 → M5 の順に出す。
-- 各段の完了条件: 段の関数が決定 3〜5 のとおりで、決定 7 の試験が通り、`sigil spec --std` に `intent` と事後条件が出る。
-- lowering（`src/lower/**`）などの付随変更は、理由を PR に書いて D2 の段に含める。
+- M1 のコミットは、土台・定数・`sqrt` → `exp`・`log` → `pow` → `sin`・`cos`・`tan` → `asin`・`acos`・`atan`・`atan2` の順に分け、レビューをコミット単位で読めるようにする。
+- M1 の完了条件: 全関数が決定 3〜6 のとおりで、決定 7 の試験が通り、`sigil spec --std` に `intent` と事後条件が出る。
+- lowering（`src/lower/**`）などの付随変更は、理由を PR に書いて M1 に含める。
 - 後続段は、この表の段名・内容・依存を Issue にし、本文末尾に `<!-- backlog-id: … -->` を入れて起票する。
 
 ## 影響
 
 - `Float` の組み込み表に 11 のメソッドと 3 の型の関数が増える。既存の関数と意味は変わらない。
-- `std.core.math` を暗黙に結ぶので、全プログラムの検査で読むモジュールが 1 つ増える（M1 で実測する）。
+- `std.core.math` を暗黙に結ぶので、全プログラムの検査で読むモジュールが 1 つ増える（M1 で実測する。独自実装のため、係数の生成と誤差の裏付けは M1 の作業になる）。
 - 速さはホストの libm やハードウェアの命令より遅い。再現性と移植性を優先する。
 - ADR 0013・0095 の状態の行と一覧には、本 ADR への参照をまだ足していない（本 ADR の PR の範囲は新規の ADR・予約行・判定の入力だけ）。
 
 ## 判定の記録
 
-判断の手順のうち、理念に照らした検討は上の各決定のとおり。typesafe-ai の正式判定は、起草環境に `TYPESAFE_API_KEY` がないため**未実施**。問いと評価軸を [records/typesafe-adr0109-math-20270103-input.json](records/typesafe-adr0109-math-20270103-input.json) に保存した。本 ADR の決定は次の暫定案で、判定結果が違う項目はマージ前に直す。
+判断の手順のうち、理念に照らした検討は上の各決定のとおり。typesafe-ai の正式判定（`jev-1.13.0`）は 2027-01-03 に見張り側が実施した。入力は [records/typesafe-adr0109-math-20270103-input.json](records/typesafe-adr0109-math-20270103-input.json)、結果は [records/typesafe-adr0109-math-20270103-output.json](records/typesafe-adr0109-math-20270103-output.json)（原本は見張り側に保存。リポジトリのファイルは [PR #1420 のコメント](https://github.com/goodnasubi/sigil/pull/1420#issuecomment-8311645620) からの**転記**で、confidence は転記元にない）。
 
-| 問い | 暫定案 | 決定 |
-| --- | --- | --- |
-| `Placement` | `core_math` | 2 |
-| `Naming` | `method` | 3 |
-| `DomainError` | `ieee` | 4 |
-| `PowNaN` | `ieee_pow` | 4 |
-| `BoundDeclaration` | `intent_and_exact_ensures` | 5 |
-| `Algorithm` | `msun` | 6 |
-| `References` | `committed_mp` | 7 |
-| `Stages` | `by_family` | 8 |
+| 問い | 起草時の暫定案 | 判定（確率） | 決定 |
+| --- | --- | --- | --- |
+| `Placement` | `core_math` | `core_math`（0.62） | 2 |
+| `Naming` | `method` | `method`（0.64） | 3 |
+| `DomainError` | `ieee` | `ieee`（1.0） | 4 |
+| `PowNaN` | `ieee_pow` | `ieee_pow`（0.64） | 4 |
+| `BoundDeclaration` | `intent_and_exact_ensures` | `intent_and_exact_ensures`（0.99） | 5 |
+| `Algorithm` | `msun` | **`own`**（0.95） | 6（判定に合わせて変更） |
+| `References` | `committed_mp` | `committed_mp`（0.97） | 7 |
+| `Stages` | `by_family` | **`single`**（0.59） | 8（判定に合わせて変更） |
+
+暫定案と違った 2 問は判定に合わせた。起草者が残す注意点は次の 2 つ。
+
+- `own` は、移植する案と違って誤差の根拠を一から作る。決定 5 の上限に届かない関数があれば、上限か方式を直す ADR の PR を先に出す。
+- `single` は確率 0.59 で差が小さく、実装 PR が大きくなる（AGENTS.md の「小さい PR」とは逆向き）。コミットの分け方（決定 8）で読みやすさを補う。
